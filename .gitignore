@@ -1,0 +1,22 @@
+node_modules/
+dist/
+.angular/
+.env*
+!.env.example
+.local/
+*.local
+.cache/
+.DS_Store
+__pycache__/
+*.py[cod]
+playwright-report/
+test-results/
+
+ui/public/icons.svg
+ui/public/*-license.txt
+
+# Desktop packages, private runs and local profiles
+desktop/out/
+*.app/
+*.dmg
+*.zip

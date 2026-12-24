@@ -1,0 +1,33 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {readFileSync}=require('node:fs');
+const {join}=require('node:path');
+const ts=require('typescript');
+const {cleanTags,labelInput}=require('../dist/api/library');
+const {localTags}=require('../dist/api/discovery');
+const logic={};
+new Function('exports',ts.transpileModule(readFileSync(join(__dirname,'../ui/findings.ts'),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText)(logic);
+const a={kind:'model',path:'worlds/valley.glb',id:'a',name:'Valley',version:'1',uses:[],aliases:[],bytes:20,
+  facts:{triangles:501000,instances:2,bones:0,textures:1,clips:[]}};
+test('model metadata drives tags and AI cannot claim technical or licensing status',()=>{
+  assert.deepEqual(localTags(a),['Map','No rig','Static','Textured','Unlinked']);
+  assert.deepEqual(cleanTags('Map|Free|Rigged|Linked|prop|Prop','model'),['Map','Prop']);
+  assert.deepEqual(cleanTags('Map|ambient|<script>','sound'),['Ambient']);
+  assert.equal(labelInput({...a,path:'private/parent/studies/assets/source.glb'}),'model studies/assets/source.glb');
+});
+test('review order, manual priority, reopened changes and sample exclusion',()=>{
+  const list=logic.findings([a],{});
+  assert.equal(list.length,2);
+  const high=list[0];
+  assert.equal(high.priority,'High');assert.equal(high.hits,2);
+  const choices={[high.key]:{priority:'Low',ack:high.stamp}};
+  const next=logic.findings([a],choices);
+  assert.equal(next[1].priority,'Low');assert.equal(next[1].ack,true);
+  assert.equal(logic.findings([{...a,version:'2'}],choices)[1].ack,false);
+  assert.deepEqual(logic.findings([a],{},true),[]);
+});
+test('possible procedural overlaps need both a similar name and shared use',()=>{
+  const gen={...a,id:'b',kind:'procedural',uses:['world.gd'],name:'Valley Terrain'};
+  assert.ok(!logic.findings([a,gen],{}).some(f=>f.key==='a-paths'));
+  assert.ok(logic.findings([{...a,uses:['world.gd']},gen],{}).some(f=>f.key==='a-paths'));
+});

@@ -1,0 +1,113 @@
+@let m=meta();
+@if(mode()==='Modeling'){
+  <section>
+    <h3>Surface &amp; scale</h3>
+    <dl>
+      <dt>Meshes with UVs</dt><dd>{{m.uvMeshes}} / {{m.meshes}}</dd>
+      <dt>Textures</dt><dd>{{m.textured}}</dd>
+    </dl>
+    <div class="extent">
+      @for(axis of ['X','Y','Z'];track axis){
+        <span>{{axis}} <b>{{m.dimensions[$index]|number:'1.0-3'}}</b></span>
+      }
+    </div>
+    <small>Rest bounds in source units</small>
+  </section>
+  @if(m.materials){
+    <section>
+      <h3>Material preview</h3>
+      <select aria-label="Material" [value]="material()" (change)="material.set(+$any($event.target).value)">
+        @for(name of m.materialNames;track $index){<option [value]="$index">{{name}} {{colors()[$index]?'· tinted':''}}</option>}
+      </select>
+      <div class="colors">
+        @for(value of palette;track value){
+          <button class="chip" [style.background]="value" [attr.aria-label]="'Tint '+value" [attr.aria-pressed]="colors()[material()]===value" (click)="tint(value)"></button>
+        }
+        <input type="color" aria-label="Custom tint" title="Custom tint" [value]="colors()[material()]||'#ffffff'" (input)="tint($any($event.target).value)">
+        <button class="icon" title="Restore material" aria-label="Restore material" (click)="tint(null)" [disabled]="!colors()[material()]"><gam-icon name="rotate-ccw"/></button>
+      </div>
+      <small>Preview only. Choose a swatch to tint this material.</small>
+    </section>
+  }
+}@else{
+  <section>
+    @if(mode()==='Rigging'){
+      <h3>Skeleton</h3>
+      <dl><dt>Bones</dt><dd>{{m.bones}}</dd><dt>Skinned meshes</dt><dd>{{m.skinned}} / {{m.meshes}}</dd></dl>
+      @if(m.boneNames.length){
+        <div class="art-actions">
+          <button [attr.aria-pressed]="skeleton()" (click)="skeleton.set(!skeleton());mesh.set(true)"><gam-icon name="waypoints"/>Skeleton</button>
+          <button [attr.aria-pressed]="mesh()" (click)="mesh.set(!mesh());skeleton.set(true)"><gam-icon name="box"/>Mesh</button>
+        </div>
+      }
+    }@else{
+      <h3>Clip inspector</h3>
+      @if(m.clips.length){
+        <b class="wrap">{{clipLabel()}}</b>
+        <dl class="clip-info"><dt>Duration</dt><dd>{{m.clipDurations[clip()]|number:'1.2-3'}} s</dd><dt>Embedded clips</dt><dd>{{m.clips.length}}</dd></dl>
+      }@else{<p>This model has no embedded animation clips.</p>}
+    }
+    @if(m.clips.length){<button class="link-action" (click)="rest.emit()"><gam-icon name="rotate-ccw"/>Rest pose</button>}
+  </section>
+  @if(m.boneNames.length){
+    <section>
+      <h3>Joint &amp; socket tracking</h3>
+      <select aria-label="Track joint or socket" [value]="joint()" (change)="joint.set(+$any($event.target).value)">
+        <option value="-1">Choose a joint or socket</option>
+        @for(name of m.boneNames;track $index){<option [value]="$index">{{name}}{{$index>=m.bones?' · node':''}}</option>}
+      </select>
+      @if(joint()>=0 && m.clips.length){
+        <button class="link-action" (click)="measure()"><gam-icon name="activity"/>Measure travel</button>
+        @if(motion();as result){
+          <dl class="clip-info"><dt>Path length</dt><dd>{{result.distance|number:'1.0-4'}}</dd><dt>Start to end</dt><dd>{{result.displacement|number:'1.0-4'}}</dd></dl>
+          <p>{{result.samples}} poses across {{clipLabel()}} in source units. Travel is approximate.</p>
+        }@else if(motion()===null){<p>This clip is invalid or too complex for a quick measurement.</p>}
+      }
+    </section>
+  }@else if(mode()==='Rigging'){<section><p>No bones or attachment nodes found in this file.</p></section>}
+}
+<section>
+  <h3>Compare stills · {{shots().length}} / 3</h3>
+  @if(shots().length){
+    <div class="strip">
+      @for(shot of shots();track $index){
+        <button (click)="compare.showModal()" [attr.aria-label]="'View still '+labels[$index]" [title]="shot.label"><img [src]="shot.image" alt=""><b>{{labels[$index]}}</b></button>
+      }
+    </div>
+  }
+  <div class="art-actions">
+    @if(shots().length<3){<button (click)="capture()"><gam-icon name="image"/>Capture {{labels[shots().length]}}</button>}
+    @if(!shots().length && mode()==='Animation' && m.clipDurations[clip()]>0){
+      <button (click)="sequence(compare)" title="Compare poses at 25%, 50% and 75% of the clip"><gam-icon name="clapperboard"/>Three poses</button>
+    }
+    @if(shots().length){<button (click)="compare.showModal()"><gam-icon name="panels-top-left"/>Review</button>}
+  </div>
+  <p>Stills clear when you switch models or leave the asset viewer.</p>
+  <dialog #compare class="compare-shots">
+    <div class="row"><h2>Compare stills</h2><div class="space"></div><button class="clear-stills" (click)="shots.set([]);compare.close()">Clear stills</button><button class="icon" (click)="compare.close()" aria-label="Close comparison"><gam-icon name="x"/></button></div>
+    <div class="frames">
+      @for(shot of shots();track $index){
+        <div><img [src]="shot.image" [alt]="shot.label"><div class="row"><b>{{labels[$index]}}</b> {{shot.label}}<div class="space"></div>
+        <button (click)="remove($index);compare.close()" class="icon" [attr.aria-label]="'Remove still '+labels[$index]" title="Remove still"><gam-icon name="x"/></button></div></div>
+      }
+    </div>
+  </dialog>
+</section>
+<section class="checks">
+  <h3>Technical review</h3>
+  <div class="art-actions">
+    <button (click)="inspect()"><gam-icon name="circle-check"/>Run model checks</button>
+    @if(report()){<button (click)="download()" title="Save report" aria-label="Save JSON report">JSON</button>}
+  </div>
+  @if(report();as r){
+    <div aria-live="polite">
+      @for(issue of r.findings;track $index){
+        <div [class]="'issue '+issue.level"><b>{{issue.title}}</b><p>{{issue.detail}}</p></div>
+      }@empty{<p class="passed">No issues found in the data checked.</p>}
+      <details open><summary>What was checked</summary>
+        @for(check of r.checks;track check.name){<p><b>{{check.name}}</b> · {{check.detail}}</p>}
+      </details>
+    </div>
+  }
+</section>
+@if(notice()){<section role="alert">{{notice()}}</section>}

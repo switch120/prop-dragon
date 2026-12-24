@@ -1,0 +1,57 @@
+import {packager} from '@electron/packager';
+import sharp from 'sharp';
+import {execFileSync} from 'node:child_process';
+import {copyFile, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {join, dirname} from 'node:path';
+import {tmpdir} from 'node:os';
+import {fileURLToPath} from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = dirname(here);
+const info = JSON.parse(await readFile(join(here,'package.json'),'utf8'));
+if (process.platform !== 'darwin' || process.arch !== 'arm64') throw Error('Use an Apple silicon Mac.');
+const tmp = await mkdtemp(join(tmpdir(),'pd-build-'));
+try {
+  const client = join(tmp,'client'), studio = join(tmp,'studio');
+  await mkdir(client);
+  const {devDependencies,...manifest} = info;
+  await writeFile(join(client,'package.json'),JSON.stringify(manifest));
+  for (const file of ['index.html','style.css','desktop.js','preload.cjs','main.cjs','host.cjs','dragon.svg'])
+    await copyFile(join(here,file),join(client,file));
+  // Pack just indexed public files. The host executes this fixed copy, never
+  // a launcher, Compose file or plugin supplied by a game or a renderer.
+  const files = execFileSync('git',['ls-files','-z','--','gam','compose.yaml','package*.json','angular.json',
+    '.dockerignore','Dockerfile','api','ui','workers','scripts','tests','tools/snapshots',
+    'desktop/bench','desktop/render.py'],{cwd:root,encoding:'utf8'}).split('\0').filter(Boolean);
+  for (const file of files) {
+    if (/(^|\/)(\.local|\.env[^/]*|node_modules|dist)(\/|$)/.test(file)) throw Error('Unexpected private file');
+    const output = join(studio,file);
+    await mkdir(dirname(output),{recursive:true});
+    await copyFile(join(root,file),output);
+  }
+  const iconset = join(tmp,'app.iconset');
+  await mkdir(iconset);
+  const dragon = (await readFile(join(client,'dragon.svg'),'utf8')).replace('<svg ', '<svg x="132" y="132" width="760" height="760" ');
+  const icon = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024">'+
+    '<rect x="50" y="50" width="924" height="924" fill="#20252c" rx="214"/>'+dragon+'</svg>');
+  for (const size of [16,32,128,256,512]) for (const scale of [1,2]) {
+    const name = 'icon_'+size+'x'+size+(scale===2?'@2x':'')+'.png';
+    await sharp(icon).resize(size*scale).png().toFile(join(iconset,name));
+  }
+  execFileSync('/usr/bin/iconutil',['-c','icns',iconset]);
+  const [out] = await packager({dir:client,out:join(here,'out'),overwrite:true,
+    electronVersion:devDependencies.electron,platform:'darwin',arch:'arm64',name:info.productName,
+    appBundleId:'com.aethercode.prop-dragon',icon:join(tmp,'app.icns'),prune:false,
+    asar:true,extraResource:[studio],extendInfo:{
+      NSCameraUsageDescription:'Perform uses camera recordings for local pose reference.',
+      NSMicrophoneUsageDescription:'Record a take in Sound Studio or add narration in Perform.'
+    }});
+  const app = join(out,info.productName+'.app');
+  for (const name of ['LICENSE','LICENSES.chromium.html'])
+    await copyFile(join(out,name),join(app,'Contents/Resources',name));
+  execFileSync('/usr/bin/codesign',['--force','--deep','--sign','-',app]);
+  execFileSync('/usr/bin/codesign',['--verify','--deep','--strict',app]);
+  console.log(app);
+} finally {
+  await rm(tmp,{recursive:true,force:true});
+}

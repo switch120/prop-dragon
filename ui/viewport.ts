@@ -1,0 +1,311 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { frame, inspectModel, playback, rigOverlay, poseStrip } from './model-preview';
+import { reviewModel, type Review } from './model-review';
+import { animatedGlb, type GuidedTrack } from './perform-export';
+export type { ModelInfo } from './model-preview';
+export type { Review } from './model-review';
+
+export async function renderAsset(host:HTMLElement, url:string, signal:AbortSignal) {
+  const manager = new THREE.LoadingManager();
+  manager.setURLModifier(resource => {
+    if (resource.startsWith('blob:') || resource.startsWith('data:')) return resource;
+    throw new Error('Only embedded resources are supported in the preview');
+  });
+  const response = await fetch(url,{signal});
+  if (!response.ok) throw new Error('Asset unavailable');
+  const data = await response.arrayBuffer();
+  signal.throwIfAborted();
+  const gltf = await new GLTFLoader(manager).parseAsync(data, '');
+  const model = inspectModel(gltf.scene, gltf.animations);
+  const {stats, parts, bounds} = model;
+  // Fade the studio grid with distance without tinting the asset.
+  parts.forEach(m=>{if ('fog' in m) m.fog=false;});
+  if (signal.aborted || !stats.meshes || bounds.isEmpty()) { model.dispose(); throw new Error('Empty model'); }
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(32,1,0.01,250);
+  let renderer: THREE.WebGLRenderer;
+  try { renderer = new THREE.WebGLRenderer({antialias:true,alpha:true}); }
+  catch (error) { model.dispose(); throw error; }
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.06;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const room = new RoomEnvironment();
+  const env = pmrem.fromScene(room,0.06);
+  room.dispose();
+  pmrem.dispose();
+  scene.environment = env.texture;
+  scene.environmentIntensity = 0.66;
+  const fill = new THREE.HemisphereLight(0xfff5ea,0xb8c0cd,1.1);
+  const rim = new THREE.DirectionalLight(0xb6e7ff,1.5);
+  rim.position.set(2,3,-3);
+  const key = new THREE.DirectionalLight(0xffdfc3,1.7);
+  key.position.set(4,7,5);
+  scene.add(fill,rim,key);
+
+  const size = bounds.getSize(new THREE.Vector3());
+  const center = bounds.getCenter(new THREE.Vector3());
+  const scale = 3.3 / Math.max(size.x,size.y,size.z,0.0001);
+  const group = new THREE.Group();
+  group.add(gltf.scene);
+  group.scale.setScalar(scale);
+  group.position.copy(center).multiplyScalar(-scale);
+  scene.add(group);
+  const floor = -size.y * scale * .5;
+  const grid = new THREE.GridHelper(40,80,0x69737a,0x59616c);
+  grid.material.transparent=true;
+  grid.material.opacity=.32;
+  grid.position.y=floor-.02;
+  scene.add(grid);
+  scene.fog = new THREE.FogExp2(0x20262e,.072);
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(5,4),
+    new THREE.ShaderMaterial({transparent:true,depthWrite:false,
+      vertexShader:'varying vec2 v; void main(){ v=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+      fragmentShader:'varying vec2 v; void main(){float d=distance(v,vec2(0.5));gl_FragColor=vec4(0.0,0.0,0.0,0.56*exp(-24.0*d*d));}'}));
+  shadow.rotation.x=-Math.PI/2;
+  shadow.position.y=floor-.01;
+  scene.add(shadow);
+  const controls = new OrbitControls(camera,renderer.domElement);
+  controls.enableDamping = false;
+  controls.minDistance=.3;
+  controls.maxDistance=45;
+  const animation = playback(gltf.scene,gltf.animations);
+  const rig = rigOverlay(model.joints,renderer.getPixelRatio());
+  scene.add(rig.overlay);
+  let dirty = true, alive = true;
+  let pane = host;
+  let autoFrame = true, currentView = 'perspective';
+  controls.addEventListener('start',()=>autoFrame=false);
+  const fit = () => {
+    // Reuse the measured box while resizing. Explicit view changes refit
+    // the current pose, including animated hands, weapons and root motion.
+    const distance = frame(camera, controls.target, bounds, currentView);
+    controls.maxDistance = Math.max(45, distance * 2);
+    controls.update();
+    dirty = true;
+  };
+  group.updateMatrixWorld(true);
+  bounds.applyMatrix4(group.matrixWorld);
+  const angle = (name:string) => {
+    currentView = name;
+    autoFrame = true;
+    group.updateMatrixWorld(true);
+    bounds.setFromObject(gltf.scene,true);
+    fit();
+  };
+  const resize = () => {
+    const w=pane.clientWidth, h=pane.clientHeight;
+    if (!w || !h) return;
+    camera.aspect=w/h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w,h);
+    if (autoFrame) fit();
+    dirty=true;
+  };
+  const observer = new ResizeObserver(resize);
+  observer.observe(host);
+  host.replaceChildren(renderer.domElement);
+  resize();
+  controls.addEventListener('change',()=>dirty=true);
+  // Camera navigation runs on the same canvas as orbit. Only consume keys
+  // while the user is actually focused on the flying camera.
+  const canvas=renderer.domElement,keys=new Set<string>();
+  canvas.tabIndex=0;
+  let flying=false, drag=-1, gridOn=true;
+  const move=new THREE.Vector3();
+  const flight=(enabled:boolean)=>{
+    flying=enabled;
+    controls.enabled=!enabled;
+    keys.clear();drag=-1;
+    grid.visible=gridOn&&!enabled;
+    shadow.visible=!enabled;
+    camera.near=enabled?.001:.01;
+    camera.fov=enabled?68:32;
+    camera.updateProjectionMatrix();
+    if(enabled){
+      autoFrame=false;
+      camera.rotation.reorder('YXZ');
+      camera.position.set(0,.52,1.7);
+      camera.lookAt(0,-.15,0);
+      canvas.focus({preventScroll:true});
+    }else angle('perspective');
+    dirty=true;
+  };
+  canvas.onkeydown=e=>{
+    if(!flying||!['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ShiftLeft','ShiftRight'].includes(e.code))return;
+    e.preventDefault();keys.add(e.code);
+  };
+  canvas.onkeyup=e=>keys.delete(e.code);
+  canvas.onblur=()=>{keys.clear();drag=-1;};
+  canvas.addEventListener('pointerdown',e=>{
+    if(!flying)return;
+    drag=e.pointerId;canvas.setPointerCapture(drag);canvas.focus();
+  });
+  canvas.onlostpointercapture=()=>drag=-1;
+  canvas.addEventListener('pointermove',e=>{
+    if(flying&&drag===e.pointerId&&e.buttons){
+      camera.rotation.y-=e.movementX*.004;
+      camera.rotation.x=THREE.MathUtils.clamp(camera.rotation.x+e.movementY*.004,-1.55,1.55);
+      dirty=true;
+    }
+  });
+  function travel(dt:number){
+    const k=(code:string)=>Number(keys.has('Key'+code));
+    move.set(k('D')-k('A'),0,k('S')-k('W')).applyQuaternion(camera.quaternion);
+    move.y+=k('E')-k('Q');
+    camera.position.addScaledVector(move.normalize(),dt*(keys.has('ShiftLeft')||keys.has('ShiftRight')?1.9:.45));
+    dirty=true;
+  }
+  let trial:{start:number;frames:number;finish:(n:number)=>void}|undefined;
+  let last = performance.now();
+  const draw = () => {
+    rig.update(group);
+    renderer.render(scene,camera);
+    dirty = false;
+  };
+  renderer.setAnimationLoop(now => {
+    if (!alive) return;
+    const advanced = pane === host && animation.advance(Math.min(0.1,(now-last)/1000));
+    if(flying&&pane===host&&keys.size)travel(Math.min(.08,(now-last)/1000));
+    if(trial){
+      dirty=true;
+      if(++trial.frames>=60||now-trial.start>=3000){
+        trial.finish(Math.round(trial.frames*1000/Math.max(1,now-trial.start)));trial=undefined;
+      }
+    }
+    last = now;
+    if (dirty || advanced) draw();
+  });
+  const dispose = () => {
+    if (!alive) return;
+    alive = false;
+    trial?.finish(0);trial=undefined;
+    signal.removeEventListener('abort',dispose);
+    renderer.setAnimationLoop(null);
+    observer.disconnect();
+    animation.dispose();
+    rig.dispose();
+    controls.dispose();
+    grid.dispose();
+    shadow.geometry.dispose(); shadow.material.dispose();
+    model.dispose(); env.dispose(); renderer.dispose();
+    renderer.domElement.remove();
+  };
+  signal.addEventListener('abort',dispose,{once:true});
+  return {
+    stats, angle, dispose,flight,
+    benchmark:()=>new Promise<number>(finish=>{
+      if(!alive||trial)return finish(0);
+      trial={start:performance.now(),frames:0,finish};
+    }),
+    textures:()=>{
+      const seen=new Set<THREE.Texture>();
+      const list:{src:string;label:string;size:string}[]=[];
+      for(const part of parts)for(const [key,tex] of Object.entries(part)){
+        if(!(tex instanceof THREE.Texture)||!tex.image||seen.has(tex)||list.length>=48)continue;
+        seen.add(tex);
+        const image=tex.image;
+        if(!image.width||!image.height)continue;
+        const c=document.createElement('canvas'),scale=Math.min(1,384/Math.max(image.width,image.height));
+        c.width=Math.max(1,image.width*scale);c.height=Math.max(1,image.height*scale);
+        try{
+          c.getContext('2d')!.drawImage(image,0,0,c.width,c.height);
+          list.push({src:c.toDataURL('image/png'),label:(part.name||'Material')+' · '+(key==='map'?'Base color':key.replace(/Map$/,'').replace(/^./,x=>x.toUpperCase())),size:image.width+' × '+image.height});
+        }catch{/* Unsupported GPU-only texture. */}
+      }
+      return list;
+    },
+    // Temporarily move the existing canvas into the performance workspace.
+    // Freeze the mixer at its current time and apply only reversible offsets.
+    beginPerformance(slot: HTMLElement) {
+      if (!alive || pane !== host) throw new Error('Preview unavailable');
+      const originals = new Map<THREE.Object3D, THREE.Quaternion>();
+      const visible = group.visible;
+      const axes = {x:new THREE.Vector3(1,0,0), y:new THREE.Vector3(0,1,0), z:new THREE.Vector3(0,0,1)};
+      const turn = new THREE.Quaternion();
+      const move = (destination: HTMLElement) => {
+        observer.disconnect();
+        pane = destination;
+        pane.appendChild(renderer.domElement);
+        observer.observe(pane);
+        resize();
+      };
+      group.visible = shadow.visible = true;
+      move(slot);
+      const restore = () => {
+        originals.forEach((q,node) => node.quaternion.copy(q));
+        dirty = true;
+      };
+      return {
+        exportGlb(tracks:GuidedTrack[], duration:number) {
+          if (!alive || pane !== slot) throw new Error('Preview unavailable');
+          return animatedGlb(data, tracks.filter(t=>t.keys.length>=2).map(track=>{
+            const joint=model.joints[track.index];
+            const base=originals.get(joint);
+            if(!base || track.index>=stats.bones)throw new Error('Missing joint');
+            const name=joint.userData['name'];
+            return {...track, node:gltf.parser.associations.get(joint)?.nodes,
+              name:typeof name==='string'?name:joint.name, base:base.toArray()};
+          }),duration);
+        },
+        pose(changes: {index:number; axis:'x'|'y'|'z'; degrees:number}[]) {
+          if (!alive || pane !== slot) return;
+          restore();
+          for (const {index,axis,degrees} of changes) {
+            const node = model.joints[index];
+            if (!node || index >= stats.bones || !Number.isFinite(degrees)) continue;
+            if (!originals.has(node)) originals.set(node,node.quaternion.clone());
+            node.quaternion.multiply(turn.setFromAxisAngle(axes[axis],THREE.MathUtils.degToRad(degrees)));
+          }
+        },
+        close() {
+          if (!alive || pane !== slot) return;
+          restore();
+          group.visible=visible;shadow.visible=visible&&!flying;
+          move(host);
+        },
+      };
+    },
+    review(): Review { return reviewModel(gltf.scene,gltf.animations); },
+    motion(jointIndex:number,clipIndex:number) {
+      return alive ? animation.motion(model.joints[jointIndex],clipIndex) : null;
+    },
+    sequence(index:number,posed:boolean,playing:boolean) {
+      return poseStrip(this,index,stats.clipDurations[index],posed,playing);
+    },
+    capture(): string {
+      if (!alive) throw new Error('Model preview closed');
+      // Read pixels in this render pass, without retaining a drawing buffer
+      // or advancing the clip during a posed comparison.
+      draw();
+      const canvas=renderer.domElement;
+      const ratio=1600/Math.max(canvas.width,canvas.height);
+      if(ratio>=1)return canvas.toDataURL('image/png');
+      const thumb=document.createElement('canvas');
+      thumb.width=Math.max(1,Math.round(canvas.width*ratio));
+      thumb.height=Math.max(1,Math.round(canvas.height*ratio));
+      const context=thumb.getContext('2d');
+      if(!context)throw new Error('Capture unavailable');
+      context.drawImage(canvas,0,0,thumb.width,thumb.height);
+      return thumb.toDataURL('image/png');
+    },
+    reset() { angle('perspective'); },
+    grid(value:boolean) { gridOn=value;grid.visible = value&&!flying; dirty = true; },
+    wire(value:boolean) {
+      parts.forEach(m => { if ('wireframe' in m) m.wireframe = value; });
+      dirty = true;
+    },
+    tint(index:number,color:string|null) { model.tint(index,color); dirty = true; },
+    skeleton(visible:boolean) { rig.skeleton(visible); dirty = true; },
+    highlightBone(index:number) { rig.highlightBone(index); dirty = true; },
+    mesh(visible:boolean) { group.visible = shadow.visible = visible; dirty = true; },
+    play(index:number,value:boolean) { animation.play(index,value); dirty = true; },
+    seek(index:number,seconds:number) { animation.seek(index,seconds); dirty = true; },
+    rest() { animation.rest(); dirty = true; },
+    speed: animation.speed,
+    time: animation.time,
+  };
+}

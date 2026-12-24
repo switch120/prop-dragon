@@ -1,0 +1,26 @@
+<dialog #sheet [class.embedded]="embedded()" (close)="dismiss.emit()" aria-label="Talk to Copper" (keydown)="$event.stopPropagation()">
+  <div class="head"><img src="dragon.svg" width="31" alt=""><div><b>Copper · {{topic()}}</b><small>{{asset().name}} @if(asset().tags?.length){ · {{asset().tags?.slice(0,4)?.join(' · ')}}}</small></div>@if(!embedded()){<button aria-label="Close conversation" (click)="sheet.close()">Close</button>}</div>
+  <div class="scroll" #log>
+    @if(asset().facts;as f){<small>{{f.triangles.toLocaleString()}} triangles · {{f.bones}} {{f.bones===1?'joint':'joints'}} · {{f.clips.length}} {{f.clips.length===1?'clip':'clips'}} · {{asset().uses.length}} direct {{asset().uses.length===1?'reference':'references'}}</small>}
+    <p>{{prompt()}}</p>
+    @if(topic()==='Optimize'){<button (click)="append('Prioritize frame time and memory. What should I measure first, and what changes would preserve the silhouette?')">Start with frame time</button>}
+    @for(turn of turns();track $index){<p class="mine">{{turn.question}}</p><b>Copper</b><p><gam-answer [text]="turn.reply"/></p>}
+    @for(c of clips();track c.url){<small>{{c.name}} · local preview</small><audio controls [src]="c.url"></audio><a download [href]="c.url">Save WAV</a>}
+  </div>
+  <div class="compose">
+    <div class="actions">
+      @if(topic()==='Add sound'){<button (click)="sound.open()">Record or import audio</button><gam-add-sound #sound [context]="true" (added)="takes($event)"/>}
+      @if(topic()==='Add animation'||topic()==='Add rigging'){
+        @if(viewer();as v){<button (click)="capture.open()">Use reference video</button>
+          <gam-perform #capture [compact]="true" [viewer]="v" [name]="asset().name" (referenceNotes)="append($event)"/>}
+        @else{<small>Video tools require a loaded 3D preview.</small>}
+      }
+      @if(topic()==='Optimize'&&asset().kind==='model'){<button class="send" [disabled]="busy()" (click)="brief()">Compare lower-poly versions →</button>}
+      @else if(asset().kind==='model'&&topic()!=='Add sound'){<button [disabled]="busy()||(!text()&&!turns().length)" (click)="brief()">Open in Blender review →</button>}
+    </div>
+    @if(error()){<small role="alert">{{error()}}</small>}
+    <textarea rows="3" aria-label="Message Copper" [disabled]="busy()" maxlength="1200" placeholder="Message Copper…" [value]="text()" (input)="text.set($any($event.target).value)" (keydown.control.enter)="send()" (keydown.meta.enter)="send()"></textarea>
+    <div class="actions"><small>{{provider()==='codex'?'Codex · ChatGPT plan':'OpenAI API'}} receives your message, asset context and relevant measurements. Local recordings stay here. Save takes before closing.</small>
+      <button class="send" [disabled]="busy()||!enabled()||!text().trim()" (click)="send()">{{busy()?'Working…':'Send'}}</button></div>
+  </div>
+</dialog>

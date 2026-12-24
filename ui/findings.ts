@@ -1,0 +1,40 @@
+export interface Asset {
+  id:string;name:string;path:string;kind:'model'|'sound'|'scene'|'procedural';
+  bytes:number;mtime:number;version?:string;uses:string[];aliases:string[];runtime?:string[];
+  facts?:{triangles:number;instances:number;textures:number;clips:string[];bones:number};
+  tags?:string[];
+}
+export type Priority='High'|'Medium'|'Low';
+export type Choice={priority?:Priority;ack?:string};
+export function findings(assets:Asset[],choices:Record<string,Choice>,demo=false){
+  const list:{a:Asset;key:string;title:string;evidence:string;tip:string;automatic:Priority;priority:Priority;hits:number;ack:boolean;stamp:string}[]=[];
+  if(demo)return list;
+  const generators=assets.filter(a=>a.kind==='procedural');
+  for(const a of assets){
+    const add=(id:string,title:string,evidence:string,tip:string,automatic:Priority,hits=1)=>{
+      const key=a.id+'-'+id,c=choices[key],stamp=JSON.stringify([a.version??a.mtime,evidence,hits]);
+      list.push({a,key,title,evidence,tip,automatic,priority:c?.priority??automatic,hits,ack:c?.ack===stamp,stamp});
+    };
+    if(!a.uses.length){
+      const possible=a.runtime?.length;
+      add('link',possible?'Check runtime link':'No direct link',possible?'Name matches '+a.runtime!.join(', '):'No literal reference or cue sheet entry.',
+        'Check dynamic loads, UIDs and intentional library sources before removing anything.',possible?'Low':'Medium',possible||1);
+    }
+    if(a.aliases.length)add('copies','Identical files',a.aliases.length+(a.aliases.length===1?' extra copy · ':' extra copies · ')+(a.aliases.length*a.bytes/1048576).toFixed(1)+' MiB',
+      'Compare import settings and redirect callers before consolidating.',a.bytes*a.aliases.length>32*1048576?'High':'Medium',a.aliases.length);
+    if(a.bytes>=16*1048576)add('size','Large source',(a.bytes/1048576).toFixed(1)+' MiB on disk',
+      'Inspect embedded images and import compression. Compare the exported size.',a.bytes>=48*1048576?'High':'Medium');
+    if(a.kind!=='model')continue;
+    const f=a.facts;
+    if(!f)add('unknown','Geometry unavailable','Could not read GLB mesh metadata.','Check the export and embedded resources.','Medium');
+    if(f&&f.triangles>100000)add('dense','Dense geometry',f.triangles.toLocaleString()+' triangles across '+f.instances.toLocaleString()+(f.instances===1?' mesh node':' mesh nodes'),
+      'Check visible instances and LODs. Benchmark before simplifying.',f.triangles>400000?'High':'Medium',f.instances);
+    if(f&&f.instances>=250)add('nodes','Many mesh instances',f.instances+' mesh nodes','Check instancing, culling and baking static regions.',f.instances>2000?'High':'Medium',f.instances);
+    const tokens=a.name.toLowerCase().split(/\W+/).filter(w=>w.length>=4&&!['model','mesh','main','base','test','scene'].includes(w));
+    const related=generators.filter(g=>g.uses.some(ref=>a.uses.includes(ref))&&tokens.some(word=>g.name.toLowerCase().split(/\W+/).includes(word)));
+    if(related.length)add('paths','Possible parallel geometry',related.map(g=>g.name).join(', ')+' shares a caller and name.',
+      'Compare procedural and authored versions. Check whether both actually run. Consider baking static geometry.','Medium',related.length);
+  }
+  const weight={High:0,Medium:1,Low:2};
+  return list.sort((a,b)=>weight[a.priority]-weight[b.priority]||b.hits-a.hits||b.a.bytes-a.a.bytes);
+}

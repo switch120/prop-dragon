@@ -1,0 +1,340 @@
+<div class="shell" [class.chat]="chatting()" [class.wide]="chatting()&&wide()" [class.studio]="separate()" [class.fold]="collapsed()&&!separate()" [class.copper-mode]="copper()" [class.full]="full()" [class.nopanel]="!panel()">
+  <header>
+    <div class="brand"><img src="dragon.svg" width="34" height="34" alt="">Prop Dragon</div>
+    <div class="switch">
+      <gam-icon name="folder"/>
+      @if(metrics()){
+        <span>{{metricProject()?.name || 'All projects'}}</span><gam-icon name="chevrons-up-down"/>
+        <select aria-label="Metrics scope" (change)="metricScope.set($any($event.target).value)">
+          <option value="" [selected]="!metricProject()">All projects</option>
+          @for(p of projects();track p.id){<option [value]="p.id" [selected]="p.id===metricProject()?.id">{{p.name}}</option>}
+        </select>
+      }@else{
+        <span>{{doc()?.name || 'Projects'}}</span><gam-icon name="chevrons-up-down"/>
+        <select aria-label="Project" [value]="project()" (change)="switchProject($any($event.target).value)">
+          @for(p of projects();track p.id){<option [value]="p.id" [selected]="p.id===project()">{{p.name}}</option>}
+        </select>
+      }
+    </div>
+    <span class="line"></span>
+    <div class="tag"><gam-icon name="lock-keyhole"/>Read-only</div>
+    <nav>
+      @for(tab of spaces;track tab.name){
+        <button [class.active]="space()===tab.name" [attr.aria-current]="space()===tab.name?'page':null" (click)="openSpace(tab.name)"><gam-icon [name]="tab.icon"/>{{tab.name}}</button>
+      }
+    </nav>
+    <div class="space"></div>
+    <div class="notifications">
+      <button class="bell" aria-label="Copper notifications" title="Copper notifications" [attr.aria-expanded]="alerts()" (click)="alerts.set(!alerts());poll()"><gam-icon name="bell"/>@if(unread().length){<em aria-live="polite">{{unread().length}}</em>}</button>
+      @if(alerts()){
+        <div class="activity scroll">
+          <div class="row"><h2>Copper activity</h2><span class="space"></span><button (click)="mark(inbox())">Mark all read</button></div>
+          @for(n of inbox();track n.key){
+            <button class="event" [class.fresh]="!seen().has(n.key)" [class.approval-due]="n.approval" (click)="follow(n)">
+              <b>{{n.name}}</b><small>{{n.at|date:'MMM d, HH:mm'}}</small>
+              <span>{{n.topic?n.topic+' · ':''}}{{n.message}}</span><small>{{projectNames().get(n.project)}}</small>
+            </button>
+          }@empty{<p>Replies and reviews will appear here.</p>}
+        </div>
+      }
+    </div>
+    <button class="status" aria-label="Local tools" title="Local tools" (click)="tools.showModal()"><span class="led" [class.off]="offline()||checks()<3"></span><span class="status-label">{{offline()?'Offline':checks()===3?'Local tools':'Preparing tools'}}</span> <gam-icon name="chevron-down"/></button>
+  </header>
+  @if(metrics()){
+    <gam-metrics [scope]="metricProject()?.id || ''" [label]="metricProject()?.name || 'All projects'" (selectProject)="metricScope.set($event)"/>
+  }@else if(performancePage()){
+    @for(id of [project()];track id){<gam-performance [project]="id" [assets]="assets()" (inspect)="inspect($event)" (optimize)="inspect($event.asset,$event.context)"/>}
+  }@else if(studio()){
+    @for(id of [project()];track id){
+      <sound-studio [project]="id" [items]="assets()" [initial]="key()"/>
+    }
+  }
+  @if(!separate()&&!full()&&collapsed()){<button class="unfold" title="Show library" aria-label="Show library" (click)="collapse()"><gam-icon name="search"/></button>}
+  <aside class="library">
+    <div class="pad">
+      <button class="project-chat" aria-label="Copper" [class.active]="copper()" (click)="openSpace('Copper')"><img src="dragon.svg" width="26" alt="">Copper<span class="space"></span><small>Project chat</small></button>
+      <div class="row"><h2>{{copper()?'Models':'Asset library'}}</h2><span class="count">{{visible().length}}</span><span class="space"></span>
+        <button aria-label="Collapse library" title="Collapse library" (click)="collapse()"><gam-icon name="chevron-left"/></button></div>
+      <label class="search"><gam-icon name="search"/><input #search type="search" [value]="query()" placeholder="Search assets, clips and tags" (input)="query.set(search.value);list.scrollTop=0" aria-label="Search assets"><kbd>/</kbd></label>
+      @if(!copper()){<div class="filters">@for(option of filters;track option.key){
+        <button [class.active]="filter()===option.key" [attr.aria-pressed]="filter()===option.key" (click)="chooseFilter(option.key)">{{option.name}}</button>
+      }</div>}
+      <div class="tagbar"><gam-icon name="list-filter"/>
+        <select aria-label="Filter by tag" (change)="tag($any($event.target).value);$any($event.target).selectedIndex=0">
+          <option value="" disabled selected>Filter by tag</option>
+          @for(t of tagOptions();track t){<option [value]="t">{{tagSet().includes(t)?'✓ ':''}}{{t}}</option>}
+        </select>
+        @if(tags();as state){
+          @if(state.error){<button [title]="state.error" (click)="refreshTags(true,true)">Retry tags</button>}
+          @else{<small>{{state.running?'Tagging '+state.count+'/'+assets().length:state.enabled?'Copper tags':'Local tags'}}</small>}
+        }
+      </div>
+      @if(tagSet().length){<div class="chips filterSet">@for(t of tagSet();track t){<button (click)="tag(t)">{{t}} ×</button>}<button (click)="tagSet.set([])">Clear</button></div>}
+      @if(!copper()&&filter()==='scene'){<small class="explain">Godot scene files assemble nodes and resources. Select one to inspect its links.</small>}
+      @if(!copper()&&filter()==='procedural'){<small class="explain">These scripts create meshes at runtime. Prop Dragon reads their references without executing them.</small>}
+      @if(!copper()&&filter()==='map'){<small class="explain">Explore GLB environments with Free fly. Register any model as a map from its inspector.</small>}
+    </div>
+    <div class="scroll assets" #list>
+      @for(item of visible();track item.id){
+        <div class="asset split-row" [class.model-row]="item.kind==='model'" [class.chosen]="item.id===key()" [title]="item.path">
+          <div [class]="'thumb '+item.kind">
+            @if(demo() && item.id!=='power'){
+              <img [src]="'/api/projects/workshop/assets/'+item.id+'/'+(item.id==='rig'?'preview':'file')+'?v='+item.mtime" alt="">
+            }@else if(item.kind==='model'){
+              @for(src of ['/api/projects/'+project()+'/assets/'+item.id+'/thumbnail?v='+(item.version??item.mtime)];track src){
+                <gam-model-thumb [src]="src" [scrollRoot]="list"/>
+              }
+            }@else if(item.kind==='sound'){<gam-wave [cue]="item" [project]="project()" (beforePlay)="player?.nativeElement?.pause()"/>}
+            @else{<gam-icon [name]="icons[item.kind]"/>}
+          </div>
+          <div class="asset-label"><button class="name row-choice" [attr.aria-pressed]="item.id===key()" (click)="copper()?inspect(item):select(item)"><b>{{item.name}}</b><small>{{labels[item.kind]}} · {{size(item.bytes)}}</small></button>
+            <div class="chips">@for(t of item.tags?.slice(0,3);track t){<button [class.on]="tagSet().includes(t)" (click)="tag(t)">{{t}}</button>}</div>
+          </div>
+          @if(item.id===key()){<span class="dot"></span>}
+        </div>
+      }@empty{
+        <div class="empty">{{!doc()?.revision?'Indexing…':assets().length?'No matching assets':'No supported assets yet'}}</div>
+      }
+    </div>
+    <div class="lib-base">{{visible().length}} of {{copper()?models().length:assets().length}} {{copper()?'models':'assets'}} <span class="space"></span><button (click)="help.showModal()"><gam-icon name="folder"/> Add project</button></div>
+  </aside>
+  @if(copper()&&doc()?.revision){
+    @for(id of [project()];track id){
+      <gam-thread [name]="doc()?.name||''" [project]="id" [models]="models()" [last]="selected()" (visit)="visit($event)"/>
+    }
+  }
+  <main>
+    <div class="bar">
+      @if(selected();as a){
+        <gam-icon [name]="icons[a.kind]"/><h1>{{a.name}}</h1><span class="format">{{a.path.split('.').pop()}}</span>
+      }
+      <div class="space"></div>
+      @if(selected()&&!full()){
+        <div class="split-ask">
+          <button class="ask-copper" aria-label="Ask Copper" (click)="ask('Discuss')"><img src="dragon.svg" alt="" width="20" height="20"><span>Ask Copper</span></button>
+          <button aria-label="Copper actions" [attr.aria-expanded]="menu()" (click)="menu.set(!menu())"><gam-icon name="chevron-down"/></button>
+          @if(menu()){
+            <div class="menu">
+              <button (click)="ask('Optimize')">Optimize</button>
+              @if(art()){
+                <button (click)="edit()">Edit in Blender</button>
+                <button (click)="ask('Add animation')">Add animation</button>
+                <button (click)="ask('Add rigging')">Add rigging</button>
+              }
+              <button (click)="ask('Add sound')">Add sound</button>
+            </div>
+          }
+        </div>
+      }
+      @if(!full()){<button class="icon" (click)="panel.set(!panel())" [attr.aria-pressed]="panel()" title="Toggle inspector" aria-label="Toggle inspector"><gam-icon name="panel-right"/></button>}
+      <button class="icon" [attr.aria-label]="full()?'Exit focus':'Focus preview'" [title]="full()?'Exit focus':'Focus preview'" (click)="full.set(!full())"><gam-icon [name]="full()?'shrink':'expand'"/></button>
+    </div>
+    @if(offline() || stale()){<div class="warn">Connection or scan failed. Showing the last available catalog.</div>}
+    <div class="viewport">
+      <div #surface class="surface" [hidden]="still() || selected()?.kind!=='model'" aria-label="Orbit the 3D model"></div>
+      @if(!metrics() && selected();as a){
+        @if(a.kind==='model'){
+          @if(loading()){<div class="waiting">Loading geometry…</div>}
+          @if((still() || modelError()) && demo()){
+            <img class="flat" [alt]="'Blender preview of Beacon · '+renderView()" [src]="'/api/projects/workshop/assets/rig/'+renderView()+'?v='+a.mtime">
+          }@else if(modelError()){
+            <div class="placeholder"><gam-icon name="box"/><h2>Preview unavailable</h2><p>This file could not be opened in the 3D viewer.</p></div>
+          }
+          @if(!loading() && (!modelError()||demo())){
+            <div class="floater">
+              @if(!still()&&viewer()){
+                <button [class.active]="flight()" (click)="fly(!flight())"><gam-icon name="move-3d"/>{{flight()?'Orbit':'Free fly'}}</button>
+              }
+              @if(demo()&&!flight()){
+                @if(!modelError()){<button [class.active]="!still()" (click)="still.set(false)"><gam-icon name="box"/>3D</button>}
+                <button [class.active]="still()||modelError()" (click)="showRender()"><gam-icon name="image"/>Render</button>
+              }
+              @if((still()||modelError()) && report().blender?.native_verified){
+                <select aria-label="Render angle" [value]="renderView()" (change)="renderView.set($any($event.target).value)">
+                  <option value="preview">Perspective</option><option value="front">Front</option><option value="side">Side</option><option value="back">Back</option>
+                </select>
+              }
+              @if(!still() && !modelError()&&!flight()){
+                <select aria-label="Camera angle" [value]="camera()" (change)="angle($any($event.target).value)">
+                  <option value="perspective">Perspective</option>
+                  @for(name of ['Front','Left','Right','Back','Top'];track name){<option [value]="name.toLowerCase()">{{name}}</option>}
+                </select>
+                <button aria-label="Wireframe" title="Wireframe" [attr.aria-pressed]="wire()" [class.active]="wire()" (click)="toggleWire()"><gam-icon name="waypoints"/></button>
+                <button aria-label="Floor grid" title="Floor grid" [attr.aria-pressed]="grid()" [class.active]="grid()" (click)="toggleGrid()"><gam-icon name="grid-3x3"/></button>
+                <button aria-label="Reset view" title="Reset view" (click)="angle('perspective')"><gam-icon name="rotate-ccw"/></button>
+              }
+            </div>
+          }
+          @if(!still() && info();as meta){
+            <div class="hint"><gam-icon name="mouse"/> @if(flight()){Drag to look · Inverted Y · WASD · Q/E down/up · Shift fast · Esc exit}@else{Drag to orbit <i></i> Scroll to zoom}</div>
+          }
+        }@else if(a.kind==='sound'&&!studio()){
+          <div class="soundcard">
+            <div class="waveform">@for(val of waveform();track $index){<i [style.height.%]="val"></i>}@empty{<gam-icon name="audio-lines"/>}</div>
+            <audio #player controls (play)="preview.transport.stop()" [src]="source()" preload="metadata"></audio>
+            <button class="to-studio" (click)="openSpace('Sound Studio')"><gam-icon name="audio-lines"/>Find alternatives in Sound Studio</button>
+          </div>
+        }@else if(a.kind==='scene' && demo()){
+          <img class="flat radio" [src]="source()" alt="Field radio rendered by Godot">
+        }@else{
+          <div class="placeholder"><gam-icon [name]="icons[a.kind]"/><h2>{{a.name}}</h2><p>{{a.kind==='scene'?'Godot scene':'Script-built geometry'}} · Source references</p>
+            <div class="uselist scroll">@for(file of a.uses;track file){<div><gam-icon name="file-code"/>{{file}}</div>}@empty{<p>No direct references found</p>}</div>
+          </div>
+        }
+      }@else{<div class="placeholder"><gam-icon name="boxes"/><h2>{{offline()?'Unable to connect':!doc()?.revision?'Indexing project':art()?'No GLB models found':demo()?'Preparing the workshop':'Library empty'}}</h2></div>}
+    </div>
+    @if(art() && duration()>0 && !still()){
+      <div class="timeline">
+        <input type="range" aria-label="Animation time" min="0" [max]="duration()" step="any" [value]="elapsed()" (input)="seek(+$any($event.target).value)">
+        <span>{{elapsed()|number:'1.2-2'}} / {{duration()|number:'1.2-2'}} s</span>
+      </div>
+    }
+    <div class="bottom">
+      @if(selected();as a){
+        @if(a.kind==='model' && info()?.clips?.length && !still()){
+          <button class="play" [attr.aria-label]="playing()?'Pause':'Play animation'" (click)="playback()"><gam-icon [name]="playing()?'pause':'play'"/></button>
+          <div class="selection"><select aria-label="Animation" [value]="clip()" (change)="playback(+$any($event.target).value,true)">
+            @for(c of info()?.clips;track $index){<option [value]="$index">{{c}}</option>}
+          </select><gam-icon name="chevron-down"/></div>
+          @if(art()){
+            <select class="speed" aria-label="Playback speed" [value]="speed()" (change)="rate(+$any($event.target).value)">
+              @for(n of [0.25,0.5,1,1.5,2];track n){<option [value]="n" [selected]="n===speed()">{{n}}×</option>}
+            </select>
+          }
+        }@else{<gam-icon [name]="icons[a.kind]"/>{{a.kind==='model' && demo() && (still()||modelError())?'Blender render':labels[a.kind]}}}
+        <div class="space"></div>
+        <span class="mono">{{fileName(a.path)}}</span>
+      }
+    </div>
+  </main>
+  <aside class="inspector scroll" #inspector>
+    @if(art()){
+      <div class="model-tabs">@for(m of modes;track m){<button [attr.aria-label]="m==='Copper'?'Model Copper chat':null" [class.on]="mode()===m" (click)="mode.set(m);wide.set(false);still.set(false)">{{m==='Modeling'?'Model':m}}</button>}</div>
+    }@else{<div class="inspect-title"><gam-icon name="list-filter"/><h2>Inspector</h2></div>}
+    @if(art()&&mode()==='Copper'){
+      <div class="chat-controls">
+        <select aria-label="Copper topic" (change)="changeTopic($any($event.target).value)">
+          @for(t of subjects;track t){<option [value]="t" [selected]="t===subject()">{{t==='Review'?'Blender review':t}}</option>}
+        </select>
+        <span class="space"></span><button (click)="openSpace('Copper')">Project chat</button>
+        <button [attr.aria-label]="wide()?'Show model':'Expand'" (click)="wide.set(!wide())"><gam-icon [name]="wide()?'shrink':'expand'"/>{{wide()?'Show model':'Expand'}}</button>
+      </div>
+      @if(selected();as a){
+        @for(identity of [project()+'/'+a.id+'/'+(a.version??a.mtime)+'/'+subject()+'/'+runId()];track identity){
+          @if(subject()==='Review'){
+            <gam-copper [initial]="brief()" [initialRun]="runId()" [asset]="a" [project]="project()"/>
+          }@else{
+            <gam-guide [embedded]="true" [evidence]="evidence()" [topic]="guideTopic()" [asset]="a" [viewer]="viewer()" [project]="project()" (draft)="edit($event)"/>
+          }
+        }
+      }
+    }@else if(selected();as a){
+      @if(a.tags?.length){<section class="chips">@for(t of a.tags;track t){<button [class.on]="tagSet().includes(t)" (click)="tag(t)">{{t}}</button>}</section>}
+      @if(art() && a.kind==='model'){
+        <section class="quick">
+          @if(!(info()?.bones||a.facts?.bones)){<button (click)="ask('Add rigging')">+ Add rigging</button>}
+          @if(!(info()?.clips?.length||a.facts?.clips?.length)){<button (click)="ask('Add animation')">+ Add animation</button>}
+          <button (click)="ask('Add sound')">+ Add sound</button>
+          <button (click)="edit()">Blender review →</button>
+          @if(viewer()){<button (click)="measure()" [disabled]="perf()==='Measuring…'">Benchmark</button>}
+          @if(perf()){<small>{{perf()}} · 60 frames or 3 seconds</small>}
+        </section>
+        @if(demo() && report().blender?.native_verified){
+          <section class="native">
+            <a href="/api/projects/workshop/assets/rig/source" download="Beacon.blend"><gam-icon name="box"/>Download Beacon.blend</a>
+            @if(still()||modelError()){<p>Blender renders show the reimported model. Switch to 3D to work with the preview.</p>}
+          </section>
+        }
+        @if(viewer();as v){
+          @for(active of [v];track active){
+            @if(!still()&&!flight() && (mode()==='Animation'||mode()==='Rigging')){
+              <gam-perform [viewer]="active" [name]="a.name"/>
+            }
+            @if(mode()==='Textures'){
+              <section><h3>Embedded textures</h3>
+                @for(t of textures();track $index){<figure><img [src]="t.src" [alt]="t.label"><figcaption>{{t.label}} · {{t.size}}</figcaption></figure>}
+                @empty{<p>No previewable textures in this model.</p>}
+              </section>
+            }
+            <art-tools [hidden]="still()||mode()==='Textures'" [viewer]="active" [mode]="mode()" [source]="a" [project]="project()" [clip]="clip()" [posed]="posed()" [playing]="playing()" (rest)="rest()"/>
+          }
+        }
+      }
+      @if(a.kind==='model'){
+        <section class="quick">
+          <button (click)="markMap(a)">{{a.tags?.includes('Map')?'Remove from Maps':'Register as map'}}</button>
+        </section>
+      }
+      @if(a.kind==='scene'||a.kind==='procedural'){
+        <section><h3>{{a.kind==='scene'?'Godot scene':'Geometry script'}}</h3>
+          <p>{{a.kind==='scene'?'A saved node hierarchy with resource references.':'Creates geometry while the game runs. Static scanning cannot reconstruct that geometry.'}}</p>
+          <div class="quick">@for(child of dependencies();track child.id){<button (click)="inspect(child)">{{child.name}} →</button>}@empty{<small>No directly linked assets in this catalog.</small>}</div>
+        </section>
+      }
+      <section>
+        <h3>Source</h3>
+        <div class="filepath"><span>{{demo()?a.path:'res://'+a.path}}</span>
+          @if(!demo()){<button class="icon" title="Copy resource path" aria-label="Copy resource path" (click)="copy(a.path)"><gam-icon [name]="copied()?'check':'copy'"/></button>}
+        </div>
+        <dl><dt>Type</dt><dd>{{labels[a.kind]}}</dd><dt>Size</dt><dd>{{size(a.bytes)}}</dd>
+        @if(demo()){<dt>Created with</dt><dd>{{a.kind==='model'?'Blender':a.kind==='sound'?'Python · FFmpeg':'Godot'}}</dd>}
+        </dl>
+      </section>
+      @if(info();as meta){
+        <section><h3>Geometry</h3>
+          <dl><dt>Meshes</dt><dd>{{meta.meshes|number}}</dd><dt>Triangles</dt><dd>{{meta.triangles|number:'1.0-0'}}</dd><dt>Materials</dt><dd>{{meta.materials|number}}</dd></dl>
+        </section>
+        <section><h3>Rig &amp; animation</h3>
+          <dl><dt>Bones</dt><dd>{{meta.bones}}</dd><dt>Clips</dt><dd>{{meta.clips.length}}</dd>
+          @if(demo()){<dt>Attachment</dt><dd>{{report().blender?.socket}}</dd>}</dl>
+        </section>
+      }
+      @if(demo()){
+        @if(a.kind==='sound' && report().audio;as audio){
+          <section><h3>Recording</h3><dl><dt>Duration</dt><dd>{{audio.duration}} s</dd><dt>Sample rate</dt><dd>{{audio.rate/1000}} kHz</dd><dt>Channels</dt><dd>{{audio.channels}}</dd></dl></section>
+        }
+        @if(a.kind==='scene' && report().godot;as godot){
+          <section><h3>Capture</h3><dl><dt>Resolution</dt><dd>{{godot.width}} × {{godot.height}}</dd><dt>Driver</dt><dd>{{godot.driver}}</dd><dt>Time</dt><dd>{{godot.render_ms | number:'1.0-0'}} ms</dd></dl></section>
+        }
+        <section class="result"><div class="row"><gam-icon name="circle-check"/>{{a.kind==='model'?'Rig verified':a.kind==='sound'?'Audio verified':'Scene rendered'}}</div>
+          <p>{{a.kind==='model'?'The model kept its bones, texture, socket and animation after export and reimport.':a.kind==='sound'?'The FLAC round trip preserved the original waveform.':'The software renderer produced a complete frame in an isolated Godot project.'}}</p></section>
+      }@else{
+        <section><h3>Referenced by · {{a.uses.length}}</h3><div class="uselist">@for(file of a.uses;track file){<div><gam-icon name="file-code"/>{{file}}</div>}@empty{<p>No direct references found. Dynamic uses may exist.</p>}</div></section>
+        @if(a.runtime?.length){<section><h3>Possible runtime matches</h3><div class="uselist">@for(path of a.runtime;track path){<div>{{path}}</div>}</div></section>}
+        @if(a.aliases.length){<section><h3>Identical files</h3><div class="uselist">@for(path of a.aliases;track path){<div>{{path}}</div>}</div></section>}
+      }
+    }
+  </aside>
+  <footer>
+    @if(preview.state();as listening){
+      <div class="audition-status" role="group" aria-label="List audition">
+        <button class="stop" title="Stop audition (Esc)" aria-label="Stop audition" (click)="preview.transport.stop()"></button>
+        <strong>{{listening.title}}</strong>
+        @if(listening.error){ {{listening.error}} }
+        @else if(listening.duration){ {{listening.elapsed|number:'1.2-2'}} / {{listening.duration|number:'1.2-2'}} s }
+        @else { Loading… }
+      </div>
+    }@else{<gam-icon name="database"/>{{offline()?'Disconnected':stale()?'Scan failed':!doc()?.revision?'Scanning':'Catalog synced'}}}
+    <span class="space"></span>@if(metrics()){Estimates in USD <i></i> UTC reporting periods}
+    @else{@if(doc()?.version){Godot {{doc()?.version}} <i></i>}{{demo()?'Sample project':doc()?.renderer}}}
+  </footer>
+</div>
+<dialog #tools><div class="row"><h2>Local tools</h2><div class="space"></div><button class="icon" aria-label="Close" (click)="tools.close()"><gam-icon name="x"/></button></div>
+  <p>Checks from the sample project on this host.</p>
+  @if(report();as r){
+    <div class="tool"><gam-icon name="box"/><div><b>Blender {{r.blender?.version}}</b><small>{{r.blender?.verified?'Rig and texture round trip verified':'Waiting for conversion'}}</small></div></div>
+    <div class="tool"><gam-icon name="clapperboard"/><div><b>Godot {{r.godot?.version}}</b><small>{{r.godot?.adapter || 'Waiting for preview'}}</small></div></div>
+    <div class="tool"><gam-icon name="audio-lines"/><div><b>FFmpeg {{r.audio?.version}}</b><small>{{r.audio?.verified?'Lossless round trip verified':'Waiting for audio'}}</small></div></div>
+  }
+</dialog>
+<dialog #help><div class="row"><h2>Add a project</h2><div class="space"></div><button class="icon" aria-label="Close" (click)="help.close()"><gam-icon name="x"/></button></div>
+  <p>For the Desktop studio, choose <b>File → Desktop &amp; Benchmarks</b> and click <b>Add project</b>.</p>
+  <p>For the command-line studio, register the folder containing <code>project.godot</code> from the asset manager directory on the Docker host.</p>
+  <pre>./gam add "/path/to/game"
+./gam up</pre>
+  <p>The library opens the folder read-only. No game scripts run during indexing.</p>
+</dialog>
+
+@if(topic();as t){@if(selected();as a){
+  <gam-guide [evidence]="evidence()" [topic]="t" [asset]="a" [viewer]="viewer()" [project]="project()" (draft)="edit($event)" (dismiss)="topic.set(null)"/>
+}}
