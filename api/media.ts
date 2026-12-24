@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { open, realpath } from 'node:fs/promises';
+import {jobs,samples} from './paths';
+import { open, realpath, lstat } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import type { Request, Response } from 'express';
@@ -15,8 +16,8 @@ const types = new Map(Object.entries({
 export async function assetFile(root: string, rel: string) {
   const file = resolve(root, rel);
   // Only a generated sample or an approved, isolated draft, never a game source.
-  const native = (root === '/samples' && rel === 'rig.blend') ||
-    (/^\/jobs\/[0-9a-f-]{36}\/take-[1-3]$/.test(root) && rel === 'model.blend');
+  const native = (root === samples && rel === 'rig.blend') ||
+    (root.startsWith(jobs+'/') && /^[0-9a-f-]{36}\/take-[1-3]$/.test(root.slice(jobs.length+1)) && rel === 'model.blend');
   const type = native ?
     'application/octet-stream' : types.get(extname(file).toLowerCase());
   if (!type || !file.startsWith(root + sep) || await realpath(file) !== file)
@@ -25,7 +26,9 @@ export async function assetFile(root: string, rel: string) {
   try {
     // Check the already opened inode as well, in case a parent changed during open.
     const info = await fd.stat();
-    if (!info.isFile() || !info.size || info.size > maxMedia || await realpath('/proc/self/fd/' + fd.fd) !== file)
+    const actual=process.platform==='linux'?await realpath('/proc/self/fd/'+fd.fd):await realpath(file);
+    const current=await lstat(file);
+    if (current.dev!==info.dev || current.ino!==info.ino || !info.isFile() || !info.size || info.size > maxMedia || actual !== file)
       throw new Error('Invalid media file');
     return {fd, type, size:info.size};
   } catch (e) {

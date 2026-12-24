@@ -15,7 +15,7 @@ test('audio ranges include bounded, open and suffix requests',()=>{
 });
 
 test('media is restricted to approved regular files',async (t)=>{
-  const root=await fs.mkdtemp('/tmp/media-');
+  const root=await fs.realpath(await fs.mkdtemp('/tmp/media-'));
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
   await fs.mkdir(root+'/game');
   await fs.writeFile(root+'/test.wav','another project');
@@ -33,7 +33,7 @@ test('media is restricted to approved regular files',async (t)=>{
 });
 
 test('a changed artifact cannot be downloaded using its previous digest',async t=>{
-  const root=await fs.mkdtemp('/tmp/changed-');
+  const root=await fs.realpath(await fs.mkdtemp('/tmp/changed-'));
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
   await fs.writeFile(root+'/model.glb','unexpected');
   const {serveMedia}=require('../dist/api/media');
@@ -41,7 +41,7 @@ test('a changed artifact cannot be downloaded using its previous digest',async t
 });
 
 test('report exposes incomplete workers as pending',async t=>{
-  const root=await fs.mkdtemp('/tmp/workers-');
+  const root=await fs.realpath(await fs.mkdtemp('/tmp/workers-'));
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
   await fs.writeFile(root+'/audio.json','{"verified":true}');
   await fs.writeFile(root+'/godot.json','{');
@@ -49,7 +49,7 @@ test('report exposes incomplete workers as pending',async t=>{
 });
 
 test('a replaced file cannot exceed the media limit between catalog polls', async t => {
-  const root = await fs.mkdtemp('/tmp/media-');
+  const root = await fs.realpath(await fs.mkdtemp('/tmp/media-'));
   t.after(() => fs.rm(root, {recursive:true, force:true}));
   await fs.writeFile(root+'/project.godot', '[application]');
   await fs.writeFile(root+'/mesh.glb', 'model');

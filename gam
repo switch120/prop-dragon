@@ -10,7 +10,8 @@ import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
-STATE = Path(os.environ.get('GAM_DESKTOP_STATE', HERE / '.local')).resolve()
+NATIVE = os.environ.get('PD_NATIVE_HOME')
+STATE = Path(NATIVE or os.environ.get('GAM_DESKTOP_STATE', HERE / '.local')).resolve()
 CONFIG = STATE / 'projects.json'
 PINS = STATE / 'pinned.json'
 ENV = STATE / 'compose.env'
@@ -80,7 +81,12 @@ def main():
         # Keep status read-only, even before the first installation.
         os.execve(sys.executable, [sys.executable, '-I', '-B',
                   str(HERE / 'scripts/rotate-key.py'), args.command], os.environ)
-    projects = setup()
+    if NATIVE:
+        if args.command not in ('stage-lod', 'listen-lod', 'undo-lod', 'list'):
+            raise SystemExit('Use the Desktop window to manage this installation')
+        projects = json.loads(CONFIG.read_text())
+    else:
+        projects = setup()
     pins = set(json.loads(PINS.read_text())) & projects.keys() if PINS.exists() else set()
     if args.command == 'add':
         for folder in args.project:
@@ -107,6 +113,12 @@ def main():
             print(key, root, '[pinned]' if key in pins else '')
         return
     os.chdir(HERE)
+    if NATIVE:
+        sys.path.insert(0, str(HERE / 'scripts'))
+        import lod_host
+        lod_host.run(args.command, args.package if args.command == 'stage-lod' else args.digest,
+                     projects, STATE, None)
+        return
     compose = ['docker', 'compose', '--env-file', str(ENV), '-f', 'compose.yaml']
     changes = ('add', 'forget', 'pin', 'unpin')
     if args.command in changes or args.command in ('up', 'refresh') or not OVERRIDE.exists():

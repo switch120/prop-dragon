@@ -1,3 +1,4 @@
+import {gameRoot,desktop} from './paths';
 import 'reflect-metadata';
 import {LibraryController} from './library';
 import { Controller, Get, Header, Module, NotFoundException, Param, Query, Req, Res } from '@nestjs/common';
@@ -78,7 +79,7 @@ class Api {
       }
     }
     if (p.mode !== 'file' || item.kind === 'procedural') throw new NotFoundException();
-    return serveMedia(p.project === 'workshop' ? sampleRoot : '/games/' + p.project,item.path,req,res);
+    return serveMedia(p.project === 'workshop' ? sampleRoot : gameRoot(p.project),item.path,req,res);
   }
 }
 
@@ -89,6 +90,7 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {bodyParser:false});
   app.disable('x-powered-by');
   app.use((req:Request,res:Response,next:NextFunction) => {
+    if(desktop&&(!process.env.PD_SESSION||req.headers['x-desktop-session']!==process.env.PD_SESSION))return res.status(403).end();
     const host = req.headers.host || '';
     if (!/^(localhost|127\.0\.0\.1)(:\d{1,5})?$/i.test(host) ||
         req.headers['sec-fetch-site'] === 'cross-site' || (req.headers.origin && req.headers.origin !== 'http://'+host)) {
@@ -109,6 +111,7 @@ async function bootstrap() {
   app.useBodyParser('json',{limit:'8kb'});
   app.useStaticAssets(join(__dirname,'../web/browser'),{dotfiles:'deny'});
   app.enableShutdownHooks();
-  await app.listen(8080,'0.0.0.0');
+  await app.listen(desktop?Number(process.env.PD_PORT):8080,desktop?'127.0.0.1':'0.0.0.0');
+  if(desktop)process.send?.('ready');
 }
 void bootstrap();

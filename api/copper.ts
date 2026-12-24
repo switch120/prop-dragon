@@ -1,3 +1,4 @@
+import {gameRoot,desktop,jobs} from './paths';
 import {BadRequestException, Body, Injectable, ConflictException, Controller, Get, NotFoundException, OnApplicationShutdown, OnModuleInit, Param, Post, Query, Req, Res} from '@nestjs/common';
 import type {Request,Response} from 'express';
 import {Pool} from 'pg';
@@ -27,7 +28,7 @@ type Job=Scope&z.infer<typeof request>&{
   lod?:Lod;baseline?:Profile;digest:string;uses:string[];attempts:Draft[];hasOriginal:boolean;
 };
 const ready=(take?:Draft):take is Draft=>!!(take?.accepted&&take.safe&&take.review.decision==='ready');
-const root='/jobs';
+const root=jobs;
 const hash=(data:Buffer)=>createHash('sha256').update(data).digest('hex');
 const readInput=<T>(schema:z.ZodType<T>,body:unknown)=>{
   const parsed=schema.safeParse(body);
@@ -79,7 +80,7 @@ export class Copper implements OnModuleInit,OnApplicationShutdown {
   private async source(scope:Scope,version:string){
     const asset=this.asset(scope);
     if(String(asset.version??asset.mtime)!==version)throw new ConflictException('The model changed. Reopen the latest version.');
-    const {fd,size}=await assetFile(scope.project==='workshop'?sampleRoot:'/games/'+scope.project,asset.path)
+    const {fd,size}=await assetFile(scope.project==='workshop'?sampleRoot:gameRoot(scope.project),asset.path)
       .catch(()=>{throw new ConflictException('Cannot reopen the source safely.');});
     try{
       if(size>64*1024*1024)throw new CopperError('Use a GLB under 64 MiB for a Copper draft.');
@@ -189,7 +190,7 @@ export class Copper implements OnModuleInit,OnApplicationShutdown {
     try{
       const context={topic:'Optimize',asset:job.assetName,
         question:'Recommend the best practical Godot LOD setup for this model in 120 words or fewer. Use the measured fastest per band as a starting point. Consider p95, small differences, extra memory, visual compromises and implementation complexity. Give a concrete choice at each distance. Distinguish auto bias 1 on the original from the custom-only selector. The sampled widths are not measured switch points. Flag limits and the next validation. No table. No approvals or game changes.',
-        scope:'One imported mesh, synchronized software-rendered frames, milliseconds. No gameplay or GPU FPS measurements.',
+        scope:desktop?'One imported mesh, synchronized native Mac GPU frames, milliseconds. No gameplay or target-device FPS measurements.':'One imported mesh, synchronized software-rendered frames, milliseconds. No gameplay or GPU FPS measurements.',
         godot:{adapter:lod.result.adapter,frames:lod.result.frames,baselineBias:lod.bias,rows},
         linkedCopies:proposal.hints.some(h=>h.shared),
         reviews:job.attempts.map(t=>({level:t.idea.title,visual:t.review.critique.slice(0,480),
@@ -208,7 +209,7 @@ export class Copper implements OnModuleInit,OnApplicationShutdown {
   async script(p:Scope&{id:string},res:Response){
     const job=await this.find(p,p.id);
     if(!offer(job,this.asset(p))||job.lod?.status!=='done')throw new NotFoundException();
-    return res.download('/srv/app/lod.gd','copper_lod.gd');
+    return res.download(desktop?join(process.cwd(),'workers/godot/lod.gd'):'/srv/app/lod.gd','copper_lod.gd');
   }
 
   cancel(p:Scope&{id:string}){

@@ -1,3 +1,5 @@
+import {desktop} from './paths';
+import {nativeBlender} from './native';
 import {createHash} from 'node:crypto';
 import {mkdir,readFile,stat,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -37,16 +39,17 @@ export class OfflineBlender implements BlenderExecutor {
       if(task.comparison)await writeFile(join(folder,'comparison'),'',{flag:'wx'});
       if(edits.length)await writeFile(join(folder,'recipe.json'),JSON.stringify({edits}),{flag:'wx'});
       signal.throwIfAborted();
-      await writeFile(join(folder,'pending'),'',{flag:'wx'});
+      if(desktop)await nativeBlender(folder,scope.pass,signal);
+      else await writeFile(join(folder,'pending'),'',{flag:'wx'});
       while(Date.now()<deadline){
-        await sleep(800,undefined,{signal});
+        if(!desktop)await sleep(800,undefined,{signal});
         const failure=await readFile(join(folder,'failure'),'utf8').catch(()=>null);
         if(failure!==null){
           if(Object.hasOwn(reasons,failure))throw new RevisionNeeded(reasons[failure]);
           throw new CopperError('Blender could not import or render this GLB safely.');
         }
         const txt=await readFile(join(folder,'metrics.json'),'utf8').catch(()=>null);
-        if(!txt)continue;
+        if(!txt){if(desktop)throw new CopperError('Native Blender produced no report.');continue;}
         const m:Metrics=JSON.parse(txt);
         if(m.sourceSha256!==hash(bytes))throw new CopperError('The renderer processed a different model.');
         if(edits.length){

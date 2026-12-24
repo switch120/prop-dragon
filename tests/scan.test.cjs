@@ -7,7 +7,7 @@ const { scan } = require('../dist/api/scan.js');
 const fs = require('node:fs/promises');
 
 async function fixture(t, files) {
-  const sandbox = await mkdtemp(join(tmpdir(), 'gam-scan-'));
+  const sandbox = await fs.realpath(await mkdtemp(join(tmpdir(), 'gam-scan-')));
   t.after(() => rm(sandbox, { recursive: true, force: true }));
   const root = join(sandbox, 'project');
   const put = async (name, data) => {

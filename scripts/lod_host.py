@@ -140,6 +140,18 @@ def apply(root, folder, ticket, undo=False):
 
 
 def bridge(compose, action, ticket):
+    if compose is None:
+        state = Path(os.environ['PD_NATIVE_HOME']).resolve(strict=True)
+        sock = Path((state / 'socket').read_text())
+        check(sock.parent == Path('/private/tmp') and sock.name.startswith('pd-db-')
+              and sock.resolve(strict=True) == sock and sock.stat().st_uid == os.getuid()
+              and not sock.stat().st_mode & 0o077, 'Start the native studio first')
+        root = Path(__file__).resolve().parents[1]
+        exe = root.parents[1] / 'MacOS/Prop Dragon'
+        env = dict(PATH='/usr/bin:/bin', ELECTRON_RUN_AS_NODE='1', PGHOST=str(sock),
+                   PGDATABASE='postgres', PGUSER='workshop')
+        return subprocess.check_output([str(exe), str(root / 'scripts/lod-bridge.cjs')],
+              env=env, input=canonical(dict(action=action, ticket=ticket))).decode().strip()
     script = Path(__file__).with_name('lod-bridge.cjs').read_text()
     return subprocess.check_output([*compose, 'exec', '-T', 'app', 'node', '-e', script],
           input=canonical(dict(action=action, ticket=ticket))).decode().strip()

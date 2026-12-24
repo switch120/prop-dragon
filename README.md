@@ -4,7 +4,7 @@ A local desktop studio for Godot projects. The game folders stay read-only while
 
 ## Prop Dragon Desktop
 
-On an Apple silicon Mac, [build the Electron app](docs/desktop.md) to open the studio, register a project with Finder, render a GLB locally and compare native performance with Docker. The [Blender](docs/desktop-blender.md) and [Godot](docs/desktop-godot.md) comparisons use synthetic assets and report separate measurements for each backend.
+On an Apple silicon Mac, [build the Electron app](docs/desktop.md) to run the studio and Copper without Docker. Desktop bundles the API and PostgreSQL and uses installed native Blender and Godot applications. See the [full optimization and LOD measurements](docs/native-optimization.md). The [Blender](docs/desktop-blender.md) and [Godot](docs/desktop-godot.md) comparisons use synthetic assets and report separate measurements for each backend.
 
 ## Start the Workshop in a browser
 

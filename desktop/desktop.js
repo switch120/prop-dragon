@@ -43,7 +43,7 @@ function comparison(tool,state) {
     card.querySelector('.time').textContent = report.runs+' runs · '+new Date(report.measuredAt).toLocaleDateString();
   } else {
     results.textContent = !state[name] ? 'Install '+tool+' in Applications to compare.' :
-      !ready ? 'Start the Desktop service to prepare the Docker worker.' :
+      !ready ? 'Docker is optional. A running engine and worker image are needed for comparisons.' :
       tool==='Blender' ? 'Measure import, two previews and validation. The first Metal run may take several minutes.' :
       'Measure frame time on the Mac GPU and Docker software renderer, without opening a game.';
     card.querySelector('.time').textContent = 'No runs yet';
@@ -56,18 +56,18 @@ function comparison(tool,state) {
 async function refresh() {
   const {value:s,error} = await api.status();
   if (error) {status(error,true);byId('refresh').disabled=false;return;}
-  setText('status',s.desktop?'Desktop online':!s.docker?'Docker unavailable':!s.python?'Python unavailable':'Ready to start');
-  document.querySelector('.kicker').classList.toggle('live',s.desktop);
-  setText('summary',s.desktop?'Your projects are mounted read-only. Open the studio to browse assets and work with Copper.':
-    !s.docker?'Start Docker Desktop on this Mac, then refresh.':
-    !s.python?'Install Python 3.11 or newer, then refresh.':
-    'Start a private studio on this Mac. First launch downloads tools and builds the Workshop.');
-  setText('studio',s.desktop?'Open studio ↗':'Start studio');
-  byId('studio').disabled = !(s.desktop || (s.docker && s.python));
-  byId('add').hidden = !s.desktop;
-  byId('add').disabled = !s.python;
-  byId('stop').hidden = !s.desktop;
-  byId('stop').disabled = !s.python;
+  setText('status',s.native?'Native studio online':'Native studio');
+  document.querySelector('.kicker').classList.toggle('live',s.native);
+  setText('summary',!s.blender||!s.godot?'Install Blender and Godot in Applications for native Copper reviews.':
+    'Copper uses Blender on the Mac CPU and Godot on the Apple GPU. Your projects stay read-only during reviews.');
+  setText('studio',s.native?'Open studio ↗':'Start studio');
+  byId('studio').disabled = false;
+  for(const id of ['add','stop']){
+    byId(id).hidden=!s.native;
+    byId(id).disabled=false;
+  }
+  byId('docker-studio').hidden=!s.desktop;
+  byId('docker-open').disabled=false;
   byId('legacy').hidden = !s.existing;
   byId('connect').disabled = false;
   byId('render').disabled = !(s.python && s.blender);
@@ -93,7 +93,8 @@ async function task(message,fn) {
   }
 }
 byId('refresh').onclick = ()=>task('Checking services…');
-byId('studio').onclick = ()=>task('Opening the studio… First startup can take several minutes.',api.start);
+byId('studio').onclick = ()=>task('Starting the native studio…',api.start);
+byId('docker-open').onclick = ()=>task('Connecting to Docker…',()=>api.open('desktop'));
 byId('connect').onclick = ()=>task('Connecting to the existing studio…',()=>api.open('existing'));
 byId('add').onclick = ()=>task('Preparing the project…',api.add);
 byId('stop').onclick = ()=>task('Stopping the Desktop service…',api.stop);

@@ -1,3 +1,4 @@
+import {gameRoot,desktop,nativeProjects,samples} from './paths';
 import { Injectable, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { Pool } from 'pg';
 import {meshFacts} from './discovery';
@@ -16,7 +17,7 @@ export interface Project {
   revision: string;
   updated: string;
 }
-export const sampleRoot = '/samples';
+export const sampleRoot = samples;
 const sampleAssets = [
   ['rig', 'Beacon', 'rig.glb', 'model'],
   ['scene', 'Field radio', 'scene.png', 'scene'],
@@ -67,7 +68,7 @@ export class Catalog implements OnModuleInit, OnApplicationShutdown {
       id text PRIMARY KEY, revision text NOT NULL, document jsonb NOT NULL,
       updated timestamptz NOT NULL DEFAULT now()
     )`);
-    const mounted = await readdir('/games').catch((error: NodeJS.ErrnoException) => {
+    const mounted = desktop ? nativeProjects() : await readdir('/games').catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return [];
       throw error;
     });
@@ -85,7 +86,7 @@ export class Catalog implements OnModuleInit, OnApplicationShutdown {
     for (const id of ids.slice(1)) this.queue.enqueue(id);
     this.interval = setInterval(() => {
       this.queue.poll();
-      if (this.entries.get('workshop')!.assets.length < 3) this.queue.enqueue('workshop');
+      if (!desktop && this.entries.get('workshop')!.assets.length < 3) this.queue.enqueue('workshop');
     }, 6000);
   }
 
@@ -112,7 +113,7 @@ export class Catalog implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async update(id: string) {
-    const data = id === 'workshop' ? await workshop() : await scan('/games/' + id);
+    const data = id === 'workshop' ? await workshop() : await scan(gameRoot(id));
     const body = JSON.stringify(data);
     const revision = createHash('sha256').update(body).digest('hex').slice(0,24);
     if (this.entries.get(id)?.revision === revision) return;

@@ -1,3 +1,5 @@
+import {desktop,jobs} from './paths';
+import {nativeGodot} from './native';
 import {z} from 'zod';
 import {createHash,randomUUID} from 'node:crypto';
 import {mkdir,readFile,rename,rm,writeFile} from 'node:fs/promises';
@@ -37,11 +39,11 @@ export function verifyReport(value:unknown,job:Run,bias:number){
 }
 
 export async function measure(job:Run,bias:number,signal:AbortSignal){
-  const dir='/jobs/lod-'+randomUUID();
+  const dir=join(jobs,'lod-'+randomUUID());
   await mkdir(dir,{mode:0o700});
   try{
     for(let i=0;i<4;i++){
-      const file=await assetFile(join('/jobs',job.id,i?'take-'+i:'original'),'model.glb');
+      const file=await assetFile(join(jobs,job.id,i?'take-'+i:'original'),'model.glb');
       try{
         if(file.size>64*1024*1024)throw new CopperError('Draft exceeds the size limit.');
         const bytes=await file.fd.readFile();
@@ -53,6 +55,7 @@ export async function measure(job:Run,bias:number,signal:AbortSignal){
     signal.throwIfAborted();
     // The marker contains one numeric bias. No game scripts or import
     // settings are transferred into the offline engine.
+    if(desktop)return verifyReport(await nativeGodot(dir,bias,signal),job,bias);
     await writeFile(join(dir,'bias'),String(bias));
     await rename(join(dir,'bias'),join(dir,'ready'));
     const end=Date.now()+320000;
@@ -79,7 +82,7 @@ export function selection(data:NonNullable<Lod['result']>){
       timings:choices.map(c=>({strategy:c.label,median:c.time.ms,p95:c.time.p95,triangles:c.time.primitives})),
       ms:fastest.time.ms,savings:100*(1-fastest.time.ms/r.current.ms)};
   });
-  const recommendation='Lowest median in each isolated Godot view (software rendering)\n'+
+  const recommendation='Lowest median in each isolated Godot view ('+(/apple/i.test(data.adapter)?'native GPU':'software rendering')+')\n'+
     rows.map(r=>r.band+' · '+r.pick+' — '+r.ms.toFixed(2)+' ms ('+r.savings.toFixed(1)+'% less frame time vs baseline)').join('\n');
   return {rows,recommendation};
 }

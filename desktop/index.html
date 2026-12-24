@@ -20,15 +20,16 @@
     <div class="art"></div>
     <div class="kicker"><i id="lamp"></i><span id="status">Checking services…</span></div>
     <h1>Local workspace</h1>
-    <p id="summary">Checking the Docker engine and native tools on this Mac.</p>
+    <p id="summary">Checking Blender and Godot on this Mac.</p>
     <div class="actions">
       <button id="studio" class="primary" disabled>Open studio</button>
       <button id="add" hidden>+ Add project</button>
       <button id="stop" class="quiet" hidden>Stop service</button>
     </div>
   </div>
+  <section id="docker-studio" class="row" hidden><span>Desktop Docker studio · 19149</span><button class="quiet" id="docker-open">Open Docker studio ↗</button></section>
   <section id="legacy" hidden>
-    <span>Existing studio <small>127.0.0.1 · 9147</small></span>
+    <span>Docker studio <small>127.0.0.1 · 9147</small></span>
     <button id="connect" class="quiet">Open existing installation ↗</button>
   </section>
   <div id="activity" role="status" aria-live="polite" hidden></div>

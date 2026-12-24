@@ -3,7 +3,7 @@ const {app, BrowserWindow, dialog, ipcMain, Menu, Notification, session, shell} 
 const {readFile, writeFile, mkdir, stat} = require('node:fs/promises');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {host, origin, getJSON, completed, parseReport} = require('./host.cjs');
+const {host, origin:dockerOrigin, getJSON:dockerJSON, completed, parseReport} = require('./host.cjs');
 
 const root = app.isPackaged ? path.join(process.resourcesPath,'studio') : path.dirname(__dirname);
 const homePage = pathToFileURL(path.join(__dirname,'index.html')).href;
@@ -13,7 +13,19 @@ const local = host(root,state,app.getPath('home'),app.getPath('temp'));
 const tools = ['Blender','Godot'];
 const windows = new Map();
 const preferences = {contextIsolation:true,sandbox:true,nodeIntegration:false,webSecurity:true,webviewTag:false};
-let launcher, busy = '', closing = false;
+let launcher, busy = '', closing = false, restarting = false;
+const native=require('./native.cjs').service(root,path.join(app.getPath('userData'),'native'),
+  app.getPath('home'),19150,()=>{
+    if(!restarting)windows.get('native')?.destroy();
+  });
+const origin=which=>which==='native'?'http://127.0.0.1:19150':dockerOrigin(which);
+async function getJSON(which,route){
+  if(which!=='native')return dockerJSON(which,route);
+  if(!native.online())throw Error('Offline');
+  const response=await fetch(origin(which)+route,{redirect:'error',headers:{'X-Desktop-Session':native.key},signal:AbortSignal.timeout(3500)});
+  if(!response.ok)throw Error('Native service unavailable');
+  return response.json();
+}
 
 function showHome() {
   launcher.show();
@@ -38,7 +50,7 @@ function lockWindow(win) {
 
 async function openStudio(which) {
   const url = origin(which);
-  if (!await local.available(which)) throw Error('Offline');
+  if (which==='native'?!native.online():!await local.available(which)) throw Error('Offline');
   if (windows.has(which)) {
     const win = windows.get(which);
     win.show();win.focus();return;
@@ -47,6 +59,14 @@ async function openStudio(which) {
   // bundled file window can request work from the host.
   const partition = 'persist:studio-'+which;
   const store = session.fromPartition(partition);
+  if(which==='native'){
+    store.webRequest.onBeforeSendHeaders((details,done)=>{
+      if(['blob:','data:'].includes(new URL(details.url).protocol))return done({});
+      if(!native.online()||new URL(details.url).origin!==url)return done({cancel:true});
+      details.requestHeaders['X-Desktop-Session']=native.key;
+      done({requestHeaders:details.requestHeaders});
+    });
+  }
   store.setPermissionCheckHandler((_wc,permission,requester) =>
     permission === 'media' && requester === url);
   store.setPermissionRequestHandler(async (wc, permission, done, details) => {
@@ -87,7 +107,7 @@ async function confirm(message,detail,button) {
 }
 
 async function idle() {
-  if ((await getJSON('desktop',inbox)).some(n=>n.working))
+  if ((await getJSON('native',inbox)).some(n=>n.working))
     throw new Friendly('Copper is still working. Wait for it to finish, then try again.');
 }
 
@@ -96,13 +116,15 @@ async function addProject() {
   if (pick.canceled) return;
   const dir = pick.filePaths[0];
   if (!await confirm('Register '+path.basename(dir)+' read-only?',
-    'This restarts the Desktop service. If Copper auto-labeling is enabled, asset names may be sent to the configured provider.','Add project')) return;
+    'Desktop will index the project locally. Automatic cloud tagging is off.','Add project')) return;
   await idle();
-  try { await local.gam('add',dir); }
+  try { await native.add(dir); }
   catch {throw new Friendly('Choose a separate game folder with a regular project.godot file.');}
-  await local.gam('refresh');
+  restarting=true;
+  try {await native.stop();await native.start();}
+  finally {restarting=false;if(!native.online())windows.get('native')?.destroy();}
   // Angular refreshes the list in place. Reload would discard unsaved local takes.
-  await openStudio('desktop');
+  await openStudio('native');
 }
 
 async function render() {
@@ -121,9 +143,9 @@ async function render() {
 const reportPath = name => path.join(state,name+'.json');
 class Friendly extends Error {}
 const failures = {
-  start:'Startup failed. Check Docker, available disk space, image downloads and port 19149.',
-  stop:'Could not stop the Desktop service. Check Docker and retry.',
-  add:'Could not refresh the project mounts. Check Docker file sharing and the selected folder.',
+  start:'Startup failed. Check available disk space and port 19150.',
+  stop:'Could not stop the Desktop service. Try again.',
+  add:'Could not refresh the project mounts. Check the selected folder.',
   render:'Blender could not render the file. Choose a self-contained GLB under 64 MiB and a writable destination outside any game.',
   compare:'The comparison did not finish. Check the native application and Docker worker, then retry.',
   open:'This installation is unavailable. Check Docker and refresh the status.',
@@ -140,20 +162,20 @@ async function reports() {
 }
 
 async function action(name, arg) {
-  if (name === 'status') return {...await local.status(), reports:await reports(),busy};
+  if (name === 'status') return {...await local.status(), reports:await reports(),busy,native:native.online()};
   if (busy || !Object.hasOwn(failures,name)) throw new Friendly('Another task is running.');
   busy = name;
   try {
     switch (name) {
       case 'start':
-        if (!await local.available('desktop')) await local.gam('up');
-        return await openStudio('desktop');
+        if (!native.online()) await native.start();
+        return await openStudio('native');
       case 'open': return await openStudio(arg);
       case 'stop':
-        if (!await confirm('Stop the Desktop service?', 'The studio window will close. Export unsaved recordings and drafts first. Project mounts and Docker volumes will be preserved.','Stop')) return;
-        if (await local.available('desktop')) await idle();
-        await local.gam('stop');
-        windows.get('desktop')?.close();return;
+        if (!await confirm('Stop the Desktop service?', 'The studio window will close. Export unsaved recordings and drafts first. Projects and review history will be preserved.','Stop')) return;
+        if (native.online()) await idle();
+        await native.stop();
+        windows.get('native')?.close();return;
       case 'add': return await addProject();
       case 'render': return await render();
       case 'compare': {
@@ -209,6 +231,18 @@ else {
   app.on('second-instance',()=>{if (launcher) showHome();});
   app.on('before-quit',e=>{
     if (busy) {e.preventDefault();showHome();return;}
+    if(native.online()&&!closing){
+      e.preventDefault();
+      void (async()=>{
+        try{
+          await idle();
+          closing=true;
+          await native.stop();
+          app.quit();
+        }catch{dialog.showErrorBox('Copper is busy','Finish or cancel the current review before quitting.');}
+      })();
+      return;
+    }
     closing = true;
   });
   app.whenReady().then(start).catch(()=>{

@@ -1,54 +1,49 @@
 # Prop Dragon Desktop for Apple silicon
 
-The Electron app includes the local studio source, a launcher and two performance comparisons. The library, Copper, LOD reviews, Sound Studio, Perform and Metrics use the same Angular interface as the browser. The Desktop launcher also works without the studio for native GLB rendering.
+**Start studio** runs Copper locally without Docker. The app bundles the web client, API, PostgreSQL 18 and two Workshop visuals. It runs the installed Apple silicon editions of Blender 5.2 and Godot 4.7 from Applications. Blender uses Cycles CPU for paired previews. Godot uses the Apple GPU for LOD tests. The optional visual review, planning and advice providers still need a network connection and account.
 
-## Build the app
+## Build and launch
 
-Use macOS on Apple silicon with Git, Node.js 22.22.3 or later in the Node 22 line, npm, ARM64 Python 3.11+ and Xcode Command Line Tools. Install Docker Desktop with Compose v2 and Linux AMD64 emulation for the studio. Desktop connects to the local Docker Desktop socket at `~/.docker/run/docker.sock` and uses the default builder. Native tools use Blender 5.2 and Godot 4.7 in Applications. Install Python into a standard Homebrew or /usr/local/bin path so the Dock can find it.
-
-From a clean Git checkout run the following.
+Use Node.js 22.22.3, npm, Git, Xcode Command Line Tools and a graphical macOS session with the two native applications installed. Building creates the Beacon and radio examples using those applications. From the repository root run
 
 ```sh
+npm ci
 npm --prefix desktop ci
+npm test
 npm --prefix desktop test
-python3 -I -B desktop/tests/render_test.py
 npm --prefix desktop run package
 open "desktop/out/Prop Dragon-darwin-arm64/Prop Dragon.app"
 ```
 
-Move the app to Applications before setting up a long-term installation. The build uses the Git index to select runtime paths and packages their contents from the working tree. Keep local configuration out of tracked files. The build includes the Electron and Chromium notices and signs the result locally with an ad hoc signature. It has no Developer ID signature or Apple notarization. For development use `npm --prefix desktop start`.
+Move the app to Applications for persistent use. This local build is ad hoc signed and has no Developer ID signature or Apple notarization. For development run `npm run build` before `npm --prefix desktop start`. The development server uses the same native profile. The visual Workshop examples are prepared during packaging.
 
-## Open a workspace
+## Native storage and providers
 
-- **Open existing installation** opens the running command-line studio on port 9147 when its Compose service and API are healthy. It uses that installation's database, projects and configured providers. Browser selections and read markers are separate. Manage that installation with its original launcher.
-- **Start studio** builds and starts a separate local Docker stack on port 19149. First launch downloads dependencies and creates Workshop assets, which can take several minutes. Wait for the studio window. It starts without provider keys. Use **Open studio** when the service is already online.
-- **Add project** in the Desktop window registers a folder containing a regular `project.godot` file. The app mounts it read-only and refreshes the Desktop service. Finish pending work first. The new mount appears in the project picker. If a key is configured, [automatic labels](library.md) can send relative filenames to the configured provider.
-- Use **File → Desktop & Benchmarks** or **⌘⇧D** to bring back the launcher. Keep the studio window open in the background for macOS notifications when an observed Copper review finishes. Downloads use the system save dialog. Camera and microphone requests need explicit permission.
-- **Stop service** stops only the Desktop installation. Quitting the app leaves Docker services and data intact. After upgrading the app, stop and start the service to rebuild from the updated source.
+The profile is in `~/Library/Application Support/Prop Dragon/native`. Keep it private. The database listens only on a per-launch Unix socket. The API binds to loopback on port 19150 and requires a per-launch Desktop session header. The studio has no Electron preload. Closing the studio window leaves the service available until you stop it or quit the app.
 
-## Native workflows
+- **Add project** registers a local folder with a regular `project.godot`. Desktop reads the original files and writes drafts to the native profile. Use trusted local folders. The scanner has the user's normal filesystem access. Reviews never run game scripts. Automatic cloud labeling is off.
+- A new profile starts without credentials. Place a private `compose.env` in the native profile with a dedicated `OPENAI_API_KEY` or point `providerFile` in the profile's `settings.json` at an existing private Prop Dragon environment file. Never put keys in the application, repository or game folder. Restart after changes. The original file remains the place to rotate a linked key. Only selected Copper settings and the API key are loaded. Database credentials are independent.
+- To route discussion and performance advice to a locally signed-in ChatGPT Codex CLI, set `codex` in `settings.json` to a supported model ID. This worker uses the local CLI login and separate temporary queue. Check availability in Metrics. It receives a text summary, has no API key and does not fall back to API billing. Visual reviews use the OpenAI API.
+- Each installation has its own catalog, drafts, chats, metrics and spending limits. If sharing a key, account for usage across installations. Copying project registrations does not migrate the database. Back up the whole native directory with the application closed.
 
-**Choose GLB** reads a trusted, self-contained binary glTF 2.0 file up to 64 MiB. Pick a writable folder outside your project. The app runs a factory-startup ARM64 Blender CPU process on a temporary copy with automatic script execution and network access disabled. An unavailable macOS sandbox blocks this operation. Finder reveals a new folder with an editable imported Blender scene, two PNGs and a JSON report. Review imported materials, rigs and motion before use. These files do not represent a Copper approval. The action never installs changes into a game.
+## Reviews and measured LOD
 
-**Run comparison** launches a [Blender benchmark](desktop-blender.md) or a [Godot benchmark](desktop-godot.md) against the available local worker image. Build those images through **Start studio** or the commands in the benchmark guides. Each run uses temporary fixtures. No game or AI account is required. The last successful result per tool is saved locally and **Export JSON** saves raw samples and device information. For consistent timings close other heavy workloads. Godot measures the native GPU against software rendering in Docker. Repeat profiling on the target hardware before making shipping decisions.
+Start an optimization from the project conversation to include a Godot run and recommendation when all three reductions pass. A review from the model inspector allows a separate benchmark. Desktop copies model bytes and fixed scripts into private scratch directories. The workers run with network access denied and writes restricted to scratch. A missing sandbox or native tool fails the operation. No game directory is passed to either tool. Cancellation ends the active native process group.
 
-Copper's automated reviews, optimizations and game-specific LOD benchmarks continue to use isolated Docker workers. The native actions are explicit. Only the bundled launcher has a desktop bridge. The HTTP studio gets its own sandboxed window and cannot request arbitrary host commands.
-
-## Manage the Desktop service from Terminal
-
-Desktop uses the Compose project `prop-dragon-desktop`, image prefix `local/prop-dragon` and a private configuration directory under Application Support. Keep its generated database password together with the matching Docker volumes. Never copy configuration, project data or backups into the app bundle or Git.
-
-For advanced configuration use the bundled launcher from the same installed app. Adjust the path if you installed it elsewhere.
+The same checks apply to the native and [self-hosted workflows](lod.md). For the optional, host-approved installer with a native review, keep the app running and use the installed launcher with Python 3.11+.
 
 ```sh
-desktop_gam() {
-  DOCKER_CONTEXT='' DOCKER_HOST="unix://$HOME/.docker/run/docker.sock" BUILDX_BUILDER=default \
-  GAM_DESKTOP_STATE="$HOME/Library/Application Support/Prop Dragon/studio" \
-  COMPOSE_PROJECT_NAME=prop-dragon-desktop GAM_IMAGE_PREFIX=local/prop-dragon GAM_PORT=19149 \
+native_gam() {
+  PD_NATIVE_HOME="$HOME/Library/Application Support/Prop Dragon/native" \
   python3 -I -B "$HOME/Applications/Prop Dragon.app/Contents/Resources/studio/gam" "$@"
 }
-desktop_gam status
-desktop_gam list
+native_gam list
 ```
 
-Use this function in place of `./gam` for [key setup](key-rotation.md), [provider configuration](providers.md), [guarded LOD installation and rollback](lod.md) and project management. Where those guides say `.local/`, use the Desktop state directory above. If you move or disconnect a game, run `desktop_gam forget ID` using the ID from the project list, then reconnect or refresh. Keep the CLI installation and Desktop installation separate.
+Use `native_gam` in place of `./gam` for staging, listening and undo. This connects the installed bridge to the private PostgreSQL socket. Installation still requires a trusted package and explicit approval. The Docker command-line launcher continues to use Compose.
+
+## Optional tools
+
+**Choose GLB** uses Python 3.11+ and native Blender for manual renders. The [Blender](desktop-blender.md) and [Godot](desktop-godot.md) comparison buttons need Python, Docker Desktop and the corresponding local worker images. These two microbenchmarks exclude cloud reviews. For the full workflow see [Copper measurements](native-optimization.md).
+
+Existing running Docker studios on ports 9147 and 19149 remain separate options. Their databases, login volumes, FFmpeg-generated Workshop cue and starter sound library remain with those installations. Imported and recorded audio can still be used in the native studio. Use the original CLI to manage an existing Docker stack.

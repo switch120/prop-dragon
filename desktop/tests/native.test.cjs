@@ -1,0 +1,24 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {service}=require('../native.cjs');
+const {mkdtempSync,realpathSync,writeFileSync,symlinkSync,readFileSync,mkdirSync,rmSync}=require('node:fs');
+const {tmpdir}=require('node:os');
+const {join}=require('node:path');
+test('native registration requires a real project outside the app and profile',async t=>{
+ const root=realpathSync(mkdtempSync(join(tmpdir(),'native test ')));
+ t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const dir=name=>{const p=join(root,name);mkdirSync(p);return p;};
+ const app=dir('App'),state=dir('Profile'),game=dir('Game');
+ const runtime=service(app,state,root);
+ const registry=join(state,'projects.json');
+ writeFileSync(registry,'{}');
+ for(const folder of [app,state,game])writeFileSync(join(folder,'project.godot'),'');
+ for(const folder of [app,state])await assert.rejects(runtime.add(folder));
+ const other=dir('Other');
+ symlinkSync(join(game,'project.godot'),join(other,'project.godot'));
+ await assert.rejects(runtime.add(other));
+ await runtime.add(game);
+ await runtime.add(game);
+ assert.deepEqual(Object.values(JSON.parse(readFileSync(registry))),[game]);
+ assert.equal(runtime.online(),false);
+});

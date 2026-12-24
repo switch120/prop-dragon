@@ -1,6 +1,7 @@
 """Save an editable robot, reopen it, round trip glTF and render the imported rig."""
 
 import json
+import os
 from hashlib import sha256
 from math import radians
 from pathlib import Path
@@ -10,7 +11,7 @@ from time import monotonic
 import bpy
 from mathutils import Vector
 
-OUTPUT = Path("/output")
+OUTPUT = Path(os.environ.get("PD_SAMPLE_OUTPUT", "/output"))
 BONES = ("Base", "Arm", "Socket.Tool")
 SAMPLE_FRAMES = (1, 7, 13, 19, 25)
 ANGLES = ("front", "side", "back")
