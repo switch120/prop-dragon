@@ -27,18 +27,13 @@
       <button id="stop" class="quiet" hidden>Stop service</button>
     </div>
   </div>
-  <section id="docker-studio" class="row" hidden><span>Desktop Docker studio · 19149</span><button class="quiet" id="docker-open">Open Docker studio ↗</button></section>
-  <section id="legacy" hidden>
-    <span>Docker studio <small>127.0.0.1 · 9147</small></span>
-    <button id="connect" class="quiet">Open existing installation ↗</button>
-  </section>
   <div id="activity" role="status" aria-live="polite" hidden></div>
   <section class="native">
     <div><h2>Native render</h2><p>Create two previews and a Blender file from a trusted GLB. The original stays intact.</p></div>
     <button id="render" disabled>Choose GLB…</button>
   </section>
   <div class="row">
-    <div><h2>Performance lab</h2><p>Compare native tools with Docker on matching samples. Lower times are better.</p></div>
+    <div><h2>Performance lab</h2><p>Measure Cycles previews and Godot frame times on this Mac. Lower times are better.</p></div>
     <button id="save" class="quiet" disabled>Export JSON ↓</button>
   </div>
   <div class="bench">
@@ -46,13 +41,13 @@
       <div class="row"><h3>Blender</h3><span class="pill"></span></div>
       <p>Cycles · Beacon front and side</p>
       <div class="results"></div>
-      <div class="row foot"><span class="time"></span><button disabled>Run comparison</button></div>
+      <div class="row foot"><span class="time"></span><button disabled>Run benchmark</button></div>
     </article>
     <article id="Godot">
       <div class="row"><h3>Godot</h3><span class="pill"></span></div>
       <p>1280 × 720 · Three levels of detail</p>
       <div class="results"></div>
-      <div class="row foot"><span class="time"></span><button disabled>Run comparison</button></div>
+      <div class="row foot"><span class="time"></span><button disabled>Run benchmark</button></div>
     </article>
   </div>
 </main>

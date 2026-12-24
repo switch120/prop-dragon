@@ -2,7 +2,7 @@
 
 Choose a GLB in **Assets**, then open **Model**, **Textures**, **Rigging** or **Animation** in the inspector. Each tab uses the same loaded model. Keep the current camera, pose, temporary material colors, stills and review results while switching between tabs. The browser discards those changes when the file reloads, you reopen a model or you leave the 3D workspaces. No change is written to a game.
 
-The shared model list shows static previews in **Assets** and **Copper**. As rows approach the screen, the Docker host renders small images from the current GLB geometry and embedded PNG or JPEG base colors. Previews are cached by project, asset and file version. This runs locally without a GPU, Blender job or OpenAI call. Workshop keeps its Blender preview. The cube remains visible for unsupported files. Use the full viewer to inspect posed geometry, lighting and exact materials.
+The shared model list shows static previews in **Assets** and **Copper**. As rows approach the screen, the desktop service renders small images from the current GLB geometry and embedded PNG or JPEG base colors. Previews are cached by project, asset and file version. This runs locally without a GPU, Blender job or OpenAI call. Workshop keeps its Blender preview. The cube remains visible for unsupported files. Use the full viewer to inspect posed geometry, lighting and exact materials.
 
 ## Try the Workshop robot
 

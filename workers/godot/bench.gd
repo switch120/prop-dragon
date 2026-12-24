@@ -86,7 +86,7 @@ func run():
 	var result = {"rows":rows,"bias":source_bias,"frames":BLOCKS*SAMPLES,
 		"godot":Engine.get_version_info()["string"],"adapter":RenderingServer.get_video_adapter_name(),
 		"renderer":RenderingServer.get_current_rendering_method(),"width":root.size.x,"height":root.size.y}
-	var out = FileAccess.open("res://result.json" if OS.has_environment("PD_NATIVE") else "/tmp/result.json",FileAccess.WRITE)
+	var out = FileAccess.open("res://result.json",FileAccess.WRITE)
 	out.store_string(JSON.stringify(result))
 	out.close()
 	quit()

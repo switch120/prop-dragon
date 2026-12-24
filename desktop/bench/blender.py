@@ -16,40 +16,17 @@ import time
 
 HERE = Path(__file__).resolve().parent
 BLENDER = Path("/Applications/Blender.app/Contents/MacOS/Blender")
-IMAGE = os.environ.get("GAM_IMAGE_PREFIX", "local/gam") + "-blender:dev"
 RUNS = 3
-LABELS = {"docker": "Docker CPU", "native": "Native CPU", "metal": "Native Metal"}
-# Time a fresh process *inside* the worker as in workers/blender/queue.py.
-# Exclude container launch and shutdown, which aren't paid per Copper job.
-DOCKER_TIMER = """
-import subprocess, sys, time
-start = time.monotonic()
-subprocess.run(sys.argv[1:], check=True, timeout=180)
-print("WALL", time.monotonic() - start)
-"""
+LABELS = {"native": "Native CPU", "metal": "Native Metal"}
 
 
 def trial(root, mode, index):
     stage = root / f"{mode}-{index}"
     stage.mkdir()
-    docker = mode in ("docker", "fixture")
-    if docker:
-        command = [
-            "docker", "run", "--rm", "--pull=never", "--platform=linux/amd64",
-            "--network=none", "--cpus=2", "--memory=3g", "--pids-limit=256",
-            "--user=1000:1000", "--read-only", "--cap-drop=ALL",
-            "--security-opt=no-new-privileges", "--tmpfs=/tmp:rw,mode=1777,size=512m",
-            "-v", f"{root}:/bench", "-v", f"{root.parent / 'scripts'}:/code:ro", "-w", "/bench",
-            "--entrypoint=/opt/blender/5.2/python/bin/python3.13", "--", IMAGE, "-I", "-c",
-            DOCKER_TIMER, "/opt/blender/blender",
-        ]
-        driver = "/code/blender_job.py"
-        env = None
-    else:
-        command = ["/usr/bin/arch", "-arm64", str(BLENDER)]
-        driver = str(root.parent / "scripts/blender_job.py")
-        env = {"HOME": str(root.parent), "TMPDIR": str(root.parent), "PATH": "/usr/bin:/bin",
-               "OMP_NUM_THREADS": "2", "OPENBLAS_NUM_THREADS": "2"}
+    command = ["/usr/bin/arch", "-arm64", str(BLENDER)]
+    driver = str(root.parent / "scripts/blender_job.py")
+    env = {"HOME": str(root.parent), "TMPDIR": str(root.parent), "PATH": "/usr/bin:/bin",
+           "OMP_NUM_THREADS": "2", "OPENBLAS_NUM_THREADS": "2"}
     command += ["-b", "--factory-startup", "--disable-autoexec", "--offline-mode", "-noaudio", "-t", "2",
                 "--python-exit-code", "1", "--python", driver, "--", mode, stage.name]
     start = time.monotonic()
@@ -57,14 +34,10 @@ def trial(root, mode, index):
                             stdin=subprocess.DEVNULL, text=True, errors="replace", timeout=420 if mode == "metal" and index == 0 else 210)
     wall = time.monotonic() - start
     if result.returncode:
-        if mode == "metal" and index == 0 and (stage / "no-metal").exists():
+        if mode == "metal" and ((stage / "no-metal").exists() or result.returncode < 0):
             return None
         print(result.stdout[-1800:], file=sys.stderr)
         raise RuntimeError(f"{mode} Blender failed, exit {result.returncode}")
-    if mode == "fixture":
-        return None
-    if docker:
-        wall = float(next(s[5:] for s in result.stdout.splitlines() if s.startswith("WALL ")))
     metrics = json.loads((stage / "metrics.json").read_text())
     metrics["wall"] = round(wall, 3)
     if mode == "metal":
@@ -94,7 +67,7 @@ def validate(report, grid, digest, baseline):
             raise ValueError("Blank render")
         error = sum(abs(a - b) for a, b in zip(pixels, expected[i:i + size])) / size
         if not math.isfinite(error) or error > 0.02:
-            raise ValueError("Render differs from the Docker reference")
+            raise ValueError("Render differs from the native CPU reference")
         errors.append(error)
     return max(errors)
 
@@ -107,11 +80,10 @@ def main():
         root.mkdir()
         scripts = Path(tmp) / "scripts"
         scripts.mkdir()
-        for name in ("copper.py", "editing.py", "verify.py"):
+        for name in ("copper.py", "editing.py"):
             shutil.copyfile(HERE.parents[1] / "workers/blender" / name, scripts / name)
         shutil.copyfile(HERE / "blender_job.py", scripts / "blender_job.py")
-        print("Generating Workshop Beacon in Docker", file=sys.stderr)
-        trial(root, "fixture", 0)
+        shutil.copyfile(HERE.parents[1] / "samples/rig.glb", root / "beacon.glb")
         digest = sha256((root / "beacon.glb").read_bytes()).hexdigest()
         baseline = None
         output = {}
@@ -122,7 +94,8 @@ def main():
                 print(f"{name} · " + (f"{index}/{RUNS}" if index else "warmup"), file=sys.stderr)
                 sample = trial(root, mode, index)
                 if sample is None:
-                    print("Skipping Metal (unavailable)", file=sys.stderr)
+                    output.pop(mode, None)
+                    print("Skipping Metal (unavailable or stopped)", file=sys.stderr)
                     continue
                 if baseline is None:
                     baseline = sample
@@ -146,7 +119,7 @@ def main():
         print(json.dumps(dict(tool="Blender", workload="Beacon · 2 × 320 px · Cycles 4 samples",
                               runs=RUNS, unit="s", lowerIsBetter=True, results=list(output.values()),
                               sourceSha256=digest, triangles=baseline[0]["triangles"],
-                              architecture=platform.machine(), threads=2), allow_nan=False))
+                              metalSkipped="metal" not in output, architecture=platform.machine(), threads=2), allow_nan=False))
 
 
 if __name__ == "__main__":

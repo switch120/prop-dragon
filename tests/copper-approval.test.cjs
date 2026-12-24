@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const fs = require('node:fs/promises');
 const media = require('../dist/api/media.js');
+const paths=require('../dist/api/paths');
 const { Copper } = require('../dist/api/copper.js');
 
 const scope = {project:'aaaaaaaaaaaaaaaa', asset:'robot', id:'11223344-0000-4000-8000-000000000001'};
@@ -49,7 +50,8 @@ function fixture(t) {
     },
   };
   const controller = Object.assign(Object.create(Copper.prototype), {db,catalog});
-  const folder = '/jobs/' + scope.id + '/take-1';
+  t.mock.method(paths,'gameRoot',id=>'/projects/'+id);
+  const folder = paths.jobs+'/' + scope.id + '/take-1';
   const draftBytes = path => {
     if (path===folder+'/output.glb') return data.output;
     if (path===folder+'/model.glb') return data.draft;
@@ -58,7 +60,7 @@ function fixture(t) {
   };
   t.mock.method(fs, 'readFile', async path => draftBytes(path));
   t.mock.method(media, 'assetFile', async (root, name) => {
-    const bytes = root==='/games/'+scope.project && name===asset.path ? data.source : draftBytes(root+'/'+name);
+    const bytes = root==='/projects/'+scope.project && name===asset.path ? data.source : draftBytes(root+'/'+name);
     return {size:bytes.length, fd:{readFile:async () => bytes, close:async () => {}}};
   });
   t.mock.method(media, 'serveMedia', async (root,name) => { served.push(root+'/'+name); });
@@ -137,7 +139,7 @@ test('previews are separate from downloads and approval is limited to a single c
   await f.file('front.png');
   await f.file('side.png', 'original');
   for (const name of ['model.glb','model.blend']) await denied(f.file(name), 404);
-  assert.deepEqual(f.served, [f.folder+'/front.png','/jobs/'+scope.id+'/original/side.png']);
+  assert.deepEqual(f.served, [f.folder+'/front.png',paths.jobs+'/'+scope.id+'/original/side.png']);
   assert.deepEqual(f.attachments, []);
   assert.deepEqual(await f.controller.decide(scope, approve), {decision:'approved'});
   before.attempts[0].decision='approved';
@@ -262,7 +264,7 @@ test('install fails closed on stale measurement, inputs, use, expiration or reje
 
 test('remount requires the identical model path, use list and source hash before rebinding',async t=>{
   const {controller,job,asset,data,choice}=staged(t);
-  asset.version='docker-remount';
+  asset.version='volume-remount';
   const original=data.source;
   data.source=Buffer.from('different');
   await denied(controller.install(scope,choice),409);

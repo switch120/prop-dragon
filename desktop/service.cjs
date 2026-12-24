@@ -34,10 +34,13 @@ function setup(){
   started=true;
   fs.writeFileSync(join(home,'socket'),socket,{mode:0o600});
   Object.assign(process.env,{PGHOST:socket,PGDATABASE:'postgres',PGUSER:'workshop',COPPER_AUTO_LABELS:'off'});
-  const file=settings.providerFile || join(home,'compose.env');
+  process.env.GAM_PINNED=(settings.pinned??[]).join(',');
+  const file=join(home,'providers.env');
   if(fs.existsSync(file)){
     const config=parseEnv(fs.readFileSync(file,'utf8'));
     for(const name of ['OPENAI_API_KEY','COPPER_KEY_EXPIRES','COPPER_TASK_USD','COPPER_MONTHLY_USD','COPPER_PROJECT_LIMITS',
+      'COPPER_CHAT_MODEL','COPPER_LABEL_MODEL','COPPER_PLAN_EFFORT','COPPER_DISCUSS_EFFORT','COPPER_LABELS_EFFORT',
+      'OPENVERSE_CLIENT_ID','OPENVERSE_CLIENT_SECRET','GAM_FREESOUND_PREVIEWS',
       'COPPER_MODE','COPPER_PLAN_MODEL','COPPER_REVIEW_MODEL','COPPER_PERFORMANCE_MODEL','COPPER_DISCUSS_PROVIDER',
       'COPPER_CODEX_MODEL','COPPER_REVIEW_EFFORT','COPPER_PERFORMANCE_EFFORT']){
       if(config[name])process.env[name]=config[name];

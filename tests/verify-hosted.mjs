@@ -2,7 +2,11 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {Pool} from 'pg';
-if(process.env.GAM_DISPOSABLE_TEST!=='yes'||process.env.PGHOST!=='database')throw Error('Use isolated test stack');
+import {readFileSync} from 'node:fs';
+const {PD_NATIVE_HOME:home,PD_SESSION:session,PD_PORT:port,PGHOST:socket}=process.env;
+if (process.env.GAM_DISPOSABLE_TEST!=='yes'||!/^\/private\/tmp\/pd-test-[\w-]+\/native$/.test(home)||
+    !/^\/private\/tmp\/pd-db-[\w-]+$/.test(socket)||readFileSync(home+'/socket','utf8')!==socket||
+    !session||!/^\d+$/.test(port)) throw Error('Use the disposable ten-game profile.');
 Object.assign(process.env,{COPPER_DEPLOYMENT:'hosted',COPPER_CREDIT_ACCOUNT:'test-account',
   COPPER_MONTHLY_CREDITS:'10',COPPER_CREDITS_PER_USD:'100',COPPER_RENDER_CREDITS:'2',COPPER_BENCHMARK_CREDITS:'6'});
 const {Meter,month}=await import('./dist/api/usage.js');

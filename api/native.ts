@@ -19,7 +19,7 @@ async function launch(job:string,binary:string,args:string[],signal:AbortSignal,
   signal.throwIfAborted();
   const child=spawn('/usr/bin/sandbox-exec',['-D','JOB='+job,'-p',profile,'/usr/bin/arch','-arm64',binary,...args],{
     detached:true,cwd:job,stdio:['ignore','ignore','pipe'],
-    env:{PATH:'/usr/bin:/bin',HOME:job,TMPDIR:job,PD_NATIVE:'1',OMP_NUM_THREADS:'2',OPENBLAS_NUM_THREADS:'1'}
+    env:{PATH:'/usr/bin:/bin',HOME:job,TMPDIR:job,OMP_NUM_THREADS:'2',OPENBLAS_NUM_THREADS:'1'}
   });
   const stop=()=>{if(child.pid)try{process.kill(-child.pid,'SIGKILL');}catch{/* already finished */}};
   const timer=setTimeout(stop,timeout);
@@ -49,7 +49,7 @@ async function copy(from:string,to:string){
 }
 
 export async function nativeBlender(folder:string,pass:number,signal:AbortSignal){
-  const job=await mkdtemp('/private/tmp/pd-blend-');
+  const job=await mkdtemp(process.platform==='darwin'?'/private/tmp/pd-blend-':'/tmp/pd-blend-');
   try{
     const out=join(job,'out');
     await mkdir(out);

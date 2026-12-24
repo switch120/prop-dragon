@@ -1,4 +1,4 @@
-// Runs inside the existing self-hosted app via docker compose exec.
+// Connect through the running studio’s private database socket.
 // Only the host can publish a plan. The web client can approve a digest.
 const {Client}=require('pg');
 const db=new Client({connectionTimeoutMillis:5000});

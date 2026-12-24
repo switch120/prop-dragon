@@ -324,14 +324,11 @@
   @if(report();as r){
     <div class="tool"><gam-icon name="box"/><div><b>Blender {{r.blender?.version}}</b><small>{{r.blender?.verified?'Rig and texture round trip verified':'Waiting for conversion'}}</small></div></div>
     <div class="tool"><gam-icon name="clapperboard"/><div><b>Godot {{r.godot?.version}}</b><small>{{r.godot?.adapter || 'Waiting for preview'}}</small></div></div>
-    <div class="tool"><gam-icon name="audio-lines"/><div><b>FFmpeg {{r.audio?.version}}</b><small>{{r.audio?.verified?'Lossless round trip verified':'Waiting for audio'}}</small></div></div>
+    @if(r.audio){<div class="tool"><gam-icon name="audio-lines"/><div><b>FFmpeg {{r.audio?.version}}</b><small>{{r.audio?.verified?'Lossless round trip verified':'Waiting for audio'}}</small></div></div>}
   }
 </dialog>
 <dialog #help><div class="row"><h2>Add a project</h2><div class="space"></div><button class="icon" aria-label="Close" (click)="help.close()"><gam-icon name="x"/></button></div>
   <p>For the Desktop studio, choose <b>File → Desktop &amp; Benchmarks</b> and click <b>Add project</b>.</p>
-  <p>For the command-line studio, register the folder containing <code>project.godot</code> from the asset manager directory on the Docker host.</p>
-  <pre>./gam add "/path/to/game"
-./gam up</pre>
   <p>The library opens the folder read-only. No game scripts run during indexing.</p>
 </dialog>
 

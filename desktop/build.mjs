@@ -18,20 +18,18 @@ try {
   await writeFile(join(client,'package.json'),JSON.stringify(manifest));
   for (const file of ['index.html','style.css','desktop.js','preload.cjs','main.cjs','host.cjs','native.cjs','dragon.svg'])
     await copyFile(join(here,file),join(client,file));
-  // Pack just indexed public files. The host executes this fixed copy, never
-  // a launcher, Compose file or plugin supplied by a game or a renderer.
-  const files = execFileSync('git',['ls-files','-z','--','gam','compose.yaml','package*.json','angular.json',
-    '.dockerignore','Dockerfile','api','ui','workers','scripts','tests','tools/snapshots',
-    'desktop/bench','desktop/render.py'],{cwd:root,encoding:'utf8'}).split('\0').filter(Boolean);
+  // Include only fixed production entry points. No local profile or development tree.
+  const files=['gam','package.json','package-lock.json','scripts/lod-bridge.cjs','scripts/lod_host.py','scripts/rotate-key.py',
+    'desktop/service.cjs','desktop/render.py','desktop/bench/blender.py','desktop/bench/blender_job.py',
+    'desktop/bench/godot.py','desktop/bench/godot.gd','workers/codex/worker.cjs',
+    'workers/blender/verify.py','workers/blender/copper.py','workers/blender/editing.py',
+    'workers/godot/project.godot','workers/godot/lod.gd','workers/godot/bench.gd','workers/godot/render.gd'];
   for (const file of files) {
     if (/(^|\/)(\.local|\.env[^/]*|node_modules|dist)(\/|$)/.test(file)) throw Error('Unexpected private file');
     const output = join(studio,file);
     await mkdir(dirname(output),{recursive:true});
     await copyFile(join(root,file),output);
   }
-  // Include newly added entry points when packaging a development checkout.
-  for(const file of ['desktop/service.cjs','desktop/bench/optimization.cjs','api/native.ts','api/paths.ts'])
-    await copyFile(join(root,file),join(studio,file));
   const run=(bin,args,cwd,env={})=>execFileSync(bin,args,{cwd,stdio:'inherit',timeout:240000,
     env:{PATH:process.env.PATH,HOME:process.env.HOME,NG_CLI_ANALYTICS:'false',...env}});
   run('npm',['run','build'],root);

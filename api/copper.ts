@@ -1,4 +1,4 @@
-import {gameRoot,desktop,jobs} from './paths';
+import {gameRoot,jobs} from './paths';
 import {BadRequestException, Body, Injectable, ConflictException, Controller, Get, NotFoundException, OnApplicationShutdown, OnModuleInit, Param, Post, Query, Req, Res} from '@nestjs/common';
 import type {Request,Response} from 'express';
 import {Pool} from 'pg';
@@ -190,7 +190,7 @@ export class Copper implements OnModuleInit,OnApplicationShutdown {
     try{
       const context={topic:'Optimize',asset:job.assetName,
         question:'Recommend the best practical Godot LOD setup for this model in 120 words or fewer. Use the measured fastest per band as a starting point. Consider p95, small differences, extra memory, visual compromises and implementation complexity. Give a concrete choice at each distance. Distinguish auto bias 1 on the original from the custom-only selector. The sampled widths are not measured switch points. Flag limits and the next validation. No table. No approvals or game changes.',
-        scope:desktop?'One imported mesh, synchronized native Mac GPU frames, milliseconds. No gameplay or target-device FPS measurements.':'One imported mesh, synchronized software-rendered frames, milliseconds. No gameplay or GPU FPS measurements.',
+        scope:'One imported mesh, synchronized native Mac GPU frames, milliseconds. No gameplay or target-device FPS measurements.',
         godot:{adapter:lod.result.adapter,frames:lod.result.frames,baselineBias:lod.bias,rows},
         linkedCopies:proposal.hints.some(h=>h.shared),
         reviews:job.attempts.map(t=>({level:t.idea.title,visual:t.review.critique.slice(0,480),
@@ -209,7 +209,7 @@ export class Copper implements OnModuleInit,OnApplicationShutdown {
   async script(p:Scope&{id:string},res:Response){
     const job=await this.find(p,p.id);
     if(!offer(job,this.asset(p))||job.lod?.status!=='done')throw new NotFoundException();
-    return res.download(desktop?join(process.cwd(),'workers/godot/lod.gd'):'/srv/app/lod.gd','copper_lod.gd');
+    return res.download(join(process.cwd(),'workers/godot/lod.gd'),'copper_lod.gd');
   }
 
   cancel(p:Scope&{id:string}){
@@ -227,7 +227,7 @@ export class Copper implements OnModuleInit,OnApplicationShutdown {
     const before=JSON.stringify(job);
     if(decision==='approved'){
       const plan=ticket.plan,asset=this.asset(p),take=job.attempts.find(t=>t.index===plan.take);
-      // Container recreation can renumber the mount. Rebind only inside
+      // A moved project can change file identifiers. Rebind only inside
       // this compare-and-swap, after checking the path, bytes and uses.
       const version=String(asset.version??asset.mtime);
       if(ticket.expires<=Date.now()||!offer({...job,version},asset)||job.lod?.status!=='done'||!job.lod.result||

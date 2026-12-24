@@ -1,6 +1,6 @@
 # Copper optimization and LOD measurements
 
-On one Apple M2 Pro, a complete native review took **44.90 seconds** versus **420.00 seconds** on the Docker stack. This is a 9.35× speedup for one matched pair, with 89.3% less elapsed time. A separate installed-app check using subscription Codex for the final recommendation took 47.53 seconds.
+In the migration benchmark on an Apple M2 Pro, a complete native review took **44.90 seconds** versus **420.00 seconds** on the Docker stack. This is a 9.35× speedup for one matched pair, with 89.3% less elapsed time. A separate installed-app check using subscription Codex for the final recommendation took 47.53 seconds.
 
 | Elapsed seconds | Docker, API | Native, API | Installed, API + Codex |
 | --- | ---: | ---: | ---: |
@@ -15,7 +15,7 @@ All three runs started with the same 65,536-triangle knot. The 26,214, 9,830 and
 
 The comparison included four pairs of 768-pixel Blender renders at six samples, then the [full LOD test](lod.md). Docker ran Linux x86-64 Blender 5.2.6 under emulation and ARM64 Godot 4.7 with llvmpipe. Native used ARM64 Blender 5.2.1 CPU and Godot 4.7.2 on the Apple GPU. This measures the complete configurations. It does not isolate virtualization cost, estimate game FPS or validate iPad performance.
 
-## Repeat the measurement
+## Repeat the native measurement
 
 With the root npm dependencies installed, generate a new disposable project outside any game.
 
@@ -23,8 +23,7 @@ With the root npm dependencies installed, generate a new disposable project outs
 node desktop/bench/optimization.cjs create "$HOME/Copper comparison"
 ```
 
-Register it with both installations. Disable automatic tagging and use the same models, reasoning levels, settings and prompt for both. Start the studio and wait for indexing. The following steps send rendered views and summaries to the configured providers and may incur charges. No installation or game changes are needed.
+Register the disposable project in Desktop. Start the studio and wait for indexing. The following steps send rendered views and summaries to the configured providers and may incur charges. No installation or game changes are needed.
 
-- In the project conversation, ask to optimize Copper Knot for close, medium and distant views, keeping the shape and material. Use the same wording in each studio.
+- In the project conversation, ask to optimize Copper Knot for close, medium and distant views, keeping the shape and material.
 - Wait for the written LOD recommendation. Inspect the task in Metrics for the step times, local time, provider usage and estimated cost. If any candidate fails or the benchmark is skipped, record the failure separately.
-- For an isolated Docker test studio, the fixture runner also accepts `live-review http://127.0.0.1:PORT PROJECT_ID`. This submits one metered job, checks the fixture hash and prints a JSON report. Use the Desktop UI for a running native studio. Keep its session credential private.

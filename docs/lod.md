@@ -1,6 +1,6 @@
 # Test a level-of-detail proposal
 
-On an existing installation, finish any active review and run `./gam refresh-benchmark` followed by `./gam refresh`. A new `./gam up` includes the worker. No game or OpenAI credentials are mounted in the worker.
+Open the [native studio](desktop.md) with Godot installed in Applications. The benchmark uses a private scratch project.
 
 1. Select the model and open Copper. A completed optimization with three passing, unrejected, progressively smaller meshes offers a Godot comparison. All three remain drafts until individually approved.
 2. Check the baseline bias. This is a suggestion from matching references and literal script assignments. Ambiguous or missing hints default to 1. Project logic may choose other values. Match the specific use being tested.
@@ -14,14 +14,14 @@ The selector uses 2 and 6 widths with ±10% hysteresis. Its high bias avoids a s
 
 One centered mesh, original material, no shadows, 60° perspective and a 1280 × 720 viewport. Camera distances are 1, 3 and 9 times the mesh’s longest dimension. Each mode runs in three rotated blocks with four discarded frames and eight measured synchronized frames per block. The report stores all 24 times, median, nearest-rank p95, renderer and adapter. Rerunning replaces the report for this review. Only the newest completed run on the same asset version informs Optimize chat.
 
-Docker uses Mesa software rendering. This is an engine microbenchmark. It cannot predict the game’s GPU frame rate, memory usage, visual popping or motion quality. Profile those on a representative target with project shaders, animation and gameplay enabled.
+Godot uses the Apple GPU. This is an engine microbenchmark. It cannot predict the game’s GPU frame rate, memory usage, visual popping or motion quality. Profile those on a representative target with project shaders, animation and gameplay enabled.
 
 ## Applying a measured integration
 
-The self-hosted installer supports one measured candidate plus the original, including game-specific bindings for several uses. A trusted local adapter prepares a package after testing a copy of the game. The model chat, web client and renderer have no authority to supply target paths or run code on the host. Treat a package like a code patch. Only stage one you trust. Copper cannot infer and validate arbitrary gameplay scripts from a mesh.
+The native installer supports one measured candidate plus the original, including game-specific bindings for several uses. A trusted local adapter prepares a package after testing a copy of the game. The model chat, web client and renderer have no authority to supply target paths or run code on the host. Treat a package like a code patch. Only stage one you trust. Copper cannot infer and validate arbitrary gameplay scripts from a mesh.
 
 1. Prepare a private directory with `manifest.json` and `after/` containing the exact tested files in their final relative paths. Only replacement GDScripts and new Godot binary resources are supported. Keep packages outside the game and outside public source control.
-2. Run `./gam stage-lod /absolute/path/to/package`. This validates the original and old file hashes, saves the proposed bytes and backups under `.local/lod/<digest>/`, registers a one-day request and starts a host listener for that digest. Game mounts remain read-only for Docker. The listener uses a local Compose exec connection to the app database. There is no new network port.
+2. Run `./gam stage-lod /absolute/path/to/package`. This validates the original and old file hashes, saves the proposed bytes and backups under `lod/<digest>/` in the native profile, registers a one-day request and starts a host listener for that digest. The listener connects to the studio’s private database socket. There is no new network port.
 3. From the notification or project conversation, open the model review. Check the in-game evidence, impacts, script diffs and resource hashes. Close Godot and stop other writers. Choose **Install in Godot…** and **Approve and install**, or decline. Approval is independent of download permissions. The server rechecks the current review, source, uses and candidate. The listener will only apply the local bytes for that exact approval.
 4. Wait for **Installed and verified** before restarting the game. Check the actual camera, animated pieces, materials, transitions, memory and frame time. Use `./gam undo-lod <digest>` on the host to reverse the package. Undo stops if installed files have changed.
 

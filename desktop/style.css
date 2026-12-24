@@ -4,8 +4,8 @@
 [hidden] {display:none !important}
 body,h1,h2,h3,p {margin:0}
 body {user-select:none}
-header,.brand,.row,.native,#legacy,.kicker,.actions,button {display:flex;align-items:center;gap:10px}
-header,.row,.native,#legacy {justify-content:space-between}
+header,.brand,.row,.native,.kicker,.actions,button {display:flex;align-items:center;gap:10px}
+header,.row,.native {justify-content:space-between}
 header {padding:13px 30px;border-bottom:1px solid var(--soft);background:#15191d}
 .brand {font-size:19px;font-weight:710;letter-spacing:-.6px}
 .brand span {font-size:14px;letter-spacing:0;font-weight:450;color:var(--muted);border-left:1px solid #42474c;padding-left:12px;margin-left:3px}
@@ -34,7 +34,6 @@ h3 {font-size:17px;letter-spacing:-.25px}
 p {font-size:13px;color:var(--muted);line-height:1.5}
 .hero p {max-width:68%;color:#c0c3c6}
 .actions {margin-top:18px}
-#legacy {font-size:13px;padding:5px 2px;border-bottom:1px solid var(--soft)}
 small,.time {font:11px/1.5 ui-monospace,monospace;color:var(--muted)}
 small {margin-left:10px}
 #activity {font-size:13px;color:var(--mint);margin-top:12px;background:#1b2d2a;padding:10px 15px;border-radius:8px}

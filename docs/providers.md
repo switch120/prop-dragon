@@ -4,7 +4,7 @@ Copper owns the brief, artifact checks and approval. The registry in `api/provid
 
 ## Routing
 
-Set options in the installation’s private `.local/compose.env` and run `./gam refresh`. Check **Metrics → Providers** for the active routes and month totals. A configured API key is not a connectivity or quota test.
+Set options in the installation’s private `providers.env` in the [native profile](desktop.md) and restart the studio. Check **Metrics → Providers** for the active routes and month totals. A configured API key is not a connectivity or quota test.
 
 | COPPER_MODE | Discussion | Labels | Planning and review |
 | --- | --- | --- | --- |
@@ -23,24 +23,15 @@ Council reviewers independently see the same evidence. The art director, technic
 
 ## Optional Codex worker
 
-The default installation uses the API only. To opt into a separately authenticated ChatGPT plan for text discussions, run these commands from the Docker host.
+Sign into the [Codex CLI](https://developers.openai.com/codex/noninteractive/) with ChatGPT on this Mac. Set the `codex` field in the native profile’s `settings.json` to a supported model such as `gpt-6.2-sol`. Restart the studio and check Metrics. Remove that field to return to the configured provider defaults.
 
-```sh
-./gam codex-login
-./gam codex-connect
-```
-
-Run these commands on a running self-hosted installation with no active review. Complete device sign-in on your own trusted browser and keep the one-time code private. The connection command verifies a short text request before switching discussion and performance routing. It defaults to GPT-6.2 Sol. Use `./gam codex-connect --model MODEL` for another supported model. Only the selected model name is stored in the local preference file. The ChatGPT login remains in the worker volume.
-
-`./gam up` starts the connected worker. To pause and resume the worker use `./gam codex-stop` and `./gam codex-start`. A stopped worker, exhausted allowance or unsupported response never falls back to API billing. `./gam codex-disconnect` restores the previous routing settings and stops the worker. It retains the isolated login. Visual reviews always use the OpenAI API. During project optimization the Codex worker receives a text summary of timings, visual critiques and outline changes after the benchmark.
-
-The worker runs a fixed [Codex CLI](https://developers.openai.com/codex/noninteractive/) job with read-only sandboxing, ephemeral threads, disabled shell, no subagents, no web search and a constrained reply schema. It has a dedicated login volume and temporary message queue. It receives no game mount, application key, Docker socket or database access. It still sends the supplied text to cloud inference. The prompt includes selected asset facts, recent turns and relevant benchmark summaries. Authentication stays inside the worker volume. Stopping the worker does not erase its credentials. Requests can wait up to 105 seconds for the single worker. Once claimed, each request has a separate 100-second response window, including up to 90 seconds for the CLI call. The queue and execution limits fit within the studio’s four-minute request timeout. A cancelled or timed-out request may have already consumed plan usage.
+The local worker checks the CLI login, receives a text summary through a private temporary directory and runs a fixed ephemeral read-only task with shell, plugins, web search and subagents disabled. It uses the Mac account's CLI login. Its environment excludes the OpenAI API key. The prompt can include asset facts, recent turns, visual critiques and benchmark summaries. The CLI sends this text to the provider. A stopped worker or exhausted allowance does not fall back to API billing. Cancelled requests can consume plan usage. Visual reviews always use the OpenAI API.
 
 Provider metrics show observed tokens when reported, latency, failures and API dollars. Subscription tokens have no API ledger charge and do not indicate remaining account allowance. Direct app OAuth, Claude and a general plugin marketplace are outside this version. Recheck provider terms before offering hosted integrations.
 
-## Hosted credits
+## Hosted credits (separate development tests only)
 
-Hosted mode is a billing foundation for an isolated installation per account. It does not provide customer authentication, shared-database tenant isolation, payment collection, top-ups or a public deployment. Keep it behind trusted access controls. Never reuse a self-hosted environment or a different customer's volume. Leave self-hosted operator settings at their defaults for personal use.
+Desktop does not load hosted billing settings. Hosted mode is a billing foundation for an isolated installation per account. It does not provide customer authentication, shared-database tenant isolation, payment collection, top-ups or a public deployment. Keep it behind trusted access controls. Never reuse a self-hosted environment or a different customer's volume. Leave self-hosted operator settings at their defaults for personal use.
 
 A trusted deployment controller must set all of these variables before first startup. No browser request can select an account, adjust a price or mint credits.
 

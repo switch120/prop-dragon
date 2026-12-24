@@ -51,7 +51,7 @@ async function inspect<T>(file: string, stat: Stats, read: (fd: FileHandle) => P
   const fd = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     // Validate the open descriptor as well as the path. The editor may replace
-    // a file or move its parent during a scan of a read-only Docker mount.
+    // a file or move its parent during a scan of an indexed game.
     const actual = process.platform === 'linux' ? '/proc/self/fd/' + fd.fd : file;
     if (await realpath(actual) !== file || stamp(await fd.stat()) !== stamp(stat)) return;
     const result = await read(fd);

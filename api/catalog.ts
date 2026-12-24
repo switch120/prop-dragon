@@ -1,9 +1,9 @@
-import {gameRoot,desktop,nativeProjects,samples} from './paths';
+import {gameRoot,nativeProjects,samples} from './paths';
 import { Injectable, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { Pool } from 'pg';
 import {meshFacts} from './discovery';
 import {assetFile} from './media';
-import { readdir, stat, readFile } from 'node:fs/promises';
+import { stat, readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { scan, type Asset } from './scan';
 import { ProjectQueue } from './queue';
@@ -68,10 +68,7 @@ export class Catalog implements OnModuleInit, OnApplicationShutdown {
       id text PRIMARY KEY, revision text NOT NULL, document jsonb NOT NULL,
       updated timestamptz NOT NULL DEFAULT now()
     )`);
-    const mounted = desktop ? nativeProjects() : await readdir('/games').catch((error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') return [];
-      throw error;
-    });
+    const mounted = nativeProjects();
     const ids = ['workshop', ...mounted
       .filter(id => /^[a-f0-9]{16}$/.test(id)).sort()];
     for (const id of ids) {
@@ -86,7 +83,6 @@ export class Catalog implements OnModuleInit, OnApplicationShutdown {
     for (const id of ids.slice(1)) this.queue.enqueue(id);
     this.interval = setInterval(() => {
       this.queue.poll();
-      if (!desktop && this.entries.get('workshop')!.assets.length < 3) this.queue.enqueue('workshop');
     }, 6000);
   }
 

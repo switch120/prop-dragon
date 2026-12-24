@@ -22,11 +22,13 @@ def check(condition, message):
 
 
 def fetch(path=""):
-    port = int(os.getenv("GAM_PORT", "9147"))
+    port = int(os.environ["PD_PORT"])
     url = f"http://127.0.0.1:{port}/api/projects/workshop"
     if path:
         url += "/" + path
-    with build_opener(ProxyHandler({})).open(url, timeout=15) as response:
+    client = build_opener(ProxyHandler({}))
+    client.addheaders = [('X-Desktop-Session', os.environ['PD_SESSION'])]
+    with client.open(url, timeout=15) as response:
         data = response.read(8 * 1024 * 1024 + 1)
     check(0 < len(data) <= 8 * 1024 * 1024, f"Unexpected payload size for {path}")
     return data
@@ -141,8 +143,8 @@ def await_workshop():
         check(not project["failed"], "Workshop indexing failed")
         ids = {asset["id"] for asset in project["assets"]}
         report = json.loads(fetch("report"))
-        missing = [key for key in ("blender", "godot", "audio") if not report.get(key)]
-        missing.extend(sorted({"scene", "rig", "power"} - ids))
+        missing = [key for key in ("blender", "godot") if not report.get(key)]
+        missing.extend(sorted({"scene", "rig"} - ids))
         if not missing:
             return report
         check(time.monotonic() < deadline, "Timed out waiting for " + ", ".join(missing))
@@ -152,12 +154,13 @@ def await_workshop():
 def main():
     report = await_workshop()
     blender, godot, audio = report["blender"], report["godot"], report["audio"]
-    check(blender["verified"] is True and audio["verified"] is True, "Worker verification missing")
+    check(blender["verified"] is True and (not audio or audio["verified"] is True), "Worker verification missing")
     check((godot["width"], godot["height"]) == (1280, 720) and godot["frames"] >= 3
           and godot["renderer"] == "gl_compatibility", "Unexpected Godot renderer or frame count")
     print(f"Godot {godot['version']} · {godot['renderer']} · {godot['adapter']}")
     check_rig(fetch("assets/rig/file"), blender)
-    check_sound(fetch("assets/power/file"), audio)
+    if audio:
+        check_sound(fetch("assets/power/file"), audio)
     source = fetch("assets/rig/source")
     check(source.startswith(b"BLENDER") and blender["native_verified"]
           and hashlib.sha256(source).hexdigest() == blender["native_sha256"], "Unexpected native source")
@@ -171,4 +174,4 @@ if __name__ == "__main__":
         main()
     except (ValueError, KeyError, IndexError, TypeError, OSError, URLError,
             EOFError, struct.error, zlib.error, wave.Error) as exc:
-        sys.exit(f"Workshop check failed: {exc}. Inspect ./gam status and ./gam logs")
+        sys.exit(f"Workshop check failed: {exc}")

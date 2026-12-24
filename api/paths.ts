@@ -1,9 +1,9 @@
 import {join, isAbsolute} from 'node:path';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 
 export const desktop = process.env.PD_NATIVE_HOME;
-export const jobs = desktop ? join(desktop,'jobs') : '/jobs';
-export const samples = desktop ? join(process.cwd(),'samples') : '/samples';
+export const jobs = join(desktop??process.cwd(),'jobs');
+export const samples = desktop && existsSync(join(desktop,'samples','blender.json')) ? join(desktop,'samples') : join(process.cwd(),'samples');
 const roots = new Map<string,string>();
 if(desktop){
   const saved=JSON.parse(readFileSync(join(desktop,'projects.json'),'utf8'));
@@ -15,7 +15,6 @@ if(desktop){
 }
 export const nativeProjects=()=>Array.from(roots.keys());
 export function gameRoot(id:string){
-  if(!desktop)return '/games/'+id;
   const dir=roots.get(id);
   if(!dir)throw Error('Unknown native project');
   return dir;

@@ -34,30 +34,22 @@ def metal_studio(scene, target, scale):
 mode, name = sys.argv[sys.argv.index("--") + 1:]
 stage = Path.cwd() / name
 source = Path.cwd() / "beacon.glb"
-if mode == "fixture":
-    # The Workshop generator writes a temporary texture in /tmp. Only invoke
-    # it inside the network-isolated Docker container with a private tmpfs.
-    from verify import robot
-    robot()
-    bpy.context.scene.frame_set(1)
-    bpy.ops.export_scene.gltf(filepath=str(source), export_format="GLB", export_animation_mode="ACTIONS")
-else:
-    if mode == "metal":
-        cpu_studio = copper.studio
-        copper.studio = metal_studio
-    copper.render(SimpleNamespace(input=source, reference=None), stage, None)
-    # Outside Copper's timer, retain a sparse linear RGBA grid for each view
-    # so a blank or materially different result cannot win the benchmark.
-    report = json.loads((stage / "metrics.json").read_text())
-    grid = array("f")
-    for view in ("front", "side"):
-        image = bpy.data.images.load(str(stage / f"{view}.png"))
-        w, h = report["width"], report["height"]
-        pixels = array("f", [0.0]) * (w * h * 4)
-        image.pixels.foreach_get(pixels)
-        for y in range(2, h, 5):
-            for x in range(2, w, 5):
-                i = 4 * (w * y + x)
-                grid.extend(pixels[i:i + 4])
-        bpy.data.images.remove(image)
-    (stage / "grid").write_bytes(grid.tobytes())
+if mode == "metal":
+    cpu_studio = copper.studio
+    copper.studio = metal_studio
+copper.render(SimpleNamespace(input=source, reference=None), stage, None)
+# Outside Copper's timer, retain a sparse linear RGBA grid for each view
+# so a blank or materially different result cannot win the benchmark.
+report = json.loads((stage / "metrics.json").read_text())
+grid = array("f")
+for view in ("front", "side"):
+    image = bpy.data.images.load(str(stage / f"{view}.png"))
+    w, h = report["width"], report["height"]
+    pixels = array("f", [0.0]) * (w * h * 4)
+    image.pixels.foreach_get(pixels)
+    for y in range(2, h, 5):
+        for x in range(2, w, 5):
+            i = 4 * (w * y + x)
+            grid.extend(pixels[i:i + 4])
+    bpy.data.images.remove(image)
+(stage / "grid").write_bytes(grid.tobytes())

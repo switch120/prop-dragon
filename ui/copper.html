@@ -15,7 +15,7 @@
     </div>
   }
 </div>
-@if(expiryWarning()){<div class="expiry">Key rotation due {{state()?.usage?.expires|date:'MMM d, y'}}. Run <code>./gam rotate-key</code> on the Docker host.</div>}
+@if(expiryWarning()){<div class="expiry">Key rotation due {{state()?.usage?.expires|date:'MMM d, y'}}. Run <code>./gam rotate-key</code> in the Prop Dragon folder.</div>}
 <div class="history scroll" [class.comparing]="run()?.optimization">
   @if(run();as r){
     <div class="brief"><p>{{r.prompt}}</p></div>
@@ -60,7 +60,7 @@
             <small>If the host listener stopped, resume with <code>./gam listen-lod {{i.digest}}</code></small>}
           @case('installed'){<p>Installed and verified · Restart the game to see the change.</p>
             <small>To restore the previous files on the host, run <code>./gam undo-lod {{i.digest}}</code></small>}
-          @case('failed'){<p role="alert">Installation stopped. Inspect the backup and listener log in .local/lod/{{i.digest}} before restaging.</p>}
+          @case('failed'){<p role="alert">Installation stopped. Inspect the backup and listener log in the native profile’s lod/{{i.digest}} before restaging.</p>}
           @case('declined'){<p>Installation declined or expired.</p>}
           @case('reverted'){<p>Previous files restored · Restart the game.</p>}
         }

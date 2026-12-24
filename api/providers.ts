@@ -54,10 +54,10 @@ export async function waitForCodex(path:string,signal:AbortSignal,
 
 const codex:Provider={
   billing:'subscription',images:false,tasks:['discuss','performance'],
-  available:async()=>stat((process.env.PD_EXCHANGE||'/exchange')+'/pulse').then(s=>Date.now()-s.mtimeMs<12000,()=>false),
+  available:async()=>!!process.env.PD_EXCHANGE&&stat(process.env.PD_EXCHANGE+'/pulse').then(s=>Date.now()-s.mtimeMs<12000,()=>false),
   async ask({prompt,instructions,model,effort,images,signal}){
     if(images.length||!await codex.available())throw new CopperError('Codex worker offline. No API fallback.');
-    const path=(process.env.PD_EXCHANGE||'/exchange')+'/'+randomUUID();
+    const path=process.env.PD_EXCHANGE+'/'+randomUUID();
     try{
       await writeFile(path+'.new',JSON.stringify({model,effort,prompt:instructions+
         '\nAnswer only from the following context. Use no tools or files.\n'+prompt}),{mode:0o600,flag:'wx'});

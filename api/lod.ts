@@ -1,9 +1,8 @@
-import {desktop,jobs} from './paths';
+import {jobs} from './paths';
 import {nativeGodot} from './native';
 import {z} from 'zod';
 import {createHash,randomUUID} from 'node:crypto';
-import {mkdir,readFile,rename,rm,writeFile} from 'node:fs/promises';
-import {setTimeout as sleep} from 'node:timers/promises';
+import {mkdir,rm,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {CopperError} from './usage';
 import {assetFile} from './media';
@@ -53,19 +52,7 @@ export async function measure(job:Run,bias:number,signal:AbortSignal){
       }finally{await file.fd.close();}
     }
     signal.throwIfAborted();
-    // The marker contains one numeric bias. No game scripts or import
-    // settings are transferred into the offline engine.
-    if(desktop)return verifyReport(await nativeGodot(dir,bias,signal),job,bias);
-    await writeFile(join(dir,'bias'),String(bias));
-    await rename(join(dir,'bias'),join(dir,'ready'));
-    const end=Date.now()+320000;
-    while(Date.now()<end){
-      await sleep(1200,undefined,{signal});
-      if(await readFile(join(dir,'failed')).catch(()=>null))break;
-      const bytes=await readFile(join(dir,'result.json')).catch(()=>null);
-      if(bytes)return verifyReport(JSON.parse(bytes.toString()),job,bias);
-    }
-    throw new CopperError('Godot did not complete. Check the benchmark worker and retry.');
+    return verifyReport(await nativeGodot(dir,bias,signal),job,bias);
   }finally{await rm(dir,{recursive:true,force:true});}
 }
 

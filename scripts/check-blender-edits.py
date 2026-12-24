@@ -1,7 +1,6 @@
 """Exercise Copper's real Blender edits on the generated Workshop GLB offline.
 
-Run python3 scripts/check-blender-edits.py after building the Blender image.
-Only this test file is mounted. The model and all results stay in a tmpfs.
+Run with the native Blender installation and a disposable home.
 """
 
 from hashlib import sha256
@@ -14,23 +13,18 @@ from types import SimpleNamespace
 
 
 def launch():
-    image = sys.argv[1] if len(sys.argv) == 2 else "local/gam-blender:dev"
-    if not image.startswith("local/") or len(sys.argv) > 2:
-        raise SystemExit("Expected the name of a local Blender worker image")
-    subprocess.run([
-        "docker", "run", "--rm", "--pull=never", "--network=none", "--platform=linux/amd64",
-        "--user=1000:1000", "--cpus=2", "--memory=3g", "--pids-limit=256",
-        "--cap-drop=ALL", "--security-opt=no-new-privileges", "--read-only",
-        "--tmpfs=/tmp:rw,mode=1777,size=512m", "-v", f"{Path(__file__).resolve()}:/opt/check-edits.py:ro",
-        "--entrypoint=timeout", image, "--kill-after=5s", "210s", "/opt/blender/blender",
-        "-b", "--factory-startup", "--disable-autoexec", "-noaudio", "-t", "2",
-        "--python-exit-code", "1", "--python", "/opt/check-edits.py",
-    ], check=True)
+    with TemporaryDirectory() as tmp:
+        subprocess.run([
+            '/Applications/Blender.app/Contents/MacOS/Blender', '-b', '--factory-startup',
+            '--disable-autoexec', '--offline-mode', '-noaudio', '-t', '2',
+            '--python-exit-code', '1', '--python', str(Path(__file__).resolve()),
+        ], check=True, cwd=tmp, timeout=210, env=dict(HOME=tmp, TMPDIR=tmp, PATH='/usr/bin:/bin',
+                                                     PD_SAMPLE_OUTPUT=tmp))
 
 
 def exercise(root):
     import bpy
-    sys.path.insert(0, "/opt")
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "workers/blender"))
     from copper import prepare, render
     from editing import Refused
     from verify import robot, poses
@@ -114,8 +108,8 @@ def exercise(root):
 
 
 if __name__ == "__main__":
-    if Path(__file__) == Path("/opt/check-edits.py"):
+    if "bpy" in sys.modules:
         with TemporaryDirectory() as tmp:
-            exercise(Path(tmp))
+            exercise(Path(tmp).resolve())
     else:
         launch()

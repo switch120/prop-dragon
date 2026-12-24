@@ -19,7 +19,7 @@ function element(tag,text,cls) {
 function comparison(tool,state) {
   const card = byId(tool);
   const name = tool.toLowerCase();
-  const ready = state[name] && state.python && state.docker && state[name+'Image'];
+  const ready = state[name] && state.python;
   const badge = card.querySelector('.pill');
   badge.textContent = state[name]?'● Installed':'Missing native app';
   badge.classList.toggle('yes',state[name]);
@@ -28,11 +28,10 @@ function comparison(tool,state) {
   results.replaceChildren();
   if (report) {
     const values = report.results.map(r=>r.median);
-    const best = Math.min(...values.slice(1));
-    const ratio = values[0]/best;
-    const base = report.results[0].median;
-    results.append(element('b',ratio>=1 ? (ratio.toFixed(2)+'× native speedup') :
-      ((best/base).toFixed(2)+'× Docker speedup')));
+    const best = Math.min(...values);
+    const winner=report.results.find(row=>row.median===best);
+    results.append(element('b',best.toFixed(3)+' '+report.unit+(tool==='Godot'?' / frame':' · '+winner.backend)));
+    if (report.metalSkipped) results.append(element('span','Metal did not finish. Showing verified CPU runs.'));
     for (const [index,row] of report.results.entries()) {
       const line = element('div','',index?'row':'row baseline');
       const bar = document.createElement('meter');
@@ -43,14 +42,14 @@ function comparison(tool,state) {
     card.querySelector('.time').textContent = report.runs+' runs · '+new Date(report.measuredAt).toLocaleDateString();
   } else {
     results.textContent = !state[name] ? 'Install '+tool+' in Applications to compare.' :
-      !ready ? 'Docker is optional. A running engine and worker image are needed for comparisons.' :
+      !ready ? 'Python 3.11 or later is required for this test.' :
       tool==='Blender' ? 'Measure import, two previews and validation. The first Metal run may take several minutes.' :
-      'Measure frame time on the Mac GPU and Docker software renderer, without opening a game.';
+      'Measure frame time on the Mac GPU, without opening a game.';
     card.querySelector('.time').textContent = 'No runs yet';
   }
   const button = card.querySelector('button');
   button.disabled = !ready;
-  button.textContent = report?'Run again':'Run comparison';
+  button.textContent = report?'Run again':'Run benchmark';
 }
 
 async function refresh() {
@@ -66,10 +65,6 @@ async function refresh() {
     byId(id).hidden=!s.native;
     byId(id).disabled=false;
   }
-  byId('docker-studio').hidden=!s.desktop;
-  byId('docker-open').disabled=false;
-  byId('legacy').hidden = !s.existing;
-  byId('connect').disabled = false;
   byId('render').disabled = !(s.python && s.blender);
   byId('save').disabled = !Object.keys(s.reports).length;
   byId('refresh').disabled = false;
@@ -94,8 +89,6 @@ async function task(message,fn) {
 }
 byId('refresh').onclick = ()=>task('Checking services…');
 byId('studio').onclick = ()=>task('Starting the native studio…',api.start);
-byId('docker-open').onclick = ()=>task('Connecting to Docker…',()=>api.open('desktop'));
-byId('connect').onclick = ()=>task('Connecting to the existing studio…',()=>api.open('existing'));
 byId('add').onclick = ()=>task('Preparing the project…',api.add);
 byId('stop').onclick = ()=>task('Stopping the Desktop service…',api.stop);
 byId('render').onclick = ()=>task('Preparing the Blender previews…',api.render);

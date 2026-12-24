@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -139,25 +140,23 @@ def apply(root, folder, ticket, undo=False):
         raise
 
 
-def bridge(compose, action, ticket):
-    if compose is None:
-        state = Path(os.environ['PD_NATIVE_HOME']).resolve(strict=True)
-        sock = Path((state / 'socket').read_text())
-        check(sock.parent == Path('/private/tmp') and sock.name.startswith('pd-db-')
-              and sock.resolve(strict=True) == sock and sock.stat().st_uid == os.getuid()
-              and not sock.stat().st_mode & 0o077, 'Start the native studio first')
-        root = Path(__file__).resolve().parents[1]
-        exe = root.parents[1] / 'MacOS/Prop Dragon'
-        env = dict(PATH='/usr/bin:/bin', ELECTRON_RUN_AS_NODE='1', PGHOST=str(sock),
-                   PGDATABASE='postgres', PGUSER='workshop')
-        return subprocess.check_output([str(exe), str(root / 'scripts/lod-bridge.cjs')],
-              env=env, input=canonical(dict(action=action, ticket=ticket))).decode().strip()
-    script = Path(__file__).with_name('lod-bridge.cjs').read_text()
-    return subprocess.check_output([*compose, 'exec', '-T', 'app', 'node', '-e', script],
-          input=canonical(dict(action=action, ticket=ticket))).decode().strip()
+def bridge(state, action, ticket):
+    sock = Path((state / 'socket').read_text())
+    check(sock.parent == Path('/private/tmp') and sock.name.startswith('pd-db-')
+          and sock.resolve(strict=True) == sock and sock.stat().st_uid == os.getuid()
+          and not sock.stat().st_mode & 0o077, 'Start the native studio first')
+    root = Path(__file__).resolve().parents[1]
+    exe = root.parents[1] / 'MacOS/Prop Dragon'
+    if not exe.is_file():
+        exe = shutil.which('node')
+        check(exe, 'Run the installed gam launcher or install Node.js')
+    env = dict(PATH='/usr/bin:/bin', ELECTRON_RUN_AS_NODE='1', PGHOST=str(sock),
+               PGDATABASE='postgres', PGUSER='workshop')
+    return subprocess.check_output([str(exe), str(root / 'scripts/lod-bridge.cjs')],
+          env=env, input=canonical(dict(action=action, ticket=ticket))).decode().strip()
 
 
-def run(command, arg, projects, state, compose):
+def run(command, arg, projects, state):
     store = state / 'lod'
     if command == 'stage-lod':
         # Desktop keeps writable state outside the app bundle. Locate gam
@@ -167,7 +166,7 @@ def run(command, arg, projects, state, compose):
         package = Path(arg).resolve(strict=True)
         project = json.loads((package / 'manifest.json').read_text())['project']
         ticket = prepare(package, Path(projects[project]), store)
-        bridge(compose, 'stage', ticket)
+        bridge(state, 'stage', ticket)
         print('Staged for 24 hours. Review in Copper.', ticket['digest'], flush=True)
     else:
         ticket = load_ticket(store, arg)
@@ -179,15 +178,15 @@ def run(command, arg, projects, state, compose):
         if command == 'stage-lod':
             with (folder / 'listener.log').open('ab') as log:
                 subprocess.Popen([sys.executable, '-I', '-B', str(launcher), 'listen-lod', key],
-                                 env={**os.environ, 'GAM_DESKTOP_STATE': str(state)},
+                                 env={**os.environ, 'PD_NATIVE_HOME': str(state)},
                                  stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
             return
         with (folder / 'listener.lock').open('a') as own:
             fcntl.flock(own, fcntl.LOCK_EX | fcntl.LOCK_NB)
             undo = command == 'undo-lod'
-            status = bridge(compose, 'listen', ticket)
+            status = bridge(state, 'listen', ticket)
             if status == 'pending':
-                bridge(compose, 'declined', ticket)
+                bridge(state, 'declined', ticket)
                 return
             if status == 'declined':
                 return
@@ -203,8 +202,8 @@ def run(command, arg, projects, state, compose):
                     apply(root, folder, load_ticket(store, key), undo)
                 except Exception:
                     if not undo:
-                        bridge(compose, 'failed', ticket)
+                        bridge(state, 'failed', ticket)
                     raise
                 receipt.write_text(str(time.time()))
-            bridge(compose, result, ticket)
+            bridge(state, result, ticket)
             print(result, key)
