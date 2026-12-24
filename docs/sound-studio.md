@@ -1,6 +1,6 @@
 # Sound Studio
 
-Choose **Sound Studio** in the top bar, or open a sound under **Assets** and choose **Find alternatives in Sound Studio**. The selected project cue appears in A. Pick a candidate for B. The browser plays one preview at a time. The game and original recordings stay untouched.
+Choose **Sound** in the left toolbar, or open a sound under **Assets** and choose **Find alternatives in Sound Studio**. The selected project cue appears in A. Pick a candidate for B. The browser plays one preview at a time. The game and original recordings stay untouched.
 
 ## Make a private take
 
@@ -18,7 +18,7 @@ Select a take to name it and audition your edits. Drag the upper copper handle t
 
 ## Find and audition
 
-1. Start with the local library. Search by filename, title, tag, script path or recorded description. Use a category to narrow the results. The starter worker synthesizes 30 original WAVs across footsteps, foley, impacts, interface, sci-fi and ambience. It uses no third-party recordings.
+1. Start with the local library. Search by filename, title, tag, script path or recorded description. Use a category to narrow the results. A migrated profile may include 30 starter sounds. A fresh installation starts with your project and imported files.
 
    Click anywhere on a small waveform to listen from that position. Click again to seek or press Escape to stop. The comparison stays in place. To change A or B, click the row outside the waveform. Keyboard users can focus the waveform, use Space to play or stop, the arrow keys to seek in five-percent steps, or Home to restart.
 
@@ -38,7 +38,7 @@ Check **Filter rights evidence** in the project list. A record states what the o
 - **Needs review** includes missing or unavailable sources, incomplete attribution, license conditions and detected file changes. A file digest is checked when that cue is decoded and a corresponding SHA-256 value exists. Opening one cue does not validate the rest of the project.
 - **Recorded claims** means a license was recorded for each listed source. Confirm who uploaded it, what the license covers, credit requirements, any third-party rights, and whether edits and commercial distribution are permitted. Preserve independent evidence. A matching file hash alone proves no rights.
 
-Evaluate use inside a game separately from including raw samples in a Docker image, hosting searchable content, redistributing files or using material for model training. Review the provider agreement for previews, downloads, analysis and caching. Avoid redistributing purchased packs. Keep public releases limited to assets with documented distribution permission.
+Evaluate use inside a game separately from including raw samples in an application bundle, hosting searchable content, redistributing files or using material for model training. Review the provider agreement for previews, downloads, analysis and caching. Avoid redistributing purchased packs. Keep public releases limited to assets with documented distribution permission.
 
 ## Optional Openverse discovery
 
@@ -46,8 +46,8 @@ This feature was made using Openverse. Openverse does not endorse or certify Pro
 
 The adapter searches the Openverse index for non-mature, CC0 1.0 Freesound recordings. It checks identifiers, source links and preview URLs. Use **Roll another page** to request more, up to 12 pages. Quotas and provider outages can interrupt search. Saved metadata, dismissals and recent terms stay in this browser, scoped to a project and cue version. A new cue version has its own shortlist. The original review tools remain available for legacy history.
 
-Anonymous search works without credentials. For registered access, provide both `OPENVERSE_CLIENT_ID` and `OPENVERSE_CLIENT_SECRET` to the server via the host environment or the private `.local/compose.env`, then run `./gam refresh`. Keep secrets out of source, frontend builds and support logs. No Freesound key is required. The app does not import credentials from a host keychain.
+Anonymous search works without credentials. For registered access, provide both `OPENVERSE_CLIENT_ID` and `OPENVERSE_CLIENT_SECRET` in the native profile’s `providers.env`, then restart the studio. Keep secrets out of source, frontend builds and support logs. No Freesound key is required. The app does not import credentials from a host keychain.
 
-Freesound preview playback is off by default. If the operator has written permission covering the intended preview workflow, set `GAM_FREESOUND_PREVIEWS=approved` on the host and refresh. The browser can then stream a matching preview from the provider on request. Shortlists contain metadata only. Source links open the provider’s site. No original downloads, automatic remote auditions or provider audio redistribution are implemented.
+Freesound preview playback is off by default. If the operator has written permission covering the intended preview workflow, set `GAM_FREESOUND_PREVIEWS=approved` in the same file and restart the studio. The browser can then stream a matching preview from the provider on request. Shortlists contain metadata only. Source links open the provider’s site. No original downloads, automatic remote auditions or provider audio redistribution are implemented.
 
 Consult the [Openverse terms](https://docs.openverse.org/terms_of_service), [Freesound portal terms](https://freesound.org/help/tos_web/) and [CC0 deed](https://creativecommons.org/publicdomain/zero/1.0/) before commercial use. The recording license and access to the service are separate questions.

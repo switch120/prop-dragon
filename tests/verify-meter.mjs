@@ -3,11 +3,16 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 
-if (process.env.GAM_DISPOSABLE_TEST !== 'yes' || process.env.PGHOST !== 'database') {
-  throw new Error('This test requires the disposable ten-game stack.');
-}
+import {readFileSync} from 'node:fs';
+const {PD_NATIVE_HOME:home,PD_SESSION:session,PD_PORT:port,PGHOST:socket}=process.env;
+if (process.env.GAM_DISPOSABLE_TEST!=='yes'||!/^\/private\/tmp\/pd-test-[\w-]+\/native$/.test(home)||
+    !/^\/private\/tmp\/pd-db-[\w-]+$/.test(socket)||readFileSync(home+'/socket','utf8')!==socket||
+    !session||!/^\d+$/.test(port)) throw Error('Use the disposable ten-game profile.');
+const base = 'http://127.0.0.1:'+port;
+const fetch = (url,options={})=>globalThis.fetch(url,{...options,redirect:'error',
+  headers:{...options.headers,'X-Desktop-Session':session}});
 const get = async path => {
-  const response = await fetch('http://127.0.0.1:8080/api/' + path);
+  const response = await fetch(base+'/api/' + path);
   assert.equal(response.status, 200, path);
   return response.json();
 };

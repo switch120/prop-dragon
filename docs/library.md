@@ -9,13 +9,13 @@ Start in **Assets**. Filter by type and click tags to combine them. The search a
 
 ## Copper tags and conversations
 
-Local tags describe files and direct references. With an OpenAI key, opening a catalog starts automatic classification of missing or changed entries. The application sends batches of up to 32 asset types, the last three components of relative asset paths, and short related script, sound or caller filenames. It skips file contents for tagging. Results are suggestions stored in PostgreSQL by project, asset and file version. Check **Metrics → Stages** for spending. A failed batch can be retried from the library. Set `COPPER_AUTO_LABELS=off` in the host’s private `.local/compose.env` and run `./gam refresh` to stop new classification calls. Existing cached labels remain available.
+Local tags describe files and direct references. Desktop disables automatic cloud classification. Existing cached labels remain available.
 
 **Ask Copper** opens an asset conversation. Choose **Optimize**, **Add rigging**, **Add animation** or **Add sound** for a dedicated topic. Messages use the configured OpenAI model, asset metadata, caller names and up to four previous exchanges. The chat displays up to 20 saved exchanges for that topic and file version. The current draft and local media are temporary. Video reference notes can be added to the message before sending. Sound takes can be played and downloaded in the conversation. Save them before closing. The browser does not upload recordings.
 
 **Open in Blender review** carries the brief into the [candidate workflow](copper.md) for editing before submission. It supports adding child joints and rigid attachments to an existing rig. Planning a new rig, skinning, simplification or new motion in chat does not execute those operations. Use [Perform](perform.md) for guided motion on a rigged model.
 
-## Performance
+## Project checks
 
 The project console runs local checks on the current catalog. It groups findings by priority and check, then sorts by the number of occurrences and source size. Select an asset to inspect it or send its finding to Copper for discussion. Change the priority or mark the finding reviewed. These preferences are saved in this browser per project. Changed evidence or a replacement file reopens the finding. Workshop fixtures are excluded.
 

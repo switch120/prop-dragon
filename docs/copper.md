@@ -1,6 +1,6 @@
 # Review a model with Copper
 
-Start the Workshop with `./gam up` and [configure a dedicated key](key-rotation.md) on the Docker host. Choose Beacon under **Assets** and select **Ask Copper** to discuss it or **Edit in Blender** from the dropdown for drafts. In the inspector choose **Copper → Blender review** to open current and earlier runs. The library’s **Copper** button opens the project conversation. Enter submits the action displayed in the composer. **Start edit** or **Start optimization** dispatches a metered model task directly. **Prepare task** copies a message back into the composer for editing before dispatch. A matching current benchmark is included when discussing a specific model. Click a notification to open the corresponding conversation or review. The manual 3D tools and local rendering fixtures work without OpenAI.
+Open Workshop in Desktop and [configure a dedicated key](key-rotation.md). Choose Beacon under **Assets** and select **Ask Copper** to discuss it or **Edit in Blender** from the dropdown for drafts. In the inspector choose **Copper → Blender review** to open current and earlier runs. The library’s **Copper** button opens the project conversation. Enter submits the action displayed in the composer. **Start edit** or **Start optimization** dispatches a metered model task directly. **Prepare task** copies a message back into the composer for editing before dispatch. A matching current benchmark is included when discussing a specific model. Click a notification to open the corresponding conversation or review. The manual 3D tools and local rendering fixtures work without OpenAI.
 
 ## Try a small change
 
@@ -8,7 +8,7 @@ Start the Workshop with `./gam up` and [configure a dedicated key](key-rotation.
 2. Copper renders the original from the front and side in Blender. It plans edits from the images, measurements and brief. Each pass starts from the original. If a recipe fails validation, Copper can use the failure reason to correct it. A finished draft needs clear, unclipped views, structural checks and a passing OpenAI visual review. The request allows three passes total, including revisions.
 3. Switch views and open **Review log**. For geometry or rig changes, expand **Blender verified** for triangle and joint changes, rigid bindings, region selections and any sampled joint drift. The worker reopens the editable file and reimports the exported GLB. Inspect direct references, which can miss runtime uses. Recent completed requests on the same source inform follow-ups.
 4. Choose **Reject** or **Approve for export** for each finished candidate. Decisions are final for this run. Approval checks the original file, known uses and candidate hashes again. If a check fails, refresh the model and request a new review. Only approved files can be downloaded. The editable Blender copy starts from the imported GLB. It cannot recover construction history, constraints or other information lost before GLB export. Older GLB-only reviews offer just that format.
-5. Open the download separately to verify materials, motion, contact, sockets and gameplay before considering installation. Prop Dragon keeps the game mounted read-only. No approval changes a game.
+5. Open the download separately to verify materials, motion, contact, sockets and gameplay before considering installation. Export approval leaves game files untouched.
 
 ## Optimize from project chat
 
@@ -26,7 +26,7 @@ Use a single static indexed triangle primitive in a self-contained GLB with sepa
 
 - Click a render to drag the comparison wipe. Switch from front to three-quarter view. **Differences** shows silhouette changes in cyan and amplified color differences in amber. Tiny differences may reflect sampling and denoising. Outline change counts pixels covered in only one render, divided by all pixels covered in either, using a 50% alpha threshold. A 5% change or greater in either view blocks approval, as does a failed visual review.
 - Geometry size counts the GLB vertex and index streams. Total GLB size also includes images and metadata. Neither measures GPU memory. Triangle reduction leaves the primitive and material count unchanged.
-- Timings use Prop Dragon’s software preview renderer on the Docker host. Each profile warms up twice and reports medians of five runs. Raster time covers the textured triangle loop at 288 × 288. Preview time also covers parsing, transforms, texture decoding, downsampling and PNG encoding. Measurements vary with host load. Verify actual frame time, imported LODs and close-up appearance in a representative Godot scene before replacing assets.
+- Timings use Prop Dragon’s software preview renderer on this Mac. Each profile warms up twice and reports medians of five runs. Raster time covers the textured triangle loop at 288 × 288. Preview time also covers parsing, transforms, texture decoding, downsampling and PNG encoding. Measurements vary with host load. Verify actual frame time, imported LODs and close-up appearance in a representative Godot scene before replacing assets.
 
 ## Current scope
 
@@ -41,17 +41,16 @@ The worker checks the requested changes, material and clip names, packed image c
 
 ## Data and processing
 
-A network-isolated Blender service sees the job volume, without credentials or game folders. The API sends OpenAI your brief, relevant model metadata and references, recent context from up to three reviews on this source, checks and front/side PNGs. It keeps the original GLB and Blender files local. Review images can still reveal unreleased art. Keep secrets out of names and requests. Only use projects you are authorized to process. SDK tracing is disabled and requests use `store: false`. Sound and Perform recordings stay in the browser.
+The native Blender process receives a staged copy of the asset in a network-restricted sandbox. The API sends OpenAI your brief, relevant model metadata and references, recent context from up to three reviews on this source, checks and front/side PNGs. It keeps the original GLB and Blender files local. Review images can still reveal unreleased art. Keep secrets out of names and requests. Only use projects you are authorized to process. SDK tracing is disabled and requests use `store: false`. Sound and Perform recordings stay in the browser.
 
-PostgreSQL retains prompts, results, decisions and local usage. The `drafts` volume retains originals, intermediate files and outputs. Treat both as private and allow disk space for several copies per review. One review runs at a time across the installation. You can cancel in the review window. Submitted calls may incur charges. Restarting during a review interrupts it. Wait for completion before rotating keys or updating the app.
+PostgreSQL retains prompts, results, decisions and local usage. The native profile’s `jobs` directory retains originals, intermediate files and outputs. Treat both as private and allow disk space for several copies per review. One review runs at a time across the installation. You can cancel in the review window. Submitted calls may incur charges. Restarting during a review interrupts it. Wait for completion before rotating keys or updating the app.
 
 ## Models and budget
 
-Set optional values in the private `.local/compose.env`, then run `./gam refresh` with the stack already running. Use `./gam rotate-key` for credentials and `./gam key-status` for the local reminder date. The launcher ignores general-purpose keys and rotation dates in your shell.
+Set optional values in the private `providers.env` in the [native profile](desktop.md), then restart the studio. Use `./gam rotate-key` for credentials and `./gam key-status` for the local reminder date. The launcher ignores general-purpose keys and rotation dates in your shell.
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
-| `COPPER_AUTO_LABELS` | on | Set to off to prevent AI tagging on project open and rescan. |
 | `COPPER_LABEL_MODEL` | `gpt-6-luna` | Categorize relative names in batches. |
 | `COPPER_CHAT_MODEL` | `gpt-6.2-sol` | Discuss the selected asset. |
 | `COPPER_PLAN_MODEL` | `gpt-6.3-astra` | Inspect the brief and propose recipes |

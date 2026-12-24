@@ -1,3 +1,4 @@
+import {gameRoot,desktop} from './paths';
 import 'reflect-metadata';
 import {LibraryController} from './library';
 import { Controller, Get, Header, Module, NotFoundException, Param, Query, Req, Res } from '@nestjs/common';
@@ -20,7 +21,7 @@ class Api {
   @Get('sounds/starter')
   async library() {
     const data = await readFile(join(sampleRoot, 'library/catalog.json'),'utf8')
-      .catch(()=>{throw new NotFoundException('Run ./gam up to build the starter sounds.');});
+      .catch(()=>{return '[]';});
     return JSON.parse(data);
   }
 
@@ -78,17 +79,19 @@ class Api {
       }
     }
     if (p.mode !== 'file' || item.kind === 'procedural') throw new NotFoundException();
-    return serveMedia(p.project === 'workshop' ? sampleRoot : '/games/' + p.project,item.path,req,res);
+    return serveMedia(p.project === 'workshop' ? sampleRoot : gameRoot(p.project),item.path,req,res);
   }
 }
 
 @Module({controllers:[Api,LibraryController,CopperController,MetricsController],providers:[Catalog,Copper]})
 class AppModule {}
 
-async function bootstrap() {
+export async function bootstrap(onShutdownReady?: () => void) {
+  if(!desktop||!process.env.PD_SESSION||!process.env.PD_PORT)throw Error('Start the native studio from Desktop');
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {bodyParser:false});
   app.disable('x-powered-by');
   app.use((req:Request,res:Response,next:NextFunction) => {
+    if(req.headers['x-desktop-session']!==process.env.PD_SESSION)return res.status(403).end();
     const host = req.headers.host || '';
     if (!/^(localhost|127\.0\.0\.1)(:\d{1,5})?$/i.test(host) ||
         req.headers['sec-fetch-site'] === 'cross-site' || (req.headers.origin && req.headers.origin !== 'http://'+host)) {
@@ -108,7 +111,11 @@ async function bootstrap() {
   });
   app.useBodyParser('json',{limit:'8kb'});
   app.useStaticAssets(join(__dirname,'../web/browser'),{dotfiles:'deny'});
-  app.enableShutdownHooks();
-  await app.listen(8080,'0.0.0.0');
+  // The desktop child stops its private PostgreSQL server on process exit.
+  // Re-raising the signal after Nest drains skips Node's exit listeners.
+  app.enableShutdownHooks([], {useProcessExit:true});
+  onShutdownReady?.();
+  await app.listen(Number(process.env.PD_PORT),'127.0.0.1');
+  if(process.connected)process.send?.('ready');
 }
-void bootstrap();
+if(require.main===module)void bootstrap();

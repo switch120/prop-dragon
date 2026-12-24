@@ -1,6 +1,40 @@
+<div class="workspace" [class.compact]="preferences.compact()" [class.focused]="full()">
+  <nav class="rail" aria-label="Workspace">
+    <div class="mark"><img src="dragon.svg" width="38" height="38" alt="Prop Dragon"></div>
+    @for(tab of spaces;track tab.name){
+      @if(tab.name==='Project checks'){<span class="rail-rule"></span>}
+      <button class="destination" [attr.aria-current]="space()===tab.name?'page':null"
+          [title]="tab.name"
+          [attr.aria-label]="tab.name" (click)="openSpace(tab.name)">
+        <gam-icon [name]="tab.icon"/><span>{{tab.label}}</span>
+      </button>
+    }
+    <div class="space"></div>
+    @let account=desktop.member();
+    <button class="account" popovertarget="profile-menu" [title]="desktop.accountName()||'Account and settings'" aria-label="Account menu">
+      <span class="avatar">@if(account){{{desktop.initial()}}}@else{<gam-icon name="user-round"/>}</span>
+      <span class="account-label">Account<gam-icon name="chevron-up"/></span>
+    </button>
+    <div popover="auto" id="profile-menu" #profile>
+      @if(desktop.hasAccount){
+        <button class="identity" (click)="profile.hidePopover();settings.open('Account')" aria-label="Manage account">
+          <span class="avatar"><gam-icon name="user-round"/></span>
+          <span><b dir="auto">{{desktop.accountName()||'Account'}}</b><small>{{account?.plan||'View account'}}{{desktop.admin()?' · Global admin':''}}</small></span>
+        </button>
+      }
+      <button (click)="profile.hidePopover();settings.open()"><gam-icon name="settings"/>App settings<span class="space"></span><kbd>⌘ ,</kbd></button>
+      <button (click)="profile.hidePopover();settings.open('Performance')"><gam-icon name="gauge"/>Performance<span class="space"></span><kbd>⇧ ⌘ D</kbd></button>
+      @if(desktop.admin()){
+        <button (click)="profile.hidePopover();settings.open('Members')"><gam-icon name="database"/>Manage members</button>
+      }
+      @if(desktop.hasAccount){
+        <button [disabled]="!desktop.canSignOut()" (click)="profile.hidePopover();desktop.signOut()"><gam-icon name="lock-keyhole"/>Sign out</button>
+      }
+    </div>
+  </nav>
 <div class="shell" [class.chat]="chatting()" [class.wide]="chatting()&&wide()" [class.studio]="separate()" [class.fold]="collapsed()&&!separate()" [class.copper-mode]="copper()" [class.full]="full()" [class.nopanel]="!panel()">
   <header>
-    <div class="brand"><img src="dragon.svg" width="34" height="34" alt="">Prop Dragon</div>
+    <div class="brand">Prop Dragon</div><span class="line"></span>
     <div class="switch">
       <gam-icon name="folder"/>
       @if(metrics()){
@@ -16,14 +50,15 @@
         </select>
       }
     </div>
-    <span class="line"></span>
+    @if(desktop.api){
+      <button class="icon register" [disabled]="!!desktop.busy()||offline()" title="Add project" aria-label="Register project folder" (click)="connect('add')"><gam-icon name="plus"/></button>
+    }
     <div class="tag"><gam-icon name="lock-keyhole"/>Read-only</div>
-    <nav>
-      @for(tab of spaces;track tab.name){
-        <button [class.active]="space()===tab.name" [attr.aria-current]="space()===tab.name?'page':null" (click)="openSpace(tab.name)"><gam-icon [name]="tab.icon"/>{{tab.name}}</button>
-      }
-    </nav>
     <div class="space"></div>
+    @if(desktop.api){
+      <button class="render-tool" title="Create previews and a Blender file from a trusted GLB" (click)="desktop.run('render')" [disabled]="!!desktop.busy()||!desktop.ready('Blender')"><gam-icon name="box"/>Render GLB</button>
+      <span class="line"></span>
+    }
     <div class="notifications">
       <button class="bell" aria-label="Copper notifications" title="Copper notifications" [attr.aria-expanded]="alerts()" (click)="alerts.set(!alerts());poll()"><gam-icon name="bell"/>@if(unread().length){<em aria-live="polite">{{unread().length}}</em>}</button>
       @if(alerts()){
@@ -38,7 +73,14 @@
         </div>
       }
     </div>
-    <button class="status" aria-label="Local tools" title="Local tools" (click)="tools.showModal()"><span class="led" [class.off]="offline()||checks()<3"></span><span class="status-label">{{offline()?'Offline':checks()===3?'Local tools':'Preparing tools'}}</span> <gam-icon name="chevron-down"/></button>
+    @if(offline()&&desktop.api){
+      <button class="status" [disabled]="!!desktop.busy()" (click)="connect('recover')"><span class="led off"></span>Reconnect</button>
+    }@else if(desktop.state();as state){
+      <button class="status" aria-label="Local tools and performance" (click)="settings.open('Performance')">
+        <span class="led" [class.off]="!state.blender||!state.godot||!state.python"></span>
+        {{state.blender&&state.godot&&state.python?'Local tools':'Check tools'}}<gam-icon name="chevron-down"/>
+      </button>
+    }
   </header>
   @if(metrics()){
     <gam-metrics [scope]="metricProject()?.id || ''" [label]="metricProject()?.name || 'All projects'" (selectProject)="metricScope.set($event)"/>
@@ -52,10 +94,9 @@
   @if(!separate()&&!full()&&collapsed()){<button class="unfold" title="Show library" aria-label="Show library" (click)="collapse()"><gam-icon name="search"/></button>}
   <aside class="library">
     <div class="pad">
-      <button class="project-chat" aria-label="Copper" [class.active]="copper()" (click)="openSpace('Copper')"><img src="dragon.svg" width="26" alt="">Copper<span class="space"></span><small>Project chat</small></button>
       <div class="row"><h2>{{copper()?'Models':'Asset library'}}</h2><span class="count">{{visible().length}}</span><span class="space"></span>
         <button aria-label="Collapse library" title="Collapse library" (click)="collapse()"><gam-icon name="chevron-left"/></button></div>
-      <label class="search"><gam-icon name="search"/><input #search type="search" [value]="query()" placeholder="Search assets, clips and tags" (input)="query.set(search.value);list.scrollTop=0" aria-label="Search assets"><kbd>/</kbd></label>
+      <label class="search"><gam-icon name="search"/><input #search type="search" [value]="query()" placeholder="Search assets, clips, tags" (input)="query.set(search.value);list.scrollTop=0" aria-label="Search assets"><kbd>/</kbd></label>
       @if(!copper()){<div class="filters">@for(option of filters;track option.key){
         <button [class.active]="filter()===option.key" [attr.aria-pressed]="filter()===option.key" (click)="chooseFilter(option.key)">{{option.name}}</button>
       }</div>}
@@ -96,7 +137,9 @@
         <div class="empty">{{!doc()?.revision?'Indexing…':assets().length?'No matching assets':'No supported assets yet'}}</div>
       }
     </div>
-    <div class="lib-base">{{visible().length}} of {{copper()?models().length:assets().length}} {{copper()?'models':'assets'}} <span class="space"></span><button (click)="help.showModal()"><gam-icon name="folder"/> Add project</button></div>
+    <div class="lib-base">{{visible().length}} of {{copper()?models().length:assets().length}} {{copper()?'models':'assets'}} <span class="space"></span>
+      @if(desktop.api){<button [disabled]="!!desktop.busy()||offline()" (click)="connect('add')"><gam-icon name="folder-plus"/> Add project</button>}
+    </div>
   </aside>
   @if(copper()&&doc()?.revision){
     @for(id of [project()];track id){
@@ -111,7 +154,7 @@
       <div class="space"></div>
       @if(selected()&&!full()){
         <div class="split-ask">
-          <button class="ask-copper" aria-label="Ask Copper" (click)="ask('Discuss')"><img src="dragon.svg" alt="" width="20" height="20"><span>Ask Copper</span></button>
+          <button class="ask-copper" title="Ask Copper" aria-label="Ask Copper" (click)="ask('Discuss')"><img src="dragon.svg" alt="" width="20" height="20"><span>Ask Copper</span></button>
           <button aria-label="Copper actions" [attr.aria-expanded]="menu()" (click)="menu.set(!menu())"><gam-icon name="chevron-down"/></button>
           @if(menu()){
             <div class="menu">
@@ -143,11 +186,11 @@
           @if(!loading() && (!modelError()||demo())){
             <div class="floater">
               @if(!still()&&viewer()){
-                <button [class.active]="flight()" (click)="fly(!flight())"><gam-icon name="move-3d"/>{{flight()?'Orbit':'Free fly'}}</button>
+                <button [class.active]="flight()" [attr.aria-label]="flight()?'Orbit':'Free fly'" [title]="flight()?'Orbit':'Free fly'" (click)="fly(!flight())"><gam-icon name="move-3d"/><span>{{flight()?'Orbit':'Free fly'}}</span></button>
               }
               @if(demo()&&!flight()){
-                @if(!modelError()){<button [class.active]="!still()" (click)="still.set(false)"><gam-icon name="box"/>3D</button>}
-                <button [class.active]="still()||modelError()" (click)="showRender()"><gam-icon name="image"/>Render</button>
+                @if(!modelError()){<button [class.active]="!still()" title="3D" aria-label="3D" (click)="still.set(false)"><gam-icon name="box"/><span>3D</span></button>}
+                <button [class.active]="still()||modelError()" title="Render" aria-label="Render" (click)="showRender()"><gam-icon name="image"/><span>Render</span></button>
               }
               @if((still()||modelError()) && report().blender?.native_verified){
                 <select aria-label="Render angle" [value]="renderView()" (change)="renderView.set($any($event.target).value)">
@@ -319,21 +362,24 @@
     @else{@if(doc()?.version){Godot {{doc()?.version}} <i></i>}{{demo()?'Sample project':doc()?.renderer}}}
   </footer>
 </div>
-<dialog #tools><div class="row"><h2>Local tools</h2><div class="space"></div><button class="icon" aria-label="Close" (click)="tools.close()"><gam-icon name="x"/></button></div>
-  <p>Checks from the sample project on this host.</p>
-  @if(report();as r){
-    <div class="tool"><gam-icon name="box"/><div><b>Blender {{r.blender?.version}}</b><small>{{r.blender?.verified?'Rig and texture round trip verified':'Waiting for conversion'}}</small></div></div>
-    <div class="tool"><gam-icon name="clapperboard"/><div><b>Godot {{r.godot?.version}}</b><small>{{r.godot?.adapter || 'Waiting for preview'}}</small></div></div>
-    <div class="tool"><gam-icon name="audio-lines"/><div><b>FFmpeg {{r.audio?.version}}</b><small>{{r.audio?.verified?'Lossless round trip verified':'Waiting for audio'}}</small></div></div>
-  }
-</dialog>
-<dialog #help><div class="row"><h2>Add a project</h2><div class="space"></div><button class="icon" aria-label="Close" (click)="help.close()"><gam-icon name="x"/></button></div>
-  <p>For the Desktop studio, choose <b>File → Desktop &amp; Benchmarks</b> and click <b>Add project</b>.</p>
-  <p>For the command-line studio, register the folder containing <code>project.godot</code> from the asset manager directory on the Docker host.</p>
-  <pre>./gam add "/path/to/game"
-./gam up</pre>
-  <p>The library opens the folder read-only. No game scripts run during indexing.</p>
-</dialog>
+</div>
+<pd-settings #settings>
+  <details class="workshop-checks">
+    <summary>Workshop sample checks</summary>
+    @if(report();as r){
+      <div class="tool"><gam-icon name="box"/><div><b>Blender {{r.blender?.version}}</b><small>{{r.blender?.verified?'Rig and texture round trip verified':'Waiting for conversion'}}</small></div></div>
+      <div class="tool"><gam-icon name="clapperboard"/><div><b>Godot {{r.godot?.version}}</b><small>{{r.godot?.adapter || 'Waiting for preview'}}</small></div></div>
+      @if(r.audio){<div class="tool"><gam-icon name="audio-lines"/><div><b>FFmpeg {{r.audio.version}}</b><small>{{r.audio.verified?'Lossless round trip verified':'Waiting for audio'}}</small></div></div>}
+    }
+  </details>
+</pd-settings>
+@if(desktop.message()&&!settings.showing()){
+  <div role="status" class="task-notice" [class.problem]="desktop.failed()">
+    <gam-icon [name]="desktop.busy()?'clock':desktop.failed()?'triangle-alert':'circle-check'"/>
+    {{desktop.message()}}
+    @if(!desktop.busy()){<button class="icon" aria-label="Dismiss" (click)="desktop.message.set('')"><gam-icon name="x"/></button>}
+  </div>
+}
 
 @if(topic();as t){@if(selected();as a){
   <gam-guide [evidence]="evidence()" [topic]="t" [asset]="a" [viewer]="viewer()" [project]="project()" (draft)="edit($event)" (dismiss)="topic.set(null)"/>

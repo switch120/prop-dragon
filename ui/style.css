@@ -32,11 +32,50 @@ h1 {font-size:17px;font-weight:600;letter-spacing:-.4px;white-space:nowrap;overf
 h3 {font:500 11px/1.5 var(--mono);color:var(--muted);letter-spacing:1.35px;text-transform:uppercase;margin-bottom:14px}
 .space {flex:1}
 .row,.brand,.switch,.status,header,footer,.bar,.lib-base,.bottom,.inspect-title,.search,.tag,.hint,.tool,.floater,.selection {display:flex;align-items:center;gap:10px}
-.shell {display:grid;grid-template-columns:clamp(318px,22.5vw,390px) minmax(0,1fr) clamp(266px,19vw,350px);grid-template-rows:64px minmax(0,1fr) 30px;height:100dvh;min-height:570px}
-header,footer {grid-column:1 / -1;background:var(--base);padding:0 22px;}
-header {gap:21px;border-bottom:1px solid var(--line)}
+.workspace{--rail:80px;display:grid;grid-template-columns:var(--rail) minmax(0,1fr)}
+.workspace.compact{--rail:58px}
+.workspace.focused{display:block}
+.focused .rail{display:none}
+.rail{display:flex;align-items:center;flex-direction:column;gap:7px;background:#101215;border-right:1px solid #2a2e34;min-height:570px}
+.mark{width:100%;display:grid;place-items:center;height:64px;margin-bottom:9px}
+.rail .destination,.rail .account{position:relative;width:calc(100% - 16px);border-radius:12px;flex-direction:column;font-size:11.5px;line-height:1.25;font-weight:570;color:#a9afb9;transition:color .14s,background .14s}
+.rail .destination{height:60px}
+.rail .destination svg{height:22px;width:22px}
+.rail .destination:hover,.account:hover,.rail .account:has(+ :popover-open){color:#f9f7f0;background:#21252a}
+.rail .destination[aria-current]{color:var(--copper);background:linear-gradient(110deg,#402d22,#2a221f);box-shadow:inset 0 0 0 1px #ffaf781a}
+.rail .destination[aria-current]::before{content:'';position:absolute;left:-8px;height:27px;border-radius:0 4px 4px 0;width:3px;background:var(--copper)}
+.rail-rule{width:40%;height:1px;background:var(--line);margin:8px 0}
+.rail .account{padding:9px 0;margin-bottom:10px}
+.account-label,.avatar{display:flex;align-items:center;justify-content:center;gap:2px}
+.account-label svg{height:12px;width:12px}
+.avatar{width:34px;height:34px;border-radius:50%;color:#ffcb9f;background:linear-gradient(135deg,#674734,#3d2923);border:1px solid #84614b}
+.avatar svg{height:19px;width:19px}
+.compact .destination>span,.compact .account-label{display:none}
+.compact .destination{height:42px}
+.compact .destination svg{height:20px;width:20px}
+.compact .mark img{width:32px;height:32px}
+#profile-menu{inset:auto auto 13px calc(var(--rail) + 5px);margin:0;padding:6px;background:#21252b;border:1px solid #3c4148;color:var(--ink);border-radius:14px;width:252px;box-shadow:0 15px 55px #0009}
+.identity{margin-bottom:6px;border-bottom:1px solid #ffffff14;text-align:left}
+.identity .avatar{flex-shrink:0}
+.identity b{overflow-wrap:anywhere}
+.identity small{display:block;margin-top:2px}
+#profile-menu button{width:100%;padding:10px 11px;gap:11px;border-radius:8px;font-size:13.5px;font-weight:530;justify-content:flex-start}
+#profile-menu button:hover:not(:disabled){background:#30363d}
+#profile-menu button:disabled{opacity:.5;cursor:default}
+#profile-menu kbd,#profile-menu gam-icon{color:#b2bac6}
+#profile-menu kbd{border:none;padding:0}
+.identity gam-icon{color:inherit!important}
+.register{background:#20242a;margin-left:-10px;height:34px;width:34px;border-radius:8px}
+.render-tool{color:#d4d6dc;font-size:13px;font-weight:530;gap:8px}
+.render-tool:hover,.status:hover,.lib-base button:hover,.register:hover{color:var(--copper)}
+header button:disabled,.lib-base button:disabled{opacity:.47;cursor:default}
+.task-notice{position:fixed;display:flex;align-items:center;gap:10px;padding:11px 16px;border-radius:10px;bottom:49px;left:50%;transform:translateX(-50%);background:#202b2b;color:var(--mint);box-shadow:0 10px 36px #0007;border:1px solid #394d4b;font-size:13px;z-index:70}
+.task-notice.problem{color:#ffbd8d;background:#352920;border-color:#634637}
+@media(prefers-reduced-motion:reduce){.rail .destination,.rail .account{transition:none}}
+.shell {min-width:0;display:grid;grid-template-columns:clamp(318px,22.5vw,390px) minmax(0,1fr) clamp(266px,19vw,350px);grid-template-rows:64px minmax(0,1fr) 30px;height:100dvh;min-height:570px}
+header,footer {grid-column:1 / -1;background:var(--base);padding:0 20px;}
+header {gap:18px;border-bottom:1px solid var(--line)}
 .brand {font-size:20px;font-weight:720;letter-spacing:-.8px;gap:8px;white-space:nowrap}
-.brand img {height:34px;width:34px}
 .switch {position:relative;border-radius:8px;font-weight:570;min-height:34px;gap:9px;padding:7px 11px 7px 12px;background:var(--raised);min-width:182px;max-width:36vw;}
 .switch:hover {background:#2a3036}
 .switch span {flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -50,7 +89,7 @@ header {gap:21px;border-bottom:1px solid var(--line)}
 .led {height:7px;width:7px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 3px #83dcb913;margin-right:4px}
 .off {background:var(--copper)}
 .library,.inspector { min-height:0;min-width:0; background:var(--surface);display:flex;flex-direction:column }
-.library {border-right:1px solid var(--line)}
+.library {container-type:inline-size;border-right:1px solid var(--line)}
 .pad {padding:21px 16px 0}
 .pad .row {padding:0 4px}
 .count {font:500 11px var(--mono);background:#ffffff0c;color:#c2c7cf;padding:3px 7px;border-radius:6px;}
@@ -96,7 +135,7 @@ small,.mono,.lib-base,footer {color:var(--muted);font-size:12px}
 .lib-base {padding:0 19px;border-top:1px solid var(--line);height:57px}
 .lib-base button {font-weight:550}
 .lib-base gam-icon svg {width:14px;height:14px}
-main {display:flex;flex-direction:column;position:relative;min-width:0;min-height:0}
+.shell>main {container-type:inline-size;display:flex;flex-direction:column;position:relative;min-width:0;min-height:0}
 .bar,.bottom {height:57px;flex:none;padding:0 18px;background:#171a1e}
 .bar {border-bottom:1px solid var(--line);gap:9px}
 .bar>gam-icon {color:var(--copper)}
@@ -149,6 +188,8 @@ footer gam-icon svg {height:13px;width:13px}
 audio {width:100%}
 dialog {width:min(440px,90vw);padding:24px;background:var(--surface);border:1px solid #40454d;border-radius:15px;color:var(--ink);box-shadow:0 15px 80px #0005}
 dialog::backdrop {background:#05090ec4;backdrop-filter:blur(4px)}
+.workshop-checks{margin-top:16px;color:var(--muted);font-size:13px}
+.workshop-checks summary{cursor:pointer}
 .tool {margin-top:15px;border-top:1px solid var(--line);padding-top:15px;gap:17px}
 .tool gam-icon {color:var(--copper)}
 .tool small {display:block;margin-top:4px}
@@ -162,50 +203,21 @@ pre {background:var(--base);padding:15px;border-radius:8px}
 .ask-copper {color:var(--copper);font-weight:600;font-size:13px;white-space:nowrap;flex:none}
 @media(max-width:1150px){.ask-copper span{display:none}.ask-copper{gap:0}}
 .copper-mode>gam-thread {grid-column:2 / -1;grid-row:2}
-@media(max-width:1520px){header nav gam-icon {display:none}}
-@media(max-width:950px){header nav img {display:none}header .tag {font-size:0;gap:0}}
-header nav {display:flex;height:100%;gap:18px;margin-left:10px}
-header nav button {color:var(--muted);font-weight:550;font-size:13px;border-bottom:2px solid transparent;padding-top:2px;white-space:nowrap}
-header nav .active,.to-studio {color:var(--copper);border-color:var(--copper)}
-.to-studio {margin-top:22px}
-@media(max-width:1000px){header {gap:11px;padding:0 12px} header nav {margin:0;gap:10px}.switch {min-width:144px;max-width:185px} header nav gam-icon {display:none}}
+.to-studio {margin-top:22px;color:var(--copper)}
 @media(max-width:1050px){
-  .shell:not(.nopanel) {grid-template-columns:296px minmax(0,1fr) 235px}
-  .filters button {font-size:11px}
   .inspector section {margin-inline:14px}
 }
 
 /* Art workspaces reuse the same viewport as the catalog. */
 header .switch {max-width:min(22vw,325px);min-width:135px}
 header .tag,header .status {white-space:nowrap;flex-shrink:0}
-header nav {gap:clamp(14px,1.35vw,26px)}
-@media(max-width:1380px){
-  header .status-label {display:none}
-  header {gap:15px}
-}
-@media(max-width:1280px){
+@media(max-width:1250px){
   header {gap:14px;padding-inline:15px}
-  header nav {margin:0;gap:17px}
-  header nav gam-icon,.status-label {display:none}
-  .switch {font-size:13px}
+  header .switch {font-size:13px}
 }
-@media(max-width:1060px){
-  header .line,.switch gam-icon:first-child {display:none}
-  .brand {font-size:17px}
-  .brand img {height:28px;width:28px}
-  header nav {gap:12px}
-  header nav button {font-size:12px}
-  header {padding-inline:10px;gap:10px}
-  header .switch {min-width:115px}
-}
-@media(max-width:1140px){
+@media(max-width:1100px){
   header .tag,header .line {display:none}
-  header nav {gap:11px}
-}
-@media(max-width:960px){
-  header .switch {max-width:130px}
-  header nav {gap:9px}
-  header .status {gap:3px}
+  .brand {font-size:18px}
 }
 .floater {max-width:calc(100% - 34px);flex-wrap:wrap}
 .floater select,.speed {color:var(--ink);font-size:12px;padding:6px;border-radius:5px;background:var(--raised)}
@@ -263,8 +275,8 @@ dl+.art-actions,.clip-info {margin-top:12px}
 .checks details b {color:var(--ink)}
 
 /* Asset-first desktop workspace */
-.shell:not(.nopanel):not(.fold){grid-template-columns:clamp(332px,22.5vw,400px) minmax(0,1fr) clamp(314px,21vw,390px)}
-.shell.fold{grid-template-columns:45px minmax(0,1fr) clamp(314px,21vw,390px)}
+.shell:not(.nopanel):not(.fold){grid-template-columns:clamp(310px,22.5vw,400px) minmax(0,1fr) clamp(305px,21vw,390px)}
+.shell.fold{grid-template-columns:45px minmax(0,1fr) clamp(305px,21vw,390px)}
 .shell.fold.nopanel{grid-template-columns:45px minmax(0,1fr)}
 .fold>.library{display:none}
 .unfold{align-self:stretch;align-items:flex-start;padding-top:20px;border-right:1px solid var(--line);background:var(--surface);color:var(--copper)}
@@ -302,11 +314,8 @@ dl+.art-actions,.clip-info {margin-top:12px}
 .menu button{display:block;width:100%;text-align:left;border-radius:5px;color:var(--ink);padding:8px 10px;font-size:13px}
 .menu button:first-child{color:var(--copper)}
 [hidden]{display:none!important}
-@media(max-width:1150px){.shell:not(.nopanel):not(.fold){grid-template-columns:285px minmax(0,1fr) 268px}.filters{flex-wrap:wrap}.model-tabs button{font-size:11px}}
+@media(max-width:1230px){.shell:not(.nopanel):not(.fold){grid-template-columns:285px minmax(0,1fr) 268px}.filters{flex-wrap:wrap}.model-tabs button{font-size:11px}}
 
-.project-chat{width:100%;padding:9px 12px;margin-bottom:15px;border:1px solid var(--line);background:var(--raised);border-radius:9px;color:var(--copper);font-size:15px;font-weight:640}
-.project-chat.active,.project-chat:hover{background:#352920;border-color:#6c4d39}
-.project-chat small{font-weight:480;color:var(--muted)}
 .notifications{position:relative}
 .bell{position:relative;width:33px;height:34px;border-radius:8px;background:var(--raised)}
 .bell em{position:absolute;top:-6px;right:-7px;background:var(--copper);color:#291c13;font:650 11px/17px var(--mono);border-radius:20px;min-width:17px;padding:0 4px}
@@ -329,4 +338,29 @@ dl+.art-actions,.clip-info {margin-top:12px}
 .chat-controls{display:flex;align-items:center;gap:17px;padding:9px 14px;background:#16191d;border-bottom:1px solid var(--line);font-size:13px;color:var(--copper)}
 .chat-controls select{max-width:150px;font:inherit;padding:5px 9px;background:var(--raised);border:1px solid var(--line);border-radius:6px;color:var(--ink)}
 .chat .inspector>gam-guide,.chat .inspector>gam-copper{flex:1;min-width:0;min-height:0}
-@media(max-width:1160px){.model-tabs{padding:0 6px;flex-wrap:wrap}.model-tabs button{font-size:10px}.shell.chat:not(.fold):not(.nopanel){grid-template-columns:265px minmax(0,1fr) 395px}}
+@media(max-width:1230px){.model-tabs{padding:0 6px;flex-wrap:wrap}.model-tabs button{font-size:10px}.shell.chat:not(.fold):not(.nopanel){grid-template-columns:265px minmax(0,1fr) 380px}}
+
+/* Keep the same controls when the inspector or library takes more space. */
+@container (max-width:490px) {
+  .floater button span,.ask-copper span{display:none}
+  .floater button,.ask-copper{gap:0}
+  .floater{left:12px;top:12px;max-width:calc(100% - 24px)}
+}
+@container (max-width:356px) {
+  .bar{padding-inline:10px;gap:5px}
+  .bar .format{display:none}
+  .floater{gap:1px}
+  .floater button{padding:6px}
+  .floater select{max-width:92px}
+  .hint{font-size:11px;max-width:90%}
+}
+@container (max-width:312px) {
+  .library .pad{padding-inline:11px}
+  .library .filters{gap:1px}
+  .library .filters button{font-size:11px;padding-inline:1px}
+  .library .search input{font-size:12px}
+  .asset-label .chips{flex-wrap:wrap}
+  .library .asset{gap:8px}
+  .library .asset-label .chips button{font-size:10px;padding:2px 4px}
+  .library .lib-base{padding-inline:12px}
+}

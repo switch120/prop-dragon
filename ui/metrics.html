@@ -14,12 +14,10 @@
         <button aria-label="Next month" [disabled]="month()>=currentMonth()" (click)="step(1)"><gam-icon name="chevron-right"/></button>
       </div>
       @if(month()!==currentMonth()){<button class="link" (click)="setMonth(currentMonth())">This month</button>}
-      <button class="export simulate" [disabled]="!data()" (click)="sim.open(data()!,label())">Plan simulator</button>
       <button class="export" [disabled]="!data()||loading()" (click)="exportPage()" title="Save all totals and the current page of task details as JSON">
         <gam-icon name="download"/>Export page
       </button>
     </div>
-    <gam-metrics-plan #sim/>
     @if(error()){
       <div class="error" role="alert">Couldn’t refresh usage. {{data()?'Showing the last report.':''}}
         <button class="link" (click)="refresh()">Retry</button></div>

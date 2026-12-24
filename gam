@@ -1,209 +1,82 @@
 #!/usr/bin/env python3
-"""Local Compose launcher. Project paths stay out of the product repository."""
+"""Manage the local Prop Dragon Desktop profile."""
 import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
-import secrets
 import subprocess
 import sys
+import tempfile
 
 HERE = Path(__file__).resolve().parent
-STATE = Path(os.environ.get('GAM_DESKTOP_STATE', HERE / '.local')).resolve()
+STATE = Path(os.environ.get('PD_NATIVE_HOME', Path.home() / 'Library/Application Support/Prop Dragon/native'))
 CONFIG = STATE / 'projects.json'
-PINS = STATE / 'pinned.json'
-ENV = STATE / 'compose.env'
-OVERRIDE = STATE / 'mounts.json'
-SUBSCRIPTION = STATE / 'subscription.json'
+SETTINGS = STATE / 'settings.json'
 
 
 def save(target, data):
-    tmp = target.with_suffix('.tmp')
-    tmp.write_text(json.dumps(data, indent=2) + '\n')
-    tmp.replace(target)
-
-
-def setup():
-    os.umask(0o077)
-    STATE.mkdir(exist_ok=True, mode=0o700)
-    if not ENV.exists():
-        with ENV.open('x') as f:
-            f.write('GAM_DB_PASSWORD=' + secrets.token_hex(32) + '\n')
-    return json.loads(CONFIG.read_text()) if CONFIG.exists() else {}
-
-
-def mounts(projects, pins):
-    volumes = []
-    for key, source in projects.items():
-        root = Path(source)
-        if (not root.is_dir() or root.resolve() != root or not (root / 'project.godot').is_file()
-                or (root / 'project.godot').is_symlink()):
-            raise SystemExit(f'Unavailable project {key}. Reconnect it or use ./gam forget {key}.')
-        volumes.append({'type': 'bind', 'source': str(root).replace('$', '$$'),
-                        'target': '/games/' + key, 'read_only': True,
-                        'bind': {'create_host_path': False}})
-    env = {'GAM_PINNED': ','.join(sorted(pins))}
-    if SUBSCRIPTION.exists():
-        env['COPPER_DISCUSS_PROVIDER'] = 'codex'
-        env['COPPER_CODEX_MODEL'] = json.loads(SUBSCRIPTION.read_text())['model']
-    return {'services': {'app': {'volumes': volumes, 'environment': env}}}
+    with tempfile.NamedTemporaryFile(mode='w', dir=STATE, delete=False) as f:
+        json.dump(data, f, indent=2)
+    Path(f.name).replace(target)
 
 
 def main():
+    os.umask(0o077)
+    for key in ('OPENAI_API_KEY', 'COPPER_KEY_EXPIRES', 'SSLKEYLOGFILE'):
+        os.environ.pop(key, None)
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
-    for action in ('up', 'refresh', 'stop', 'status', 'logs', 'list', 'verify', 'test'):
+    for action in ('list', 'rotate-key', 'key-status'):
         commands.add_parser(action)
-    commands.add_parser('codex-connect', help='Enable isolated Codex for chat and recommendations').add_argument('--model', default='gpt-6.2-sol')
-    commands.add_parser('codex-disconnect', help='Restore the previous discussion route and stop Codex')
-    commands.add_parser('codex-login', help='Sign in to the optional isolated Codex worker')
-    commands.add_parser('codex-start', help='Start the subscription worker')
-    commands.add_parser('codex-stop', help='Stop the subscription worker')
-    commands.add_parser('refresh-benchmark', help='Rebuild the offline Godot benchmark worker')
-    commands.add_parser('refresh-renderer', help='Rebuild Blender and update only the review worker')
-    commands.add_parser('rotate-key', help='Validate and install a new OpenAI key for the app')
-    commands.add_parser('key-status', help='Show the local OpenAI rotation date without displaying the key')
-    commands.add_parser('add').add_argument('project', nargs='+')
-    for action in ('forget', 'pin', 'unpin'):
-        commands.add_parser(action).add_argument('key')
-    for action in ('stage-lod', 'listen-lod', 'undo-lod'):
-        commands.add_parser(action).add_argument('package' if action == 'stage-lod' else 'digest')
+    for action in ('pin', 'unpin', 'forget', 'add', 'stage-lod', 'listen-lod', 'undo-lod'):
+        commands.add_parser(action).add_argument('value')
     args = parser.parse_args()
-    if args.command == 'stage-lod':
-        args.package = str(Path(args.package).expanduser().resolve(strict=True))
-    # A developer's general-purpose shell key must never take precedence over
-    # this installation, including on subsequent rebuilds and health checks.
-    for name in ('OPENAI_API_KEY', 'COPPER_KEY_EXPIRES', 'SSLKEYLOGFILE'):
-        os.environ.pop(name, None)
-    if args.command in ('key-status', 'rotate-key'):
-        # Keep status read-only, even before the first installation.
-        os.execve(sys.executable, [sys.executable, '-I', '-B',
-                  str(HERE / 'scripts/rotate-key.py'), args.command], os.environ)
-    projects = setup()
-    pins = set(json.loads(PINS.read_text())) & projects.keys() if PINS.exists() else set()
-    if args.command == 'add':
-        for folder in args.project:
-            root = Path(folder).expanduser().resolve(strict=True)
-            descriptor = root / 'project.godot'
-            if root == Path(root.anchor) or not descriptor.is_file() or descriptor.is_symlink():
-                raise SystemExit('Choose a project directory containing project.godot')
-            if any(root == private or root in private.parents or private in root.parents for private in (HERE, STATE)):
-                raise SystemExit('Keep the manager outside the game folder')
-            key = hashlib.sha256(str(root).encode()).hexdigest()[:16]
-            projects[key] = str(root)
-            print('Read-only project', key, root.name)
-    if args.command in ('forget', 'pin', 'unpin'):
-        if args.key not in projects:
-            raise SystemExit('Unknown project ID')
-        if args.command == 'forget':
-            del projects[args.key]
-        if args.command == 'pin':
-            pins.add(args.key)
-        else:
-            pins.discard(args.key)
+    if not STATE.is_absolute() or STATE.resolve() != STATE:
+        parser.error('Choose a full, unlinked profile path.')
+    STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if STATE.stat().st_mode & 0o077 or STATE.stat().st_uid != os.getuid():
+        parser.error('Expected a private profile owned by this user.')
+    os.environ['PD_NATIVE_HOME'] = str(STATE)
+    if args.command in ('rotate-key', 'key-status'):
+        return subprocess.call([sys.executable, '-I', '-B', HERE / 'scripts/rotate-key.py', args.command])
+    projects = json.loads(CONFIG.read_text()) if CONFIG.exists() else {}
+    settings = json.loads(SETTINGS.read_text()) if SETTINGS.exists() else {}
+    pins = set(settings.get('pinned', [])) & projects.keys()
     if args.command == 'list':
-        for key, root in projects.items():
-            print(key, root, '[pinned]' if key in pins else '')
+        for key, folder in projects.items():
+            print(key, folder, '[pinned]' if key in pins else '')
         return
-    os.chdir(HERE)
-    compose = ['docker', 'compose', '--env-file', str(ENV), '-f', 'compose.yaml']
-    changes = ('add', 'forget', 'pin', 'unpin')
-    if args.command in changes or args.command in ('up', 'refresh') or not OVERRIDE.exists():
-        save(OVERRIDE, mounts(projects, pins))
-        save(PINS, sorted(pins))
-        save(CONFIG, projects)
-    compose += ['-f', str(OVERRIDE)]
-
-    if args.command in ('stage-lod', 'listen-lod', 'undo-lod'):
+    if args.command.endswith('-lod'):
         sys.path.insert(0, str(HERE / 'scripts'))
         import lod_host
-        lod_host.run(args.command, args.package if args.command == 'stage-lod' else args.digest,
-                     projects, STATE, compose)
+        lod_host.run(args.command, args.value, projects, STATE)
         return
-
-    def run(*args):
-        subprocess.run([*compose, *args], check=True)
-
-    if args.command in changes:
-        print('Apply this configuration with ./gam up')
-    elif args.command == 'up':
-        run('build')
-        if SUBSCRIPTION.exists():
-            run('up', '-d', '--build', '--no-deps', '--wait', '--wait-timeout', '45', 'codex')
-        run('up', '-d', '--no-build', '--pull', 'missing', '--wait', '--wait-timeout', '240', 'app')
-        print('Open http://127.0.0.1:' + os.getenv('GAM_PORT', '9147'))
-    elif args.command == 'codex-login':
-        run('build', 'codex')
-        run('run', '--rm', '--no-deps', 'codex', 'codex', 'login', '--device-auth')
-    elif args.command in ('codex-start', 'codex-connect'):
-        if args.command == 'codex-connect':
-            # Verify the deployment without retrieving any credentials.
-            run('exec','-T','app','node','-e','process.exit(process.env.COPPER_DEPLOYMENT==="self-hosted"?0:1)')
-        run('up', '-d', '--build', '--no-deps', '--wait', '--wait-timeout', '45', 'codex')
-        if args.command == 'codex-connect':
-            run('exec','-T','codex','node','/opt/worker.cjs','--test',args.model)
-            save(SUBSCRIPTION, {'model':args.model})
-            save(OVERRIDE, mounts(projects, pins))
-            run('up', '-d', '--no-build', '--no-deps', '--wait', '--wait-timeout', '90', 'app')
-    elif args.command == 'codex-disconnect':
-        SUBSCRIPTION.unlink(missing_ok=True)
-        save(OVERRIDE, mounts(projects, pins))
-        run('up', '-d', '--no-build', '--no-deps', '--wait', '--wait-timeout', '90', 'app')
-        run('stop', 'codex')
-    elif args.command == 'codex-stop':
-        run('stop', 'codex')
-    elif args.command == 'refresh-benchmark':
-        run('build', 'godot')
-        run('up', '-d', '--no-build', '--pull', 'never', '--no-deps', '--force-recreate',
-            '--wait', '--wait-timeout', '90', 'benchmark')
-    elif args.command == 'refresh-renderer':
-        if not subprocess.check_output([*compose, 'ps', '-q', '--status', 'running', 'renderer']).strip():
-            raise SystemExit('Start the full installation with ./gam up first')
-        run('build', 'blender')
-        run('up', '-d', '--no-build', '--pull', 'never', '--no-deps', '--force-recreate',
-            '--wait', '--wait-timeout', '90', 'renderer')
-    elif args.command == 'refresh':
-        # Leave the original worker results and the database in place.
-        if not subprocess.check_output([*compose, 'ps', '-q', '--status', 'running', 'database']).strip():
-            raise SystemExit('Start the full installation with ./gam up first')
-        run('build', 'app')
-        run('up', '-d', '--no-build', '--no-deps', '--wait', '--wait-timeout', '90', 'app')
-    elif args.command == 'status':
-        run('ps', '-a')
-    elif args.command == 'stop':
-        run('--profile','subscription','down')
-    elif args.command == 'logs':
-        run('logs', '--tail', '70')
-    elif args.command == 'test':
-        subprocess.run(['docker', 'run', '--rm', '--init', '--network=none', '--tmpfs', '/jobs',
-                        '-v', str(HERE / 'workers/godot/queue.sh') + ':/opt/preview/queue.sh:ro',
-                        '-v', str(HERE / 'tests/godot_queue_test.py') + ':/app/test.py:ro',
-                        'python:3.12-slim', 'python', '-I', '-B', '/app/test.py'], check=True)
-        subprocess.run(['docker', 'run', '--rm', '--network=none', '-v',
-                        str(HERE / 'workers/blender/queue.py') + ':/app/renderer_queue.py:ro',
-                        '-v', str(HERE / 'tests/renderer_queue_test.py') + ':/app/test.py:ro',
-                        'python:3.12-slim', 'python', '-B', '/app/test.py'], check=True)
-        subprocess.run(['docker', 'run', '--rm', '--network=none', '-v',
-                        str(HERE / 'scripts/lod_host.py') + ':/app/lod_host.py:ro',
-                        '-v', str(HERE / 'tests/lod_host_test.py') + ':/app/test.py:ro',
-                        'python:3.12-slim', 'python', '-B', '/app/test.py'], check=True)
-        subprocess.run(['docker', 'build', '--target', 'builder', '.'], check=True)
-        subprocess.run(['docker', 'run', '--rm', '--network=none', '-v',
-                        str(HERE / 'scripts/rotate-key.py') + ':/app/scripts/rotate-key.py:ro',
-                        '-v', str(HERE / 'gam') + ':/app/gam:ro',
-                        '-v', str(HERE / 'tests/rotation_test.py') + ':/app/tests/rotation_test.py:ro',
-                        'python:3.12-slim', 'python', '-I', '-B', '/app/tests/rotation_test.py'], check=True)
-        subprocess.run(['docker', 'run', '--rm', '--network=none', '-v',
-                        str(HERE / 'tools/snapshots') + ':/tests:ro', '-w', '/tests',
-                        'python:3.12-slim', 'python', '-B', '-m', 'unittest', 'discover'], check=True)
-    elif args.command == 'verify':
-        with (HERE / 'tests/verify.mjs').open() as script:
-            subprocess.run([*compose, 'exec', '-T', 'app', 'node', '--input-type=module'], check=True, stdin=script)
+    if (STATE / 'database/postmaster.pid').exists():
+        parser.error('Stop the native studio before editing its project registry.')
+    key = args.value
+    if args.command == 'add':
+        folder = Path(key).expanduser().resolve(strict=True)
+        marker = folder / 'project.godot'
+        if (folder == Path('/') or not marker.is_file() or marker.is_symlink() or
+                any(base == folder or base in folder.parents or folder in base.parents for base in (STATE, HERE))):
+            parser.error('Choose a separate folder with a regular project.godot file.')
+        key = hashlib.sha256(str(folder).encode()).hexdigest()[:16]
+        projects[key] = str(folder)
+        print(key)
+    elif key not in projects:
+        parser.error('Unknown project key.')
+    elif args.command == 'pin':
+        pins.add(key)
+    else:
+        pins.discard(key)
+        if args.command == 'forget':
+            del projects[key]
+    if args.command in ('add', 'forget'):
+        save(CONFIG, projects)
+    settings['pinned'] = sorted(pins)
+    save(SETTINGS, settings)
 
 
 if __name__ == '__main__':
-    try:
-        main()
-    except subprocess.CalledProcessError as error:
-        sys.exit(error.returncode)
+    sys.exit(main())

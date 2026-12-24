@@ -1,4 +1,4 @@
-"""Local interactive OpenAI key replacement for the Compose app service."""
+"""Local interactive OpenAI key replacement for the native studio."""
 from datetime import date, datetime, time, timedelta, timezone
 import fcntl
 import getpass
@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 import re
 import stat
-import subprocess
 import sys
 import tempfile
 from urllib import request
@@ -60,7 +59,7 @@ def read_config(path):
     with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as src:
         info = os.fstat(src.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
-            raise RotationError('Expected a private, regular compose.env owned by this user.')
+            raise RotationError('Expected a private, regular providers.env owned by this user.')
         return src.read()
 
 
@@ -75,13 +74,13 @@ def fields(data):
             continue
         match = re.fullmatch(r'(?:export\s+)?([\w.-]+)\s*(?:[=:]\s*(.*))?', body)
         if not match:
-            raise RotationError('Review the format of compose.env. Use one assignment per line.')
+            raise RotationError('Review the format of providers.env. Use one assignment per line.')
         name, value = match.groups()
         value = value or ''
         if value.startswith(("'", '"')):
             quoted = re.fullmatch(r"""(['"])((?:\\.|(?!\1).)*)\1\s*(?:#.*)?""", value)
             if not quoted:
-                raise RotationError('Use single-line values in compose.env before rotating.')
+                raise RotationError('Use single-line values in providers.env before rotating.')
             value = quoted[2]
         else:
             value = re.split(r'\s+#', value, maxsplit=1)[0].strip()
@@ -93,7 +92,7 @@ def fields(data):
 
 
 def replace(path, data):
-    # Same-directory staging prevents a partially written Compose environment.
+    # Same-directory staging prevents a partially written provider file.
     fd, temp = tempfile.mkstemp(prefix='.rotation-', dir=path.parent)
     try:
         with os.fdopen(fd, 'wb') as out:
@@ -106,23 +105,15 @@ def replace(path, data):
         Path(temp).unlink(missing_ok=True)
 
 
-def recreate(root):
-    state = Path(os.environ.get('GAM_DESKTOP_STATE', '.local'))
-    # Shell environment takes precedence over --env-file in Compose.
-    env = {k: v for k, v in os.environ.items() if k not in (KEY, EXPIRY)}
-    subprocess.run([
-        'docker', 'compose', '--env-file', str(state / 'compose.env'),
-        '-f', 'compose.yaml', '-f', str(state / 'mounts.json'),
-        'up', '-d', '--no-deps', '--no-build', '--force-recreate', '--pull', 'never',
-        '--wait', '--wait-timeout', '90', 'app',
-    ], cwd=root, env=env, check=True, timeout=115, stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+def current_data(path):
+    try:
+        return read_config(path)
+    except FileNotFoundError:
+        return b''
 
 
-def rotate(root, path, now):
-    if not (path.parent / 'mounts.json').is_file():
-        raise RotationError('Start the installation with ./gam up before rotating.')
-    old = read_config(path)
+def rotate(path, now):
+    old = current_data(path)
     current, retained = fields(old)
     # Python otherwise falls back to echoing the secret on some terminals.
     with warnings.catch_warnings():
@@ -136,29 +127,10 @@ def rotate(root, path, now):
     if retained and not retained.endswith(b'\n'):
         retained += b'\n'
     new = retained + f'{KEY}={candidate}\n{EXPIRY}={stamp}\n'.encode()
-    if read_config(path) != old:
-        raise RotationError('compose.env changed during validation. Retry with the updated file.')
-    try:
-        replace(path, new)
-        recreate(root)
-    except (Exception, KeyboardInterrupt):
-        try:
-            # No plaintext backup. Roll back from memory while holding the lock.
-            if read_config(path) == old:
-                raise RotationError('The environment was not replaced. Check local file permissions.')
-            if read_config(path) != new:
-                raise RotationError('Concurrent environment edit detected. Check app status before retrying.')
-            replace(path, old)
-        except RotationError:
-            raise
-        except (Exception, KeyboardInterrupt):
-            raise RotationError('Rollback failed. Check local configuration and app health immediately.') from None
-        try:
-            recreate(root)
-        except (Exception, KeyboardInterrupt):
-            raise RotationError('Prior configuration restored. App recovery failed. Check Docker and the database.') from None
-        raise RotationError('App restart failed. The prior configuration and app were restored.') from None
-    print('App healthy. Next local rotation due', stamp)
+    if current_data(path) != old:
+        raise RotationError('providers.env changed during validation. Retry with the updated file.')
+    replace(path, new)
+    print('Restart the native studio to use the new key. Next local rotation due', stamp)
     print('Verify the app, then revoke the prior key separately in the OpenAI dashboard.')
 
 
@@ -180,8 +152,8 @@ def status(path, now):
 
 
 def main(command, root=ROOT):
-    state = Path(os.environ.get('GAM_DESKTOP_STATE', root / '.local'))
-    path = state / 'compose.env'
+    state = Path(os.environ.get('PD_NATIVE_HOME', root / '.local'))
+    path = state / 'providers.env'
     now = datetime.now(UTC).replace(microsecond=0)
     try:
         if command == 'key-status' and not state.exists():
@@ -197,7 +169,7 @@ def main(command, root=ROOT):
             if command == 'key-status':
                 status(path, now)
             elif command == 'rotate-key':
-                rotate(root, path, now)
+                rotate(path, now)
             else:
                 raise RotationError('Use ./gam rotate-key or ./gam key-status.')
         finally:
@@ -209,7 +181,7 @@ def main(command, root=ROOT):
     except BlockingIOError:
         print('Another rotation is running. Try again later.', file=sys.stderr)
     except FileNotFoundError:
-        print('Local installation missing. Run ./gam up first.', file=sys.stderr)
+        print('Local installation missing. Open Prop Dragon Desktop first.', file=sys.stderr)
     except Exception:
         print('Could not complete the key operation. Check local configuration and permissions.', file=sys.stderr)
     else:

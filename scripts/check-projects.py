@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
-"""Run a disposable ten-game integration test from the Git index."""
+"""Run a disposable ten-game integration test using a native package."""
 import hashlib
 import json
 import os
 from pathlib import Path
 import secrets
 import subprocess
+import struct
 import tempfile
 import time
 from urllib.request import build_opener, ProxyHandler, Request
-import wave
+import sys
 
 repo = Path(__file__).resolve().parents[1]
 port = int(os.getenv('GAM_TEST_PORT', '19147'))
 client = build_opener(ProxyHandler({}))
+session = secrets.token_hex(32)
+client.addheaders = [('X-Desktop-Session', session)]
 
 
 def get(path=''):
@@ -43,8 +46,8 @@ def exercise(roots, keys):
     expect(dict.fromkeys(keys, 1))
     for root, key in zip(roots[:2], keys):
         item, = json.loads(get('/' + key))['assets']
-        if get(f"/{key}/assets/{item['id']}/file") != (root / 'cue.wav').read_bytes():
-            raise RuntimeError('Sound leaked across project boundary')
+        if get(f"/{key}/assets/{item['id']}/file") != (root / 'fixture.glb').read_bytes():
+            raise RuntimeError('Asset leaked across project boundary')
     # Simulate a generator creating assets in all games outside the web app.
     for root in roots:
         (root / 'new.tscn').write_text('[gd_scene format=3]\n[node name="Item" type="Node"]\n')
@@ -84,16 +87,15 @@ def check_lod(app, root, key, env, gam):
     const db=new (require('pg').Client)(),fs=require('fs');
     (async()=>{
       await db.connect();
-      const dir='/jobs/'+j.id+'/take-1';
+      const dir=process.env.PD_NATIVE_HOME+'/jobs/'+j.id+'/take-1';
       fs.mkdirSync(dir,{recursive:true});
-      fs.copyFileSync('/games/'+j.project+'/art/thing.glb',dir+'/model.glb');
+      fs.copyFileSync(process.env.PD_FIXTURE+'/art/thing.glb',dir+'/model.glb');
       await db.query('INSERT INTO copper_runs(id,project,asset,job) VALUES($1,$2,$3,$4)',[j.id,j.project,j.asset,j]);
       await db.end();
     })()"""
-    subprocess.run(['docker','compose','--env-file','.local/compose.env','-f','compose.yaml','-f',
-                    '.local/mounts.json','exec','-T','app','node','-e',seed],cwd=app,env=env,
+    subprocess.run(['node','-e',seed],cwd=app,env=dict(env, PD_FIXTURE=str(root)),
                    input=json.dumps(job).encode(),check=True)
-    package = app.parent / 'plan'
+    package = root.parent / 'plan'
     (package / 'after/art').mkdir(parents=True)
     (package / 'after/art/view.gd').write_bytes(b'# new')
     (package / 'after/art/level.res').write_bytes(b'RSCCfixture')
@@ -122,44 +124,51 @@ def check_lod(app, root, key, env, gam):
 
 
 def main():
-    with tempfile.TemporaryDirectory(prefix='gam-test-') as tmp:
-        sandbox = Path(tmp).resolve()
-        app = sandbox / 'app'
-        app.mkdir()
-        subprocess.run(['git', 'checkout-index', '-a', '--prefix=' + str(app) + '/'], cwd=repo, check=True)
-        name = 'gam-test-' + secrets.token_hex(8)
-        env = dict(os.environ, COMPOSE_PROJECT_NAME=name, GAM_PORT=str(port))
+    app = repo / 'desktop/out/Prop Dragon-darwin-arm64/Prop Dragon.app/Contents/Resources/studio'
+    with tempfile.TemporaryDirectory(prefix='pd-test-', dir='/private/tmp') as tmp:
+        sandbox = Path(tmp)
+        state = sandbox / 'native'
+        env = dict(PATH=os.environ['PATH'], HOME=tmp, PD_NATIVE_HOME=str(state), PD_SESSION=session,
+                   PD_PORT=str(port), PGDATABASE='postgres', PGUSER='workshop', GAM_DISPOSABLE_TEST='yes')
         roots = [sandbox / f'Game {n}' for n in range(10)]
         keys = [hashlib.sha256(str(root).encode()).hexdigest()[:16] for root in roots]
-        for i, root in enumerate(roots):
-            root.mkdir(mode=0o755)
-            (root / 'project.godot').write_text(f'config_version=5\n[application]\nconfig/name="Game {i}"\n')
-            with wave.open(str(root / 'cue.wav'), 'wb') as cue:
-                cue.setparams((1, 2, 48000, 0, 'NONE', 'not compressed'))
-                cue.writeframes(bytes([i, 0]) * 4800)
 
         def gam(*args):
-            subprocess.run(['./gam', *args], cwd=app, env=env, check=True)
+            subprocess.run([sys.executable, '-I', '-B', app / 'gam', *args], cwd=app, env=env, check=True)
 
-        gam('add', *roots)
+        for i, root in enumerate(roots):
+            root.mkdir()
+            (root / 'project.godot').write_text(f'config_version=5\n[application]\nconfig/name="Game {i}"\n')
+            # Minimal distinct glTF files, with the same relative path in every game.
+            doc = json.dumps({'asset': {'version': '2.0', 'generator': str(i)}}).encode()
+            doc += b' ' * (-len(doc) % 4)
+            header = struct.pack('<4sIII4s', b'glTF', 2, len(doc)+20, len(doc), b'JSON')
+            (root / 'fixture.glb').write_bytes(header + doc)
+            gam('add', root)
         gam('pin', keys[2])
+        (state / 'jobs').mkdir()
+        proc = subprocess.Popen(['node', 'desktop/service.cjs'], cwd=app, env=env)
         try:
-            gam('up')
+            for _ in range(160):
+                if proc.poll() is not None:
+                    raise RuntimeError('Native service failed to start')
+                try:
+                    counts()
+                    break
+                except OSError:
+                    time.sleep(.25)
+            else:
+                raise RuntimeError('Native service did not become ready')
+            env['PGHOST'] = (state / 'socket').read_text()
             exercise(roots, keys)
-            gam('verify')
-            for script in ('verify-meter.mjs', 'verify-hosted.mjs'):
-                with (app / 'tests' / script).open() as checks:
-                    subprocess.run(['docker', 'compose', '--project-name', name, '--env-file', '.local/compose.env',
-                                    '-f', 'compose.yaml', '-f', '.local/mounts.json', 'exec', '-T',
-                                    '-e', 'GAM_DISPOSABLE_TEST=yes', 'app', 'node', '--input-type=module'],
-                                   cwd=app, env=env, stdin=checks, check=True)
+            for script in ('verify.mjs', 'verify-meter.mjs', 'verify-hosted.mjs'):
+                with (repo / 'tests' / script).open() as checks:
+                    subprocess.run(['node', '--input-type=module'], cwd=app, env=env, stdin=checks, check=True)
             check_lod(app, roots[0], keys[0], env, gam)
-            subprocess.run(['python3', 'scripts/check-workers.py'], cwd=app, env=env, check=True)
+            subprocess.run([sys.executable, repo / 'scripts/check-workers.py'], cwd=app, env=env, check=True)
         finally:
-            # Only the randomly named, newly created test project's volumes.
-            subprocess.run(['docker', 'compose', '--project-name', name, '--env-file',
-                            '.local/compose.env', '-f', 'compose.yaml', '-f', '.local/mounts.json',
-                            'down', '--volumes'], cwd=app, env=env, check=True)
+            proc.terminate()
+            proc.wait(timeout=60)
 
 
 if __name__ == '__main__':

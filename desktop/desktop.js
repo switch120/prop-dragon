@@ -1,104 +1,75 @@
 'use strict';
-const byId = id=>document.getElementById(id);
-const setText = (id,text)=>{byId(id).textContent=text;};
-const api = window.dragon;
-let working = false;
+const signInBridge = window.startup;
+const message = document.querySelector('[role="status"]');
+const login = document.querySelector('#login');
+const cancel = document.querySelector('#cancel');
+const device = document.querySelector('#device');
+const intro = document.querySelector('#intro');
+let attempt = 0;
 
-function status(text, error=false) {
-  byId('activity').hidden = !text;
-  byId('activity').classList.toggle('error',error);
-  setText('activity',text);
-}
-api.progress(text=>status(text));
-function element(tag,text,cls) {
-  const el = document.createElement(tag);
-  el.textContent = text;
-  if (cls) el.className = cls;
-  return el;
-}
-function comparison(tool,state) {
-  const card = byId(tool);
-  const name = tool.toLowerCase();
-  const ready = state[name] && state.python && state.docker && state[name+'Image'];
-  const badge = card.querySelector('.pill');
-  badge.textContent = state[name]?'● Installed':'Missing native app';
-  badge.classList.toggle('yes',state[name]);
-  const report = state.reports[tool];
-  const results = card.querySelector('.results');
-  results.replaceChildren();
-  if (report) {
-    const values = report.results.map(r=>r.median);
-    const best = Math.min(...values.slice(1));
-    const ratio = values[0]/best;
-    const base = report.results[0].median;
-    results.append(element('b',ratio>=1 ? (ratio.toFixed(2)+'× native speedup') :
-      ((best/base).toFixed(2)+'× Docker speedup')));
-    for (const [index,row] of report.results.entries()) {
-      const line = element('div','',index?'row':'row baseline');
-      const bar = document.createElement('meter');
-      bar.max = Math.max(...values);bar.value = row.median;
-      line.append(element('span',row.backend),bar,element('span',row.median.toFixed(3)+' '+report.unit));
-      results.append(line);
-    }
-    card.querySelector('.time').textContent = report.runs+' runs · '+new Date(report.measuredAt).toLocaleDateString();
-  } else {
-    results.textContent = !state[name] ? 'Install '+tool+' in Applications to compare.' :
-      !ready ? 'Start the Desktop service to prepare the Docker worker.' :
-      tool==='Blender' ? 'Measure import, two previews and validation. The first Metal run may take several minutes.' :
-      'Measure frame time on the Mac GPU and Docker software renderer, without opening a game.';
-    card.querySelector('.time').textContent = 'No runs yet';
-  }
-  const button = card.querySelector('button');
-  button.disabled = !ready;
-  button.textContent = report?'Run again':'Run comparison';
+function ready(text) {
+  // A late response from a cancelled attempt must not reset the next sign-in.
+  attempt++;
+  intro.textContent = 'Sign in to open your local studio.';
+  device.hidden = false;
+  cancel.hidden = true;
+  login.hidden = false;
+  login.disabled = false;
+  message.textContent = text;
+  login.focus();
 }
 
-async function refresh() {
-  const {value:s,error} = await api.status();
-  if (error) {status(error,true);byId('refresh').disabled=false;return;}
-  setText('status',s.desktop?'Desktop online':!s.docker?'Docker unavailable':!s.python?'Python unavailable':'Ready to start');
-  document.querySelector('.kicker').classList.toggle('live',s.desktop);
-  setText('summary',s.desktop?'Your projects are mounted read-only. Open the studio to browse assets and work with Copper.':
-    !s.docker?'Start Docker Desktop on this Mac, then refresh.':
-    !s.python?'Install Python 3.11 or newer, then refresh.':
-    'Start a private studio on this Mac. First launch downloads tools and builds the Workshop.');
-  setText('studio',s.desktop?'Open studio ↗':'Start studio');
-  byId('studio').disabled = !(s.desktop || (s.docker && s.python));
-  byId('add').hidden = !s.desktop;
-  byId('add').disabled = !s.python;
-  byId('stop').hidden = !s.desktop;
-  byId('stop').disabled = !s.python;
-  byId('legacy').hidden = !s.existing;
-  byId('connect').disabled = false;
-  byId('render').disabled = !(s.python && s.blender);
-  byId('save').disabled = !Object.keys(s.reports).length;
-  byId('refresh').disabled = false;
-  comparison('Blender',s);
-  comparison('Godot',s);
-}
-
-async function task(message,fn) {
-  if (working) return;
-  working = true;
-  document.querySelectorAll('button').forEach(b=>b.disabled=true);
-  status(message);
+login.addEventListener('click', async () => {
+  const current = ++attempt;
+  intro.textContent = 'Continue in your browser.';
+  device.hidden = true;
+  login.hidden = true;
+  cancel.hidden = false;
+  cancel.textContent = 'Cancel sign-in';
+  cancel.disabled = false;
+  cancel.focus();
+  message.textContent = 'Choose your Google account. Prop Dragon will return to the foreground when you’re ready.';
   try {
-    const data = fn ? await fn() : {};
-    if (data.error) status(data.error,true);
-    else if (data.value?.triangles) status('Saved '+data.value.triangles.toLocaleString()+' triangles in '+data.value.seconds+' s. See the new folder in Finder.');
-    else status('');
-  } finally {
-    await refresh();
-    working = false;
+    const result = await signInBridge.start(device.querySelector('input').checked);
+    if (current !== attempt) return;
+    if (result?.error) return ready(result.error);
+    cancel.disabled = true;
+    message.textContent = 'Opening your local studio…';
+  } catch {
+    if (current === attempt) ready('Could not start sign-in. Please try again.');
   }
+});
+
+cancel.addEventListener('click', async () => {
+  const current = attempt;
+  cancel.disabled = true;
+  message.textContent = 'Cancelling sign-in…';
+  try {
+    const result = await signInBridge.cancel();
+    if (current !== attempt) return;
+    if (!result?.error) return ready('Sign-in cancelled.');
+    message.textContent = result.error;
+  } catch {
+    if (current !== attempt) return;
+    message.textContent = 'Could not cancel sign-in. Please try again.';
+  }
+  cancel.disabled = false;
+});
+
+if (signInBridge) {
+  signInBridge.message(ready);
+  signInBridge.opening(()=>{
+    intro.textContent = 'Your membership is active.';
+    cancel.disabled = true;
+    cancel.textContent = 'Opening Studio…';
+    message.textContent = 'Preparing your local workspace.';
+  });
+  const first = attempt;
+  signInBridge.resume().then(result=>{
+    if(attempt===first&&!result?.value)ready(result?.error || 'Google sign-in opens in your browser.');
+  }).catch(()=>{if(attempt===first)ready('Could not check your saved sign-in. Please try again.');});
+} else {
+  cancel.hidden = true;
+  intro.textContent = 'Sign in to open your local studio.';
+  message.textContent = 'Open the Prop Dragon desktop app to sign in.';
 }
-byId('refresh').onclick = ()=>task('Checking services…');
-byId('studio').onclick = ()=>task('Opening the studio… First startup can take several minutes.',api.start);
-byId('connect').onclick = ()=>task('Connecting to the existing studio…',()=>api.open('existing'));
-byId('add').onclick = ()=>task('Preparing the project…',api.add);
-byId('stop').onclick = ()=>task('Stopping the Desktop service…',api.stop);
-byId('render').onclick = ()=>task('Preparing the Blender previews…',api.render);
-byId('save').onclick = ()=>task('Exporting measurements…',api.save);
-for (const tool of ['Blender','Godot']) byId(tool).querySelector('button').onclick =
-  ()=>task('Starting '+tool+'…',()=>api.compare(tool));
-task('');

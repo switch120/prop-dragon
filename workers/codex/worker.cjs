@@ -4,7 +4,7 @@ const fs=require('node:fs/promises');
 const {execFile}=require('node:child_process');
 const {promisify}=require('node:util');
 const {setTimeout:sleep}=require('node:timers/promises');
-const root='/exchange';
+const root=process.env.PD_EXCHANGE;
 const {join}=require('node:path');
 const {tmpdir}=require('node:os');
 const schema={type:'object',additionalProperties:false,properties:{reply:{type:'string'}},required:['reply']};
@@ -43,6 +43,7 @@ async function invoke(job,dir,schemaPath){
   return {output:JSON.parse(last.item.text),usage:u&&{input:u.input_tokens,output:u.output_tokens,cached:u.cached_input_tokens??0,reasoning:u.reasoning_output_tokens??0}};
 }
 async function run(){
+  if(!root)throw Error();
   if(!await signedIn())throw Error();
   if(process.argv[2]==='--test'){
     const result=await solve({model:process.argv[3],effort:'medium',
@@ -75,4 +76,4 @@ async function run(){
   }
 }
 module.exports={command};
-if(require.main===module)run().catch(()=>{console.error('Codex unavailable. Check ./gam codex-login, the model and subscription allowance.');process.exitCode=1;});
+if(require.main===module)run().catch(()=>{console.error('Codex unavailable. Check your Codex CLI login, the model and subscription allowance.');process.exitCode=1;});

@@ -38,12 +38,10 @@ Restore creates a new `project/` folder plus one folder per external label and v
 
 ## Test the tool
 
-Run from the repository root. The only bind mount contains the tool and synthetic tests.
+Run from the repository root.
 
 ```sh
-docker run --rm --network none --read-only --user 65532:65532 --cap-drop ALL \
-  --tmpfs /tmp:rw,mode=1777,size=64m -v "$PWD/tools/snapshots:/tests:ro" \
-  python:3.12-slim python -B -m unittest discover -s /tests -v
+(cd tools/snapshots && python3 -B -m unittest discover -v)
 ```
 
 Exercise the optional APFS path separately on an Apple Silicon Mac with a disposable sample over 1 MiB. Follow [the parity checklist](parity.md) to reconcile the results before replacing a review tool.

@@ -2,58 +2,31 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Prop Dragon Desktop</title>
+<title>Sign in to Prop Dragon</title>
 <link rel="stylesheet" href="style.css">
 <script defer src="desktop.js"></script>
 </head>
 <body>
-<header>
-  <div class="brand"><img src="dragon.svg" alt="" width="34">Prop Dragon <span>Desktop</span></div>
-  <button class="quiet" id="refresh" title="Refresh local services" aria-label="Refresh local services">
-    <svg viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6"/></svg>Refresh
-  </button>
-</header>
 <main>
-  <div class="hero">
-    <div class="art"></div>
-    <div class="kicker"><i id="lamp"></i><span id="status">Checking services…</span></div>
-    <h1>Local workspace</h1>
-    <p id="summary">Checking the Docker engine and native tools on this Mac.</p>
+  <section aria-labelledby="title">
+    <div class="emblem"><img src="dragon.svg" width="76" height="76" alt=""></div>
+    <h1 id="title">Prop Dragon</h1>
+    <p id="intro">Checking your saved sign-in…</p>
     <div class="actions">
-      <button id="studio" class="primary" disabled>Open studio</button>
-      <button id="add" hidden>+ Add project</button>
-      <button id="stop" class="quiet" hidden>Stop service</button>
+      <button id="login" hidden disabled>
+        <!-- Official Google sign-in icon, Android + Web, light, 1x. Bundled for offline display. -->
+        <img alt="" width="40" height="40" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAYAAACM/rhtAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAOdEVYdFNvZnR3YXJlAEZpZ21hnrGWYwAABF1JREFUeAHtmX9sU1UUx7/3vf5km6vLNsYG22Rkwx8hNcMIrKsozBjBhf0BwRAjxh//ilGT+afKHxMRExWNJAYNwWiiBlimSIyZZGqMnVaJIq4DWhgbjLHSdrSlffd67tsqIYPwXsvSkuybnPdeXs5tP+/ce885fWUgdXZ21qeFtpsu3WQu5FkMbJ/KlBe6urpOsim439tWt7m8nlY4HA7kU4lEAr/2+3Cg+0DYwtR71eUty3e3r213P7TyQVgsFuRbkqGutlZeOgLHA25FAOuWLm1GoanV45EntyKPTocThaYpJpeCAtcsYK6aBcxVuSW+iRjEoW+BP/8ABgPA2REqAwyonAssagJWeMBWr0IuyhpQ9PYAH74PEY4DHDoYk3BSo2NgF/yA7xjweTewcR2waiWyUVaA4ss3gP1fAEkbLRIrmLh6pTBmpYOdHKkMnAkC27fRQ1wG2h6GWZkH/P5VsP69EMWUSDUC01QITpEjFiYkHd0TGgFNkKXpmqzhDpruFchG5gCDe4HQe0CFQ19qQqNptd1GkdkEdj+VpoZFk36Dg8C+r4BDB+leA7BtB1BUjGxkDnD4NdoAtObsHEIV4GV1UDfsBBY0Xu0noV58map8B1BVlTWcOcCxPeQd1LtFYRdIWB2wPfAORbPx+mMyEc1BxgGjtGsttL6o/+F01qofh1pxJ2ZaxgETf+s7VgJqzAZ7zfprunXsTOu7l0mT65QOGm0cIftkuqcIjme8KtYsMVYjjAOmTiFTeBh9oWqvuaZbMHLlI2VWFNM8VBw9B6yBMRkHlDkNk6awTE65wRDkLuO12FpN+S4FTqbxBHjyBExr6hmL7caHGI4gt9+FVHwASYpkjEyc/xg1Jd5pfr+9Mn3ss58K9Icmr2U5XDwXhmU4gqmiVoxzDSOc4yTV3p/PfYLTkcM3HHc6oqFveAJpNQmuaBRAgcaZALSWP4kRxYUTNEUBAhzgFnzw7/M4mxi67phQLIH2ngHEnKO4ZIsgaYnDXZ9GdSkMyzCgorpQVrsDIaq7QaHiFHfir/hFPPbLerx09F0ciQb/9w3GL2DrsZ9w33c9+Cc9hJh9HBO2i5TcI3jOw2BGpkpdbflmLIgdgX9oF86LYoyLUkRFCfYM/4iPzvTrXRfVQHBtDrRUOTRRBWGTyVDR98fTS0qxbL656mq6o36k/i0sm7cFYV6CKC/GJUEw9Jw840DphykpinicLEZpL4q0NYYNi4uwtaUSZpVVy//EwtexpfFN3O5YiMvCBk5RY8hMnawg1G4pSQKNk08a25ubsKulCdko64760aq1un02fBjdo35agyGEEmP6Lq1zluHuogZ4Su/BpvnNcFlNJL6bBZjRxnle3WZKsz87c9UsYK66JQDD8UQchaYMkwT09/X1odDk8/nkab/qbfX+MHA8sHmOw+moqKyA1WJFPiUj19vbi68PfiNfonfo9Um+6deE9rZ8X438K0xV02+B+pT8G+I/GQh/7Ve+elUAAAAASUVORK5CYII=">
+        Sign in with Google
+      </button>
+      <button id="cancel" disabled>Checking membership…</button>
+      <label id="device" hidden><input type="checkbox" checked> Stay signed in on this Mac</label>
     </div>
-  </div>
-  <section id="legacy" hidden>
-    <span>Existing studio <small>127.0.0.1 · 9147</small></span>
-    <button id="connect" class="quiet">Open existing installation ↗</button>
+    <p role="status" aria-live="polite">Your projects stay on this Mac.</p>
+    <p class="privacy">We store your profile and preferences on AWS. Prop Dragon admins can see your email and manage membership. Product emails are optional.</p>
   </section>
-  <div id="activity" role="status" aria-live="polite" hidden></div>
-  <section class="native">
-    <div><h2>Native render</h2><p>Create two previews and a Blender file from a trusted GLB. The original stays intact.</p></div>
-    <button id="render" disabled>Choose GLB…</button>
-  </section>
-  <div class="row">
-    <div><h2>Performance lab</h2><p>Compare native tools with Docker on matching samples. Lower times are better.</p></div>
-    <button id="save" class="quiet" disabled>Export JSON ↓</button>
-  </div>
-  <div class="bench">
-    <article id="Blender">
-      <div class="row"><h3>Blender</h3><span class="pill"></span></div>
-      <p>Cycles · Beacon front and side</p>
-      <div class="results"></div>
-      <div class="row foot"><span class="time"></span><button disabled>Run comparison</button></div>
-    </article>
-    <article id="Godot">
-      <div class="row"><h3>Godot</h3><span class="pill"></span></div>
-      <p>1280 × 720 · Three levels of detail</p>
-      <div class="results"></div>
-      <div class="row foot"><span class="time"></span><button disabled>Run comparison</button></div>
-    </article>
-  </div>
+  <footer>Need help? <span>support@aethercode.com</span></footer>
 </main>
 </body>
 </html>

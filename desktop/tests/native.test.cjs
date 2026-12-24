@@ -1,0 +1,38 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {service,bindProfile}=require('../native.cjs');
+const {mkdtempSync,realpathSync,writeFileSync,symlinkSync,readFileSync,mkdirSync,rmSync}=require('node:fs');
+const {tmpdir}=require('node:os');
+const {join}=require('node:path');
+test('existing local data needs consent and stays tied to a single immutable identity',async t=>{
+ const root=realpathSync(mkdtempSync(join(tmpdir(),'studio-member-')));
+ t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const owner='a29438de-2b38-45b2-97ee-b95a9326ae74',other='b29438de-2b38-45b2-97ee-b95a9326ae74';
+ const registry=join(root,'projects.json');
+ writeFileSync(registry,'{}');
+ assert.equal(await bindProfile(root,owner,()=>false),false);
+ assert.equal(await bindProfile(root,owner,()=>true),true);
+ assert.equal(await bindProfile(root,other,()=>true),false);
+ assert.equal(await bindProfile(root,owner,()=>assert.fail()),true);
+ assert.equal(readFileSync(registry,'utf8'),'{}');
+ assert.equal(await bindProfile(join(root,'new'),other,()=>assert.fail()),true);
+ await assert.rejects(bindProfile(root,'',()=>true));
+});
+test('native registration requires a real project outside the app and profile',async t=>{
+ const root=realpathSync(mkdtempSync(join(tmpdir(),'native test ')));
+ t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const dir=name=>{const p=join(root,name);mkdirSync(p);return p;};
+ const app=dir('App'),state=dir('Profile'),game=dir('Game');
+ const runtime=service(app,state,root);
+ const registry=join(state,'projects.json');
+ writeFileSync(registry,'{}');
+ for(const folder of [app,state,game])writeFileSync(join(folder,'project.godot'),'');
+ for(const folder of [app,state])await assert.rejects(runtime.add(folder));
+ const other=dir('Other');
+ symlinkSync(join(game,'project.godot'),join(other,'project.godot'));
+ await assert.rejects(runtime.add(other));
+ await runtime.add(game);
+ await runtime.add(game);
+ assert.deepEqual(Object.values(JSON.parse(readFileSync(registry))),[game]);
+ assert.equal(runtime.online(),false);
+});

@@ -1,4 +1,4 @@
-name: Verify self-hosted stack
+name: Verify Prop Dragon Desktop
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   linux:
-    name: Docker on x86-64 Linux
+    name: API, web client and desktop tools
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -17,48 +17,27 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check host and tool versions
+      - name: Use Node 22
         run: |
-          test "$(uname -m)" = x86_64
-          python3 --version
-          docker version
-          docker compose version
+          source "$NVM_DIR/nvm.sh"
+          nvm install 22.22.3
+          echo "$(dirname "$(command -v node)")" >> "$GITHUB_PATH"
 
-      - name: Check Desktop command boundaries and render inputs
+      - name: Test API and build web client
         run: |
-          node --test desktop/tests/*.test.cjs
-          python3 -I -B desktop/tests/render_test.py
+          npm ci
+          npm test
+          npm run build:web
+
+      - name: Test desktop commands and profile tools
+        run: |
+          npm --prefix desktop test
+          node --test infra/members/members.test.cjs
+          python3 -B -m unittest discover -s infra/identity
           node --check desktop/main.cjs
           node --check desktop/desktop.js
-
-      - name: Build and run tests
-        run: ./gam test
-
-      - name: Start services and generate the workshop
-        run: ./gam up
-
-      - name: Verify the application
-        run: ./gam verify
-
-      - name: Inspect rendered images, rig and sound through the API
-        run: python3 scripts/check-workers.py
-
-      - name: Verify Blender modeling and rig edits on an isolated fixture
-        run: python3 scripts/check-blender-edits.py
-
-      - name: Check project isolation and automatic refresh on synthetic games
-        run: python3 scripts/check-projects.py
-
-      - name: Show service diagnostics on failure
-        if: failure()
-        run: |
-          if test -f .local/compose.env; then
-            ./gam status || true
-            ./gam logs || true
-          fi
-          docker system df
-
-      - name: Stop the stack
-        if: always()
-        run: |
-          if test -f .local/compose.env; then ./gam stop; fi
+          node --check desktop/service.cjs
+          python3 -I -B desktop/tests/render_test.py
+          PYTHONPATH="$PWD/scripts" python3 -B tests/lod_host_test.py
+          python3 -I -B tests/rotation_test.py
+          (cd tools/snapshots && python3 -B -m unittest discover)

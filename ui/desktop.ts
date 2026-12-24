@@ -1,0 +1,206 @@
+import {computed, DestroyRef, inject, Injectable, signal} from '@angular/core';
+
+export type Tool = 'Blender'|'Godot';
+export type Page = 'General'|'Performance'|'Account'|'Members';
+export const plans=['Community','Creator','Workshop','Studio'] as const;
+export type Profile = {displayName:string;studioName:string;notifyReviews:boolean};
+export type Member = Partial<Profile> & {
+  id:string;email:string;role:'member'|'global-admin';plan:typeof plans[number];
+  status:'active'|'suspended';marketingOptIn:boolean;marketingUpdatedAt:string|null;
+  createdAt:string;lastSeenAt:string;
+};
+export type MemberChange={id:string;plan:Member['plan']}|{id:string;status:Member['status']};
+export type Report = {
+  tool:Tool; measuredAt:string; unit:string; runs:number; metalSkipped?:boolean;
+  results:{backend:string;median:number;samples:number[];adapter?:string;gpu?:string}[];
+};
+type Status = {
+  version:string; python:boolean; blender:boolean; godot:boolean; native:boolean;
+  reports:Partial<Record<Tool,Report>>;
+};
+type Reply<T> = Promise<{value?:T; error?:string}>;
+interface DesktopBridge {
+  member():Reply<Member>;
+  saveProfile(profile:Profile):Reply<Member>;
+  remembered():Reply<boolean>;
+  remember(enabled:boolean):Reply<boolean>;
+  consent(enabled:boolean):Reply<Member>;
+  members(cursor?:string):Reply<{members:Member[];cursor:string|null}>;
+  manage(change:MemberChange):Reply<Member>;
+  signOut():Reply<boolean>;
+  status():Reply<Status>;
+  add():Reply<boolean>;
+  stop():Reply<void>;
+  recover():Reply<boolean>;
+  render():Reply<{seconds:number;triangles:number}>;
+  compare(tool:Tool):Reply<Report>;
+  save():Reply<boolean>;
+  progress(callback:(message:string)=>void):()=>void;
+  settings(callback:(page:Page)=>void):()=>void;
+}
+declare global { interface Window { dragon?:DesktopBridge } }
+
+// Local display preferences are independent from the project registry, credentials and provider logins.
+@Injectable({providedIn:'root'})
+export class Preferences {
+  private readonly key='prop-dragon:local:preferences';
+  private load() {
+    try {
+      const data=JSON.parse(localStorage.getItem(this.key)??'{}');
+      return {compact:data?.compact===true, restore:data?.restore!==false};
+    } catch {return {compact:false,restore:true};}
+  }
+  private values=signal(this.load());
+  compact=computed(()=>this.values().compact);
+  restore=computed(()=>this.values().restore);
+  failed=signal(false);
+  set(key:'compact'|'restore',enabled:boolean) {
+    this.values.update(previous=>({...previous,[key]:enabled}));
+    try { localStorage.setItem(this.key,JSON.stringify(this.values()));this.failed.set(false); }
+    catch { this.failed.set(true); }
+  }
+}
+
+@Injectable({providedIn:'root'})
+export class Desktop {
+  readonly api=window.dragon;
+  readonly hasAccount=typeof this.api?.member==='function';
+  member=signal<Member|null>(null);
+  accountName=computed(()=>this.member()?.displayName||this.member()?.email||'');
+  initial=computed(()=>Array.from(this.accountName())[0]?.toUpperCase());
+  admin=computed(()=>this.member()?.role==='global-admin' && this.member()?.status==='active');
+  accountBusy=signal(false);
+  accountError=signal('');
+  remembered=signal<boolean|null>(null);
+  deviceBusy=signal(false);
+  deviceError=signal('');
+  canSignOut=computed(()=>!this.accountBusy()&&!this.deviceBusy()&&!this.busy());
+  readonly tools:Tool[]=['Blender','Godot'];
+  state=signal<Status|null>(null);
+  busy=signal('');
+  message=signal('');
+  failed=signal(false);
+  hasResults=computed(()=>this.tools.some(tool=>!!this.state()?.reports[tool]));
+  private revision=0;
+  private timer?:ReturnType<typeof setTimeout>;
+
+  constructor(){
+    const destroy=inject(DestroyRef);
+    if(this.api){
+      destroy.onDestroy(this.api.progress(text=>this.message.set(text)));
+      destroy.onDestroy(()=>clearTimeout(this.timer));
+      void this.refresh();
+      void this.refreshMember();
+    }
+  }
+  refreshMember(){
+    return this.requestMember(api=>api.member(),'Could not load your account.',true);
+  }
+  saveProfile(profile:Profile){
+    return this.requestMember(async api=>{
+      const reply=await api.saveProfile(profile);
+      const saved=reply.value;
+      if(saved&&(saved.displayName!==profile.displayName||saved.studioName!==profile.studioName||
+          saved.notifyReviews!==profile.notifyReviews)){
+        return {error:'Could not confirm your changes. Refresh your account and try again.'};
+      }
+      return reply;
+    },'Could not save your profile.');
+  }
+  setConsent(enabled:boolean){
+    return this.requestMember(api=>api.consent(enabled),'Could not save your email preference.');
+  }
+  private async requestMember(request:(api:DesktopBridge)=>Reply<Member>,fallback:string,refresh=false){
+    const api=this.api;
+    if(!this.hasAccount||!api||this.accountBusy())return false;
+    this.accountBusy.set(true);
+    this.accountError.set('');
+    try {
+      const {value,error}=await request(api);
+      if(value&&(!this.member()||this.member()?.id===value.id))this.member.set(value);
+      else this.accountError.set(error||fallback);
+    }catch{this.accountError.set(fallback);}
+    finally{
+      if(refresh&&this.accountError())this.member.set(null);
+      this.accountBusy.set(false);
+    }
+    return !this.accountError();
+  }
+  async syncDevice(enabled?:boolean){
+    const api=this.api;
+    if(!api||this.deviceBusy())return;
+    this.deviceBusy.set(true);
+    this.deviceError.set('');
+    const fallback=enabled===undefined?'Could not check this Mac’s sign-in setting.':'Could not change this Mac’s sign-in setting.';
+    try{
+      const {value,error}=await (enabled===undefined?api.remembered():api.remember(enabled));
+      if(typeof value==='boolean')this.remembered.set(value);
+      else this.deviceError.set(error||fallback);
+    }catch{this.deviceError.set(fallback);}
+    finally{
+      if(enabled===undefined&&this.deviceError())this.remembered.set(null);
+      this.deviceBusy.set(false);
+    }
+  }
+  async signOut(){
+    if(!this.api||!this.canSignOut())return;
+    this.accountBusy.set(true);
+    try{
+      const {error}=await this.api.signOut();
+      if(error)this.notice(error,true);
+    }catch{this.notice('Could not sign out. Please try again.',true);}
+    finally{this.accountBusy.set(false);}
+  }
+  ready(tool:Tool){
+    const s=this.state();
+    return s?.native && s.python && (tool==='Blender'?s.blender:s.godot);
+  }
+  async refresh(){
+    if(!this.api)return;
+    const seq=++this.revision;
+    try {
+      const {value,error}=await this.api.status();
+      if(seq!==this.revision)return;
+      if(value)this.state.set(value);
+      else this.notice(error||'Could not check local tools.',true);
+    }catch{if(seq===this.revision)this.notice('Could not check local tools.',true);}
+  }
+  private notice(text:string,error=false){
+    clearTimeout(this.timer);
+    this.failed.set(error);
+    this.message.set(text);
+    if(text&&!error)this.timer=setTimeout(()=>this.message.set(''),6000);
+  }
+  async run(action:'stop'|'recover'|'add'|'render'|'save'|Tool){
+    const api=this.api;
+    if(!api||this.busy())return;
+    const labels={stop:'Stopping Studio…',recover:'Reconnecting…',add:'Adding project…',render:'Rendering previews…',
+      save:'Saving benchmark results…',Blender:'Starting Blender…',Godot:'Starting Godot…'};
+    this.busy.set(action);
+    clearTimeout(this.timer);
+    this.failed.set(false);
+    this.message.set(labels[action]);
+    try {
+      if(action==='render'){
+        const {value,error}=await api.render();
+        if(error)this.notice(error,true);
+        else this.notice(value?'Rendered '+value.triangles.toLocaleString()+' triangles in '+value.seconds+' s. Saved in Finder.':'');
+      }else if(action==='Godot'||action==='Blender'){
+        const {value,error}=await api.compare(action);
+        if(error)this.notice(error,true);
+        else if(value){
+          this.state.update(s=>s&&({...s,reports:{...s.reports,[action]:value}}));
+          this.notice(action+' benchmark complete.');
+        }
+      }else{
+        const {value,error}=await api[action]();
+        if(error)this.notice(error,true);
+        else this.notice(!value?'':action==='add'?'Project registered. Select it in the project menu.':
+          action==='save'?'Benchmark results saved.':'Studio reconnected.');
+        return !!value;
+      }
+    }catch{this.notice('Desktop could not finish this action. Try again.',true);}
+    finally{this.busy.set('');void this.refresh();}
+    return false;
+  }
+}

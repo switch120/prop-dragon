@@ -1,6 +1,7 @@
 """Save an editable robot, reopen it, round trip glTF and render the imported rig."""
 
 import json
+import os
 from hashlib import sha256
 from math import radians
 from pathlib import Path
@@ -10,7 +11,7 @@ from time import monotonic
 import bpy
 from mathutils import Vector
 
-OUTPUT = Path("/output")
+OUTPUT = Path(os.environ.get("PD_SAMPLE_OUTPUT", "/output"))
 BONES = ("Base", "Arm", "Socket.Tool")
 SAMPLE_FRAMES = (1, 7, 13, 19, 25)
 ANGLES = ("front", "side", "back")
@@ -50,7 +51,7 @@ def display():
             smile = (12 <= x <= 19 and y == 4) or (x in (11, 20) and y == 5)
             pixels.extend((0.36, 1.0, 0.94, 1) if eye or smile else (0.025, 0.08, 0.15, 1))
     image.pixels[:] = pixels
-    image.filepath_raw = "/tmp/Display.png"
+    image.filepath_raw = str(OUTPUT / "Display.png")
     image.file_format = "PNG"
     image.save()
     # Store the PNG with a portable unpacking path, then remove the loose file.

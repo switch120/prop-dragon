@@ -1,3 +1,4 @@
+import {gameRoot} from './paths';
 import { NotFoundException } from '@nestjs/common';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
@@ -72,7 +73,7 @@ function render(fd: number, size: number): Promise<Image> {
     const child = spawn(process.execPath, [
       '--max-old-space-size=192', join(__dirname, 'thumbnail-worker.js'), String(size)
     ], {
-      stdio: [fd, 'pipe', 'ignore'], env: {VIPS_CONCURRENCY: '1'},
+      stdio: [fd, 'pipe', 'ignore'], env: {VIPS_CONCURRENCY: '1',ELECTRON_RUN_AS_NODE:'1'},
       timeout: 15_000, killSignal: 'SIGKILL'
     });
     const chunks: Buffer[] = [];
@@ -108,7 +109,7 @@ async function openVersion(root: string, item: Asset) {
 export async function serveThumbnail(catalog: Catalog, project: string, item: Asset, req: Request, res: Response) {
   const version = String(item.version ?? item.mtime);
   if (item.kind !== 'model' || req.query.v !== version) throw new NotFoundException();
-  const root = project === 'workshop' ? sampleRoot : '/games/' + project;
+  const root = project === 'workshop' ? sampleRoot : gameRoot(project);
   const key = [project, item.id, version].join('/');
   const image = await thumbnails.get(key, async () => {
     const fd = await openVersion(root, item);

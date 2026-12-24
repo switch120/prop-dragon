@@ -14,8 +14,6 @@ h1 {font-weight:670;font-size:24px;letter-spacing:-.85px;flex:none}
 .period button {color:var(--soft);height:100%;width:30px}
 .period input {padding:0 3px;font-size:13px}
 .export {padding:0 12px}
-.simulate {color:var(--copper);border-color:#634637;background:#332923}
-.simulate:not(:disabled):hover {background:#473325}
 .period button:not(:disabled):hover,.export:not(:disabled):hover {color:var(--copper)}
 .link {font-size:13px;color:var(--copper)}
 .link:hover {text-decoration:underline}

@@ -40,7 +40,7 @@ const link = 'https://freesound.org/people/Station%20Lab/sounds/42/';
 const fieldRecording = { name: 'Station bell', author: 'Station Lab', licence: 'CC0-1.0', url: link };
 
 async function fixture(t, files) {
-  const dir = await fs.mkdtemp(join(tmpdir(), 'gam-credits-'));
+  const dir = await fs.realpath(await fs.mkdtemp(join(tmpdir(), 'gam-credits-')));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const root = join(dir, 'project');
   const put = async (path, contents) => {

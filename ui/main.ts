@@ -9,6 +9,8 @@ import {MetricsPanel} from './metrics';
 import {Perform} from './perform';
 import {ArtTools,type Viewer} from './art-tools';
 
+import {Desktop,Preferences} from './desktop';
+import {Settings} from './settings';
 import {Icon} from './icon';
 import {ListPlayer} from './list-player';
 import {MiniWave} from './wave';
@@ -27,23 +29,31 @@ type Snapshot = Project & {assets:Asset[]};
 type Report = {blender?:{verified:boolean;version:string;vertices:number;bones:string[];action:string;socket:string;elapsed_seconds:number;native_verified?:boolean},
   godot?:{renderer:string;version:string;driver:string;adapter:string;render_ms:number;width:number;height:number},
   audio?:{verified:boolean;rate:number;channels:number;duration:number;version:string}};
-type Space='Assets'|'Performance'|'Sound Studio'|'Copper'|'Metrics';
+type Space='Assets'|'Project checks'|'Sound Studio'|'Copper'|'Metrics';
 
-@Component({selector:'gam-root',imports:[Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel],templateUrl:'./app.html'})
+@Component({selector:'gam-root',imports:[Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel],templateUrl:'./app.html'})
 class Workspace implements OnDestroy {
   preview=inject(ListPlayer);
   @ViewChild('player') player?:ElementRef<HTMLAudioElement>;
-  spaces:{name:Space;icon:string}[]=[
-    {name:'Assets',icon:'boxes'},{name:'Sound Studio',icon:'audio-lines'},
-    {name:'Performance',icon:'activity'},{name:'Metrics',icon:'chart-column'}
+  desktop=inject(Desktop);
+  preferences=inject(Preferences);
+  spaces:{name:Space;icon:string;label:string}[]=[
+    {name:'Assets',icon:'boxes',label:'Assets'},
+    {name:'Copper',icon:'sparkles',label:'Copper'},
+    {name:'Sound Studio',icon:'audio-lines',label:'Sound'},
+    {name:'Project checks',icon:'scan-search',label:'Checks'},
+    {name:'Metrics',icon:'chart-column',label:'Metrics'}
   ];
+  async connect(action:'recover'|'add'){
+    if(await this.desktop.run(action))void this.sync();
+  }
   space=signal<Space>('Assets');
   copper=computed(()=>this.space()==='Copper');
   studio=computed(()=>this.space()==='Sound Studio');
   metrics=computed(()=>this.space()==='Metrics');
   metricScope=signal('');
   metricProject=computed(()=>this.projects().find(p=>p.id===this.metricScope()));
-  performancePage=computed(()=>this.space()==='Performance');
+  performancePage=computed(()=>this.space()==='Project checks');
   separate=computed(()=>this.studio()||this.metrics()||this.performancePage());
   art=computed(()=>this.space()==='Assets'&&this.selected()?.kind==='model');
   mode=signal('Modeling');
@@ -172,7 +182,7 @@ class Workspace implements OnDestroy {
     return options.find(a=>a.id===this.key())??options.find(a=>a.id===last)??options[0];
   }
   projects=signal<Project[]>([]);
-  project=signal(localStorage.getItem('project') ?? 'workshop');
+  project=signal(this.preferences.restore() ? localStorage.getItem('project') ?? 'workshop' : 'workshop');
   doc=signal<Snapshot|null>(null);
   report=signal<Report>({});
   key=signal('');
@@ -218,7 +228,6 @@ class Workspace implements OnDestroy {
   });
   selected=computed(()=> this.assets().find(a=>a.id===this.key()));
   demo=computed(()=>this.project()==='workshop');
-  checks=computed(()=>[this.report().blender?.verified,this.report().godot?.adapter,this.report().audio?.verified].filter(Boolean).length);
   source=computed(()=>'/api/projects/'+this.project()+'/assets/'+this.key()+'/file?v='+(this.selected()?.version ?? this.selected()?.mtime));
   @ViewChild('surface',{static:true}) surface!:ElementRef<HTMLElement>;
   @ViewChild('search',{static:true}) search!:ElementRef<HTMLInputElement>;
@@ -245,10 +254,11 @@ class Workspace implements OnDestroy {
   ngOnDestroy(){this.tagGeneration++;clearTimeout(this.tagTimer);clearInterval(this.timer);this.unload();}
   @HostListener('window:keydown',['$event'])
   shortcuts(e:KeyboardEvent) {
+    if(document.querySelector('dialog[open],:popover-open'))return;
     if(e.key==='Escape'&&this.alerts()){this.alerts.set(false);return;}
     if(e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLSelectElement)return;
     if(e.key==='Escape'&&this.preview.state()){this.preview.transport.stop();return;}
-    if(this.separate()||this.topic()||document.querySelector('dialog[open]'))return;
+    if(this.separate()||this.topic())return;
     if(e.key==='Escape'&&this.flight()){this.fly(false);return;}
     if(e.key==='Escape'&&this.menu()){this.menu.set(false);return;}
     if (e.key==='Escape') {this.full.set(false);return;}

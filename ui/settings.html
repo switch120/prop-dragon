@@ -1,0 +1,159 @@
+<dialog #modal aria-labelledby="settings-title" [class.directory]="page()==='Members'" (close)="showing.set(false)" (click)="backdrop($event)">
+  <div class="settings-body">
+    <div class="title">
+      <h2 id="settings-title">App settings</h2>
+      <span class="space"></span>
+      <button class="icon" aria-label="Close settings" (click)="modal.close()"><gam-icon name="x"/></button>
+    </div>
+    <div class="pages" role="group" aria-label="Settings sections">
+      <button [attr.aria-pressed]="page()==='General'" (click)="page.set('General')"><gam-icon name="sliders-horizontal"/>General</button>
+      <button [attr.aria-pressed]="page()==='Performance'" (click)="page.set('Performance')"><gam-icon name="gauge"/>Performance</button>
+      @if(desktop.hasAccount){
+        <button [attr.aria-pressed]="page()==='Account'" (click)="open('Account')"><gam-icon name="user-round"/>Account</button>
+      }
+      @if(desktop.admin()){
+        <button [attr.aria-pressed]="page()==='Members'" (click)="open('Members')"><gam-icon name="database"/>Members</button>
+      }
+    </div>
+    @let state=desktop.state();
+    <div class="content scroll">
+      @if(page()==='General'){
+        <div><strong>Workspace</strong><p>These settings stay on this Mac.</p></div>
+        <label class="setting">
+          <div><strong>Reopen last project</strong><p>Turn off to start in Workshop.</p></div>
+          <input type="checkbox" role="switch" aria-label="Reopen last project" [checked]="prefs.restore()" (change)="prefs.set('restore',$any($event.target).checked)">
+        </label>
+        <label class="setting">
+          <div><strong>Compact toolbar</strong><p>Show icons only to give the workspace more room.</p></div>
+          <input type="checkbox" role="switch" aria-label="Compact toolbar" [checked]="prefs.compact()" (change)="prefs.set('compact',$any($event.target).checked)">
+        </label>
+        @if(prefs.failed()){<p class="error" role="alert">Changes apply to this session only. Local storage is unavailable.</p>}
+        @if(state){
+          <h3>Local service</h3>
+          <div class="setting">
+            <div><strong>{{state.native?'Studio is running':'Studio is offline'}}</strong><p>Prop Dragon Desktop {{state.version}}</p></div>
+            <button class="control" [disabled]="!!desktop.busy()" (click)="desktop.run(state.native?'stop':'recover')">{{state.native?'Stop studio…':'Reconnect'}}</button>
+          </div>
+        }
+      }@else if(page()==='Account'){
+        @if(desktop.member();as account){
+          <div class="profile">
+            <span class="profile-icon"><gam-icon name="user-round"/></span>
+            <div class="space"><strong>{{account.email}}</strong><p>{{account.plan}} plan{{desktop.admin()?' · Global admin':''}}</p></div>
+            <button class="control" [disabled]="!desktop.canSignOut()" (click)="desktop.signOut()">Sign out</button>
+          </div>
+          <div class="membership">
+            <span>Member since {{account.createdAt | date:'MMM d, y'}}</span>
+            <span>Member ID <span class="member-id">{{account.id}}</span></span>
+          </div>
+          @let fields=profile();
+          <form class="edit-profile" aria-label="Profile" (submit)="$event.preventDefault();saveProfile()">
+            <div class="names">
+              <label>
+                <strong>Display name</strong>
+                <input type="text" aria-label="Display name" dir="auto" placeholder="Use my email" autocomplete="off"
+                  [value]="fields.displayName" (input)="edit('displayName',$any($event.target).value)" [disabled]="saving()"
+                  [attr.aria-invalid]="!!displayError()" [attr.aria-describedby]="displayError()?'display-error':null">
+                @if(displayError()){<p id="display-error" class="error" role="alert">{{displayError()}}</p>}
+              </label>
+              <label>
+                <strong>Studio name</strong>
+                <input type="text" aria-label="Studio name" dir="auto" placeholder="Optional" autocomplete="off"
+                  [value]="fields.studioName" (input)="edit('studioName',$any($event.target).value)" [disabled]="saving()"
+                  [attr.aria-invalid]="!!studioError()" [attr.aria-describedby]="studioError()?'studio-error':null">
+                @if(studioError()){<p id="studio-error" class="error" role="alert">{{studioError()}}</p>}
+              </label>
+            </div>
+            <div class="setting">
+              <div>
+                <strong>Review notifications</strong>
+                <p id="review-summary">Show a desktop notification when Copper finishes a review.</p>
+              </div>
+              <button type="button" role="switch" aria-label="Review notifications" aria-describedby="review-summary"
+                [attr.aria-checked]="fields.notifyReviews" [disabled]="saving()" (click)="edit('notifyReviews',!fields.notifyReviews)"></button>
+            </div>
+            <div class="profile-actions">
+              <span class="space" role="status">
+                @if(justSaved()){<span class="saved">Profile saved</span>}@else if(unsaved()&&!saving()){Unsaved changes}
+              </span>
+              @if(unsaved()){<button type="button" [disabled]="saving()" (click)="revert()">Revert</button>}
+              <button type="submit" class="control" [disabled]="!canSave()">{{saving()?'Saving…':'Save profile'}}</button>
+            </div>
+          </form>
+          <div class="setting">
+            <div>
+              <strong>Stay signed in on this Mac</strong>
+              <p id="session-summary">Skip sign-in next time you open Prop Dragon. Signing out removes the saved session from this Mac.</p>
+              @if(desktop.deviceError()){<p class="error" role="alert">{{desktop.deviceError()}}</p>}
+            </div>
+            @if(desktop.remembered()!==null){
+              <button role="switch" aria-label="Stay signed in on this Mac" aria-describedby="session-summary"
+                [attr.aria-checked]="desktop.remembered()" [disabled]="desktop.deviceBusy()||desktop.accountBusy()"
+                (click)="desktop.syncDevice(!desktop.remembered())"></button>
+            }@else if(desktop.deviceBusy()){<span role="status">Checking…</span>}
+            @else{<button class="control" (click)="desktop.syncDevice()">Retry</button>}
+          </div>
+          <div class="setting">
+            <div>
+              <strong>Product news and offers</strong>
+              <p id="marketing-summary">Get occasional emails about Prop Dragon features and offers. You can turn this off at any time.</p>
+              @if(account.marketingUpdatedAt){
+                <small>{{account.marketingOptIn?'Subscribed':'Unsubscribed'}} · {{account.marketingUpdatedAt | date:'MMM d, y, h:mm a'}}</small>
+              }
+            </div>
+            <button class="email-toggle" role="switch" aria-label="Product news and offers" aria-describedby="marketing-summary"
+              [attr.aria-checked]="account.marketingOptIn" [disabled]="desktop.accountBusy()"
+              (click)="desktop.setConsent(!account.marketingOptIn)"></button>
+          </div>
+        }@else if(desktop.accountBusy()){<p role="status">Loading your account…</p>}
+        @if(desktop.accountError()){<p class="error feedback" role="alert">{{desktop.accountError()}}</p>}
+        <div class="account-footer">
+          <button class="refresh" [disabled]="desktop.accountBusy()||desktop.deviceBusy()" (click)="refreshAccount()"><gam-icon name="refresh-cw"/>Refresh account</button>
+          <p>Need help? <span>support@aethercode.com</span></p>
+        </div>
+      }@else if(page()==='Members'){
+        @if(showing()&&desktop.admin()){<pd-members/>}
+      }@else{
+        <div class="section-head">
+          <div><strong>Native benchmarks</strong><p>Sample assets only. Lower times are better.</p></div>
+          <button class="control" [disabled]="!desktop.hasResults()||!!desktop.busy()" (click)="desktop.run('save')"><gam-icon name="download"/>Export JSON</button>
+        </div>
+        @if(state){
+          @for(tool of desktop.tools;track tool){
+            @let report=state.reports[tool];
+            @let installed=tool==='Blender'?state.blender:state.godot;
+            <div class="benchmark">
+              <div class="section-head">
+                <div>
+                  <strong>{{tool}}</strong>
+                  <p>{{tool==='Blender'?'Cycles · Front and side previews':'1280 × 720 · Three levels of detail'}}</p>
+                </div>
+                <button class="control" [disabled]="!desktop.ready(tool)||!!desktop.busy()" (click)="desktop.run(tool)">{{desktop.busy()===tool?'Running…':report?'Run again':'Run benchmark'}}</button>
+              </div>
+              @if(report){
+                @for(r of report.results;track r.backend){
+                  <div class="measurement">
+                    <span>{{r.backend}}</span>
+                    <span class="bars">
+                      @for(sample of r.samples;track $index){
+                        <i [style.width.%]="100*sample/maximum(report)" [title]="sample+' '+report.unit"></i>
+                      }
+                    </span>
+                    <b>{{r.median | number:'1.3-3'}} {{report.unit}}{{tool==='Godot'?' / frame':''}}</b>
+                  </div>
+                }
+                <small>Median of {{report.runs}} runs · {{report.measuredAt | date:'MMM d, y, h:mm a'}}</small>
+                @if(report.metalSkipped){<p>Metal did not finish. Only verified CPU runs are shown.</p>}
+              }
+              @if(!installed){<p class="error">Install {{tool}} in Applications to run this benchmark.</p>}
+            </div>
+          }
+          @if(!state.python){<p class="error">ARM64 Python 3.11 or later is required for benchmarks.</p>}
+          <ng-content/>
+          <button class="refresh" [disabled]="!!desktop.busy()" (click)="desktop.refresh()"><gam-icon name="refresh-cw"/>Refresh tool status</button>
+        }@else{<p>{{desktop.api?'Checking native tools…':'Benchmarks require Prop Dragon Desktop.'}}</p>}
+      }
+      @if(desktop.message()){<div role="status" class="feedback" [class.error]="desktop.failed()">{{desktop.message()}}</div>}
+    </div>
+  </div>
+</dialog>

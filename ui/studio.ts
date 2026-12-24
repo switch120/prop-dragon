@@ -139,7 +139,7 @@ export class Studio implements OnDestroy {
       if(!r.ok)throw Error();
       const rows:{id:string;title:string;category:string;tags:string[];duration:number;sha256:string}[]=await r.json();
       this.starters.set(rows.map(s=>({...s,key:'starter:'+s.id,url:'/api/sounds/starter/'+s.id})));
-    }catch{this.libraryError.set('Starter sounds unavailable. Run ./gam up on the host.');}
+    }catch{this.libraryError.set('Starter sounds unavailable. Select Project or Local to work with your own sounds.');}
   }
   ngOnDestroy(){
     this.listPlayer.transport.clear();this.session.abort();this.selected?.abort();this.matching?.abort();this.stop();

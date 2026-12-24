@@ -1,6 +1,7 @@
 extends SceneTree
 ## A self-contained 3D fixture. This script never opens a mounted game.
 
+var output := OS.get_environment("PD_SAMPLE_OUTPUT") if OS.has_environment("PD_SAMPLE_OUTPUT") else "/output"
 var stage := Node3D.new()
 var copper := paint("cf652f", 0.38)
 var brass := paint("f4bd72", 0.46)
@@ -31,7 +32,7 @@ func render() -> void:
 		push_error("Missing copper casing or illuminated tuning scale")
 		quit(1)
 		return
-	if frame.save_png("/output/scene.png") != OK:
+	if frame.save_png(output.path_join("scene.png")) != OK:
 		push_error("Cannot save scene.png to the output mount")
 		quit(1)
 		return
@@ -48,7 +49,7 @@ func render() -> void:
 		var peak := FileAccess.open("/sys/fs/cgroup/memory.peak", FileAccess.READ)
 		if peak:
 			report["peak_bytes"] = peak.get_line().to_int()
-	var file := FileAccess.open("/output/godot.json", FileAccess.WRITE)
+	var file := FileAccess.open(output.path_join("godot.json"), FileAccess.WRITE)
 	if file == null or not file.store_string(JSON.stringify(report, "  ") + "\n"):
 		push_error("Cannot write renderer report")
 		quit(1)
