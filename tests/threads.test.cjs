@@ -63,7 +63,8 @@ test('thread retains the measured comparison and written recommendation even aft
 test('project controller dispatches the exact asset once and honors Ask only, version and provider availability',async t=>{
   const {LibraryController}=require('../dist/api/library');
   const {providers}=require('../dist/api/providers');
-  const controller=Object.create(LibraryController.prototype);
+  const controller=new LibraryController({}, {});
+  t.after(()=>controller.onApplicationShutdown());
   const model={...models[0],kind:'model',version:'v2',path:'props/breaker.glb',uses:[]};
   controller.project=()=>({assets:[model],name:'Demo'});
   const jobs=[];
@@ -96,4 +97,35 @@ test('installation notifications link the review and separate installation from 
   assert.ok(!applied.approval && !applied.working);
   assert.notEqual(pending.key,applied.key);
   assert.match(applied.message,/Restart/);
+});
+
+for (const kind of ['asset','project']) test(kind+' replies claim a conversation before reading history and always release it',async t=>{
+  const {LibraryController}=require('../dist/api/library');
+  const controller=new LibraryController({}, {});
+  t.after(()=>controller.onApplicationShutdown());
+  const model={id:'a',name:'Beacon',kind:'model',version:'v1',path:'beacon.glb',uses:[],aliases:[]};
+  controller.project=()=>({assets:[model],name:'Workshop'});
+  controller.cached=async()=>new Map();
+  controller.benchmark=async()=>undefined;
+  let histories=0, dispatches=0;
+  const history=async()=>{histories++;return {turns:[],pending:false};};
+  controller.history=controller.thread=history;
+  controller.metered=async()=>{dispatches++;return {reply:'ok'};};
+  const send=(project='p',topic='Discuss')=>kind==='asset'
+    ?controller.message({project,asset:'a'},{version:'v1',topic,question:'Help?'})
+    :controller.talk(project,{question:'Help?',intent:'ask'});
+  const simultaneous=[send(),send(),send('other')];
+  if(kind==='asset')simultaneous.push(send('p','Optimize'));
+  const [first,second,...others]=await Promise.allSettled(simultaneous);
+  assert.equal(first.status,'fulfilled');
+  assert.equal(second.status,'rejected');
+  assert.equal(second.reason.getStatus(),409);
+  assert.match(second.reason.message,/still answering/);
+  assert.ok(others.every(r=>r.status==='fulfilled'));
+  assert.equal(histories,simultaneous.length-1);
+  assert.equal(dispatches,histories);
+  controller.metered=async()=>{throw Error('simulated failure');};
+  await assert.rejects(send(),/could not/i);
+  controller.metered=async()=>({reply:'recovered'});
+  assert.equal((await send()).reply,'recovered');
 });

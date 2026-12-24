@@ -34,6 +34,7 @@ export class LibraryController implements OnModuleInit,OnApplicationShutdown{
   private stop=new AbortController();
   private running=new Map<string,Promise<void>>();
   private errors=new Map<string,string>();
+  private answering=new Set<string>();
   constructor(private catalog:Catalog,private copper:Copper){this.db.on('error',()=>console.error('Tag store unavailable.'));}
   async onModuleInit(){
     await this.db.query(`CREATE TABLE IF NOT EXISTS asset_labels (
@@ -47,6 +48,15 @@ export class LibraryController implements OnModuleInit,OnApplicationShutdown{
     const doc=this.catalog.get(id);
     if(!doc||!doc.revision||this.catalog.failures.has(id))throw new NotFoundException();
     return doc;
+  }
+  // One controller owns all conversations in this installation. Claim the
+  // scope before the first history read, through persistence of the reply.
+  private async answer<T>(scope:string[],work:()=>Promise<T>){
+    const key=JSON.stringify(scope);
+    if(this.answering.has(key))throw new ConflictException('Copper is still answering.');
+    this.answering.add(key);
+    try{return await work();}
+    finally{this.answering.delete(key);}
   }
   private async cached(project:string){
     const rows=await this.db.query<{asset:string;stamp:string;tags:string[]}>('SELECT asset,stamp,tags FROM asset_labels WHERE project=$1',[project]);
@@ -114,27 +124,29 @@ export class LibraryController implements OnModuleInit,OnApplicationShutdown{
       return this.copper.start({project,asset:model.id},{prompt:question,fromThread:true,optimization:true,slots:1,version:version(model)});
     }
     if(input.data.intent==='optimize')throw new ConflictException('Select a single model and check the request.');
-    const history=await this.thread(project);
-    if(history.turns.some(t=>!t.review&&t.phase==='working'))throw new ConflictException('Copper is still answering.');
-    const matches=mentions(question,models);
-    const focus=selected??(matches.length===1?matches[0]:undefined);
-    const previous=history.turns.slice(-6).map(t=>({question:t.question?.slice(0,300),reply:t.reply?.slice(0,480),
-      subject:models.find(a=>a.id===t.target)?.name.slice(0,100)}));
-    const candidates=[...new Set([...(focus?[focus]:[]),...matches,
-      ...models.slice().sort((a,b)=>(b.facts?.triangles??0)-(a.facts?.triangles??0))])].slice(0,14);
-    const list=candidates.map(a=>({name:a.name.slice(0,100),asset:labelInput(a),triangles:a.facts?.triangles,bones:a.facts?.bones,
-      clips:a.facts?.clips.length,uses:a.uses.length,possibleUses:a.runtime?.length}));
-    const benchmark=focus?await this.benchmark(project,focus):undefined;
-    const context={topic:'Project',question,godot:benchmark?.godot,project:doc.name.slice(0,100),renderer:doc.renderer,version:doc.version,
-      counts:{assets:doc.assets.length,models:models.length,sounds:doc.assets.filter(a=>a.kind==='sound').length},
-      selected:focus&&labelInput(focus),matched:matches.length,selectedAndLargestModels:list,previous};
-    const links=focus?[focus.id]:matches.map(a=>a.id);
-    try{
-      return await this.metered(project,'project','Project conversation','thread',async id=>{
-        const {reply}=await this.artist.ask(discuss,context,[],this.stop.signal,{project,asset:'project',id,pass:1,retry:false});
-        return {reply,provider:route('discuss').name,run:benchmark?.run,links:[...new Set([...links,...mentions(reply,candidates).map(a=>a.id)])].slice(0,8)};
-      },{question,target:focus?.id});
-    }catch(e){throw new ConflictException(e instanceof CopperError?e.message:'Could not send message.');}
+    return this.answer([project],async()=>{
+      const history=await this.thread(project);
+      if(history.turns.some(t=>!t.review&&t.phase==='working'))throw new ConflictException('Copper is still answering.');
+      const matches=mentions(question,models);
+      const focus=selected??(matches.length===1?matches[0]:undefined);
+      const previous=history.turns.slice(-6).map(t=>({question:t.question?.slice(0,300),reply:t.reply?.slice(0,480),
+        subject:models.find(a=>a.id===t.target)?.name.slice(0,100)}));
+      const candidates=[...new Set([...(focus?[focus]:[]),...matches,
+        ...models.slice().sort((a,b)=>(b.facts?.triangles??0)-(a.facts?.triangles??0))])].slice(0,14);
+      const list=candidates.map(a=>({name:a.name.slice(0,100),asset:labelInput(a),triangles:a.facts?.triangles,bones:a.facts?.bones,
+        clips:a.facts?.clips.length,uses:a.uses.length,possibleUses:a.runtime?.length}));
+      const benchmark=focus?await this.benchmark(project,focus):undefined;
+      const context={topic:'Project',question,godot:benchmark?.godot,project:doc.name.slice(0,100),renderer:doc.renderer,version:doc.version,
+        counts:{assets:doc.assets.length,models:models.length,sounds:doc.assets.filter(a=>a.kind==='sound').length},
+        selected:focus&&labelInput(focus),matched:matches.length,selectedAndLargestModels:list,previous};
+      const links=focus?[focus.id]:matches.map(a=>a.id);
+      try{
+        return await this.metered(project,'project','Project conversation','thread',async id=>{
+          const {reply}=await this.artist.ask(discuss,context,[],this.stop.signal,{project,asset:'project',id,pass:1,retry:false});
+          return {reply,provider:route('discuss').name,run:benchmark?.run,links:[...new Set([...links,...mentions(reply,candidates).map(a=>a.id)])].slice(0,8)};
+        },{question,target:focus?.id});
+      }catch(e){throw new ConflictException(e instanceof CopperError?e.message:'Could not send message.');}
+    });
   }
 
   @Get(':project/tags')
@@ -204,20 +216,22 @@ export class LibraryController implements OnModuleInit,OnApplicationShutdown{
     if(!input.success||sensitive.test(input.data.question))throw new BadRequestException('Use a short question without secrets.');
     const a=this.project(p.project).assets.find(a=>a.id===p.asset);
     if(!a||version(a)!==input.data.version)throw new ConflictException('Refresh this asset.');
-    const previous=await this.history({...p,topic:input.data.topic});
-    if(previous.pending)throw new ConflictException('Copper is still answering.');
-    const label=(await this.cached(p.project)).get(a.id);
-    const tags=[...new Set([...(label?.stamp===fingerprint(a)?label.tags:[]),...localTags(a)])];
-    const {question,topic}=input.data;
-    const godot=topic==='Optimize'?(await this.benchmark(p.project,a))?.godot:undefined;
-    try{
-      return await this.metered(p.project,p.asset,a.name,'discuss',id=>this.artist.ask(discuss,{
-        topic,question,godot,asset:labelInput(a),bytes:a.bytes,tags:p.project==='workshop'?tags.filter(t=>t!=='Unlinked'):tags,
-        uses:a.uses.length,aliases:a.aliases.length,possibleRuntimeMatches:a.runtime?.length??0,
-        callers:a.uses.filter(name=>!sensitive.test(name)).slice(0,5).map(path=>path.split('/').pop()!.slice(0,80)),
-        facts:a.facts&&{...a.facts,clips:a.facts.clips.slice(0,10)},previous:previous.turns.slice(-4)
-          .map(t=>({question:t.question.slice(0,350),reply:t.reply.slice(0,600)}))
-      },[],this.stop.signal,{...p,id,pass:1,retry:false}),input.data);
-    }catch(e){throw new ConflictException(e instanceof CopperError?e.message:'Copper could not reply.');}
+    return this.answer([p.project,p.asset,input.data.topic,input.data.version],async()=>{
+      const previous=await this.history({...p,topic:input.data.topic});
+      if(previous.pending)throw new ConflictException('Copper is still answering.');
+      const label=(await this.cached(p.project)).get(a.id);
+      const tags=[...new Set([...(label?.stamp===fingerprint(a)?label.tags:[]),...localTags(a)])];
+      const {question,topic}=input.data;
+      const godot=topic==='Optimize'?(await this.benchmark(p.project,a))?.godot:undefined;
+      try{
+        return await this.metered(p.project,p.asset,a.name,'discuss',id=>this.artist.ask(discuss,{
+          topic,question,godot,asset:labelInput(a),bytes:a.bytes,tags:p.project==='workshop'?tags.filter(t=>t!=='Unlinked'):tags,
+          uses:a.uses.length,aliases:a.aliases.length,possibleRuntimeMatches:a.runtime?.length??0,
+          callers:a.uses.filter(name=>!sensitive.test(name)).slice(0,5).map(path=>path.split('/').pop()!.slice(0,80)),
+          facts:a.facts&&{...a.facts,clips:a.facts.clips.slice(0,10)},previous:previous.turns.slice(-4)
+            .map(t=>({question:t.question.slice(0,350),reply:t.reply.slice(0,600)}))
+        },[],this.stop.signal,{...p,id,pass:1,retry:false}),input.data);
+      }catch(e){throw new ConflictException(e instanceof CopperError?e.message:'Copper could not reply.');}
+    });
   }
 }
