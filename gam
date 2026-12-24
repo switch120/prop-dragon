@@ -176,6 +176,10 @@ def main():
     elif args.command == 'logs':
         run('logs', '--tail', '70')
     elif args.command == 'test':
+        subprocess.run(['docker', 'run', '--rm', '--init', '--network=none', '--tmpfs', '/jobs',
+                        '-v', str(HERE / 'workers/godot/queue.sh') + ':/opt/preview/queue.sh:ro',
+                        '-v', str(HERE / 'tests/godot_queue_test.py') + ':/app/test.py:ro',
+                        'python:3.12-slim', 'python', '-I', '-B', '/app/test.py'], check=True)
         subprocess.run(['docker', 'run', '--rm', '--network=none', '-v',
                         str(HERE / 'workers/blender/queue.py') + ':/app/renderer_queue.py:ro',
                         '-v', str(HERE / 'tests/renderer_queue_test.py') + ':/app/test.py:ro',

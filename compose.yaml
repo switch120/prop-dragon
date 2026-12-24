@@ -55,6 +55,7 @@ services:
     image: ${GAM_IMAGE_PREFIX:-local/gam}-godot:dev
     user: "1000:1000"
     entrypoint: ["sh", "/opt/preview/queue.sh"]
+    init: true
     restart: unless-stopped
     tmpfs: ["/tmp:rw,mode=1777,size=1536m"]
     volumes: ["drafts:/jobs"]

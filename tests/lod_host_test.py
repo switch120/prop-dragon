@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -35,6 +36,39 @@ class LocalPackage(unittest.TestCase):
 
     def apply(self, undo=False):
         host.apply(self.root, self.folder, host.load_ticket(self.store, self.ticket['digest']), undo)
+
+    def test_desktop_listener_uses_bundled_launcher_and_separate_state(self):
+        bundle = self.store / 'Prop Dragon.app/Contents/Resources/studio'
+        state = self.store / 'Application Support/Prop Dragon/studio'
+        (bundle / 'scripts').mkdir(parents=True)
+        # Run a non-executable Python fixture with the same arguments as gam.
+        (bundle / 'gam').write_text(
+            'import json, os, sys\n'
+            'print(json.dumps([sys.argv[1:], os.environ["GAM_DESKTOP_STATE"], '
+            'os.environ["COMPOSE_PROJECT_NAME"], sys.flags.isolated, sys.dont_write_bytecode]))\n')
+        popen = host.subprocess.Popen
+
+        def wait_for_listener(*args, **kwargs):
+            with popen(*args, **kwargs) as child:
+                self.assertEqual(child.wait(timeout=5), 0)
+
+        with (patch.object(host, '__file__', str(bundle / 'scripts/lod_host.py')),
+              patch.dict(os.environ, COMPOSE_PROJECT_NAME='prop-dragon-desktop'),
+              patch.object(host, 'bridge') as bridge,
+              patch.object(host.subprocess, 'Popen', side_effect=wait_for_listener)):
+            host.run('stage-lod', self.package, {'abc': self.root}, state, ['docker', 'compose'])
+        key = bridge.call_args.args[2]['digest']
+        log = state / 'lod' / key / 'listener.log'
+        self.assertEqual(json.loads(log.read_text()),
+                         [['listen-lod', key], str(state), 'prop-dragon-desktop', 1, True])
+        self.assertEqual(self.script.read_bytes(), b'old')
+
+    def test_missing_launcher_does_not_register_ticket(self):
+        with (patch.object(host, '__file__', str(self.store / 'scripts/lod_host.py')),
+              patch.object(host, 'bridge') as bridge,
+              self.assertRaisesRegex(ValueError, 'Missing local gam launcher')):
+            host.run('stage-lod', self.package, {'abc': self.root}, self.store, ['docker', 'compose'])
+        bridge.assert_not_called()
 
     def test_apply_and_undo(self):
         self.assertFalse(self.mesh.exists())

@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import secrets
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -147,6 +148,10 @@ def bridge(compose, action, ticket):
 def run(command, arg, projects, state, compose):
     store = state / 'lod'
     if command == 'stage-lod':
+        # Desktop keeps writable state outside the app bundle. Locate gam
+        # alongside the installed scripts before publishing the ticket.
+        launcher = Path(__file__).resolve().parents[1] / 'gam'
+        check(launcher.is_file(), 'Missing local gam launcher')
         package = Path(arg).resolve(strict=True)
         project = json.loads((package / 'manifest.json').read_text())['project']
         ticket = prepare(package, Path(projects[project]), store)
@@ -161,8 +166,9 @@ def run(command, arg, projects, state, compose):
     with (store / (project + '.lock')).open('a') as lock:
         if command == 'stage-lod':
             with (folder / 'listener.log').open('ab') as log:
-                subprocess.Popen([str(state.parent / 'gam'), 'listen-lod', key], stdin=subprocess.DEVNULL,
-                                 stdout=log, stderr=log, start_new_session=True)
+                subprocess.Popen([sys.executable, '-I', '-B', str(launcher), 'listen-lod', key],
+                                 env={**os.environ, 'GAM_DESKTOP_STATE': str(state)},
+                                 stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
             return
         with (folder / 'listener.lock').open('a') as own:
             fcntl.flock(own, fcntl.LOCK_EX | fcntl.LOCK_NB)
