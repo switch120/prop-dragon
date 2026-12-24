@@ -4,7 +4,7 @@ The Electron app includes the local studio source, a launcher and two performanc
 
 ## Build the app
 
-Use macOS on Apple silicon with Git, Node.js 22.22.3 or later in the Node 22 line, npm, ARM64 Python 3.11+ and Xcode Command Line Tools. Install Docker Desktop with Compose v2 and Linux AMD64 emulation for the studio. Native tools use Blender 5.2 and Godot 4.7 in Applications. Install Python into a standard Homebrew or /usr/local/bin path so the Dock can find it.
+Use macOS on Apple silicon with Git, Node.js 22.22.3 or later in the Node 22 line, npm, ARM64 Python 3.11+ and Xcode Command Line Tools. Install Docker Desktop with Compose v2 and Linux AMD64 emulation for the studio. Desktop connects to the local Docker Desktop socket at `~/.docker/run/docker.sock` and uses the default builder. Native tools use Blender 5.2 and Godot 4.7 in Applications. Install Python into a standard Homebrew or /usr/local/bin path so the Dock can find it.
 
 From a clean Git checkout run the following.
 
@@ -42,6 +42,7 @@ For advanced configuration use the bundled launcher from the same installed app.
 
 ```sh
 desktop_gam() {
+  DOCKER_CONTEXT='' DOCKER_HOST="unix://$HOME/.docker/run/docker.sock" BUILDX_BUILDER=default \
   GAM_DESKTOP_STATE="$HOME/Library/Application Support/Prop Dragon/studio" \
   COMPOSE_PROJECT_NAME=prop-dragon-desktop GAM_IMAGE_PREFIX=local/prop-dragon GAM_PORT=19149 \
   python3 -I -B "$HOME/Applications/Prop Dragon.app/Contents/Resources/studio/gam" "$@"

@@ -19,6 +19,8 @@ function environment(state, home, tmp) {
   return {
     HOME: home, TMPDIR: tmp, LANG: 'en_US.UTF-8',
     PATH: '/opt/homebrew/bin:/usr/local/bin:/Applications/Docker.app/Contents/Resources/bin:/usr/bin:/bin:/usr/sbin:/sbin',
+    // An empty environment alone still follows Docker's saved context and builder.
+    DOCKER_HOST: 'unix://' + path.join(home,'.docker/run/docker.sock'), BUILDX_BUILDER: 'default',
     GAM_DESKTOP_STATE: state, GAM_IMAGE_PREFIX: 'local/prop-dragon',
     COMPOSE_PROJECT_NAME: project, GAM_PORT: String(port)
   };

@@ -101,8 +101,7 @@ async function addProject() {
   try { await local.gam('add',dir); }
   catch {throw new Friendly('Choose a separate game folder with a regular project.godot file.');}
   await local.gam('refresh');
-  const win = windows.get('desktop');
-  if (win) win.reload();
+  // Angular refreshes the list in place. Reload would discard unsaved local takes.
   await openStudio('desktop');
 }
 
@@ -151,7 +150,7 @@ async function action(name, arg) {
         return await openStudio('desktop');
       case 'open': return await openStudio(arg);
       case 'stop':
-        if (!await confirm('Stop the Desktop service?', 'The project list and Docker volumes will be preserved.','Stop')) return;
+        if (!await confirm('Stop the Desktop service?', 'The studio window will close. Export unsaved recordings and drafts first. Project mounts and Docker volumes will be preserved.','Stop')) return;
         if (await local.available('desktop')) await idle();
         await local.gam('stop');
         windows.get('desktop')?.close();return;

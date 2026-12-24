@@ -14,7 +14,9 @@ test('Isolate the self-hosted services, image tags and installer secrets',()=>{
   assert.equal(env.GAM_IMAGE_PREFIX,'local/prop-dragon');
   assert.equal(env.COMPOSE_PROJECT_NAME,'prop-dragon-desktop');
   assert.equal(env.GAM_PORT,'19149');
-  for (const key of ['DOCKER_HOST','OPENAI_API_KEY','CODEX_HOME','NODE_OPTIONS','PYTHONPATH','GAM_DB_PASSWORD'])
+  assert.equal(env.DOCKER_HOST,'unix:///home/example/.docker/run/docker.sock');
+  assert.equal(env.BUILDX_BUILDER,'default');
+  for (const key of ['DOCKER_CONTEXT','OPENAI_API_KEY','CODEX_HOME','NODE_OPTIONS','PYTHONPATH','GAM_DB_PASSWORD'])
     assert.equal(Object.hasOwn(env,key),false);
 });
 
