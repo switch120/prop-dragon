@@ -1,0 +1,78 @@
+:host {grid-column:1/-1;display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:clamp(230px,21vw,365px) minmax(0,1fr) clamp(260px,24vw,402px);min-height:0}
+.center {min-height:0;display:flex;flex-direction:column;min-width:0;background:#16191d}
+.heading {height:57px;padding:0 20px;flex:none}
+.add {padding:7px 12px;background:var(--copper);color:#2b1a0e;border-radius:7px;font-size:13px;font-weight:680;white-space:nowrap}
+.add span {font-size:20px;font-weight:480;line-height:14px}
+.add:hover {background:#ffc89f;color:#2b1a0e}
+.add:focus-visible {outline-color:var(--ink);outline-offset:2px}
+@media(max-width:1060px){.heading h2 {display:none}}
+.tabs,.categories,.variants {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tabs {padding:0 20px;border-bottom:1px solid var(--line);gap:18px}
+.tabs button {color:var(--muted);font-size:13px;font-weight:550;border-bottom:2px solid transparent;padding:8px 0 12px}
+.tabs .is {color:var(--copper);border-color:var(--copper)}
+.entry {margin:16px 20px 12px}
+.search {margin:0;flex:1;min-width:0}
+.pad .search {margin-top:14px}
+.rights {margin:0 16px}
+.rights select {font-size:12px;margin-top:9px}
+.inspect-title {position:sticky;top:0;background:var(--surface);z-index:2}
+.secondary,select {padding:7px 10px;background:#252a30;border:1px solid #393f46;border-radius:6px;font-size:12px;font-weight:550}
+.secondary:hover {background:#343a42}
+button:disabled {cursor:default;opacity:.48}
+.categories {padding:0 20px}
+.categories button,.variants button {background:#22272c;border:1px solid var(--line);padding:5px 9px;border-radius:6px;font-size:12px;color:#bcc0c6}
+.categories .is,.variants .is {color:var(--mint);background:#19382e;border-color:#2a5e4d}
+.summary {color:#a3aab3;font-size:12px;margin:16px 20px 5px}
+@media(max-width:1150px){.listen-hint {display:none}}
+.library,.inspector {min-height:0}
+.lib-base {flex:none}
+.results {min-height:0;padding:0 11px 20px}
+.result {display:flex;justify-content:start;width:100%;text-align:left;border:1px solid transparent;border-bottom-color:#ffffff0d;gap:13px;padding:11px}
+.result:hover,.asset:hover,.categories button:hover,.variants button:hover {background:#20252a}
+.picked,.picked:hover {background:#1c302a;border-color:#315547;border-radius:7px}
+.badge {display:grid;place-items:center;color:#a9bcd4;background:#232c36;border-radius:8px;flex:none;width:37px;height:37px}
+.badge.mint {background:#1c3632}
+.name {gap:2px}
+.thumb.sound {height:31px;width:49px;padding:4px}
+.mini {width:clamp(96px,10vw,165px);height:28px;color:#7fd2b3;opacity:.82}
+.result:hover .mini,.picked .mini {opacity:1;color:var(--mint)}
+@media(max-width:1150px){.mini {width:84px;height:24px}}
+@media(max-width:930px){.mini {width:70px}.result {gap:8px}}
+.asset {padding:9px;gap:9px}
+.asset .amber {margin-left:auto}
+.mint {color:var(--mint)}
+.amber,a,.more:hover {color:var(--copper)}
+.tag,.mono {font-size:11px;white-space:nowrap}
+.mono {max-width:100%;overflow:visible}
+.more {margin:15px 6px;color:var(--muted);font-size:13px}
+.remote {padding:9px 21px 25px;overflow-wrap:anywhere}
+.remote .entry {margin-inline:0}
+.controls {flex-wrap:wrap;gap:14px;font-size:12px;margin:12px 0}
+.record {padding:16px 0;border-top:1px solid var(--line)}
+.record small,details small {display:block;margin-top:5px}
+.record audio {margin-top:8px;height:32px}
+.inspector {overflow-wrap:anywhere}
+section {padding:17px 0}
+.player {margin-top:12px}
+.waveform {margin:8px 0;height:62px;gap:1px}
+.waveform i {flex:1;min-width:0;background:var(--copper)}
+.second .waveform i,.second .play {background:var(--mint)}
+.variants {margin:13px 0 5px}
+details {margin-top:10px;font-size:12px;color:var(--muted)}
+summary {cursor:pointer}
+select {width:100%;margin-top:13px}
+input[type=range] {flex:1;min-width:0;accent-color:var(--mint);margin:14px 0}
+.notice {color:var(--copper);margin:12px 18px}
+.empty {padding:24px 12px 10px}
+.empty p {margin-bottom:15px}
+@media(max-width:1150px){
+  :host {grid-template-columns:210px minmax(0,1fr) 245px}
+  .result .tag,.result .badge {display:none}
+  .tabs {gap:11px;padding:0 12px}
+  .tabs button {font-size:12px}
+  .entry,.heading {flex-wrap:wrap;margin-inline:12px;padding:0}
+  .entry .search {flex-basis:130px}
+  .variants button {padding-inline:6px}
+}
+
+:host(.folded){grid-template-columns:45px minmax(0,1fr) clamp(260px,24vw,402px)}

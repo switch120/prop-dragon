@@ -1,0 +1,8 @@
+*
+!Dockerfile
+!project.godot
+!render.gd
+!bench.gd
+!lod.gd
+!measure.sh
+!queue.sh

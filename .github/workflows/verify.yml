@@ -1,0 +1,64 @@
+name: Verify self-hosted stack
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Docker on x86-64 Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check host and tool versions
+        run: |
+          test "$(uname -m)" = x86_64
+          python3 --version
+          docker version
+          docker compose version
+
+      - name: Check Desktop command boundaries and render inputs
+        run: |
+          node --test desktop/tests/*.test.cjs
+          python3 -I -B desktop/tests/render_test.py
+          node --check desktop/main.cjs
+          node --check desktop/desktop.js
+
+      - name: Build and run tests
+        run: ./gam test
+
+      - name: Start services and generate the workshop
+        run: ./gam up
+
+      - name: Verify the application
+        run: ./gam verify
+
+      - name: Inspect rendered images, rig and sound through the API
+        run: python3 scripts/check-workers.py
+
+      - name: Verify Blender modeling and rig edits on an isolated fixture
+        run: python3 scripts/check-blender-edits.py
+
+      - name: Check project isolation and automatic refresh on synthetic games
+        run: python3 scripts/check-projects.py
+
+      - name: Show service diagnostics on failure
+        if: failure()
+        run: |
+          if test -f .local/compose.env; then
+            ./gam status || true
+            ./gam logs || true
+          fi
+          docker system df
+
+      - name: Stop the stack
+        if: always()
+        run: |
+          if test -f .local/compose.env; then ./gam stop; fi

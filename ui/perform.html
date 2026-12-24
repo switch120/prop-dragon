@@ -1,0 +1,104 @@
+<button [hidden]="compact()" class="launch" (click)="open()"><gam-icon name="clapperboard"/>Perform<span>Local preview</span></button>
+<dialog #workspace aria-label="Perform" (close)="close();draft.value=''" (keydown)="$event.stopPropagation()">
+  <div class="sheet">
+    <div class="head">
+      <gam-icon name="clapperboard"/><h2>Perform</h2><b>{{name()}}</b>
+      <span class="privacy"><gam-icon name="lock-keyhole"/> On this device</span>
+      @if(compact() && status()==='ready'){<button class="primary" (click)="shareReference()">Use notes in Copper</button>}
+      <button aria-label="Close Perform" title="Close and discard" (click)="workspace.close()"><gam-icon name="x"/></button>
+    </div>
+    <div class="layout">
+      <div class="work">
+        <div class="modes">
+          <button [disabled]="!bones().length" [attr.aria-pressed]="!reference()" (click)="mode(false)">Motion Capture</button>
+          <button [attr.aria-pressed]="reference()" (click)="mode(true)">Creative Reference</button>
+          <small>{{reference()?'Direction only · no pose transfer':'Guided 2D tracking · manual key poses'}}</small>
+        </div>
+        <div class="pair">
+          <div class="feed">
+            <video #video playsinline [class.cross]="!reference() && status()==='ready'" (click)="mark($event)"
+              (loadedmetadata)="metadata()" (durationchange)="metadata()" (seeked)="seeked()" (play)="playChanged(true)" (pause)="playChanged(false)" (error)="videoError()"></video>
+            @if(status()==='empty' || status()==='asking'){
+              <div class="welcome">
+                <gam-icon name="clapperboard"/>
+                <h2>{{status()==='asking'?'Waiting for permission':'Start a take'}}</h2>
+                <p>Keep the moving limb in frame. Use a steady camera and a plain background.</p>
+                <input #file hidden type="file" accept="video/*" (change)="importVideo(file)">
+                <button class="primary" [disabled]="status()!=='empty'" (click)="file.click()">Import video</button>
+                <button [disabled]="status()!=='empty'" (click)="record()"><gam-icon name="circle-dot"/>Record camera</button>
+                <label><input type="checkbox" [checked]="voice()" [disabled]="status()!=='empty'" (change)="voice.set($any($event.target).checked)">Include microphone</label>
+                <small>90 s recording limit · Voice stays in the video</small>
+              </div>
+            } @else if(status()==='recording') {
+              <button class="stop" (click)="stop()">Stop recording · {{time()|number:'1.1-1'}} s</button>
+            } @else if(status()==='saving'){<span class="badge">Preparing take…</span>}
+            @else if(!reference() && !playing()){
+              <svg class="marks" [attr.viewBox]="'0 0 '+aspect()+' 1'">
+                @if(pivot();as p){<circle [attr.cx]="p.x*aspect()" [attr.cy]="p.y" r=".018"/>}
+                @else if(pose();as k){
+                  <line [attr.x1]="k.pivot.x*aspect()" [attr.y1]="k.pivot.y" [attr.x2]="k.tip.x*aspect()" [attr.y2]="k.tip.y"/>
+                  <circle [attr.cx]="k.pivot.x*aspect()" [attr.cy]="k.pivot.y" r=".018"/>
+                  <circle class="tip" [attr.cx]="k.tip.x*aspect()" [attr.cy]="k.tip.y" r=".015"/>
+                }
+              </svg>
+            }
+          </div>
+          <div class="render" #stage><span class="badge">{{reference()?'Reference pose':'Rig preview'}}</span></div>
+        </div>
+        @if(status()==='ready'){
+          <div class="timeline">
+            <button aria-label="Play or pause take" (click)="video.paused?video.play():video.pause()"><gam-icon [name]="playing()?'pause':'play'"/></button>
+            <span>{{time()|number:'1.2-2'}} s</span>
+            <input type="range" aria-label="Take time" min="0" [max]="duration()" step=".01" [value]="time()" (input)="seek(+$any($event.target).value)">
+            <span>{{duration()|number:'1.2-2'}} s</span>
+            <button (click)="clear()">Clear take</button>
+          </div>
+        }
+        @if(message()){<p class="notice" role="status">{{message()}}</p>}
+        @if(!reference()){
+          <div class="rig">
+            <label>Target bone
+              <select aria-label="Target bone" [value]="selected()" (change)="choose(+$any($event.target).value)">
+                @for(bone of bones();track $index){<option [value]="$index">{{bone}}</option>}
+              </select>
+            </label>
+            <label>Local axis<select aria-label="Local axis" [value]="current()?.axis??'z'" (change)="change({axis:$any($event.target).value})">
+              @for(axis of axes;track axis){<option [value]="axis">{{axis.toUpperCase()}}</option>}
+            </select></label>
+            <label>Gain {{current()?.gain??1}}×<input type="range" min="-2" max="2" step=".1" aria-label="Rotation gain" [value]="current()?.gain??1" (input)="change({gain:+$any($event.target).value})"></label>
+            <button [disabled]="!pose()||playing()||duration()-time()<.01" (click)="trackNext()"><gam-icon name="activity"/>Track +0.1 s</button>
+          </div>
+          <p>{{pivot()?'Click the limb tip in the video.':'Pause the video. Click a joint, then its limb tip. The first pair sets neutral. Repeat later or track one step.'}}</p>
+          <div class="poses">
+            @for(key of current()?.poses;track key){
+              <span><button (click)="seek(key.time)">{{key.time|number:'1.2-2'}} s</button><button aria-label="Delete key pose" (click)="dropPose(key)">×</button></span>
+            }
+          </div>
+        } @else {
+          <p>{{!bones().length?'This model has no bones. ':''}}Use the footage as a timing and acting reference. Record cues for a future animator. This mode exports direction without bone rotations.</p>
+        }
+      </div>
+      <div class="direction">
+        <h3>Direction</h3>
+        <p>Add a brief before a take. Add cues while recording, playing or paused.</p>
+        <textarea #draft aria-label="Performance direction" maxlength="2000" placeholder="Keep the arm low. Snap the wrist on the last beat."></textarea>
+        <button class="add" (click)="direction(draft)">Add note · {{time()|number:'1.2-2'}} s</button>
+        <div class="notes">
+          @for(n of notes();track n){
+            <div><button class="jump" (click)="seek(n.time)" [disabled]="status()!=='ready'">{{n.phase}} · {{n.time|number:'1.2-2'}} s</button>
+              <button class="delete" (click)="removeNote($index)" aria-label="Remove note">×</button><p>{{n.text}}</p>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+    <div class="actions">
+      <p>Closing discards this take. Save video and notes separately.</p>
+      <button [disabled]="status()!=='ready'" (click)="download(true)">Save video</button>
+      <button [class.primary]="reference()" [disabled]="!notes().length && !keys().length && !duration()" (click)="download(false)">Export JSON</button>
+      @if(!reference()){
+        <button class="primary" title="Mark at least two poses on one bone" [disabled]="!canAnimate()" (click)="downloadModel()">Download animated GLB</button>
+      }
+    </div>
+  </div>
+</dialog>

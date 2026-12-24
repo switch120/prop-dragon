@@ -1,0 +1,154 @@
+@if(folded()){<button class="unfold" aria-label="Show sound library" (click)="folded.set(false)"><gam-icon name="search"/></button>}
+<aside class="library" [hidden]="folded()">
+  <div class="pad">
+    <div class="row"><h2>Project sounds</h2><span class="count">{{sounds().length}}</span><div class="space"></div><button aria-label="Collapse sound library" (click)="folded.set(true)"><gam-icon name="chevron-left"/></button></div>
+    <label class="search"><gam-icon name="search"/><input type="search" aria-label="Filter project sounds" placeholder="Filter cues" [value]="cueText()" (input)="cueText.set($any($event.target).value)"></label>
+  </div>
+  <div class="rights"><select aria-label="Filter rights evidence" [value]="rights()" (change)="rights.set($any($event.target).value)">
+    @for(row of counts();track row[0]){<option [value]="row[0]">{{row[0]}} · {{row[1]}}</option>}
+  </select></div>
+  <div class="scroll assets">
+    @for(s of cues();track s.key){
+      <div class="asset split-row" [class.chosen]="target()?.key===s.key" [title]="s.cue?.path">
+        <span class="thumb sound"><gam-wave [sound]="s" (beforePlay)="stop()"/></span>
+        <div class="asset-label"><button class="name row-choice" (click)="cueId.set(s.cue!.id)" [attr.aria-pressed]="target()?.key===s.key"><b>{{s.title}}</b><small>{{s.cue?.path}}</small></button>
+          <div class="chips">@for(t of s.cue?.tags?.slice(0,3);track t){<button (click)="cueText.set(t)">{{t}}</button>}</div></div>
+        @if(s.cue?.credit?.warning){<gam-icon class="amber" name="triangle-alert"/>}
+      </div>
+    }@empty{<p>No matching project sounds. You can still audition the library.</p>}
+  </div>
+  <button class="lib-base" (click)="folder.click()"><gam-icon name="folder"/>Add local sound folder</button>
+  <input hidden type="file" webkitdirectory multiple #folder (change)="addFolder(folder)">
+</aside>
+<div class="center">
+  <div class="heading row"><h2>Sound discovery</h2><span class="space"></span>
+    <button class="secondary" (click)="exportEvidence()" title="Save the current evidence as JSON">Export evidence</button>
+    <button class="add" (click)="create(editor)"><span aria-hidden="true">+</span>Add sound</button>
+  </div>
+  <div class="tabs">
+    @for(tab of sources;track tab){
+      <button [class.is]="tab===source()" (click)="selectSource(tab)">{{tab}}</button>
+    }
+  </div>
+  @if(source()!=='Openverse'){
+    <div class="entry row">
+      <label class="search"><gam-icon name="search"/><input type="search" aria-label="Search sound library" placeholder="Search sounds, surfaces or actions" [value]="search()" (input)="search.set($any($event.target).value);cancelRank()"></label>
+      <button class="secondary" [disabled]="!original()||!list().length" (click)="progress()?cancelRank():rank()"><gam-icon name="activity"/>{{progress()?'Cancel':'Find similar'}}</button>
+    </div>
+    @if(source()==='Starter'||source()==='Library'){
+      <div class="categories">
+        @for(cat of categories();track cat){<button [class.is]="group()===cat" (click)="group.set(cat===group()?'':cat);cancelRank()">{{cat}}</button>}
+      </div>
+    }
+    @if(libraryError()){<p class="notice">{{libraryError()}}</p>}
+    <div class="row summary"><span>{{list().length}} sounds</span><span class="space"></span><span class="listen-hint">Click a waveform to listen from that point</span><span class="space"></span>{{progress() || (matches().size?'Audio similarity':'Local search')}}</div>
+    <div class="scroll results">
+      @for(row of list();track row.s.key){
+        <div class="result split-row" [class.picked]="audition()?.sound?.key===row.s.key">
+          <span class="badge" [class.mint]="row.s.sha256"><gam-icon name="audio-lines"/></span>
+          <button class="name row-choice" (click)="pick(row.s)" [attr.aria-label]="'Compare '+row.s.title"><b>{{row.s.title}}</b><small>{{row.s.category}} · {{row.s.tags.slice(0,2).join(' · ')}} · {{row.s.sha256?'Synthesized':row.s.cue?checks(row.s):'Check rights'}}</small></button>
+          <span class="space"></span>
+          <gam-wave class="mini" [sound]="row.s" (beforePlay)="stop()"/>
+          @if(row.match!==undefined){<span class="mint">{{row.match*100|number:'1.0-0'}}%</span>}
+          @if(row.s.duration){<span class="mono">{{row.s.duration|number:'1.2-2'}} s</span>}
+          <span class="tag">{{pending()===row.s.key?'Loading…':audition()?.sound?.key===row.s.key?'Selected':'Compare'}}</span>
+        </div>
+      }@empty{
+        <div class="empty"><h2>{{source()==='Local'?'Choose a local sound folder':'No local matches'}}</h2>
+          <p>Listen to sound packs on this computer. Selected files stay in this browser session.</p>
+          <button class="secondary" (click)="folder.click()">Choose folder</button>
+        </div>
+      }
+      <button class="more" (click)="selectSource('Openverse')">Try Openverse for more sounds →</button>
+    </div>
+  }@else{
+    <div class="scroll remote">
+      <p><b>Made using Openverse.</b> Openverse does not endorse or certify Prop Dragon.</p>
+      <p>Search sends your terms and filters to Openverse. Freesound results require an independent rights check, even with a CC0 listing. Commercial portal use requires written permission.</p>
+      <div class="entry row">
+        <label class="search"><gam-icon name="search"/><input type="search" aria-label="Openverse terms" list="recent" maxlength="100" placeholder="Search CC0 recordings" [value]="remoteTerm()" (input)="remoteTerm.set($any($event.target).value)" (keydown.enter)="discover()"></label>
+        <datalist id="recent">@for(term of saved().queries;track term){<option [value]="term"></option>}</datalist>
+        <button class="secondary" [disabled]="!remoteTerm().trim()||network()" (click)="discover()">{{network()?'Searching…':'Search Openverse'}}</button>
+      </div>
+      <div class="row controls">
+        <button (click)="showSaved.set(false)" [class.amber]="!showSaved()">Results</button>
+        <button (click)="showSaved.set(true)" [class.amber]="showSaved()">Shortlist · {{saved().picks.length}}</button>
+        <button (click)="showHidden.set(!showHidden())">{{showHidden()?'Hide dismissed':'Show dismissed'}}</button>
+      </div>
+      @if(remoteError()){<p class="amber" role="alert">{{remoteError()}}</p>}
+      @if(!showSaved()&&found();as hits){
+        <p>“{{submitted()}}” · Page {{page()}} · {{hits.authenticated?'Connected':'Anonymous'}} @if(hits.remaining!==null){ · {{hits.remaining}} requests left}</p>
+      }
+      @for(h of displayHits();track h.id){
+        <div class="record">
+          <b>{{h.title}}</b><small>{{h.creator}} · {{h.seconds|number:'1.1-1'}} s · CC0 listed · {{h.indexed}}</small>
+          @if(h.preview){<audio controls (play)="stop()" [src]="h.preview" preload="none"></audio>}
+          <div class="row controls">
+            <a [href]="h.url" target="_blank" rel="noreferrer">Source #{{h.id}}</a>
+            <button (click)="save(h)">{{has(h.id)?'Remove from shortlist':'Shortlist'}}</button>
+            <button (click)="hide(h.id)">{{saved().disliked.includes(h.id)?'Undo dismissal':'Dismiss'}}</button>
+          </div>
+        </div>
+      }@empty{<p>{{showSaved()?'No saved suggestions here.':found()?'No eligible results on this page.':'Search when you want to go beyond the local library.'}}</p>}
+      @if(!showSaved()&&found()?.more){<button class="more" [disabled]="network()||remoteTerm().trim()!==submitted()" (click)="discover(page()+1)">Roll another page →</button>}
+      <p>Metadata only by default. Verify <a href="https://docs.openverse.org/terms_of_service" target="_blank" rel="noreferrer">Openverse terms</a> and <a href="https://freesound.org/help/tos_web/" target="_blank" rel="noreferrer">provider permissions</a> separately from the recording license.</p>
+    </div>
+  }
+</div>
+<aside class="inspector scroll">
+  <div class="inspect-title"><gam-icon name="volume-2"/><h2>Audition</h2></div>
+  @if(message()){<p class="notice" role="status">{{message()}}</p>}
+  @for(slot of ['A','B'];track slot){
+    @let data=slot==='A'?original()?.audio:processed();
+    @let item=slot==='A'?target():audition()?.sound;
+    <section [class.second]="slot==='B'">
+      <h3>{{slot}} · {{slot==='A'?'Project cue':'Candidate'}}</h3>
+      @if(item){
+        <div class="row player">
+          <button class="play" [disabled]="!data" (click)="play(slot)" [attr.aria-label]="(playing()===slot?'Stop ':'Play ')+slot">
+            <gam-icon [name]="playing()===slot?'pause':'play'"/>
+          </button><b>{{item.title}}</b>
+        </div>
+        @if(data){
+          <div class="waveform">@for(v of data.peaks;track $index){<i [style.height.%]="v"></i>}</div>
+          <div class="mono">{{data.meta.duration|number:'1.2-2'}} s · {{data.meta.rmsDb|number:'1.1-1'}} dBFS RMS</div>
+        }
+        @if(slot==='B'&&original()){
+          <div class="variants">@for(pitch of [null,-2,0,2];track $index){
+            <button [class.is]="pitch===null?!matched():matched()&&semitones()===pitch" (click)="variation(pitch)">{{pitch===null?'Raw':pitch===0?'Match':pitch===2?'+2':'−2'}}</button>
+          }</div>
+          <small>Match duration and RMS. Adjust pitch in semitones.</small>
+        }
+        <p [class.amber]="!item.sha256" [class.mint]="item.sha256">{{evidence(item,data)}}</p>
+        @if(item.cue?.credit;as credit){
+          <details><summary>Source record</summary><small>{{credit.manifest}}</small>
+            <p>{{credit.description}}</p>
+            @for(src of credit.sources; track $index){
+              <p>{{src.title}} · {{src.creator || 'Unknown creator'}} · {{src.license || 'Unverified license'}}</p>
+              <small>{{src.evidence}}</small>
+            }
+          </details>
+        }
+        @if(slot==='A' && item.cue?.uses?.length){
+          <details><summary>Referenced by · {{item.cue!.uses.length}}</summary>
+            @for(path of item.cue!.uses;track path){<small>{{path}}</small>}
+          </details>
+        }
+      }@else{<p>{{slot==='A'?'No project sound selected.':'Select a sound from the library to compare it here.'}}</p>}
+    </section>
+  }
+  <section>
+    <h3>Mix preview</h3>
+    <select aria-label="Background cue" [value]="backingId()" (change)="setBacking($any($event.target).value)">
+      <option value="">Solo</option>
+      @for(b of sounds();track b.key){
+        @if(b.key!==target()?.key){<option [value]="b.key">{{b.title}}</option>}
+      }
+    </select>
+    @if(backing();as bed){
+      <div class="row"><input type="range" min="-36" max="0" aria-label="Background gain" [value]="mix()" (input)="stop();mix.set(+$any($event.target).value)">{{mix()}} dB</div>
+      <p>Both previews start with the same background cue. {{evidence(bed.sound,bed.audio)}}</p>
+    }@else{<p>Choose a second project cue to hear both options in the same mix.</p>}
+  </section>
+</aside>
+<gam-add-sound #editor (added)="accept($event)"/>

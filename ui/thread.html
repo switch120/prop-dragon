@@ -1,0 +1,63 @@
+<div class="barline">
+  <img src="dragon.svg" width="34" alt=""><div><h2>Copper</h2><small>{{name()}} · Project conversation</small></div>
+  <span class="space"></span>
+  @if(last();as a){<button (click)="visit.emit({model:a})">Back to {{a.name}} →</button>}
+</div>
+<div class="scroll" #log>
+  @if(history();as h){
+    @if(h.more){<button [disabled]="loading()" (click)="load(true)">Load earlier messages</button>}
+    @for(t of h.turns;track t.id){
+      <p class="mine">{{t.question}}</p>
+      <div class="by"><img src="dragon.svg" width="23" alt="">Copper <small>{{t.at|date:'MMM d, h:mm a'}}{{t.provider==='codex'?' · Codex':''}}</small></div>
+      @if(t.review&&t.phase==='working'){<small role="status">In progress · You can keep working. Check notifications for the result.</small>}
+      <p><gam-answer [text]="t.reply||(t.phase==='working'?'Thinking…':'Check activity for details.')"/></p>
+      <div class="links">
+        @for(id of t.links||(t.target?[t.target]:[]);track id){
+          @if(modelsById().get(id);as model){
+            <button [title]="model.path" (click)="visit.emit({model})">{{model.name}} →</button>
+            @if(t.review){<button class="accent" (click)="visit.emit({model,run:t.id})">Open review →</button>}
+            @else{
+              @if(t.run&&t.target===id){<button class="accent" (click)="visit.emit({model,run:t.run})">Open benchmark →</button>}
+              <button (click)="selected.set(id);message.focus()">Use in next request</button>
+              @if(!text().trim()&&t.target===id){<button (click)="selected.set(id);text.set(t.question);message.focus()">Prepare task</button>}
+            }
+          }@else{<small>Model no longer in the library</small>}
+        }
+      </div>
+    }@empty{
+      <div class="welcome">
+        <img src="dragon.svg" width="74" alt="">
+        <h1>What are we working on?</h1>
+        <p>Ask about {{name()}} or name a model to start a Blender task.<br>I'll keep the project conversation here while you review the results.</p>
+        <div class="links">
+          <button (click)="text.set('Which models should we check for performance first?');message.focus()">Find expensive models</button>
+          @if(last();as a){<button (click)="selected.set(a.id);text.set('Optimize '+a.name+', benchmark in Godot and recommend the best LOD setup.');message.focus()">Draft optimization for {{a.name}}</button>}
+        </div>
+      </div>
+    }
+    @if(busy()){<small role="status">Copper is working. You can switch views and check notifications.</small>}
+  }@else{<small>Opening project conversation…</small>}
+</div>
+<div class="composer">
+  <div class="box">
+    <textarea #message rows="3" aria-label="Message Copper" placeholder="Ask Copper about this project or describe a model change…" maxlength="1200" [value]="text()" [disabled]="busy()" (input)="text.set(message.value)" (keydown)="$event.key==='Enter'&&!$event.shiftKey&&!$event.isComposing&&submit($event)"></textarea>
+    <div class="links">
+      <select aria-label="Target model" (change)="selected.set($any($event.target).value)">
+        <option value="" [selected]="!selected()">Detect model by name</option>
+        @for(a of models();track a.id){<option [value]="a.id" [selected]="selected()===a.id">{{a.name}} · {{a.path}}</option>}
+      </select>
+      @if(focus();as a){
+        @if(command()){<button [disabled]="busy()||!history()?.enabled" (click)="send('ask')">Ask only</button>}@else{
+        <button [disabled]="busy()||!history()?.reviews||!text().trim()" (click)="send('edit')">Start edit</button>
+        <button [disabled]="busy()||!history()?.reviews||!text().trim()" (click)="send('optimize')">Start optimization</button>}
+      }
+      <div class="space"></div>
+      <button class="send" [disabled]="busy()||!history()?.enabled||!text().trim()||(command()&&!history()?.reviews)" (click)="send()">{{command()?'Optimize '+command()?.name:'Send'}}</button>
+    </div>
+  </div>
+  @if(focus();as a){<small>Task for <b [title]="a.path">{{a.name}}</b> · {{command()?'Enter starts a metered optimization, Godot benchmark and LOD recommendation.':'Choose Start optimization to include Godot and an LOD recommendation.'}} Approval required for downloads.</small>}
+  @else{<small>Select a model to enable edit and optimization tasks.</small>}
+  <small>{{history()?.provider==='codex'?'Codex':'OpenAI API'}} receives your message, recent turns and relevant catalog details. Visual review uses the OpenAI API.</small>
+  @if(history()&&!history()?.enabled){<small>Chat provider unavailable. Check provider settings.</small>}
+  @if(error()){<small role="alert">{{error()}}</small>}
+</div>

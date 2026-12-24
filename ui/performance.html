@@ -1,0 +1,28 @@
+<div class="desk scroll">
+  <div class="top"><div><h1>Performance</h1><p>Copper checks {{assets().length}} assets as the catalog changes. Findings are leads for review. Dynamic references can be missed.</p></div>
+    <button class="toggle" (click)="done.set(!done());priority.set('')">{{done()?'Show open':'Reviewed'}} · {{done()?open().length:all().length-open().length}}</button>
+  </div>
+  <div class="totals">
+    <button [class.on]="!priority()" (click)="show('')"><strong>{{open().length}}</strong>Open findings</button>
+    @for(t of totals();track t.priority){<button [class.on]="priority()===t.priority" (click)="show(t.priority)"><i [attr.data-level]="t.priority"></i><strong>{{t.n}}</strong>{{t.priority}} priority</button>}
+  </div>
+  <div class="tools"><input type="search" aria-label="Search findings" [value]="query()" placeholder="Search assets, tags or checks" (input)="query.set($any($event.target).value)">
+    <select aria-label="Finding type" (change)="group.set($any($event.target).value)"><option value="">All checks</option>@for(g of groups();track g){<option>{{g}}</option>}</select>
+    <span>{{visible().length}} {{done()?'reviewed':'open'}} · Overrides saved on this device</span>
+  </div>
+  @for(s of sections();track s.priority+s.title){
+    <details open><summary><i [attr.data-level]="s.priority"></i>{{s.priority}} · {{s.title}} <span>{{s.items.length}} {{s.items.length===1?'asset':'assets'}}</span></summary>
+      @for(f of s.items;track f.key){
+        <div class="item">
+          <div><button class="link" [title]="f.a.path" (click)="inspect.emit(f.a)">{{f.a.name}}</button><small>@for(t of f.a.tags?.slice(0,3);track t){<button (click)="query.set(t)">{{t}}</button>}</small></div>
+          <div>{{f.evidence}}<small>{{f.tip}}</small></div>
+          <select [attr.aria-label]="'Priority for '+f.a.name" [value]="choices()[f.key]?.priority||''" (change)="update(f.key,{priority:$any($event.target).value||undefined})">
+            <option value="">Auto · {{f.automatic}}</option>@for(p of priorities;track p){<option [value]="p">{{p}}</option>}
+          </select>
+          <button class="link" (click)="optimize.emit({asset:f.a,context:f.title+' · '+f.evidence+' '+f.tip+' How should we investigate this?'})">{{f.a.kind==='model'?'Optimize':'Ask Copper'}}</button>
+          <button (click)="update(f.key,{ack:f.ack?'':f.stamp})">{{f.ack?'Reopen':'Reviewed'}}</button>
+        </div>
+      }
+    </details>
+  }@empty{<p class="empty">{{project()==='workshop'?'Workshop fixtures are excluded. Choose a game to inspect its library.':'No matching findings.'}}</p>}
+</div>

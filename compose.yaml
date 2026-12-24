@@ -1,0 +1,171 @@
+name: godot-asset-manager
+x-tool: &tool
+  restart: "no"
+  user: "65532:65532"
+  network_mode: none
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: ["/tmp:rw,mode=1777,size=512m"]
+  volumes: ["samples:/output"]
+  depends_on:
+    init:
+      condition: service_completed_successfully
+
+services:
+  init:
+    image: node:22.22.3-alpine
+    network_mode: none
+    volumes: ["samples:/output","drafts:/jobs"]
+    command: ["sh","-ec","chown 65532:65532 /output && chown 1000:1000 /jobs && chmod 700 /jobs"]
+  audio:
+    <<: *tool
+    build: workers/audio
+    image: ${GAM_IMAGE_PREFIX:-local/gam}-audio:dev
+    pull_policy: build
+  blender:
+    <<: *tool
+    platform: linux/amd64
+    build: workers/blender
+    image: ${GAM_IMAGE_PREFIX:-local/gam}-blender:dev
+    pull_policy: build
+  renderer:
+    <<: *tool
+    image: ${GAM_IMAGE_PREFIX:-local/gam}-blender:dev
+    platform: linux/amd64
+    user: "1000:1000"
+    entrypoint: ["/opt/blender/5.2/python/bin/python3.13", "-I", "/opt/queue.py"]
+    volumes: ["drafts:/jobs"]
+    restart: unless-stopped
+    cpus: 2.0
+    mem_limit: 3g
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD","test","-f","/tmp/render-ready"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+  godot:
+    <<: *tool
+    build: workers/godot
+    image: ${GAM_IMAGE_PREFIX:-local/gam}-godot:dev
+    pull_policy: build
+  benchmark:
+    <<: *tool
+    image: ${GAM_IMAGE_PREFIX:-local/gam}-godot:dev
+    user: "1000:1000"
+    entrypoint: ["sh", "/opt/preview/queue.sh"]
+    restart: unless-stopped
+    tmpfs: ["/tmp:rw,mode=1777,size=1536m"]
+    volumes: ["drafts:/jobs"]
+    mem_limit: 4g
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD","test","-f","/tmp/bench-ready"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+  database:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: workshop
+      POSTGRES_DB: workshop
+      POSTGRES_PASSWORD: ${GAM_DB_PASSWORD:?Run ./gam up to configure the database}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U workshop -d workshop"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    volumes: ["data:/var/lib/postgresql"]
+    networks: [private]
+  codex:
+    profiles: ["subscription"]
+    build: workers/codex
+    image: ${GAM_IMAGE_PREFIX:-local/gam}-codex:dev
+    healthcheck:
+      test: ["CMD","node","-e","process.exit(Date.now()-require('fs').statSync('/exchange/pulse').mtimeMs<12000?0:1)"]
+      interval: 4s
+      timeout: 3s
+      retries: 4
+    volumes: ["codex_auth:/auth","exchange:/exchange"]
+    networks: [edge]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp:rw,mode=1777,size=64m"]
+    mem_limit: 768m
+    pids_limit: 96
+    init: true
+  app:
+    build: .
+    image: ${GAM_IMAGE_PREFIX:-local/gam}-app:dev
+    ports:
+      - "127.0.0.1:${GAM_PORT:-9147}:8080"
+    environment:
+      PGHOST: database
+      PGUSER: workshop
+      PGDATABASE: workshop
+      OPENVERSE_CLIENT_ID: ${OPENVERSE_CLIENT_ID:-}
+      OPENVERSE_CLIENT_SECRET: ${OPENVERSE_CLIENT_SECRET:-}
+      GAM_FREESOUND_PREVIEWS: ${GAM_FREESOUND_PREVIEWS:-off}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      COPPER_KEY_EXPIRES: ${COPPER_KEY_EXPIRES:-}
+      COPPER_LABEL_MODEL: ${COPPER_LABEL_MODEL:-gpt-6-luna}
+      COPPER_DEPLOYMENT: ${COPPER_DEPLOYMENT:-self-hosted}
+      COPPER_CREDIT_ACCOUNT: ${COPPER_CREDIT_ACCOUNT:-}
+      COPPER_MONTHLY_CREDITS: ${COPPER_MONTHLY_CREDITS:-}
+      COPPER_CREDITS_PER_USD: ${COPPER_CREDITS_PER_USD:-}
+      COPPER_RENDER_CREDITS: ${COPPER_RENDER_CREDITS:-}
+      COPPER_BENCHMARK_CREDITS: ${COPPER_BENCHMARK_CREDITS:-}
+      COPPER_MODE: ${COPPER_MODE:-balanced}
+      COPPER_DISCUSS_PROVIDER: ${COPPER_DISCUSS_PROVIDER:-}
+      COPPER_CODEX_MODEL: ${COPPER_CODEX_MODEL:-gpt-6.2-sol}
+      COPPER_LABELS_EFFORT: ${COPPER_LABELS_EFFORT:-}
+      COPPER_PERFORMANCE_EFFORT: ${COPPER_PERFORMANCE_EFFORT:-}
+      COPPER_PERFORMANCE_MODEL: ${COPPER_PERFORMANCE_MODEL:-}
+      COPPER_DISCUSS_EFFORT: ${COPPER_DISCUSS_EFFORT:-}
+      COPPER_PLAN_EFFORT: ${COPPER_PLAN_EFFORT:-}
+      COPPER_REVIEW_EFFORT: ${COPPER_REVIEW_EFFORT:-}
+      COPPER_CHAT_MODEL: ${COPPER_CHAT_MODEL:-}
+      COPPER_AUTO_LABELS: ${COPPER_AUTO_LABELS:-on}
+      COPPER_PLAN_MODEL: ${COPPER_PLAN_MODEL:-}
+      COPPER_REVIEW_MODEL: ${COPPER_REVIEW_MODEL:-}
+      COPPER_MONTHLY_USD: ${COPPER_MONTHLY_USD:-100}
+      COPPER_TASK_USD: ${COPPER_TASK_USD-100000}
+      COPPER_PROJECT_LIMITS: ${COPPER_PROJECT_LIMITS:-}
+      PGPASSWORD: ${GAM_DB_PASSWORD:?Run ./gam up to configure the database}
+    volumes: ["samples:/samples:ro","drafts:/jobs","exchange:/exchange"]
+    networks: [private,edge]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=64m"]
+    init: true
+    depends_on:
+      database:
+        condition: service_healthy
+      renderer:
+        condition: service_healthy
+      benchmark:
+        condition: service_healthy
+      godot:
+        condition: service_completed_successfully
+      blender:
+        condition: service_completed_successfully
+      audio:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+networks:
+  private:
+    internal: true
+  edge: {}
+volumes:
+  data: {}
+  samples: {}
+  drafts: {}
+  codex_auth: {}
+  exchange: {}

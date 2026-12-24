@@ -1,0 +1,255 @@
+<div class="mast">
+  <img src="dragon.svg" width="32" height="32" alt="">
+  <div class="asset-head"><h2>Copper <span>/</span> {{asset().name}}</h2><small>{{asset().path}}</small></div>
+  <div class="space"></div>
+  @if(state();as s){
+    @if(s.runs.length>1){
+      <select aria-label="Review history" [value]="run()?.id" (change)="chosen.set($any($event.target).value);bias.set(null);focus.set(0);heat.set(false)">
+        @for(r of s.runs;track r.id){<option [value]="r.id" [selected]="r.id===run()?.id">{{r.created|date:'MMM d, HH:mm'}} · {{r.prompt}}</option>}
+      </select>
+    }
+    <div class="billing" [class.expiring]="expiryWarning()">
+      <b>{{s.usage.configured?s.usage.engines.plan:'No API key'}}</b>
+      @if(s.usage.wallet;as w){<small>{{w.remaining|number:'1.0-4'}} credits left</small>}
+      <small>${{s.usage.spent|number:'1.2-4'}} / ${{s.usage.limit}} used or held</small>
+    </div>
+  }
+</div>
+@if(expiryWarning()){<div class="expiry">Key rotation due {{state()?.usage?.expires|date:'MMM d, y'}}. Run <code>./gam rotate-key</code> on the Docker host.</div>}
+<div class="history scroll" [class.comparing]="run()?.optimization">
+  @if(run();as r){
+    <div class="brief"><p>{{r.prompt}}</p></div>
+    <div class="reply">
+      <img src="dragon.svg" width="25" height="25" alt="">
+      <div><b>Copper</b> <small>{{r.created|date:'MMM d, HH:mm'}}</small>
+        @if(r.message){<p><small>{{r.optimization?'Optimization':'Initial plan'}}</small><br>{{r.message}}</p>}
+        <div class="step" [class.running]="r.phase==='working'" [class.failed]="r.phase==='failed'" aria-live="polite">
+          @if(r.phase==='working'){<span class="spinner"></span>}{{r.step}}
+          @if(r.phase==='working'){<button [disabled]="sending()" (click)="post('/'+r.id+'/cancel',{})">Cancel</button>}
+        </div>
+      </div>
+    </div>
+    @if(r.installation;as i){
+      <section class="lod installation" aria-label="Game installation">
+        <header><h2>In-game test · {{asset().name}}</h2><small>Take {{i.plan.take}} · {{i.digest.slice(0,10)}}</small></header>
+        <p>{{i.plan.strategy}}</p>
+        <p class="evidence">{{i.plan.evidence}}</p>
+        <details><summary>Review {{i.plan.files.length}} game files</summary>
+          @for(file of i.plan.files;track file.path){
+            <p><b>{{file.before?'Update':'Add'}} · {{file.path}}</b> · {{file.size|number}} bytes</p>
+            @if(file.diff){<pre class="scroll">{{file.diff}}</pre>}
+            <small>SHA-256 · {{file.after}}</small>
+          }
+        </details>
+        @switch(i.status){
+          @case('pending'){
+            @if(expired(i)){<p>Approval expired. Decline this plan and stage a fresh test.</p>}
+            @else if(confirmInstall()===i.digest){
+              <p>Allow the local installer to write these {{i.plan.files.length}} files? The original model stays in place. Close Godot first. Restart the game after installation.</p>
+              <div class="actions"><button class="primary" [disabled]="sending()" (click)="install(r,i.digest,'approved')">Approve and install</button>
+              <button (click)="confirmInstall.set('')">Back</button></div>
+            }@else{
+              <small>One local change · Backups saved on this host · Expires {{i.expires|date:'MMM d, HH:mm'}}</small>
+            }
+            @if(confirmInstall()!==i.digest||expired(i)){
+              <div class="actions"><button class="primary" [disabled]="sending()||expired(i)" (click)="confirmInstall.set(i.digest)">Install in Godot…</button>
+              <button [disabled]="sending()" (click)="install(r,i.digest,'declined')">Decline installation</button></div>
+            }
+          }
+          @case('approved'){<p>Approved · Waiting for local verification and installation. Keep Godot closed.</p>
+            <small>If the host listener stopped, resume with <code>./gam listen-lod {{i.digest}}</code></small>}
+          @case('installed'){<p>Installed and verified · Restart the game to see the change.</p>
+            <small>To restore the previous files on the host, run <code>./gam undo-lod {{i.digest}}</code></small>}
+          @case('failed'){<p role="alert">Installation stopped. Inspect the backup and listener log in .local/lod/{{i.digest}} before restaging.</p>}
+          @case('declined'){<p>Installation declined or expired.</p>}
+          @case('reverted'){<p>Previous files restored · Restart the game.</p>}
+        }
+      </section>
+    }
+    @if(r.proposal;as plan){
+      <section class="lod">
+        <header><div><h2>Godot · Three levels of detail</h2>
+          <p>The custom test uses Detail up close, Balanced beyond 2 model widths and Distance beyond 6. Switch back with a 10% margin to avoid flicker.</p></div>
+          @if(timed()){
+            <button (click)="post('/'+r.id+'/cancel',{})" [disabled]="sending()">Cancel benchmark</button>
+          }@else{
+            <label>Baseline bias <input type="number" min="0.01" max="128" step="any" [value]="bias()??plan.bias" (input)="bias.set(+$any($event.target).value)"></label>
+            <button class="primary" [disabled]="pending()||r.installation?.status==='pending'||r.installation?.status==='approved'||(bias()??plan.bias)<0.01||(bias()??plan.bias)>128" (click)="startBenchmark(r)">{{r.lod?.result?'Run again':'Benchmark in Godot'}}</button>
+          }
+        </header>
+        @if(state()?.usage?.wallet;as w){<small>{{w.benchmark}} credits on success</small>}
+        @for(h of plan.hints;track h.path){
+          <small>Possible use · {{h.path}} · LOD bias {{h.bias}}×. @if(h.shared){Switch every copy of the mesh together, including moving parts.}</small>
+        }@empty{<small>No matching script bias found. Verify the baseline before testing.</small>}
+        @if(timed()){<div class="step running"><span class="spinner"></span>Importing and timing matched scenes in the offline Godot worker…</div>}
+        @if(r.lod?.status==='failed'){<p role="alert">{{r.lod?.message||'Interrupted during restart. Run again.'}}</p>}
+        @if(r.lod?.result;as g){
+          <div class="scroll timings"><table><thead><tr><th>Distance</th><th>Bias {{r.lod?.bias}}×</th><th>Auto · 1×</th><th>Copper</th><th>Time vs baseline</th><th>Lowest median</th></tr></thead>
+          <tbody>@for(row of g.rows;track row.level){
+            <tr><td>{{row.level}}<small>{{row.widths}}× width</small></td>
+              @for(t of [row.current,row.automatic,row.copper];track $index){
+                <td [title]="'p95 '+t.p95.toFixed(2)+' ms · '+t.draws+' draw calls'">{{t.ms|number:'1.2-2'}} ms<small>{{t.primitives|number}} tris</small></td>
+              }
+              <td>{{faster(row)}}</td>
+              <td>{{row.current.ms<=row.copper.ms&&row.current.ms<=row.automatic.ms?'Baseline':row.copper.ms < row.automatic.ms?'Copper':'Godot auto'}}</td>
+            </tr>
+          }</tbody></table></div>
+          <p><b>Copper’s suggestion{{r.lod?.provider==='codex'?' · Codex':''}}</b></p>
+          <p><gam-answer [text]="r.lod?.analysis||r.lod?.recommendation||recommendation(g.rows)"/></p>
+          @if(r.lod?.message){<small>{{r.lod?.message}}</small>}
+          <small>Godot {{g.godot}} · {{g.renderer}} · {{g.adapter}} · {{g.width}} × {{g.height}} · {{g.frames}} timed frames per cell. Hover for p95 and draws.</small>
+          <p>These are isolated render times with an imported material. Compare trends here, then test your game shaders, camera and target hardware before switching.</p>
+          <details><summary>Set up in Godot · Manual three-level selector</summary>
+            <p>This selector uses all three custom levels. It does not implement automatic or mixed strategies. Review the three versions below. Once approved, import each GLB separately and keep the source intact. Cache their Mesh resources in Detail, Balanced, Distance order. Reuse the original material overrides and transforms. Avoid loading duplicate texture sets.</p>
+            <p>Create one selector per item. Each frame, pass all linked MeshInstance3D nodes and the camera distance divided by the model’s world width. Keep a fixed level for an orthographic gallery. Check scale, moving parts and transitions in motion.</p>
+            <code>var selector = preload("res://copper_lod.gd").new()<br>selector.apply(parts, meshes, distance / world_width)</code>
+            <a [href]="base()+'/'+r.id+'/lod-script'" download>Download tested Godot selector ↓</a>
+          </details>
+        }@else if(!timed()){<small>Local test only · Compares imported auto LOD with the three reviewed meshes. No game changes.</small>}
+      </section>
+    }
+    @if(r.hasOriginal && (r.phase==='working'||drafts().length)){
+      <div class="angles">
+        <h3>Blender · Matched views</h3><div class="space"></div>
+        @if(r.optimization&&drafts().length){
+          <button [class.current]="heat()" [attr.aria-pressed]="heat()" (click)="heat.set(!heat())">Differences</button>
+        }
+        @for(view of ['front','side'];track view){<button [class.current]="angle()===view" (click)="angle.set(view)">{{r.optimization&&view==='side'?'Three-quarter':view}}</button>}
+      </div>
+      @if(r.baseline;as base){
+        @if(drafts().length){
+          <small class="legend">Click any render for full resolution. Choose Compare for a split view. @if(heat()){Cyan marks silhouette changes. Amber amplifies shading and color changes, including render noise.}</small>
+          @if(active();as d){
+            <section class="compare">
+              <div class="angles"><b>Original</b><div class="space"></div><b>{{d.idea.title}}{{heat()?' differences':''}}</b><button (click)="focus.set(0)">Close ×</button></div>
+              <div class="wipe">
+                <img [src]="image(r)" alt="Source render">
+                <img [src]="image(r,d.index,heat())" [alt]="d.idea.title" [style.clip-path]="'inset(0 0 0 '+split()+'%)'">
+                <span [style.left.%]="split()"></span>
+                <input aria-label="Compare with original" type="range" min="0" max="100" [value]="split()" (input)="split.set(+$any($event.target).value)">
+              </div>
+            </section>
+          }
+        }
+      }
+      <div class="views" [class.solo]="!drafts().length">
+        <article>
+          <button class="zoom" (click)="enlarge(loupe,image(r),'Original')" aria-label="View original at full resolution"><img [src]="image(r)" [alt]="'Original '+angle()+' view'"></button>
+          <h2>Original</h2>
+          @if(r.baseline;as p){
+            <div class="stats"><strong>{{p.triangles|number}} tris</strong>
+              <span>{{p.vertices|number}} vertices</span>
+              <span>{{p.geometry/1048576|number:'1.2-2'}} MiB geometry</span>
+              <span>{{p.bytes/1048576|number:'1.2-2'}} MiB file</span>
+              @if(p.rasterMs!==null){<span>{{p.rasterMs|number:'1.2-2'}} ms raster</span>}
+              @if(p.previewMs!==null){<span>{{p.previewMs|number:'1.2-2'}} ms preview</span>}
+              <span>Reference outline</span>
+              @if(p.uniqueFaces&&p.uniqueFaces!==p.triangles){<span>{{p.triangles-p.uniqueFaces|number}} duplicate faces on import</span>}
+            </div>
+          }
+          <p>{{asset().name}} · Source unchanged</p>
+          @if(r.uses.length){
+            <details><summary>{{r.uses.length}} direct references</summary>@for(use of r.uses;track $index){<p>{{use}}</p>}</details>
+          }
+        </article>
+        @for(d of drafts();track d.index){
+          <article>
+            <button class="zoom" (click)="enlarge(loupe,image(r,d.index,heat()),d.idea.title+(heat()?' differences':''))" [attr.aria-label]="'View '+d.idea.title+' at full resolution'"><img [src]="image(r,d.index,heat())" [alt]="d.idea.title+' '+angle()"></button>
+            @if(d.profile&&r.baseline){
+              <button class="compare" (click)="focus.set(focus()===d.index?0:d.index);split.set(50)" [attr.aria-label]="'Compare '+d.idea.title+' with original'" [attr.aria-pressed]="focus()===d.index">{{focus()===d.index?'Close comparison':'Compare ↔'}}</button>
+            }
+            <h2>{{d.idea.title}}</h2>
+            @if(d.profile;as p){
+              @if(r.baseline;as b){
+                <div class="stats"><strong>{{p.triangles|number}} tris <em>{{savings(p.triangles,b.triangles)}}% less</em></strong>
+                  <span>{{p.vertices|number}} vertices</span>
+                  <span>{{p.geometry/1048576|number:'1.2-2'}} MiB geometry <em>{{savings(p.geometry,b.geometry)}}% less</em></span>
+                  <span>{{p.bytes/1048576|number:'1.2-2'}} MiB file <em>{{savings(p.bytes,b.bytes)}}% less</em></span>
+                  @if(p.rasterMs!==null){<span>{{p.rasterMs|number:'1.2-2'}} ms raster @if(b.rasterMs){<em>{{-savings(p.rasterMs,b.rasterMs)|number:'1.0-1'}}%</em>}</span>}
+                  @if(p.previewMs!==null){<span>{{p.previewMs|number:'1.2-2'}} ms preview</span>}
+                  @if(d.diff;as diff){<span>{{diff[angle()].outline|number:'1.2-2'}}% outline change</span>}
+                </div>
+              }
+            }
+            @for(edit of d.idea.edits;track $index){<small class="recipe">{{describe(edit)}}</small>}
+            <p>{{d.review.critique}}</p>
+            @if(d.proof;as proof){
+              <details class="proof">
+                <summary>Blender verified · +{{d.trianglesAdded|number}} triangles · +{{proof.bones.length}} joints</summary>
+                <p>Reopened the editable Blender file and reimported the exported GLB.</p>
+                @for(b of proof.bindings;track b.mesh){<p>{{b.mesh}} bound to {{b.bone}}</p>}
+                @for(region of proof.regions;track $index){<p>{{region.name}} {{region.material}} · {{region.vertices|number}} vertices selected</p>}
+                @if(proof.jointSamples){<p>{{proof.jointSamples}} joint samples · max drift {{proof.maxJointDrift|number:'1.0-8'}} scene units</p>}
+              </details>
+            }
+            @if(!d.accepted){<div class="step failed">Held back · {{d.reason}}</div>}
+            @else if(d.decision==='approved'){
+              <div class="actions"><b>Approved</b>
+                <a [href]="base()+'/'+r.id+'/take-'+d.index+'/model.glb'" download>GLB ↓</a>
+                @if(d.nativeDigest){<a [href]="base()+'/'+r.id+'/take-'+d.index+'/model.blend'" download>Blender ↓</a>}</div>
+            }@else if(d.decision){<div class="step">Rejected</div>}
+            @else if(r.version!==current()){<p>The source changed. Request a new review.</p>}
+            @else{
+              <div class="actions"><button class="primary" [disabled]="sending()" (click)="decisions(r,d,'approved')">{{d.nativeDigest?'Approve for export':'Approve GLB export'}}</button>
+                @if(!['pending','approved','installed'].includes(r.installation?.status||'')){<button [disabled]="sending()" (click)="decisions(r,d,'rejected')">Reject</button>}</div>
+            }
+          </article>
+        }
+      </div>
+    }
+    @if(r.baseline&&drafts().length){
+      <p class="method">Median of five local CPU previews after two warm-ups. Raster covers triangle drawing at 288 × 288. Full preview includes setup, textures and PNG encoding. {{r.lod?.result?'See the Godot benchmark for measured render times.':'Godot frame time remains untested.'}} Outline change measures the share of the combined silhouette that differs in this view.</p>
+    }
+    @if(r.attempts.length){
+      <details class="checks" [open]="!drafts().length">
+        <summary>Review log · {{r.attempts.length}} {{r.attempts.length===1?'pass':'passes'}}</summary>
+        @for(a of r.attempts;track a.index){
+          <p><b>Pass {{a.index}} · {{a.accepted?'Ready':a.review.decision==='revise'?'Revision requested':'Held back'}}</b> · {{a.reason}}</p>
+          <p>{{a.review.critique}}</p>
+        }
+      </details>
+    }
+  }@else if(state()){
+    <div class="intro"><img src="dragon.svg" alt="" width="60" height="60">
+      <h1>What should we change on {{asset().name}}?</h1>
+      <p>I can add parts, reshape meshes or material regions, and bind new geometry to a rig. I’ll compare Blender renders and check the exported model before you decide.</p>
+      <div class="examples">
+        @for(example of ['Add a small domed badge to the chest. Bind it to a new child bone on the torso.','Try two color variations for the main surface.','Make the body a little wider. Preserve its height and the other parts.'];track example){
+          <button (click)="text.set(example);desired.set($index===1?2:1)">{{example}}</button>
+        }
+      </div>
+    </div>
+  }@else{<div class="empty">Opening the model thread…</div>}
+</div>
+<div class="composer" [class.tucked]="!composing()&&!!run()">
+  @if(run()){<button class="reveal" (click)="composing.set(!composing())">{{composing()?'Hide composer':'New request'}}</button>}
+  @if(error()){<p role="alert">{{error()}}</p>}
+  @if(state()?.busy && !timed() && run()?.phase!=='working'){<p>Copper is working on another request.</p>}
+  <div class="box">
+    <div class="angles"><button [class.current]="!optimize()" (click)="optimize.set(false)">Model edits</button><button [class.current]="optimize()" (click)="optimize.set(true)">Optimize</button>
+      @if(optimize()){<small>Static GLB · Target 40%, 15% and 5% of source triangles</small>}</div>
+    <textarea aria-label="Ask Copper" maxlength="1600" rows="2" [placeholder]="optimize()?'Optional review notes, e.g. check the silhouette from a distance…':'Describe a new part, shape, joint or finish…'" [value]="text()" (input)="text.set($any($event.target).value)" (keydown.control.enter)="submit()" (keydown.meta.enter)="submit()" (keydown)="$event.stopPropagation()"></textarea>
+    <div class="actions">@if(!optimize()){<select aria-label="Candidates" [value]="desired()" (change)="desired.set(+$any($event.target).value)"><option value="1">1 candidate</option><option value="2">2 candidates</option></select>
+    <small>Up to 3 passes {{state()?.usage?.reviewers===3?'· Council':''}}</small>}@else{<small>Up to {{3*(state()?.usage?.reviewers||1)}} visual reviews</small>}<div class="space"></div>
+    @if(quote();as q){
+      @if(state()?.usage?.wallet;as w){<small>Up to {{q.max*w.perUSD+4*w.render|number:'1.0-4'}} credits for all passes</small>}
+      <small class="quote" [title]="optimize()?'Includes each reviewer per candidate. Local geometry processing has no API cost.':q.history?'Based on median measured call costs in this project. Includes planning and selected reviewers. Revisions cost extra.':'Starting estimate from example token counts for planning and one review per candidate. Revisions cost extra.'">
+        @if(q.blocked){Insufficient allowance}
+        @else{~${{q.price|number:'1.2-4'}} {{q.history?'recent rates':'initial estimate'}} · ${{q.max|number:'1.2-4'}} if all {{3*(state()?.usage?.reviewers||1)+(optimize()?0:1)}} calls reserve in full}
+      </small>
+    }
+    <button class="primary" [disabled]="pending()||quote()?.blocked||(!text().trim()&&!optimize())||!state()?.usage?.configured" (click)="submit()">{{optimize()?'Generate reductions':'Ask Copper'}} <gam-icon name="play"/></button></div>
+  </div>
+  <small>OpenAI receives your brief, recent context for this model and rendered views. Approval unlocks downloads. Your game stays read-only.</small>
+</div>
+
+<dialog #loupe class="loupe" aria-label="Full resolution render" (close)="preview.set(null)" (click)="($event.target===loupe)&&loupe.close()">
+  @if(preview();as shot){
+    <div class="angles"><b>{{shot.title}}</b><small>{{angle()==='side'&&run()?.optimization?'Three-quarter':angle()}} · {{dimensions()}}</small>
+      <div class="space"></div>
+      @for(scale of [0,1,2];track scale){<button [class.current]="magnification()===scale" (click)="magnification.set(scale)">{{scale?scale*100+'%':'Fit'}}</button>}
+      <button (click)="loupe.close()" aria-label="Close full resolution">Close ×</button>
+    </div>
+    <div class="pan"><img #photo [src]="shot.src" [alt]="shot.title" [class.fit]="!magnification()" [style.zoom]="magnification()||1" (load)="dimensions.set(photo.naturalWidth+' × '+photo.naturalHeight+' px')"></div>
+  }
+</dialog>

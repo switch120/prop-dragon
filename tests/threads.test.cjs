@@ -1,0 +1,99 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {mentions,notice,threadTurn}=require('../dist/api/threads');
+const entry=job=>({id:'a',asset:'b',project:'p',created:new Date(0),job});
+test('match model words and handle duplicate model names',()=>{
+  const models=['Breaker','Ice-breaker','Breaker','Saw'].map(name=>({name}));
+  assert.deepEqual(mentions('optimize BREAKER?',models),[models[0],models[2]]);
+  assert.deepEqual(mentions('check Ice breaker',models)[0],models[1]);
+  assert.deepEqual(mentions('breakers and saws',models),[]);
+});
+test('review transitions create distinct alerts, without revealing prompts',()=>{
+  const job={phase:'working',prompt:'private',attempts:[{accepted:true,safe:true,review:{decision:'ready'}},{accepted:false}]};
+  const running=notice(entry(job));
+  job.phase='done';
+  const ready=notice(entry(job));
+  assert.ok(ready.approval&&running.working&&!ready.working);
+  assert.notEqual(running.key,ready.key);
+  assert.ok(!JSON.stringify(ready).includes('private'));
+  job.attempts[0].decision='approved';
+  assert.equal(notice(entry(job)).approval,false);
+  job.lod={at:'later',status:'running'};
+  assert.ok(notice(entry(job)).working);
+  job.lod.status='done';
+  assert.match(notice(entry(job)).message,/Benchmark ready/);
+  assert.equal(notice(entry({type:'labels'})),null);
+});
+test('jobs keep their review destination and replies retain scoped model links',()=>{
+  const task=threadTurn(entry({fromThread:true,prompt:'reduce',step:'Ready'}));
+  assert.equal(task.target,'b');assert.ok(task.review);assert.equal(task.reply,'Ready');
+  const answer=threadTurn(entry({type:'thread',question:'who?',data:{links:['b'],reply:'Breaker'}}));
+  assert.deepEqual(answer.links,['b']);assert.equal(answer.reply,'Breaker');
+  assert.equal(notice(entry({type:'thread'})).thread,true);
+});
+
+const {optimizeTarget}=require('../dist/api/intent');
+const models=[{id:'a',name:'Breaker'},{id:'b',name:'Beacon'}];
+test('only single-target directives can auto-dispatch, no implied work from questions or negative requests',()=>{
+  for(const prompt of ['Optimize Breaker','Copper, please optimize Breaker.',
+    'Could you optimise Breaker?', 'Optimize Breaker, benchmark in Godot and recommend the best LOD setup.',
+    'Optimize Breaker and benchmark it','Hey Copper, can you optimize Breaker for me?',
+    'Please optimize the Breaker model, benchmark it in Godot, then recommend the best LOD setup.','Optimize Breaker and recommend the best LOD setup']){
+    assert.equal(optimizeTarget(prompt,models)?.id,'a',prompt);
+  }
+  for(const prompt of ['How do I optimize Breaker?', 'Should we optimize Breaker?', 'Do not optimize Breaker.',
+    'Optimize Breaker later','Optimize Breaker and Beacon','Optimize Breaker without benchmarking',
+    'Optimize Breaker only if it is free', 'Optimize Breaker and publish it', 'Optimize Breaker? No', 'Optimize Breakers',
+    'What does “optimize Breaker” mean?', 'Optimize Breaker for my friend', 'Optimize Breaker and overwrite it']){
+    assert.equal(optimizeTarget(prompt,models),undefined,prompt);
+  }
+  assert.equal(optimizeTarget('Optimize Breaker',models,'b'),undefined);
+  assert.equal(optimizeTarget('Optimize this model',models,'b')?.id,'b');
+  assert.equal(optimizeTarget('Optimize Breaker',[...models,{id:'c',name:'Breaker'}]),undefined);
+});
+test('thread retains the measured comparison and written recommendation even after leaving the project',()=>{
+  const job={phase:'done',fromThread:true,lod:{status:'done',provider:'codex',analysis:'Try auto at mid range.',recommendation:'Measured medians'}};
+  assert.match(threadTurn(entry(job)).reply,/Measured medians.*Try auto/s);
+  assert.equal(threadTurn(entry(job)).provider,'codex');
+  job.lod.status='running';
+  assert.equal(threadTurn(entry(job)).phase,'working');
+  assert.ok(!notice(entry(job)).approval);
+});
+
+test('project controller dispatches the exact asset once and honors Ask only, version and provider availability',async t=>{
+  const {LibraryController}=require('../dist/api/library');
+  const {providers}=require('../dist/api/providers');
+  const controller=Object.create(LibraryController.prototype);
+  const model={...models[0],kind:'model',version:'v2',path:'props/breaker.glb',uses:[]};
+  controller.project=()=>({assets:[model],name:'Demo'});
+  const jobs=[];
+  controller.copper={start:async(scope,request)=>{jobs.push({scope,request});return {id:'run'};}};
+  controller.thread=async()=>({turns:[]});
+  controller.benchmark=async()=>undefined;
+  controller.metered=async()=>({reply:'discussion'});
+  let online=true;
+  for(const provider of Object.values(providers))t.mock.method(provider,'available',async()=>online);
+  const send=extra=>controller.talk('project',{question:'Optimize Breaker',...extra});
+  assert.equal((await send({})).id,'run');
+  assert.deepEqual(jobs[0],{scope:{project:'project',asset:'a'},request:{prompt:'Optimize Breaker',version:'v2',slots:1,fromThread:true,optimization:true}});
+  assert.equal((await send({intent:'ask'})).reply,'discussion');
+  await assert.rejects(send({version:'v1'}),/changed/);
+  online=false;
+  await assert.rejects(send({}),/offline/);
+  assert.equal(jobs.length,1);
+});
+
+test('installation notifications link the review and separate installation from exports',()=>{
+  const job={phase:'done',fromThread:true,installation:{status:'pending',digest:'tag',plan:{evidence:'12 draws',files:['private']}}};
+  const pending=notice(entry(job));
+  assert.ok(pending.approval);
+  assert.match(threadTurn(entry(job)).reply,/12 draws/);
+  assert.ok(!JSON.stringify(threadTurn(entry(job))).includes('private'));
+  job.installation.status='approved';
+  assert.ok(notice(entry(job)).working);
+  job.installation.status='installed';
+  const applied=notice(entry(job));
+  assert.ok(!applied.approval && !applied.working);
+  assert.notEqual(pending.key,applied.key);
+  assert.match(applied.message,/Restart/);
+});

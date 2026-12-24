@@ -1,0 +1,75 @@
+import {Answer} from './answer';
+import {Component,input,output,signal,computed,ViewChild,ElementRef} from '@angular/core';
+import {Perform} from './perform';
+import {AddSound} from './add-sound';
+import type {Asset} from './findings';
+import type {Sound} from './audio-tools';
+import type {Viewer} from './art-tools';
+
+type Turn={question:string;reply:string};
+const prompts={
+  'Optimize':'What matters most here — frame time, memory or download size? Tell me the target device and how often this appears.',
+  'Add animation':'What should move, and how long should the motion last? You can record or import reference video. For guided tracking, start with a rig.',
+  'Add rigging':'Which parts should flex or pivot? A short video can help us plan bones and joints. New skeletons and skin weights require manual rigging.',
+  'Add sound':'What action should trigger the sound? Record a take, import a clip or describe the effect and its timing.',
+  'Discuss':'What would you like to know about this asset?'
+};
+export type Topic=keyof typeof prompts;
+
+@Component({selector:'gam-guide',imports:[Answer,Perform,AddSound],templateUrl:'./guide.html',styleUrl:'./guide.css'})
+export class Guide{
+  embedded=input(false);
+  evidence=input('');
+  private poll?:ReturnType<typeof setTimeout>;
+  project=input.required<string>();asset=input.required<Asset>();topic=input.required<Topic>();
+  viewer=input<Viewer|null>(null);draft=output<string>();dismiss=output<void>();
+  @ViewChild('sheet',{static:true}) sheet!:ElementRef<HTMLDialogElement>;
+  @ViewChild('log',{static:true}) log!:ElementRef<HTMLElement>;
+  provider=signal('openai');
+  text=signal('');busy=signal(true);error=signal('');enabled=signal(false);turns=signal<Turn[]>([]);
+  prompt=computed(()=>prompts[this.topic()]);
+  base=computed(()=>'/api/copper/library/'+this.project()+'/'+this.asset().id+'/conversation');
+  clips=signal<{url:string;name:string}[]>([]);
+  private controller=new AbortController();
+  ngAfterViewInit(){if(this.embedded())this.sheet.nativeElement.show();else this.sheet.nativeElement.showModal();
+    void this.load();}
+  async load(){
+    let pending=false;
+    if(this.evidence())this.text.set(this.evidence().slice(0,1000));
+    try{
+      const r=await fetch(this.base()+'/'+encodeURIComponent(this.topic()),{signal:this.controller.signal});
+      if(!r.ok)throw Error();
+      const state=await r.json();this.turns.set(state.turns);this.enabled.set(state.configured);this.provider.set(state.provider);
+      pending=!!state.pending;
+      if(pending&&!this.controller.signal.aborted)this.poll=setTimeout(()=>void this.load(),2400);
+      if(!state.configured)this.error.set(state.provider==='codex'?'Codex worker offline. No API fallback.':'Set up Copper’s API key to send a message.');
+    }catch{this.error.set('Conversation unavailable. Reopen the asset.');}
+    finally{this.busy.set(pending);this.bottom();}
+  }
+  bottom(){requestAnimationFrame(()=>{const el=this.log.nativeElement;el.scrollTop=el.scrollHeight;});}
+  append(note:string){this.text.set((this.text()+'\n'+note).trim().slice(0,1200));}
+  takes(items:Sound[]){
+    for(const s of items)if(s.file){
+      this.clips.update(c=>[...c,{name:s.title,url:URL.createObjectURL(s.file!)}]);
+      this.append('Local sound reference · '+s.duration?.toFixed(2)+' seconds · '+s.category);
+    }
+  }
+  async send(){
+    const question=this.text().trim(),a=this.asset();
+    if(this.busy()||!this.enabled()||!question)return;
+    this.busy.set(true);this.error.set('');
+    try{
+      const r=await fetch(this.base(),{method:'POST',headers:{'Content-Type':'application/json','X-Copper-Action':'studio'},
+        body:JSON.stringify({question,topic:this.topic(),version:String(a.version??a.mtime)}),signal:AbortSignal.timeout(240000)});
+      const result=await r.json();
+      if(!r.ok)throw Error(result.message||'Message failed.');
+      this.turns.update(t=>[...t,{question,reply:result.reply}]);this.text.set('');this.bottom();
+    }catch(e){this.error.set(e instanceof Error?e.message:'Message failed.');}
+    finally{this.busy.set(false);}
+  }
+  brief(){
+    const last=this.turns().at(-1);
+    this.draft.emit([this.topic()+' · '+this.asset().name,this.text(),last?.question,last?.reply].filter(Boolean).join('\n').slice(0,1600));
+  }
+  ngOnDestroy(){clearTimeout(this.poll);this.controller.abort();for(const c of this.clips())URL.revokeObjectURL(c.url);}
+}

@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "cli": {
+    "analytics": false
+  },
+  "projects": {
+    "workspace": {
+      "projectType": "application",
+      "root": "",
+      "sourceRoot": "ui",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "ui/main.ts",
+            "tsConfig": "ui/tsconfig.json",
+            "outputPath": "dist/web",
+            "index": "ui/index.html",
+            "styles": [
+              "ui/style.css"
+            ],
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "ui/public",
+                "output": "/"
+              }
+            ],
+            "outputHashing": "all",
+            "optimization": {"scripts":true,"styles":{"minify":true,"inlineCritical":false},"fonts":false},
+            "sourceMap": false,
+            "extractLicenses": true
+          }
+        }
+      }
+    }
+  }
+}
