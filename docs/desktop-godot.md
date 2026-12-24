@@ -1,6 +1,6 @@
 # Native Godot frame time
 
-Use **Run benchmark** in the Godot card with Godot 4.7 and ARM64 Python 3.11+ installed on an Apple silicon Mac.
+Use **Local → App settings → Performance → Run benchmark** in the Godot card with Godot 4.7 and ARM64 Python 3.11+ installed on an Apple silicon Mac.
 
 A temporary project uses [Copper's selector](../workers/godot/lod.gd) to switch among three generated orange spheres. No game project, imported asset, API key or account is needed. Each case uses the same perspective camera, one directional light, no shadows, 4× MSAA and a 1280 × 720 offscreen viewport. The native launch requests a separate hidden background instance. Godot uses the OpenGL compatibility renderer with VSync disabled. The test requires an Apple GPU.
 

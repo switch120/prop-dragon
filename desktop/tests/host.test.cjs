@@ -31,3 +31,24 @@ test('Reject incomplete, mismatched or nonpositive timing data',()=>{
   for(const bad of [{tool:'Blender'},{runs:2},{unit:'s'},{results:[]},{results:[row,{...row,median:0}]},
       {results:[row,{...row,samples:[1,0,2]}]}]) assert.throws(()=>read({...report,...bad}));
 });
+
+test('desktop actions are bound to exact pages, service state and allowed arguments',()=>{
+  const {permits}=require('../host.cjs');
+  const boot='file:///app/index.html',studio='http://127.0.0.1:19150/';
+  const allow=(page,action,arg,online=true)=>permits(page,boot,studio,online,action,arg);
+  assert.ok(allow(boot,'start',undefined,false));
+  assert.ok(!allow(boot,'render'));
+  assert.ok(!allow(studio,'start'));
+  for(const action of ['status','render','export','stop','add']){
+    assert.ok(allow(studio,action));
+    assert.ok(!allow(studio,action,'/private/file'));
+    assert.ok(!allow(studio+'api/',action));
+    assert.ok(!allow('https://example.org/',action));
+  }
+  assert.ok(allow(studio,'compare','Blender') && allow(studio,'compare','Godot'));
+  assert.ok(!allow(studio,'compare','../other'));
+  assert.ok(!allow(studio,'compare','Blender',false));
+  assert.ok(!allow(studio,'add',undefined,false));
+  assert.ok(!allow(studio,'recover'));
+  assert.ok(allow(studio,'recover',undefined,false));
+});

@@ -4,9 +4,11 @@ A local desktop studio for Godot projects. The game folders stay read-only while
 
 ## Start Prop Dragon Desktop
 
-On an Apple silicon Mac with Blender 5.2 and Godot 4.7 in Applications, [build the Electron app](docs/desktop.md). The bundle includes the studio, API, PostgreSQL 18 and the Workshop visual examples. Launch **Prop Dragon → Start studio**. You can explore Workshop without a provider account.
+On an Apple silicon Mac with Blender 5.2 and Godot 4.7 in Applications, [build the Electron app](docs/desktop.md). The bundle includes the studio, API, PostgreSQL 18 and the Workshop visual examples. Launch **Prop Dragon** to open Studio directly. The left toolbar switches between Assets, Copper, Sound, Checks and Metrics. Workshop works without a Prop Dragon or provider account.
 
-Choose **Add project** to register a local Godot folder. Desktop refreshes active projects and pinned games. Use **Stop service** before changing registrations from the command line. Run these commands from the source directory or the installed app’s [studio folder](docs/desktop.md). Substitute the ID from the first command.
+Use **Local → App settings** at the bottom left or press **⌘,** to change startup and toolbar preferences. Choose **Performance** there to run the native benchmarks or export results. Use **Checks** for findings about assets in the current project.
+
+Choose **Add project** to register a local Godot folder. Desktop refreshes active projects and pinned games. Use **App settings → General → Stop studio** before changing registrations from the command line. Run these commands from the source directory or the installed app’s [studio folder](docs/desktop.md). Substitute the ID from the first command.
 
 ```sh
 ./gam list
@@ -19,8 +21,8 @@ Forgetting a folder leaves game files intact. See the [full optimization and LOD
 
 ## Try the studio tools
 
-- **[Assets and Performance](docs/library.md)** provide searchable tags, map flight and project checks. Automatic cloud labeling is off. Existing labels and local tags remain available.
-- **Copper** in the library opens the ongoing conversation for this project. Type a direct request such as “Optimize Breaker”. When the send button reads **Optimize Breaker**, Enter starts a metered review, a Godot benchmark and an LOD recommendation. Use **Ask only** for advice without a model job. For custom instructions choose the file and use **Start edit** or **Start optimization**. The project thread links to the model and its review. Chat shares recent messages and a limited catalog selection with the configured discussion provider.
+- **[Assets and Checks](docs/library.md)** provide searchable tags, map flight and project checks. Automatic cloud labeling is off. Existing labels and local tags remain available.
+- **Copper** in the left toolbar opens the ongoing conversation for this project. Type a direct request such as “Optimize Breaker”. When the send button reads **Optimize Breaker**, Enter starts a metered review, a Godot benchmark and an LOD recommendation. Use **Ask only** for advice without a model job. For custom instructions choose the file and use **Start edit** or **Start optimization**. The project thread links to the model and its review. Chat shares recent messages and a limited catalog selection with the configured discussion provider.
 - In the inspector, **Copper** opens model topics. **Expand** gives the conversation the whole workspace. **Show model** restores the preview. **Blender review** holds the candidates. Click any render for native pixels, fit or 2×. **Compare** opens the split view for a reduction. The bell lists the latest 80 conversations and review runs across registered projects. Read markers are local to this browser.
 - **Ask Copper** starts a discussion for this asset. Choose **Optimize** in the dropdown to discuss performance or compare three lower-poly versions of a static mesh. Copper offers a [Godot LOD benchmark](docs/lod.md) for a complete passing set. Use **Edit in Blender** to add a part, reshape a mesh, bind a new attachment to a joint or adjust a finish, scale or clip speed. [Copper](docs/copper.md) renders and reviews up to three drafts and offers passing candidates for export approval. For this optional feature, [set up and rotate a dedicated OpenAI key](docs/key-rotation.md).
 - **[Provider routing](docs/providers.md)** configures reasoning by task, an optional isolated Codex worker and three independent review roles.

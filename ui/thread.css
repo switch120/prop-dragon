@@ -2,7 +2,8 @@
 .barline,.links,.by{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .barline{background:var(--surface);padding:16px 26px;border-bottom:1px solid var(--line)}
 .scroll{padding:25px var(--gutter)}
-.welcome{margin:clamp(12px,10vh,150px) auto 0;text-align:center}
+.scroll:has(.welcome){display:grid;align-items:safe center;padding-block:12px}
+.welcome{margin:0 auto;text-align:center}
 .welcome h1{font-size:26px;letter-spacing:-.7px;margin:9px 0}
 .welcome p{color:var(--muted)}
 .welcome .links{justify-content:center;margin:24px 0}
@@ -20,3 +21,9 @@ textarea{width:100%;background:none;border:0;outline:0;color:inherit;font:inheri
 button:disabled{opacity:.5;cursor:default}
 small{display:block;color:var(--muted);font-size:12px;font-weight:450}
 [role=alert]{color:#ff9883}
+@media(max-height:770px){
+  .welcome img{width:48px;height:48px}
+  .welcome h1{font-size:22px}
+  .welcome .links{margin:14px 0}
+  .barline{padding:10px 20px}
+}

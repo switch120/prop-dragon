@@ -1,5 +1,5 @@
 <div class="desk scroll">
-  <div class="top"><div><h1>Performance</h1><p>Copper checks {{assets().length}} assets as the catalog changes. Findings are leads for review. Dynamic references can be missed.</p></div>
+  <div class="top"><div><h1>Project checks</h1><p>Copper checks {{assets().length}} assets as the catalog changes. Findings are leads for review. Dynamic references can be missed.</p></div>
     <button class="toggle" (click)="done.set(!done());priority.set('')">{{done()?'Show open':'Reviewed'}} · {{done()?open().length:all().length-open().length}}</button>
   </div>
   <div class="totals">

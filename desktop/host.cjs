@@ -3,12 +3,21 @@ const {execFile} = require('node:child_process');
 const {promisify} = require('node:util');
 const {stat, access} = require('node:fs/promises');
 const {constants} = require('node:fs');
-const path = require('node:path');
 
 const execute = promisify(execFile);
 function environment(home,tmp) {
   return {HOME:home,TMPDIR:tmp,LANG:'en_US.UTF-8',
     PATH:'/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin'};
+}
+
+// Only the top-level startup document can switch into Studio. The app never
+// accepts paths, shell commands or general IPC channels from the web client.
+function permits(page,boot,studio,online,action,arg) {
+  if(action==='compare')return page===studio && online && ['Blender','Godot'].includes(arg);
+  if(arg!==undefined)return false;
+  if(page===boot)return action==='start';
+  return page===studio && (action==='status' || (online ?
+    ['render','export','add','stop'].includes(action) : action==='recover'));
 }
 
 function completed(previous, items) {
@@ -69,4 +78,4 @@ function host(root, home, tmp) {
     }
   };
 }
-module.exports = {host, environment, completed, parseReport};
+module.exports = {host, environment, completed, parseReport, permits};

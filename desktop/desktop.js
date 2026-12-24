@@ -1,98 +1,16 @@
 'use strict';
-const byId = id=>document.getElementById(id);
-const setText = (id,text)=>{byId(id).textContent=text;};
-const api = window.dragon;
-let working = false;
-
-function status(text, error=false) {
-  byId('activity').hidden = !text;
-  byId('activity').classList.toggle('error',error);
-  setText('activity',text);
+const message=document.querySelector('p');
+const start=document.querySelector('button');
+function stopped(text){
+  message.textContent=text;
+  start.hidden=false;
+  start.focus();
 }
-api.progress(text=>status(text));
-function element(tag,text,cls) {
-  const el = document.createElement(tag);
-  el.textContent = text;
-  if (cls) el.className = cls;
-  return el;
-}
-function comparison(tool,state) {
-  const card = byId(tool);
-  const name = tool.toLowerCase();
-  const ready = state[name] && state.python;
-  const badge = card.querySelector('.pill');
-  badge.textContent = state[name]?'● Installed':'Missing native app';
-  badge.classList.toggle('yes',state[name]);
-  const report = state.reports[tool];
-  const results = card.querySelector('.results');
-  results.replaceChildren();
-  if (report) {
-    const values = report.results.map(r=>r.median);
-    const best = Math.min(...values);
-    const winner=report.results.find(row=>row.median===best);
-    results.append(element('b',best.toFixed(3)+' '+report.unit+(tool==='Godot'?' / frame':' · '+winner.backend)));
-    if (report.metalSkipped) results.append(element('span','Metal did not finish. Showing verified CPU runs.'));
-    for (const [index,row] of report.results.entries()) {
-      const line = element('div','',index?'row':'row baseline');
-      const bar = document.createElement('meter');
-      bar.max = Math.max(...values);bar.value = row.median;
-      line.append(element('span',row.backend),bar,element('span',row.median.toFixed(3)+' '+report.unit));
-      results.append(line);
-    }
-    card.querySelector('.time').textContent = report.runs+' runs · '+new Date(report.measuredAt).toLocaleDateString();
-  } else {
-    results.textContent = !state[name] ? 'Install '+tool+' in Applications to compare.' :
-      !ready ? 'Python 3.11 or later is required for this test.' :
-      tool==='Blender' ? 'Measure import, two previews and validation. The first Metal run may take several minutes.' :
-      'Measure frame time on the Mac GPU, without opening a game.';
-    card.querySelector('.time').textContent = 'No runs yet';
-  }
-  const button = card.querySelector('button');
-  button.disabled = !ready;
-  button.textContent = report?'Run again':'Run benchmark';
-}
-
-async function refresh() {
-  const {value:s,error} = await api.status();
-  if (error) {status(error,true);byId('refresh').disabled=false;return;}
-  setText('status',s.native?'Native studio online':'Native studio');
-  document.querySelector('.kicker').classList.toggle('live',s.native);
-  setText('summary',!s.blender||!s.godot?'Install Blender and Godot in Applications for native Copper reviews.':
-    'Copper uses Blender on the Mac CPU and Godot on the Apple GPU. Your projects stay read-only during reviews.');
-  setText('studio',s.native?'Open studio ↗':'Start studio');
-  byId('studio').disabled = false;
-  for(const id of ['add','stop']){
-    byId(id).hidden=!s.native;
-    byId(id).disabled=false;
-  }
-  byId('render').disabled = !(s.python && s.blender);
-  byId('save').disabled = !Object.keys(s.reports).length;
-  byId('refresh').disabled = false;
-  comparison('Blender',s);
-  comparison('Godot',s);
-}
-
-async function task(message,fn) {
-  if (working) return;
-  working = true;
-  document.querySelectorAll('button').forEach(b=>b.disabled=true);
-  status(message);
-  try {
-    const data = fn ? await fn() : {};
-    if (data.error) status(data.error,true);
-    else if (data.value?.triangles) status('Saved '+data.value.triangles.toLocaleString()+' triangles in '+data.value.seconds+' s. See the new folder in Finder.');
-    else status('');
-  } finally {
-    await refresh();
-    working = false;
-  }
-}
-byId('refresh').onclick = ()=>task('Checking services…');
-byId('studio').onclick = ()=>task('Starting the native studio…',api.start);
-byId('add').onclick = ()=>task('Preparing the project…',api.add);
-byId('stop').onclick = ()=>task('Stopping the Desktop service…',api.stop);
-byId('render').onclick = ()=>task('Preparing the Blender previews…',api.render);
-byId('save').onclick = ()=>task('Exporting measurements…',api.save);
-for (const tool of ['Blender','Godot']) byId(tool).querySelector('button').onclick =
-  ()=>task('Starting '+tool+'…',()=>api.compare(tool));
-task('');
+// Reloading an intentionally stopped window must leave a way to resume.
+window.startup.message(stopped);
+if(performance.getEntriesByType('navigation')[0]?.type==='reload')stopped('Open your local studio.');
+start.addEventListener('click',()=>{
+  start.hidden=true;
+  message.textContent='Opening your local studio…';
+  void window.startup.start();
+});

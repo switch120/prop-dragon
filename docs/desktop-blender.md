@@ -1,6 +1,6 @@
 # Native Blender preview benchmark
 
-Choose **Run benchmark** in the Blender card on an Apple silicon Mac. The app uses the packaged Beacon GLB, native Blender and ARM64 Python 3.11+. It measures two 320 × 320 Cycles previews at four samples with two CPU threads. The first CPU render provides the reference. After warmup, three trials compare CPU with Metal when available. If the Metal process stops unexpectedly the report flags the omission and keeps the CPU result.
+Choose **Local → App settings → Performance → Run benchmark** in the Blender card on an Apple silicon Mac. The app uses the packaged Beacon GLB, native Blender and ARM64 Python 3.11+. It measures two 320 × 320 Cycles previews at four samples with two CPU threads. The first CPU render provides the reference. After warmup, three trials compare CPU with Metal when available. If the Metal process stops unexpectedly the report flags the omission and keeps the CPU result.
 
 Every job starts a new background Blender process. Native processes share a
 temporary home directory for this comparison only. System driver caches can

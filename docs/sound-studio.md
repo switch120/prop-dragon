@@ -1,6 +1,6 @@
 # Sound Studio
 
-Choose **Sound Studio** in the top bar, or open a sound under **Assets** and choose **Find alternatives in Sound Studio**. The selected project cue appears in A. Pick a candidate for B. The browser plays one preview at a time. The game and original recordings stay untouched.
+Choose **Sound** in the left toolbar, or open a sound under **Assets** and choose **Find alternatives in Sound Studio**. The selected project cue appears in A. Pick a candidate for B. The browser plays one preview at a time. The game and original recordings stay untouched.
 
 ## Make a private take
 

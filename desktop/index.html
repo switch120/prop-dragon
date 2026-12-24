@@ -4,52 +4,16 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Prop Dragon Desktop</title>
+<title>Prop Dragon</title>
 <link rel="stylesheet" href="style.css">
 <script defer src="desktop.js"></script>
 </head>
 <body>
-<header>
-  <div class="brand"><img src="dragon.svg" alt="" width="34">Prop Dragon <span>Desktop</span></div>
-  <button class="quiet" id="refresh" title="Refresh local services" aria-label="Refresh local services">
-    <svg viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6"/></svg>Refresh
-  </button>
-</header>
 <main>
-  <div class="hero">
-    <div class="art"></div>
-    <div class="kicker"><i id="lamp"></i><span id="status">Checking services…</span></div>
-    <h1>Local workspace</h1>
-    <p id="summary">Checking Blender and Godot on this Mac.</p>
-    <div class="actions">
-      <button id="studio" class="primary" disabled>Open studio</button>
-      <button id="add" hidden>+ Add project</button>
-      <button id="stop" class="quiet" hidden>Stop service</button>
-    </div>
-  </div>
-  <div id="activity" role="status" aria-live="polite" hidden></div>
-  <section class="native">
-    <div><h2>Native render</h2><p>Create two previews and a Blender file from a trusted GLB. The original stays intact.</p></div>
-    <button id="render" disabled>Choose GLB…</button>
-  </section>
-  <div class="row">
-    <div><h2>Performance lab</h2><p>Measure Cycles previews and Godot frame times on this Mac. Lower times are better.</p></div>
-    <button id="save" class="quiet" disabled>Export JSON ↓</button>
-  </div>
-  <div class="bench">
-    <article id="Blender">
-      <div class="row"><h3>Blender</h3><span class="pill"></span></div>
-      <p>Cycles · Beacon front and side</p>
-      <div class="results"></div>
-      <div class="row foot"><span class="time"></span><button disabled>Run benchmark</button></div>
-    </article>
-    <article id="Godot">
-      <div class="row"><h3>Godot</h3><span class="pill"></span></div>
-      <p>1280 × 720 · Three levels of detail</p>
-      <div class="results"></div>
-      <div class="row foot"><span class="time"></span><button disabled>Run benchmark</button></div>
-    </article>
-  </div>
+  <img src="dragon.svg" width="68" height="68" alt="">
+  <h1>Prop Dragon</h1>
+  <p role="status">Opening your local studio…</p>
+  <button hidden>Start studio</button>
 </main>
 </body>
 </html>

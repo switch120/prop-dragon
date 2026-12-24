@@ -15,7 +15,7 @@ Local tags describe files and direct references. Desktop disables automatic clou
 
 **Open in Blender review** carries the brief into the [candidate workflow](copper.md) for editing before submission. It supports adding child joints and rigid attachments to an existing rig. Planning a new rig, skinning, simplification or new motion in chat does not execute those operations. Use [Perform](perform.md) for guided motion on a rigged model.
 
-## Performance
+## Project checks
 
 The project console runs local checks on the current catalog. It groups findings by priority and check, then sorts by the number of occurrences and source size. Select an asset to inspect it or send its finding to Copper for discussion. Change the priority or mark the finding reviewed. These preferences are saved in this browser per project. Changed evidence or a replacement file reopens the finding. Workshop fixtures are excluded.
 
