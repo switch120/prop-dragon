@@ -1,7 +1,6 @@
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { DatePipe, DecimalPipe, TitleCasePipe } from '@angular/common';
 import { Icon } from './icon';
-import { PlanSimulator } from './metrics-plan';
 import type { MetricsReport, Stage, Summary, Totals } from './metrics-data';
 
 const today=()=>new Date().toISOString().slice(0,7);
@@ -12,7 +11,7 @@ type Tab='Tasks'|'Projects'|'Assets'|'Models'|'Providers'|'Stages';
 type Plot='Cost'|'Tokens'|'Time';
 type Bucket={title:string;note?:string;project?:string;values:Totals;stats?:Summary};
 
-@Component({selector:'gam-metrics',imports:[Icon,DatePipe,DecimalPipe,TitleCasePipe,PlanSimulator],templateUrl:'./metrics.html',styleUrl:'./metrics.css'})
+@Component({selector:'gam-metrics',imports:[Icon,DatePipe,DecimalPipe,TitleCasePipe],templateUrl:'./metrics.html',styleUrl:'./metrics.css'})
 export class MetricsPanel {
   scope=input.required<string>();
   label=input.required<string>();

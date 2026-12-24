@@ -1,9 +1,23 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {service}=require('../native.cjs');
+const {service,bindProfile}=require('../native.cjs');
 const {mkdtempSync,realpathSync,writeFileSync,symlinkSync,readFileSync,mkdirSync,rmSync}=require('node:fs');
 const {tmpdir}=require('node:os');
 const {join}=require('node:path');
+test('existing local data needs consent and stays tied to a single immutable identity',async t=>{
+ const root=realpathSync(mkdtempSync(join(tmpdir(),'studio-member-')));
+ t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const owner='a29438de-2b38-45b2-97ee-b95a9326ae74',other='b29438de-2b38-45b2-97ee-b95a9326ae74';
+ const registry=join(root,'projects.json');
+ writeFileSync(registry,'{}');
+ assert.equal(await bindProfile(root,owner,()=>false),false);
+ assert.equal(await bindProfile(root,owner,()=>true),true);
+ assert.equal(await bindProfile(root,other,()=>true),false);
+ assert.equal(await bindProfile(root,owner,()=>assert.fail()),true);
+ assert.equal(readFileSync(registry,'utf8'),'{}');
+ assert.equal(await bindProfile(join(root,'new'),other,()=>assert.fail()),true);
+ await assert.rejects(bindProfile(root,'',()=>true));
+});
 test('native registration requires a real project outside the app and profile',async t=>{
  const root=realpathSync(mkdtempSync(join(tmpdir(),'native test ')));
  t.after(()=>rmSync(root,{recursive:true,force:true}));

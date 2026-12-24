@@ -33,4 +33,4 @@ The [Copper](copper.md) composer estimates one planning call plus one review per
 
 The month-end forecast extends the average daily tracked spend since the first charge, including idle days and today. The installation projection adds unattributed spend once. Confidence reflects the number of days with spend. Fewer than four gives low confidence, four through thirteen gives medium, and fourteen or more gives high. A month without tracked charges has no projection.
 
-**Plan simulator** compares enforcing an included processing allowance with covering all demand for one hypothetical account. Choose measured usage, the forecast or custom inputs. Adjust price, fees, hosting, demand and optional worker costs. Forecast worker hours scale with predicted API cost. The simulation assumes equal local and hosted worker speed and lets you add startup and idle overhead. It excludes holds and unattributed spend. Changing assumptions leaves billing, job placement and allowances unchanged.
+For native Blender and Godot benchmarks, open **App settings → Performance** (⇧⌘D). You can export the benchmark results as JSON. See the [desktop guide](desktop.md#workspace-and-settings).

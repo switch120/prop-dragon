@@ -16,7 +16,8 @@ try {
   await mkdir(client);
   const {devDependencies,...manifest} = info;
   await writeFile(join(client,'package.json'),JSON.stringify(manifest));
-  for (const file of ['index.html','style.css','desktop.js','preload.cjs','main.cjs','host.cjs','native.cjs','dragon.svg'])
+  for (const file of ['index.html','style.css','desktop.js','preload.cjs','main.cjs','host.cjs','native.cjs',
+    'auth.cjs','browser-login.cjs','session-store.cjs','identity.json','dragon.svg'])
     await copyFile(join(here,file),join(client,file));
   // Include only fixed production entry points. No local profile or development tree.
   const files=['gam','package.json','package-lock.json','scripts/lod-bridge.cjs','scripts/lod_host.py','scripts/rotate-key.py',

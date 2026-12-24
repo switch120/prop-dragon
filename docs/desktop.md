@@ -1,10 +1,10 @@
 # Prop Dragon Desktop for Apple silicon
 
-Opening Prop Dragon starts the local service and goes straight into Studio in one window. The app bundles the web client, API, PostgreSQL 18 and two Workshop visuals. It runs the installed Apple silicon editions of Blender 5.2 and Godot 4.7 from Applications. Blender uses Cycles CPU for paired previews. Godot uses the Apple GPU for LOD tests. The optional visual review, planning and advice providers still need a network connection and account.
+Choose **Sign in with Google** and complete sign-in through your default browser. The confirmation page tells you when you can close the tab. Prop Dragon returns to the foreground. The local service starts only after verification of an active membership. The app bundles the web client, API, PostgreSQL 18 and two Workshop visuals. It runs the installed Apple silicon editions of Blender 5.2 and Godot 4.7 from Applications. Blender uses Cycles CPU for paired previews. Godot uses the Apple GPU for LOD tests. The optional visual review, planning and advice providers still need a network connection and account.
 
 ## Build and launch
 
-Use Node.js 22.22.3, npm, Git, Xcode Command Line Tools and a graphical macOS session with the two native applications installed. Building creates the Beacon and radio examples using those applications. From the repository root run
+Use Node.js 22.22.3, npm, Git, Xcode Command Line Tools and a graphical macOS session with the two native applications installed. Building creates the Beacon and radio examples using those applications. Configure the [Cognito provider](../infra/identity/README.md) and [membership service](../infra/members/README.md) first. Copy `desktop/identity.example.json` to `desktop/identity.json` and supply the four public values for your deployment. The local file stays out of Git. From the repository root run
 
 ```sh
 npm ci
@@ -21,13 +21,19 @@ Move the app to Applications for persistent use. This local build is ad hoc sign
 
 Switch between **Assets**, **Copper**, **Sound**, **Checks** and **Metrics** on the left. The project menu and **+** button at the top change or register projects. **Render GLB** opens a native file picker for a standalone Blender render.
 
-Use the **Local** profile button in the bottom left and choose **App settings** (⌘,). Opening settings preserves the current workspace and draft. General lets you reopen the previous project or start with Workshop and switch to a compact icon toolbar. Save unsaved takes before **Stop studio**. Starting again uses the same window. Closing the window hides it. Reopen it from the Dock or quit the app to shut down the service.
+Use the account menu in the bottom left and choose **App settings** (⌘,). Opening settings preserves the current workspace and draft. General lets you reopen the previous project or start with Workshop and switch to a compact icon toolbar. Save unsaved takes before **Stop studio** or **Sign out**. Both stop the service and require a new login. Closing the window hides it and leaves the session active. Reopen it from the Dock. Quitting preserves your sign-in if you chose to stay signed in.
 
 **Performance** (⇧⌘D) runs native sample benchmarks and exports the results as JSON. You can close settings while a benchmark runs. The **Local tools** indicator is a shortcut to this tab. Project-specific findings remain in **Checks**.
 
 ## Local profile
 
-Prop Dragon uses one local profile per macOS user. No Prop Dragon login is required. Display preferences are saved in the local Studio session separately from provider credentials. The Codex login and OpenAI key do not create a Prop Dragon account. OAuth, cloud sync, storage connections and online asset libraries are future work.
+Prop Dragon uses one local profile per macOS user. On upgrade, check the account in the **Link studio** prompt before linking an existing catalog. The native profile stores the immutable membership ID in `member-id`. Only that identity can reopen the profile in the app. Use separate macOS accounts for different creators. Sign-in does not encrypt files or restrict the local operating system owner. Back up the profile before an upgrade. Keep the owner marker with the data.
+
+The desktop app requires an internet connection on launch. It checks membership every minute while running. A suspension locks Studio on the next successful check. If connectivity fails, access lasts at most until the current 15-minute token expires. Save work regularly. With **Stay signed in on this Mac** on, Electron uses macOS Keychain through asynchronous safe storage to encrypt a Cognito refresh credential under the application's private `studio` directory. Quit and relaunch use the saved credential for up to the remaining 30-day grant lifetime. Each launch obtains a fresh ID token, verifies its identity and checks membership before opening the local profile. On a shared Mac use separate macOS accounts and turn this setting off. If Keychain is unavailable, uncheck it to sign in for one session. A signed-in Google browser session may still let you authenticate quickly. Explicit sign-out removes the saved credential and attempts refresh-token revocation. Google may remain signed in to your browser.
+
+**Account** lets you save a display name, optional studio name and desktop review notification preference to your membership. Leave the display name blank to show the verified email. Updates never change your Google identity or transfer a catalog. You can separately opt in to product news and offers or withdraw that choice. New signups begin on Community with email offers off. The account service stores identity, contact, membership, consent and activity data. Sign-in sends no game files, recordings or provider keys. Contact support@aethercode.com for help.
+
+**Members** is available only to global administrators. It supports per-page email filtering, plan changes and suspension or restoration of ordinary members. Plan labels do not charge cards or grant credits. The first admin requires a separate [verified operator action](../infra/members/README.md). The desktop package uses the public identifiers in `desktop/identity.json` with [Google and Cognito](../infra/identity/README.md). The pilot is in testing. Google’s [basic sign-in exception](https://support.google.com/cloud/answer/15549945) permits authentication outside its tester list. Use a server-side invitation check if access must be limited to named testers. Before public launch switch Google's public support address to support@aethercode.com, publish the privacy notice and verify the production return to the app.
 
 ## Native storage and providers
 

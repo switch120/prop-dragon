@@ -1,7 +1,15 @@
 import {computed, DestroyRef, inject, Injectable, signal} from '@angular/core';
 
 export type Tool = 'Blender'|'Godot';
-export type Page = 'General'|'Performance';
+export type Page = 'General'|'Performance'|'Account'|'Members';
+export const plans=['Community','Creator','Workshop','Studio'] as const;
+export type Profile = {displayName:string;studioName:string;notifyReviews:boolean};
+export type Member = Partial<Profile> & {
+  id:string;email:string;role:'member'|'global-admin';plan:typeof plans[number];
+  status:'active'|'suspended';marketingOptIn:boolean;marketingUpdatedAt:string|null;
+  createdAt:string;lastSeenAt:string;
+};
+export type MemberChange={id:string;plan:Member['plan']}|{id:string;status:Member['status']};
 export type Report = {
   tool:Tool; measuredAt:string; unit:string; runs:number; metalSkipped?:boolean;
   results:{backend:string;median:number;samples:number[];adapter?:string;gpu?:string}[];
@@ -12,6 +20,14 @@ type Status = {
 };
 type Reply<T> = Promise<{value?:T; error?:string}>;
 interface DesktopBridge {
+  member():Reply<Member>;
+  saveProfile(profile:Profile):Reply<Member>;
+  remembered():Reply<boolean>;
+  remember(enabled:boolean):Reply<boolean>;
+  consent(enabled:boolean):Reply<Member>;
+  members(cursor?:string):Reply<{members:Member[];cursor:string|null}>;
+  manage(change:MemberChange):Reply<Member>;
+  signOut():Reply<boolean>;
   status():Reply<Status>;
   add():Reply<boolean>;
   stop():Reply<void>;
@@ -48,6 +64,17 @@ export class Preferences {
 @Injectable({providedIn:'root'})
 export class Desktop {
   readonly api=window.dragon;
+  readonly hasAccount=typeof this.api?.member==='function';
+  member=signal<Member|null>(null);
+  accountName=computed(()=>this.member()?.displayName||this.member()?.email||'');
+  initial=computed(()=>Array.from(this.accountName())[0]?.toUpperCase());
+  admin=computed(()=>this.member()?.role==='global-admin' && this.member()?.status==='active');
+  accountBusy=signal(false);
+  accountError=signal('');
+  remembered=signal<boolean|null>(null);
+  deviceBusy=signal(false);
+  deviceError=signal('');
+  canSignOut=computed(()=>!this.accountBusy()&&!this.deviceBusy()&&!this.busy());
   readonly tools:Tool[]=['Blender','Godot'];
   state=signal<Status|null>(null);
   busy=signal('');
@@ -63,7 +90,66 @@ export class Desktop {
       destroy.onDestroy(this.api.progress(text=>this.message.set(text)));
       destroy.onDestroy(()=>clearTimeout(this.timer));
       void this.refresh();
+      void this.refreshMember();
     }
+  }
+  refreshMember(){
+    return this.requestMember(api=>api.member(),'Could not load your account.',true);
+  }
+  saveProfile(profile:Profile){
+    return this.requestMember(async api=>{
+      const reply=await api.saveProfile(profile);
+      const saved=reply.value;
+      if(saved&&(saved.displayName!==profile.displayName||saved.studioName!==profile.studioName||
+          saved.notifyReviews!==profile.notifyReviews)){
+        return {error:'Could not confirm your changes. Refresh your account and try again.'};
+      }
+      return reply;
+    },'Could not save your profile.');
+  }
+  setConsent(enabled:boolean){
+    return this.requestMember(api=>api.consent(enabled),'Could not save your email preference.');
+  }
+  private async requestMember(request:(api:DesktopBridge)=>Reply<Member>,fallback:string,refresh=false){
+    const api=this.api;
+    if(!this.hasAccount||!api||this.accountBusy())return false;
+    this.accountBusy.set(true);
+    this.accountError.set('');
+    try {
+      const {value,error}=await request(api);
+      if(value&&(!this.member()||this.member()?.id===value.id))this.member.set(value);
+      else this.accountError.set(error||fallback);
+    }catch{this.accountError.set(fallback);}
+    finally{
+      if(refresh&&this.accountError())this.member.set(null);
+      this.accountBusy.set(false);
+    }
+    return !this.accountError();
+  }
+  async syncDevice(enabled?:boolean){
+    const api=this.api;
+    if(!api||this.deviceBusy())return;
+    this.deviceBusy.set(true);
+    this.deviceError.set('');
+    const fallback=enabled===undefined?'Could not check this Mac’s sign-in setting.':'Could not change this Mac’s sign-in setting.';
+    try{
+      const {value,error}=await (enabled===undefined?api.remembered():api.remember(enabled));
+      if(typeof value==='boolean')this.remembered.set(value);
+      else this.deviceError.set(error||fallback);
+    }catch{this.deviceError.set(fallback);}
+    finally{
+      if(enabled===undefined&&this.deviceError())this.remembered.set(null);
+      this.deviceBusy.set(false);
+    }
+  }
+  async signOut(){
+    if(!this.api||!this.canSignOut())return;
+    this.accountBusy.set(true);
+    try{
+      const {error}=await this.api.signOut();
+      if(error)this.notice(error,true);
+    }catch{this.notice('Could not sign out. Please try again.',true);}
+    finally{this.accountBusy.set(false);}
   }
   ready(tool:Tool){
     const s=this.state();

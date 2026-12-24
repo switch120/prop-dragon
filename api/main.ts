@@ -86,7 +86,7 @@ class Api {
 @Module({controllers:[Api,LibraryController,CopperController,MetricsController],providers:[Catalog,Copper]})
 class AppModule {}
 
-async function bootstrap() {
+export async function bootstrap(onShutdownReady?: () => void) {
   if(!desktop||!process.env.PD_SESSION||!process.env.PD_PORT)throw Error('Start the native studio from Desktop');
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {bodyParser:false});
   app.disable('x-powered-by');
@@ -111,8 +111,11 @@ async function bootstrap() {
   });
   app.useBodyParser('json',{limit:'8kb'});
   app.useStaticAssets(join(__dirname,'../web/browser'),{dotfiles:'deny'});
-  app.enableShutdownHooks();
+  // The desktop child stops its private PostgreSQL server on process exit.
+  // Re-raising the signal after Nest drains skips Node's exit listeners.
+  app.enableShutdownHooks([], {useProcessExit:true});
+  onShutdownReady?.();
   await app.listen(Number(process.env.PD_PORT),'127.0.0.1');
-  process.send?.('ready');
+  if(process.connected)process.send?.('ready');
 }
-void bootstrap();
+if(require.main===module)void bootstrap();

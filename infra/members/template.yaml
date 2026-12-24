@@ -1,0 +1,345 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Prop Dragon member directory for one Cognito social client
+Parameters:
+  UserPoolId:
+    Type: String
+    AllowedPattern: '[a-z0-9-]+_[a-zA-Z0-9]+'
+  ClientId:
+    Type: String
+    AllowedPattern: '[a-zA-Z0-9]+'
+Resources:
+  Directory:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+  MemberApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Ref AWS::StackName
+      ProtocolType: HTTP
+  MemberAuth:
+    Type: AWS::ApiGatewayV2::Authorizer
+    Properties:
+      ApiId: !Ref MemberApi
+      Name: member-auth
+      AuthorizerType: JWT
+      IdentitySource:
+        - '$request.header.Authorization'
+      JwtConfiguration:
+        Audience: [!Ref ClientId]
+        Issuer: !Sub 'https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${UserPoolId}'
+  Stage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref MemberApi
+      StageName: '$default'
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 5
+        ThrottlingBurstLimit: 10
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-members'
+      RetentionInDays: 7
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: member-access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:Scan
+                  - dynamodb:ConditionCheckItem
+                Resource: !GetAtt Directory.Arn
+              - Effect: Allow
+                Action: ['logs:CreateLogStream', 'logs:PutLogEvents']
+                Resource: !GetAtt Logs.Arn
+  Handler:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-members'
+      Code:
+        ZipFile: |
+          'use strict';
+          const { DynamoDBClient, GetItemCommand, UpdateItemCommand, ScanCommand,
+            TransactWriteItemsCommand } = require('@aws-sdk/client-dynamodb');
+          const db = new DynamoDBClient({ maxAttempts: 2 });
+          const TableName = process.env.TABLE;
+          const S = value => ({ S: value });
+          const key = id => ({ TableName, Key: { id: S(id) } });
+          const validId = id => typeof id === 'string' &&
+            /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id);
+          const response = (statusCode, data) => ({
+            statusCode, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+            body: JSON.stringify(data)
+          });
+          const fail = (status, error) => response(status, { error });
+          const invalid = () => fail(400, 'invalid_request');
+
+          // API Gateway verifies the signature, expiration, issuer and audience. Never
+          // trust an identity, subject, role or email supplied by the desktop client.
+          function identity(event) {
+            const c = event.requestContext?.authorizer?.jwt?.claims;
+            if (!c || c.iss !== process.env.ISSUER || c.aud !== process.env.OAUTH_CLIENT ||
+                c.token_use !== 'id' || !validId(c.sub) ||
+                ![true, 'true'].includes(c.email_verified) || typeof c.email !== 'string' ||
+                !/^[^\s@]+@[^\s@]+$/.test(c.email) || c.email.length > 320) return;
+            const username = c['cognito:username'];
+            if (typeof username !== 'string' || !/^google_[a-z0-9._-]+$/i.test(username)) return;
+            // HTTP API flattens nested claims. Read the original identities array
+            // from the very same bearer token verified by the JWT authorizer.
+            // Reject duplicate/combined headers and any disagreement with its claims.
+            const token = /^Bearer [\w-]+\.([\w-]+)\.[\w-]+$/i.exec(event.headers?.authorization || '');
+            if (!token) return;
+            let raw;
+            try { raw = JSON.parse(Buffer.from(token[1], 'base64url').toString()); } catch { return; }
+            if (!raw || !['iss','aud','sub','token_use','email','cognito:username'].every(k => raw[k] === c[k]) ||
+                ![true, 'true'].includes(raw.email_verified) || !Array.isArray(raw.identities) ||
+                !raw.identities.some(i => i?.providerName === 'Google' && i.providerType === 'Google' &&
+                  i.userId && ('google_' + i.userId).toLowerCase() === username.toLowerCase())) return;
+            return { id: c.sub, email: c.email.toLowerCase(), username };
+          }
+          function decode(event) {
+            // Allow up to 140 non-BMP name characters even with JSON surrogate escapes.
+            if (!event.body || event.body.length > 2048 || event.isBase64Encoded) return;
+            try {
+              const obj = JSON.parse(event.body);
+              if (obj && typeof obj === 'object' && !Array.isArray(obj)) return obj;
+            } catch { /* reject malformed fields without logging them */ }
+          }
+          function member(item) {
+            return {
+              id: item.id.S, email: item.email.S, role: item.role.S, status: item.status.S, plan: item.plan.S,
+              marketingOptIn: item.marketingOptIn?.BOOL === true,
+              marketingUpdatedAt: item.marketingUpdatedAt?.S || null,
+              createdAt: item.createdAt.S, lastSeenAt: item.lastSeenAt.S
+            };
+          }
+          // Only self-service responses include personal settings. Existing accounts
+          // get the same defaults as new members without a migration or a login write.
+          function ownMember(item) {
+            return {
+              ...member(item),
+              displayName: item.displayName?.S ?? '',
+              studioName: item.studioName?.S ?? '',
+              notifyReviews: item.notifyReviews?.BOOL ?? true
+            };
+          }
+          function preferences(patch, names, values) {
+            const changes = [];
+            for (const [field, value] of Object.entries(patch)) {
+              if (field === 'notifyReviews') {
+                if (typeof value !== 'boolean') return;
+                values[':'+field] = { BOOL: value };
+              } else if (field === 'displayName' || field === 'studioName') {
+                // Reject controls and unpaired surrogates before trimming and
+                // writing UTF-8. Count Unicode code points, not UTF-16 units.
+                if (typeof value !== 'string' || /[\p{Cc}\p{Cs}]/u.test(value)) return;
+                const text = value.trim();
+                if ([...text].length > (field === 'displayName' ? 60 : 80)) return;
+                values[':'+field] = S(text);
+              } else return;
+              names['#'+field] = field;
+              changes.push('#'+field+'=:'+field);
+            }
+            if (changes.length) return 'SET ' + changes.join(', ');
+          }
+          const load = async id => (await db.send(new GetItemCommand({
+            ...key(id), ConsistentRead: true
+          }))).Item;
+          const available = '#status = :active AND email = :email AND userName = :username';
+          const matches = actor => ({
+            ':active': S('active'), ':email': S(actor.email), ':username': S(actor.username)
+          });
+
+          async function profile(actor, patch) {
+            const now = S(new Date().toISOString());
+            const initial = patch === undefined;
+            const values = matches(actor);
+            const names = { '#status':'status' };
+            let update;
+            if (initial) {
+              // A simultaneous registration or a later login cannot reset membership,
+              // reactivate a suspended account, transfer consent or promote anyone.
+              Object.assign(names, { '#plan':'plan', '#role':'role' });
+              Object.assign(values, { ':now': now, ':defaultRole': S('member'), ':plan': S('Community'), ':off': { BOOL: false } });
+              update = 'SET email=:email, userName=:username, lastSeenAt=:now, ' +
+                'createdAt=if_not_exists(createdAt,:now), #role=if_not_exists(#role,:defaultRole), ' +
+                '#plan=if_not_exists(#plan,:plan), #status=if_not_exists(#status,:active), ' +
+                'marketingOptIn=if_not_exists(marketingOptIn,:off)';
+            } else if (!patch) return invalid();
+            else if (Object.hasOwn(patch, 'marketingOptIn')) {
+              if (Object.keys(patch).length !== 1 || typeof patch.marketingOptIn !== 'boolean') return invalid();
+              values[':now'] = now;
+              values[':choice'] = { BOOL: patch.marketingOptIn };
+              values[':source'] = S('desktop-updates-v1');
+              update = 'SET marketingOptIn=:choice, marketingUpdatedAt=:now, marketingSource=:source';
+            } else {
+              update = preferences(patch, names, values);
+              if (!update) return invalid();
+            }
+            const result = await db.send(new UpdateItemCommand({
+              ...key(actor.id), UpdateExpression: update,
+              ExpressionAttributeNames: names,
+              ExpressionAttributeValues: values,
+              ConditionExpression: initial ? 'attribute_not_exists(id) OR (' + available + ')' : available,
+              ReturnValues: 'ALL_NEW', ReturnValuesOnConditionCheckFailure: 'ALL_OLD'
+            }));
+            return response(200, { member: ownMember(result.Attributes) });
+          }
+          async function directory(cursor) {
+            let start;
+            if (cursor !== undefined) {
+              if (typeof cursor !== 'string' || !/^[\w-]{1,64}$/.test(cursor)) return invalid();
+              const id = Buffer.from(cursor, 'base64url').toString();
+              if ((!validId(id) && id !== '!owner') || Buffer.from(id).toString('base64url') !== cursor) return invalid();
+              start = key(id).Key;
+            }
+            const page = await db.send(new ScanCommand({
+              TableName, Limit: 50, ExclusiveStartKey: start, ConsistentRead: true,
+              FilterExpression: 'attribute_exists(#role)', ExpressionAttributeNames: { '#role':'role' }
+            }));
+            const last = page.LastEvaluatedKey?.id?.S;
+            return response(200, { members: (page.Items || []).map(member),
+              cursor: last ? Buffer.from(last).toString('base64url') : null });
+          }
+          async function manage(actor, id, patch) {
+            if (!validId(id) || id === actor.id || !patch) return invalid();
+            const fields = Object.keys(patch);
+            if (!fields.length || fields.some(field => !['status','plan'].includes(field))) return invalid();
+            if (fields.includes('status') && !['active','suspended'].includes(patch.status)) return invalid();
+            if (fields.includes('plan') && !['Community','Creator','Workshop','Studio'].includes(patch.plan)) return invalid();
+            const names = { '#role': 'role' };
+            const values = { ':member': S('member'), ':actor': S(actor.id), ':now': S(new Date().toISOString()) };
+            const changes = ['managedBy=:actor', 'managedAt=:now'];
+            for (const field of fields) {
+              names['#'+field] = field;
+              values[':'+field] = S(patch[field]);
+              changes.push('#'+field+'=:'+field);
+            }
+            // Recheck authority in the same commit. No desktop route can write a role,
+            // modify a global admin or create a member on someone else's behalf.
+            await db.send(new TransactWriteItemsCommand({ TransactItems: [
+              { ConditionCheck: {
+                ...key(actor.id), ConditionExpression: available + ' AND #role=:admin',
+                ExpressionAttributeNames: { '#role':'role', '#status':'status' },
+                ExpressionAttributeValues: { ...matches(actor), ':admin':S('global-admin') }
+              } },
+              { Update: {
+                ...key(id), UpdateExpression: 'SET ' + changes.join(', '),
+                ConditionExpression: '#role=:member', ExpressionAttributeNames:names, ExpressionAttributeValues:values
+              } }
+            ] }));
+            return response(200, { member: member(await load(id)) });
+          }
+
+          exports.handler = async event => {
+            try {
+              const actor = identity(event);
+              if (!actor) return fail(401, 'unverified_identity');
+              if (event.routeKey === 'GET /me') return await profile(actor);
+              if (event.routeKey === 'PATCH /me') return await profile(actor, decode(event) || null);
+              const current = await load(actor.id);
+              if (current?.status?.S === 'suspended') return fail(403, 'suspended');
+              if (current?.role?.S !== 'global-admin' || current.status?.S !== 'active' ||
+                  current.email?.S !== actor.email || current.userName?.S !== actor.username) return fail(403, 'forbidden');
+              if (event.routeKey === 'GET /admin/members') return await directory(event.queryStringParameters?.cursor);
+              if (event.routeKey === 'PATCH /admin/members/{id}') return await manage(actor, event.pathParameters?.id, decode(event));
+              return fail(404, 'not_found');
+            } catch (err) {
+              if (err.name === 'ConditionalCheckFailedException') {
+                return fail(403, err.Item?.status?.S === 'suspended' ? 'suspended' : 'identity_mismatch');
+              }
+              if (err.name === 'TransactionCanceledException') return fail(409, 'change_conflict');
+              // Exceptions can include complete user records and request bodies.
+              return fail(503, 'unavailable');
+            }
+          };
+      Handler: index.handler
+      Runtime: nodejs22.x
+      MemorySize: 128
+      Timeout: 8
+      Role: !GetAtt ExecutionRole.Arn
+      Environment:
+        Variables:
+          TABLE: !Ref Directory
+          OAUTH_CLIENT: !Ref ClientId
+          ISSUER: !Sub 'https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${UserPoolId}'
+  MemberIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref MemberApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt Handler.Arn
+      PayloadFormatVersion: '2.0'
+      TimeoutInMillis: 10000
+  Invoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      FunctionName: !Ref Handler
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${MemberApi}/*/*/*'
+  MyAccount:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref MemberApi
+      RouteKey: 'GET /me'
+      Target: !Sub 'integrations/${MemberIntegration}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref MemberAuth
+  MyConsent:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref MemberApi
+      RouteKey: 'PATCH /me'
+      Target: !Sub 'integrations/${MemberIntegration}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref MemberAuth
+  DirectoryList:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref MemberApi
+      RouteKey: 'GET /admin/members'
+      Target: !Sub 'integrations/${MemberIntegration}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref MemberAuth
+  DirectoryUpdate:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref MemberApi
+      RouteKey: 'PATCH /admin/members/{id}'
+      Target: !Sub 'integrations/${MemberIntegration}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref MemberAuth
+Outputs:
+  ApiUrl:
+    Value: !Sub 'https://${MemberApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
+  TableName:
+    Value: !Ref Directory
+  UserPoolId:
+    Value: !Ref UserPoolId
+  ClientId:
+    Value: !Ref ClientId

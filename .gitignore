@@ -2,6 +2,8 @@ node_modules/
 dist/
 .angular/
 .env*
+client_secret*.json
+desktop/identity.json
 !.env.example
 .local/
 *.local

@@ -12,12 +12,21 @@ function environment(home,tmp) {
 
 // Only the top-level startup document can switch into Studio. The app never
 // accepts paths, shell commands or general IPC channels from the web client.
-function permits(page,boot,studio,online,action,arg) {
+function permits(page,boot,studio,online,action,arg,authenticated) {
+  if(page===boot)return action==='start'?typeof arg==='boolean':arg===undefined && ['resume','cancel'].includes(action);
+  if(page!==studio || authenticated!==true)return false;
+  if(action==='consent'||action==='remember')return typeof arg==='boolean';
+  if(action==='saveProfile')return require('./auth.cjs').validSettings(arg);
+  if(action==='members')return arg===undefined || (typeof arg==='string' && /^[\w-]{1,64}$/.test(arg));
+  if(action==='manage')return !!arg && typeof arg==='object' && !Array.isArray(arg) &&
+    typeof arg.id==='string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(arg.id) &&
+    Object.keys(arg).length===2 && Object.hasOwn(arg,'id') &&
+    ((Object.hasOwn(arg,'plan') && ['Community','Creator','Workshop','Studio'].includes(arg.plan)) ||
+     (Object.hasOwn(arg,'status') && ['active','suspended'].includes(arg.status)));
   if(action==='compare')return page===studio && online && ['Blender','Godot'].includes(arg);
   if(arg!==undefined)return false;
-  if(page===boot)return action==='start';
-  return page===studio && (action==='status' || (online ?
-    ['render','export','add','stop'].includes(action) : action==='recover'));
+  return ['status','member','signOut','remembered'].includes(action) || (online ?
+    ['render','export','add','stop'].includes(action) : action==='recover');
 }
 
 function completed(previous, items) {
@@ -78,4 +87,21 @@ function host(root, home, tmp) {
     }
   };
 }
-module.exports = {host, environment, completed, parseReport, permits};
+function sourceLink(href){
+  if(['https://docs.openverse.org/terms_of_service','https://freesound.org/help/tos_web/'].includes(href))return true;
+  const match=/^https:\/\/freesound\.org\/people\/([^/?#]+)\/sounds\/[1-9][0-9]{0,9}\/$/.exec(href);
+  if(!match)return false;
+  try{
+    const author=decodeURIComponent(match[1]);
+    return author.length<=150 && !/^(?:\.|\.\.)$|[\/\\\p{Cc}]/u.test(author) && new URL(href).href===href;
+  }catch{return false;}
+}
+
+function previewHeaders(details){
+  if(details.resourceType!=='media'||details.method!=='GET')return;
+  const match=/^https:\/\/cdn\.freesound\.org\/previews\/([0-9]{1,7})\/([1-9][0-9]{0,9})_[0-9]{1,10}-hq\.mp3$/.exec(details.url);
+  if(match&&match[1]===String(Math.floor(Number(match[2])/1000))){
+    return Object.fromEntries(Object.entries(details.requestHeaders).filter(([k])=>/^(range|accept|user-agent)$/i.test(k)));
+  }
+}
+module.exports = {host, environment, completed, parseReport, permits,sourceLink,previewHeaders};

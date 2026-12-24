@@ -1,16 +1,75 @@
 'use strict';
-const message=document.querySelector('p');
-const start=document.querySelector('button');
-function stopped(text){
-  message.textContent=text;
-  start.hidden=false;
-  start.focus();
+const signInBridge = window.startup;
+const message = document.querySelector('[role="status"]');
+const login = document.querySelector('#login');
+const cancel = document.querySelector('#cancel');
+const device = document.querySelector('#device');
+const intro = document.querySelector('#intro');
+let attempt = 0;
+
+function ready(text) {
+  // A late response from a cancelled attempt must not reset the next sign-in.
+  attempt++;
+  intro.textContent = 'Sign in to open your local studio.';
+  device.hidden = false;
+  cancel.hidden = true;
+  login.hidden = false;
+  login.disabled = false;
+  message.textContent = text;
+  login.focus();
 }
-// Reloading an intentionally stopped window must leave a way to resume.
-window.startup.message(stopped);
-if(performance.getEntriesByType('navigation')[0]?.type==='reload')stopped('Open your local studio.');
-start.addEventListener('click',()=>{
-  start.hidden=true;
-  message.textContent='Opening your local studio…';
-  void window.startup.start();
+
+login.addEventListener('click', async () => {
+  const current = ++attempt;
+  intro.textContent = 'Continue in your browser.';
+  device.hidden = true;
+  login.hidden = true;
+  cancel.hidden = false;
+  cancel.textContent = 'Cancel sign-in';
+  cancel.disabled = false;
+  cancel.focus();
+  message.textContent = 'Choose your Google account. Prop Dragon will return to the foreground when you’re ready.';
+  try {
+    const result = await signInBridge.start(device.querySelector('input').checked);
+    if (current !== attempt) return;
+    if (result?.error) return ready(result.error);
+    cancel.disabled = true;
+    message.textContent = 'Opening your local studio…';
+  } catch {
+    if (current === attempt) ready('Could not start sign-in. Please try again.');
+  }
 });
+
+cancel.addEventListener('click', async () => {
+  const current = attempt;
+  cancel.disabled = true;
+  message.textContent = 'Cancelling sign-in…';
+  try {
+    const result = await signInBridge.cancel();
+    if (current !== attempt) return;
+    if (!result?.error) return ready('Sign-in cancelled.');
+    message.textContent = result.error;
+  } catch {
+    if (current !== attempt) return;
+    message.textContent = 'Could not cancel sign-in. Please try again.';
+  }
+  cancel.disabled = false;
+});
+
+if (signInBridge) {
+  signInBridge.message(ready);
+  signInBridge.opening(()=>{
+    intro.textContent = 'Your membership is active.';
+    cancel.disabled = true;
+    cancel.textContent = 'Opening Studio…';
+    message.textContent = 'Preparing your local workspace.';
+  });
+  const first = attempt;
+  signInBridge.resume().then(result=>{
+    if(attempt===first&&!result?.value)ready(result?.error || 'Google sign-in opens in your browser.');
+  }).catch(()=>{if(attempt===first)ready('Could not check your saved sign-in. Please try again.');});
+} else {
+  cancel.hidden = true;
+  intro.textContent = 'Sign in to open your local studio.';
+  message.textContent = 'Open the Prop Dragon desktop app to sign in.';
+}

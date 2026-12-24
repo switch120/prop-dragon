@@ -1,0 +1,58 @@
+<div class="heading">
+  <div><h2>Member directory</h2><p>Global admin · Changing a plan won’t charge the member.</p></div>
+  <button [disabled]="busy()||!!pending()" (click)="load()"><gam-icon name="refresh-cw"/>Refresh</button>
+</div>
+<div class="controls">
+  <label><gam-icon name="search"/><input type="search" placeholder="Filter this page by email" aria-label="Filter this page by email"
+    [disabled]="busy()||!!pending()" [value]="search()" (input)="search.set($any($event.target).value)"></label>
+  <span class="space"></span>
+  <button [disabled]="page()===1||busy()||!!pending()" (click)="load('previous')" aria-label="Previous members"><gam-icon name="chevron-left"/></button>
+  <span>Page {{page()}}</span>
+  <button [disabled]="!next()||busy()||!!pending()" (click)="load('next')" aria-label="Next members"><gam-icon name="chevron-right"/></button>
+</div>
+@if(error()){<p class="message warning" role="alert">{{error()}}</p>}
+@if(notice()){<p class="message" role="status">{{notice()}}</p>}
+<div class="records">
+  <div class="lineup titles"><span>Member</span><span>Plan</span><span>Product email</span><span>Access</span></div>
+  @for(person of visible();track person.id){
+    @let change=pending();
+    <div class="entry">
+      <div class="lineup">
+        <div class="who">
+          <strong>{{person.email}}</strong>
+          <small>@if(person.role==='global-admin'){Global admin · }Joined {{person.createdAt | date:'MMM d, y'}}</small>
+        </div>
+        @if(protectedAccount(person)){
+          <span>{{person.plan}}</span>
+        }@else{
+          <select #planSelect [attr.aria-label]="'Plan for '+person.email" [disabled]="busy()||!!change" (change)="propose(person,$any(planSelect.value))">
+            @for(plan of plans;track plan){
+              <option [value]="plan" [selected]="plan===(change?.id===person.id&&'plan' in change?change.plan:person.plan)">{{plan}}</option>
+            }
+          </select>
+        }
+        <span [class.enabled]="person.marketingOptIn">{{person.marketingOptIn?'Opted in':'Off'}}</span>
+        <div class="access">
+          @if(person.status==='active'){<span>Active</span>}@else{<span class="warning">Suspended</span>}
+          @if(!protectedAccount(person)){
+            <button [attr.aria-label]="(person.status==='active'?'Suspend ':'Restore ')+person.email"
+              [disabled]="busy()||!!change" (click)="propose(person)">{{person.status==='active'?'Suspend':'Restore'}}</button>
+          }
+        </div>
+      </div>
+      @if(change&&change.id===person.id){
+        <div class="confirm">
+          <span role="alert">
+            @if('plan' in change){Change {{person.email}} from {{person.plan}} to {{change.plan}}?}
+            @else if(change.status==='suspended'){Suspend studio access for {{person.email}}?}
+            @else{Restore studio access for {{person.email}}?}
+          </span>
+          <button [disabled]="busy()" (click)="pending.set(null)">Cancel</button>
+          <button class="apply" [disabled]="busy()" (click)="confirm(person)">{{busy()?'Saving…':'Confirm'}}</button>
+        </div>
+      }
+    </div>
+  }@empty{
+    @if(!busy()&&!error()){<p class="message">{{search()?'No matching emails on this page.':'No members on this page.'}}</p>}
+  }
+</div>

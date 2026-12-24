@@ -32,6 +32,8 @@ jobs:
       - name: Test desktop commands and profile tools
         run: |
           npm --prefix desktop test
+          node --test infra/members/members.test.cjs
+          python3 -B -m unittest discover -s infra/identity
           node --check desktop/main.cjs
           node --check desktop/desktop.js
           node --check desktop/service.cjs

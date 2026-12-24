@@ -9,9 +9,9 @@ const root=process.cwd();
 const bin=join(root,fs.existsSync('postgres/bin')?'postgres/bin':'desktop/node_modules/@embedded-postgres/darwin-arm64/native/bin');
 const db=join(home,'database');
 const env={HOME:home,PATH:'/usr/bin:/bin',LC_ALL:'C',PGDATA:db};
-const socket=fs.mkdtempSync('/private/tmp/pd-db-');
 const settingsFile=join(home,'settings.json');
 const settings=fs.existsSync(settingsFile)?JSON.parse(fs.readFileSync(settingsFile,'utf8')):{};
+const socket=fs.mkdtempSync('/private/tmp/pd-db-');
 let worker,started=false;
 function pg(program,...args){
   execFileSync(join(bin,program),args,{env,timeout:60000,stdio:['ignore','ignore','pipe']});
@@ -21,6 +21,14 @@ process.on('exit',()=>{
   if(started)try{pg('pg_ctl','stop','-m','fast','-w');}catch{return;}
   fs.rmSync(socket,{recursive:true,force:true});
 });
+// Cancellation or loss of the desktop parent can happen after pg_ctl starts
+// but before Nest installs its shutdown hooks. Hand the signals over once.
+const startupSignals=['SIGTERM','SIGINT','SIGHUP'];
+const stopDuringStartup=()=>process.exit(0);
+for(const signal of startupSignals)process.on(signal,stopDuringStartup);
+function handOffSignals(){
+  for(const signal of startupSignals)process.off(signal,stopDuringStartup);
+}
 process.on('disconnect',()=>process.kill(process.pid,'SIGTERM'));
 function setup(){
   if(!fs.existsSync(join(db,'PG_VERSION'))){
@@ -61,5 +69,9 @@ function setup(){
     worker.on('error',()=>{});
   }
 }
-try {setup();require(join(root,'dist/api/main.js'));}
-catch(e){if(process.env.PD_TEST_DIAGNOSTICS==='1')console.error(e.message.slice(-550));process.exit(1);}
+function failed(e){
+  if(process.env.PD_TEST_DIAGNOSTICS==='1')console.error(e.message.slice(-550));
+  process.exit(1);
+}
+try {setup();require(join(root,'dist/api/main.js')).bootstrap(handOffSignals).catch(failed);}
+catch(e){failed(e);}

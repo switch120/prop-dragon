@@ -4,9 +4,9 @@ A local desktop studio for Godot projects. The game folders stay read-only while
 
 ## Start Prop Dragon Desktop
 
-On an Apple silicon Mac with Blender 5.2 and Godot 4.7 in Applications, [build the Electron app](docs/desktop.md). The bundle includes the studio, API, PostgreSQL 18 and the Workshop visual examples. Launch **Prop Dragon** to open Studio directly. The left toolbar switches between Assets, Copper, Sound, Checks and Metrics. Workshop works without a Prop Dragon or provider account.
+On an Apple silicon Mac with Blender 5.2 and Godot 4.7 in Applications, [build the Electron app](docs/desktop.md). The bundle includes the studio, API, PostgreSQL 18 and the Workshop visual examples. Source builds require [identity configuration](infra/identity/README.md). Launch **Prop Dragon** and sign in with Google. Leave **Stay signed in on this Mac** checked to reopen Studio after an online membership check without repeating the browser flow. An active membership is required, including for Workshop. No separate AI provider account is needed for the sample projects.
 
-Use **Local → App settings** at the bottom left or press **⌘,** to change startup and toolbar preferences. Choose **Performance** there to run the native benchmarks or export results. Use **Checks** for findings about assets in the current project.
+Use the account menu at the bottom left or press **⌘,** to open App settings. **Account** shows your membership and lets you edit your display name, studio name, review notifications, saved sign-in and email preferences. Global admins can open **Members** to manage plans and access. Choose **Performance** to run the native benchmarks or export results. Use **Checks** for findings about assets in the current project.
 
 Choose **Add project** to register a local Godot folder. Desktop refreshes active projects and pinned games. Use **App settings → General → Stop studio** before changing registrations from the command line. Run these commands from the source directory or the installed app’s [studio folder](docs/desktop.md). Substitute the ID from the first command.
 
@@ -26,7 +26,7 @@ Forgetting a folder leaves game files intact. See the [full optimization and LOD
 - In the inspector, **Copper** opens model topics. **Expand** gives the conversation the whole workspace. **Show model** restores the preview. **Blender review** holds the candidates. Click any render for native pixels, fit or 2×. **Compare** opens the split view for a reduction. The bell lists the latest 80 conversations and review runs across registered projects. Read markers are local to this browser.
 - **Ask Copper** starts a discussion for this asset. Choose **Optimize** in the dropdown to discuss performance or compare three lower-poly versions of a static mesh. Copper offers a [Godot LOD benchmark](docs/lod.md) for a complete passing set. Use **Edit in Blender** to add a part, reshape a mesh, bind a new attachment to a joint or adjust a finish, scale or clip speed. [Copper](docs/copper.md) renders and reviews up to three drafts and offers passing candidates for export approval. For this optional feature, [set up and rotate a dedicated OpenAI key](docs/key-rotation.md).
 - **[Provider routing](docs/providers.md)** configures reasoning by task, an optional isolated Codex worker and three independent review roles.
-- **[Metrics](docs/metrics.md)** tracks Copper usage, estimated costs and forecasts across the installation or for one project. Expand a task to see each step or try a hypothetical hosted plan. The default allowance is $100 per UTC month across projects.
+- **[Metrics](docs/metrics.md)** tracks Copper usage, estimated costs and forecasts across the installation or for one project. Expand a task to see each step. The default allowance is $100 per UTC month across projects.
 - **Sound Studio → Add sound** records, imports or synthesizes takes. Trim, split and compare them, then save a WAV.
 - **Animation or Rigging → [Perform](docs/perform.md)** compares a video take with the selected model. Mark two or more poses for a bone to export an animated GLB. Recordings stay in the browser. Download your work before leaving.
 

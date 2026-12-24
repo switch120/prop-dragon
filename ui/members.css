@@ -1,0 +1,27 @@
+:host{display:block;font-size:13px}
+.heading,.controls,.controls label,.access,.confirm{display:flex;gap:9px;align-items:center}
+.heading,.access{justify-content:space-between}
+p{margin:3px 0 0;line-height:1.45}
+button,select,label{border-radius:7px;border:1px solid #41454b;background:var(--raised);padding:6px 10px;min-height:33px}
+button{font-weight:570;flex:none}
+button:not(:disabled):hover,select:not(:disabled):hover{background:#353940}
+button:disabled,select:disabled{cursor:default;opacity:.55}
+.controls{margin:18px 0 13px;color:var(--muted)}
+.controls label{background:var(--base);width:min(325px,58%)}
+.controls label:focus-within{border-color:var(--copper)}
+.controls input{width:100%;min-width:0;color:var(--ink);outline:none}
+.controls button{padding-inline:6px}
+.message{padding:8px 0;overflow-wrap:anywhere}
+.records{max-height:50vh;overflow-y:auto;scrollbar-color:#444950 transparent;scrollbar-width:thin}
+.lineup{display:grid;align-items:center;gap:14px;grid-template-columns:minmax(0,1fr) 128px 105px 164px}
+.titles{font:500 11px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.65px;background:#1b1e22;position:sticky;top:0;z-index:1;padding-block:10px}
+.entry{border-top:1px solid var(--line);padding:13px 0}
+.who,.confirm span{overflow-wrap:anywhere}
+.who strong{font-weight:580;user-select:text}
+.who small{display:block;margin-top:3px;color:var(--muted);font-size:12px}
+.enabled{color:var(--mint)}
+.warning{color:#ffaf9b}
+.confirm{margin-top:10px;background:#312720;border-radius:8px;padding:10px 12px;line-height:1.45}
+.confirm span{flex:1}
+.apply{color:#2b1c13;background:var(--copper);border-color:transparent}
+.apply:hover:not(:disabled){background:#ffc89e;color:#2b1c13}
