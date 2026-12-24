@@ -107,6 +107,7 @@ export class Artist {
       const status=(error as {status?:number})?.status;
       if(status && [400,401,403,404,422,429].includes(status))unbilled=true;
       if(signal.aborted)outcome='cancelled';
+      if(name==='codex'&&error instanceof CopperError)throw error;
       if(name==='codex')throw new CopperError('Codex did not return a valid answer. Check the worker and subscription limits. No paid fallback.');
       throw new CopperError(status===401?'OpenAI declined the key. Check key status or rotate it.':
         status===429?'OpenAI is rate limited or out of quota. No automatic retry.':

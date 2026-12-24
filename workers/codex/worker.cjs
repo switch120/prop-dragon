@@ -61,7 +61,8 @@ async function run(){
       try{
         await fs.rename(base+'.request',base+'.running');
         const stat=await fs.lstat(base+'.running');
-        if(!stat.isFile()||stat.size>40000||Date.now()-stat.mtimeMs>92000)throw Error();
+        // Match the provider's queue deadline. Inference has its own limit.
+        if(!stat.isFile()||stat.size>40000||Date.now()-stat.mtimeMs>105_000)throw Error();
         const data=JSON.parse(await fs.readFile(base+'.running','utf8'));
         const result=await solve(data).catch(()=>({error:true}));
         await fs.access(base+'.running');

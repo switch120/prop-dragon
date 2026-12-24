@@ -32,6 +32,26 @@ const openai:Provider={
 const count=z.number().int().nonnegative().max(10_000_000);
 const subscriptionReply=z.object({output:z.object({reply:z.string().trim().min(1).max(8000)}),
   usage:z.object({input:count,output:count,cached:count,reasoning:count}).optional()});
+// One serial worker handles all subscription conversations. Its atomic rename
+// is the admission signal. Fast jobs may publish a reply between two polls.
+export async function waitForCodex(path:string,signal:AbortSignal,
+  now=()=>performance.now(),poll=()=>wait(500,undefined,{signal})){
+  let end=now()+105_000;
+  let running=false;
+  while(now()<end){
+    signal.throwIfAborted();
+    await poll();
+    signal.throwIfAborted();
+    const reply=await readFile(path+'.reply','utf8').catch(()=>null);
+    if(reply!==null)return subscriptionReply.parse(JSON.parse(reply));
+    if(!running&&await stat(path+'.running').then(s=>s.isFile(),()=>false)){
+      running=true;
+      end=now()+100_000;
+    }
+  }
+  throw new CopperError(running?'Codex reply timed out. No API fallback.':'Codex queue is busy. Try again later. No API fallback.');
+}
+
 const codex:Provider={
   billing:'subscription',images:false,tasks:['discuss','performance'],
   available:async()=>stat('/exchange/pulse').then(s=>Date.now()-s.mtimeMs<12000,()=>false),
@@ -41,14 +61,9 @@ const codex:Provider={
     try{
       await writeFile(path+'.new',JSON.stringify({model,effort,prompt:instructions+
         '\nAnswer only from the following context. Use no tools or files.\n'+prompt}),{mode:0o600,flag:'wx'});
+      signal.throwIfAborted();
       await rename(path+'.new',path+'.request');
-      const end=Date.now()+100000;
-      while(Date.now()<end){
-        await wait(500,undefined,{signal});
-        const reply=await readFile(path+'.reply','utf8').catch(()=>null);
-        if(reply!==null)return subscriptionReply.parse(JSON.parse(reply));
-      }
-      throw Error();
+      return await waitForCodex(path,signal);
     }finally{
       await Promise.all(['new','request','running','reply','tmp'].map(ext=>unlink(path+'.'+ext).catch(()=>{})));
     }
