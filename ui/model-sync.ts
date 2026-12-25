@@ -94,7 +94,8 @@ export class ModelSync {
     if(this.deferred||this.conflict()||this.library.loading().has(this.id)||this.library.errors().has(this.id))return;
     if(this.dirty()){if(force)this.schedule(0);return;}
     if(!navigator.onLine){this.problem.set('Offline. Reconnecting automatically.');return;}
-    if(!force&&Date.now()-this.lastProbe<(liveConnected()?600000:9500))return;
+    const interval=liveConnected()&&!this.problem()?600000:9500;
+    if(!force&&Date.now()-this.lastProbe<interval)return;
     this.watching=true;this.lastProbe=Date.now();
     try{
       const after=this.base().version;
