@@ -55,7 +55,7 @@ function cleanMember(data){
   return Object.freeze(result);
 }
 
-function createAuth(config,{jose,openExternal,store,signRequest}){
+function createAuth(config,{jose,openExternal,store,signRequest,onLive}){
   const {clientId}=config;
   const issuer=config.issuer?.replace(/\/$/,'');
   const domain=config.domain?.replace(/\/$/,'');
@@ -77,6 +77,7 @@ function createAuth(config,{jose,openExternal,store,signRequest}){
     pending=undefined;
   }
   function clear(){
+    session?.endLive?.();
     session?.controller.abort();
     session=undefined;drive=undefined;
   }
@@ -292,6 +293,15 @@ function createAuth(config,{jose,openExternal,store,signRequest}){
       throw new AccountError('Workspace unavailable.');
     const result=await apiRequest(auth,agentUrl,signal,arg,'POST');
     if(result.workspace!==true)throw new AccountError('Workspace unavailable.');
+    if(arg.op==='workspace'&&result.eventHost&&onLive&&!signal.aborted){
+      if(!auth.endLive)auth.endLive=require('./live.cjs').listen(result.eventHost,auth.id,
+        ()=>run(async current=>current.token),message=>{
+          if(signal.aborted)return;
+          if(['online','offline'].includes(message.kind))auth.connected=message.kind==='online';
+          onLive(message);
+        });
+      result.live=!!auth.connected;
+    }
     return result;
   });
   const cloud=arg=>run(async(auth,signal)=>{

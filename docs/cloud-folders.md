@@ -42,7 +42,7 @@ Choose a project in **Import destination**, then **Import to Local** or **Import
 
 ## Sync and storage
 
-The current project checks for changes on reopening, on reconnect, when returning to the tab and about every 45 seconds while visible. Click the sync status inside **Assets** to refresh. Previously opened project metadata and downloaded files use local storage. While offline, save asset edits in the open project. Keep the profile intact until sync finishes. Sign-in, a fresh web launch, cloud project creation and cloud history require a connection.
+**Live** means this device is listening for Cloud changes. After a save finishes, other signed-in devices check the latest version. Visible projects also check about every ten minutes, or every 45 seconds while live updates are disconnected. Reopening a project, returning to a tab and reconnecting trigger immediate checks. Click the sync status inside **Assets** to refresh. Previously opened project metadata and downloaded files use local storage. While offline, save asset edits in the open project. Keep the profile intact until sync finishes. Sign-in, a fresh web launch, cloud project creation and cloud history require a connection.
 
 **Resolve changes** lets you keep your version on top of the other revision or use the latest cloud version and keep a recovered draft locally. A pending asset can be paused and resumed separately. Open storage usage to check your allowance and clear cached downloads. The latter keeps drafts and online versions. Deleting a project in settings permanently removes its private versions and frees the corresponding storage. Independent downloads, provider files, My Creations and connected Godot folders stay intact.
 

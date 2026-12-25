@@ -446,7 +446,9 @@ async function start() {
     const {signer}=require('./installation.cjs');
     const jose=createRequire(path.join(root,'package.json'))('jose');
     const config=require('./identity.json');
-    auth=createAuth(config,{jose,signRequest:signer(state,safeStorage),store:sessionStore(state,config,safeStorage),openExternal:href=>shell.openExternal(href)});
+    auth=createAuth(config,{jose,onLive:notice=>{
+      if(usable()&&win.webContents.getURL()===url+'/')win.webContents.send('live',notice);
+    },signRequest:signer(state,safeStorage),store:sessionStore(state,config,safeStorage),openExternal:href=>shell.openExternal(href)});
   } catch { /* Never start an anonymous studio with missing or invalid configuration. */ }
   session.defaultSession.setPermissionRequestHandler((_wc,_p,done)=>done(false));
   openWindow(partition);

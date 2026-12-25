@@ -1,3 +1,4 @@
+import {liveConnected} from './pilot';
 import {computed,DestroyRef,effect,inject,Injectable,signal,untracked} from '@angular/core';
 import {memberRequest} from './pilot';
 import {StudioLibrary} from './studio-library';
@@ -79,7 +80,7 @@ export class ModelSync {
     if(!this.valid()||this.busy()||this.watching||this.deferred||this.conflict()||this.library.loading().has(this.id)||this.library.errors().has(this.id))return;
     if(this.dirty()){if(force)this.schedule(0);return;}
     if(!navigator.onLine){this.problem.set('Offline. Reconnecting automatically.');return;}
-    if(!force&&Date.now()-this.lastProbe<9500)return;
+    if(!force&&Date.now()-this.lastProbe<(liveConnected()?600000:9500))return;
     this.watching=true;this.lastProbe=Date.now();
     try{
       const after=this.base().version;
@@ -194,6 +195,7 @@ export class ModelSync {
 
 @Injectable({providedIn:'root'})
 export class CreationSync {
+  changed(){void this.get(this.selected)?.probe(true);}
   private library=inject(StudioLibrary);
   private jobs=signal(new Map<string,ModelSync>());
   private scope?:object;

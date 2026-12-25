@@ -1,6 +1,8 @@
 # Cloud metrics and personal spending
 
-In Web Studio, the verified service owner can open **Account menu → Cloud metrics**. The service checks the active member, global administrator role and designated owner record on every request. Desktop, Local and offline preview have no dashboard. The desktop endpoint does not accept the report operation.
+In Web Studio, the verified service owner can open **Account menu → Cloud metrics**. The service checks the active member, global administrator role and designated owner record on every request. Other signed-in web members can see their personal credit balances under **Account menu → AI metrics**. The desktop endpoint rejects the service-wide report operation.
+
+On Desktop, Local and self-hosted installations, **Account menu → AI metrics** reads the current UTC month from the local Copper ledger. It lists provider calls, tokens, estimated API spending, unresolved holds and local renders for visible projects. A dash means there is no metered cost to show. Personal subscription fees and activity outside Copper are excluded. Connected Desktop also shows the signed-in member's credits. The local ledger remains on this device.
 
 The report covers the lifetime of the current Copper Cloud pilot across accounts on web and connected Desktop. Committed USD includes holds. The pilot limit is nonrenewing. Attempts count reservations. Unsettled attempts have no corresponding task settlement yet. Task rows include failed attempts, reported input and output tokens, completions and estimated cost. Unknown charges can retain the full reserve. Refresh to update. This view reads the hosted aggregate counters only. It excludes member identities, files, project names, prompts, infrastructure charges, local processing, personal API bills and Meshy.
 

@@ -1,13 +1,42 @@
 <dialog #sheet aria-labelledby="report-title" (close)="clear()">
   <div class="row">
-    <h2 id="report-title">Cloud metrics</h2>
+    <h2 id="report-title">{{web()?.usage?.owner?'Cloud metrics':'AI metrics'}}</h2>
     <span class="space"></span>
     <button (click)="refresh()" [disabled]="loading()">Refresh</button>
     <button (click)="sheet.close()">Close</button>
   </div>
-  <p>Owner only · Copper Cloud pilot to date · Web and connected Desktop</p>
-  @if(loading()){<p role="status">Reading hosted totals…</p>}
-  @if(failed()){<p role="alert">Report unavailable. Check your owner sign-in and try again.</p>}
+  @if(web()?.usage?.owner){
+    <p>Owner only · Copper Cloud pilot to date · Web and connected Desktop</p>
+  }@else{
+    @if(web()?.usage||desktop.usage();as credits){
+      <p>Prop Dragon credits remaining · Resets {{credits.monthlyReset}} UTC</p>
+      <div class="totals"><div>Agent<b>{{credits.agent.remaining|number}}</b></div>
+        <div>Render<b>{{credits.render.remaining|number}}</b></div><div>Bonus<b>{{credits.bonus.remaining|number}}</b></div></div>
+    }
+    @if(ledger();as local){
+      <p>Local Copper activity · {{local.month}} UTC</p>
+      <div class="totals">
+        <div>Est. API spend<b>{{local.summary.cost>0?'$'+(local.summary.cost|number:'1.2-6'):'—'}}</b></div>
+        <div>Unconfirmed holds<b>${{local.summary.held|number:'1.2-6'}}</b></div>
+        <div>Provider calls<b>{{local.summary.calls|number}}</b></div>
+        <div>Local renders<b>{{local.summary.renders|number}}</b></div>
+      </div>
+      <div class="table" tabindex="0" role="region" aria-label="Local providers">
+        <table><thead><tr><th>Provider</th><th>Calls</th><th>Input tokens</th><th>Output tokens</th><th>Held USD</th><th>Est. USD</th></tr></thead>
+          <tbody>@for(t of local.providers;track t.provider){
+            @if(t.calls||t.held||t.cost){<tr><th scope="row">{{t.provider}}</th><td>{{t.calls|number}}</td>
+              <td>{{t.input|number}}</td><td>{{t.output|number}}</td><td>{{t.held|number:'1.2-6'}}</td>
+              <td>{{t.cost>0?(t.cost|number:'1.2-6'):'—'}}</td></tr>}
+          }</tbody>
+        </table>
+      </div>
+      @if(!local.summary.calls){<p>No provider calls recorded this month.</p>}
+      <p>Estimates use recorded token usage and model rates for projects on this device. A dash means no metered API charge was recorded. Subscription fees, hosted credits and activity outside Copper are excluded.</p>
+      <small>Updated {{local.asOf|date:'medium':'UTC'}} UTC</small>
+    }
+  }
+  @if(loading()){<p role="status">Reading usage…</p>}
+  @if(failed()){<p role="alert">Usage unavailable. Check the connection and try again.</p>}
   @if(data();as report){
     <div class="totals">
       <div>Committed with holds<b>${{report.committed/1000000|number:'1.2-6'}}</b></div>

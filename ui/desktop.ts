@@ -42,6 +42,7 @@ interface DesktopBridge {
   member():Reply<Member>;
   provider?(choice:ChatProvider):Reply<boolean>;
   usage?():Reply<Usage>;
+  live?(callback:(notice:import('../desktop/live.cjs').Notice)=>void):()=>void;
   usageChanged?(callback:()=>void):()=>void;
   testRefill?(order:Order):Reply<Usage>;
   saveProfile(profile:Profile):Reply<Member>;

@@ -1,5 +1,5 @@
 import {computed,signal} from '@angular/core';
-import {memberRequest} from './pilot';
+import {memberRequest,liveConnected} from './pilot';
 import {category,uploadFile,validateFile} from './asset-transfer';
 import {checkEdit} from './continuity';
 import {fingerprint} from './reuse';
@@ -76,12 +76,18 @@ export class ProjectFiles{
   pending=computed(()=>[...this.rows().values()].filter(x=>x.pending));
   conflicts=computed(()=>this.pending().filter(x=>x.conflict));
   status=computed(()=>this.progress()||(this.conflicts().length?'Resolve changes':this.problem()?'Sync paused':
-    !this.cloud?'Local':this.pending().length?this.pending().length+' pending':this.revision?'Synced':'Connecting'));
+    !this.cloud?'Local':this.pending().length?this.pending().length+' pending':this.revision?(liveConnected()?'Live':'Synced'):'Connecting'));
   private revision='';
   private scope:string[];
   private stopped=false;
   private work:Promise<unknown>=Promise.resolve();
   private clock?:number;
+  private lastRead=0;
+  private again=false;
+  changed(){
+    if(this.refreshing)this.again=true;
+    else this.refresh();
+  }
   private delay=0;
   private refreshing=false;
   private next=0;
@@ -176,7 +182,9 @@ export class ProjectFiles{
     if(this.stopped)return;
     this.ready.set(true);
     if(this.cloud){
-      this.clock=window.setInterval(()=>{if(!document.hidden)this.refresh();},45000);
+      this.clock=window.setInterval(()=>{
+        if(!document.hidden&&(!liveConnected()||this.problem()||Date.now()-this.lastRead>=600000))this.refresh();
+      },45000);
       window.addEventListener('online',this.refresh);
       document.addEventListener('visibilitychange',this.visible);
       this.refresh();
@@ -189,7 +197,7 @@ export class ProjectFiles{
   }
   private schedule(){
     if(!this.cloud||this.stopped)return;
-    clearTimeout(this.delay);this.delay=window.setTimeout(this.refresh,550);
+    clearTimeout(this.delay);this.delay=window.setTimeout(()=>this.changed(),550);
   }
   save(entry:Entry,file?:File,binding?:string,expected?:string,studio?:string){
     return this.enqueue(async()=>{
@@ -309,7 +317,7 @@ export class ProjectFiles{
   }
   refresh=()=>{
     if(!this.ready()||this.refreshing||this.stopped)return;
-    this.refreshing=true;
+    this.refreshing=true;this.lastRead=Date.now();
     void this.enqueue(async()=>{
       this.problem.set('');
       await this.stored();
@@ -338,6 +346,9 @@ export class ProjectFiles{
       }while(after);
       this.revision=first;
     }).catch(error=>this.problem.set(error.message||'Could not sync. Retry when connected.'))
-      .finally(()=>{this.refreshing=false;this.progress.set('');});
+      .finally(()=>{
+        this.refreshing=false;this.progress.set('');
+        if(this.again){this.again=false;this.refresh();}
+      });
   };
 }

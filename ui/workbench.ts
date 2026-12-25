@@ -6,7 +6,7 @@ import {downloadFile} from './foundation-vault';
 import {ConceptGallery} from './concept-gallery';
 import {Icon} from './icon';
 import {Desktop} from './desktop';
-import {account,memberRequest} from './pilot';
+import {account,memberRequest,liveConnected} from './pilot';
 import type {GameInfo} from '../api/game-details';
 import {cloudFile} from './revisions';
 import {GameOrganizer} from './game-organizer';
@@ -124,6 +124,7 @@ export class Workbench {
     }
     if(seq!==this.sequence)return;
     this.known=true;this.syncAvailable.set(info.projectSync===1);
+    if(info.live===true)liveConnected.set(true);
     this.limit.set(info.limit??null);
     if(info.deleted?.length)this.cleanup.emit(info.deleted);
     if(Array.isArray(info.projects))this.update(this.combine(info.projects));

@@ -39,6 +39,7 @@
     "@angular/platform-browser": "22.3.4",
     "@fontsource-variable/dm-sans": "5.3.1",
     "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@smithy/signature-v4": "5.7.6",
     "@types/express": "5.0.6",
     "@types/node": "22.20.8",
     "@types/pg": "8.23.1",

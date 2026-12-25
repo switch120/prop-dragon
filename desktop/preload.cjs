@@ -15,6 +15,7 @@ if (process.isMainFrame && location.protocol==='file:') {
 } else if(process.isMainFrame && location.href==='http://127.0.0.1:19150/') {
   contextBridge.exposeInMainWorld('dragon',{
     ...(process.argv.includes('--pd-local')?{}:{
+    live:callback=>listen('live',callback),
     workspace:request=>run('workspace',request),
     cloud:request=>run('cloud',request),member:()=>run('member'),consent:enabled=>run('consent',enabled),signOut:()=>run('signOut'),
     saveProfile:values=>run('saveProfile',values),remember:enabled=>run('remember',enabled),remembered:()=>run('remembered'),

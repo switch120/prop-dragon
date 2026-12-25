@@ -58,6 +58,21 @@ async function setup(browser,desktop){
   await p.exposeFunction('workspaceCall',sync);
   await p.exposeFunction('handOff',request=>{handoffs.push(request);return handOff;});
   await p.addInitScript(({root,project,folder,desktop,member,scratch,model})=>{
+    // No live credentials or connections. Deliver hints independently of HTTP
+    // so we can hold one back to exercise the concurrent edit path.
+    window.WebSocket=class {
+      constructor(){queueMicrotask(()=>this.onopen());}
+      close(){}
+      send(bytes){
+        const msg=JSON.parse(bytes);
+        const frame=packet=>this.onmessage({data:JSON.stringify(packet)});
+        if(msg.type==='connection_init')frame({type:'connection_ack'});
+        if(msg.type==='subscribe'&&msg.channel==='/studio/'+member.id){
+          window.broadcast=()=>frame({type:'data',id:msg.id,event:JSON.stringify({kind:'assets',key:project})});
+          frame({type:'subscribe_success',id:msg.id});
+        }
+      }
+    };
     window.open=()=>({location:{replace(){}},close(){}});
     if(!desktop){sessionStorage.setItem('pilot',JSON.stringify({state:'ok',verifier:'test',studio:true}));return;}
     if(!localStorage.getItem('project')){
@@ -74,7 +89,10 @@ async function setup(browser,desktop){
       if(url.searchParams.has('alt'))return {value:{bytes:Uint8Array.from(atob(model),c=>c.charCodeAt(0))}};
       return {value:{files:[{name:'Private.glb',id:'private',mimeType:'model/gltf-binary',size:String(atob(model).length),modifiedTime:new Date().toISOString()}]}};
     };
-    window.dragon={cloud,foundation:async request=>({value:await window.handOff(request)}),progress:()=>()=>{},settings:()=>()=>{},remembered:async()=>({value:true}),member:async()=>({value:member}),
+    window.dragon={cloud,live:fn=>{
+        window.broadcast=()=>fn({kind:'assets',key:project});
+        return ()=>delete window.broadcast;
+      },foundation:async request=>({value:await window.handOff(request)}),progress:()=>()=>{},settings:()=>()=>{},remembered:async()=>({value:true}),member:async()=>({value:member}),
       status:async()=>({value:{native:true,reports:{},version:'test'}}),workspace:async r=>({value:await window.workspaceCall(r)})};
   },{root,project,desktop,folder,member,scratch,model});
   await p.route('**/*',async route=>{
@@ -157,7 +175,8 @@ async function run(){
     await button(d,'Keep in cloud').click();
     await panel(d).getByText(/Version 3/).waitFor();
     assert.equal(objects.size,1);
-    await button(w,'Refresh project assets').click();
+    if(pilot.eventHost)await w.evaluate(()=>window.broadcast());
+    else await button(w,'Refresh project assets').click();
     await panel(w).getByText(/Version 3/).waitFor();
     await button(w,'Version history').click();
     await panel(w).getByText(/v1 ·/).waitFor();
@@ -179,6 +198,9 @@ async function run(){
     await w.getByText(/Added Nested.glb/).waitFor();
     assert.equal(rows.size,2);
     assert.equal(objects.size,1);
+    await panel(d).getByLabel('Filter by collection').selectOption('');
+    await d.evaluate(()=>window.broadcast());
+    await panel(d).locator('.entry').filter({hasText:'Nested.glb'}).waitFor({timeout:3500});
     await button(w,'Close folder').click();
     await button(w,'Project assets').click();
     await panel(w).locator('.entry').filter({hasText:'Nested.glb'}).waitFor();
@@ -202,7 +224,7 @@ async function run(){
     const direction=w.getByLabel('Direction',{exact:true});
     await direction.fill('Edited in Web Studio');
     await button(w,'Save changes').click();
-    await w.waitForFunction(()=>document.querySelector('.project-files-action small')?.innerText==='Synced');
+    await w.waitForFunction(status=>document.querySelector('.project-files-action small')?.innerText===status,pilot.eventHost?'Live':'Synced');
     await button(w,'Project assets').click();
     await panel(w).locator('.entry').filter({hasText:'Beacon rig'}).first().click();
     await panel(w).getByText(/Version 2/).waitFor();
