@@ -1,6 +1,6 @@
 # Review a model with Copper
 
-Open Workshop in Desktop and [configure a dedicated key](key-rotation.md). Choose Beacon under **Assets** and select **Ask Copper** to discuss it or **Edit in Blender** from the dropdown for drafts. In the inspector choose **Copper → Blender review** to open current and earlier runs. The library’s **Copper** button opens the project conversation. Enter submits the action displayed in the composer. **Start edit** or **Start optimization** dispatches a metered model task directly. **Prepare task** copies a message back into the composer for editing before dispatch. A matching current benchmark is included when discussing a specific model. Click a notification to open the corresponding conversation or review. The manual 3D tools and local rendering fixtures work without OpenAI.
+Open Workshop in connected Desktop. Prop Dragon AI is ready with your account. A [personal key](key-rotation.md) is optional. Choose Beacon under **Models** and select **Ask Copper** to discuss it. In the drawer below the viewer, select **Blender review** for drafts and earlier runs. The library’s **Copper · Project chat** button opens the project conversation. Use **Model**, **Split** and **Chat** to resize the drawer. Shift+Enter inserts a new line. Enter submits the action displayed in the composer. **Start edit** or **Start optimization** dispatches a metered model task directly. **Prepare task** copies a message back into the composer for editing before dispatch. A matching current benchmark is included when discussing a specific model. Click a notification to open the corresponding conversation or review. The manual 3D tools and local rendering fixtures work without OpenAI.
 
 ## Try a small change
 
@@ -18,7 +18,7 @@ Type “Optimize Breaker” with your model's exact name. A direct request for o
 
 ## Compare lower-poly versions
 
-Select **Ask Copper → Optimize → Compare lower-poly versions** or **Copper → Optimize**. Add optional viewing priorities and choose **Generate reductions**. The controls show the estimate for up to three metered visual reviews. The notes guide review. They do not change the three geometry targets.
+Select **Optimize** from the Copper conversation menu, then **Compare lower-poly versions**. Add optional viewing priorities and choose **Generate reductions**. The controls show the estimate for up to three metered visual reviews. The notes guide review. They do not change the three geometry targets.
 
 The app uses meshoptimizer locally, starting from the same source for each attempt. Detail targets 40% of the source triangle count, Balanced 15% and Distance 5%. The simplifier considers normals and UVs when present. It keeps the attributes of retained vertices, rebuilds compact index and vertex streams and copies embedded images unchanged. Seams and the error limit can prevent reaching a target. Repeated triangle counts are skipped. The active game stays read-only.
 
@@ -59,4 +59,4 @@ Set optional values in the private `providers.env` in the [native profile](deskt
 | `COPPER_TASK_USD` | `100000` | Maximum across all calls in a request, subject to the remaining project and shared allowances. |
 | `COPPER_PROJECT_LIMITS` | Empty | Optional JSON map of project IDs to monthly USD limits. Unlisted projects use the shared limit. |
 
-Only models with a rate entry in [the usage meter](../api/usage.ts) can run. See [Metrics](metrics.md) to configure limits and understand per-call reservations, reported usage and forecasts. A review may stop between passes if the allowance is exhausted.
+Only models with a rate entry in [the usage meter](../api/usage.ts) can run. See [personal spending controls](metrics.md) to configure limits and understand per-call reservations, reported usage and forecasts. A review may stop between passes if the allowance is exhausted.

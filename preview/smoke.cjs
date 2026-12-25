@@ -1,0 +1,169 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const {pathToFileURL}=require('node:url');
+const {resolve}=require('node:path');
+const {tmpdir}=require('node:os');
+const {mkdtempSync,readFileSync,mkdirSync,copyFileSync}=require('node:fs');
+
+async function run(){
+  const dir=mkdtempSync(resolve(tmpdir(),'prop-dragon-web-'));
+  console.log(dir);
+  for(const name of ['My Drive','Team Drive']){
+    mkdirSync(resolve(dir,name));
+    copyFileSync(resolve(process.env.SAMPLES,'rig.glb'),resolve(dir,name,name+'.glb'));
+  }
+  const browser=await chromium.launch({executablePath:process.env.PW_CHROMIUM||undefined,args:['--enable-unsafe-swiftshader']});
+  try{
+    const file=resolve(process.env.PREVIEW||'dist/preview/index.html');
+    for(const hosted of [false,true]){
+      const page=await browser.newPage({viewport:{width:1320,height:840},reducedMotion:'reduce'});
+      const requests=[],errors=[];
+      const url=hosted?'https://preview.example.test/':pathToFileURL(file).href;
+      await page.route('**/*',route=>{
+        const u=route.request().url();
+        if(u===url&&hosted)return route.fulfill({contentType:'text/html',body:readFileSync(file)});
+        if(u===url||/^(blob|data):/.test(u))return route.continue();
+        requests.push(u.slice(0,90));return route.abort();
+      });
+      page.on('pageerror',e=>errors.push(e.message.slice(0,140)));
+      page.on('console',m=>{if(m.type()==='error'){console.log(m.text().slice(0,190));errors.push(m.text().slice(0,190));}});
+      await page.addInitScript(available=>{
+        window.dragon={member(){throw Error('Desktop IPC used in browser')}};
+        window.prompts=[];window.destroyed=0;
+        Object.defineProperty(window,'LanguageModel',{value:{
+          availability:async()=>available?'available':'downloadable',
+          create:async()=>({prompt:async text=>{
+            window.prompts.push(text);
+            if(text.includes('Fail'))throw Error('Unavailable');
+            return 'On-device reply';
+          },destroy(){window.destroyed++;}})
+        }});
+      },hosted);
+      const button=name=>page.getByRole('button',{name,exact:true});
+      page.setDefaultTimeout(11000);
+      await page.goto(url);
+      await page.locator('[data-edition=browser] main canvas').first().waitFor();
+      await button('Play animation').waitFor();
+      for(const name of ['Metrics','Usage','Register project folder','Render GLB','Prepare to share'])
+        assert.equal(await button(name).count(),0,name);
+      await page.setViewportSize({width:390,height:812});
+      await page.getByRole('navigation').waitFor();
+      assert(await page.evaluate(()=>{
+        const rail=document.querySelector('.rail');
+        return scrollY===0&&rail.scrollWidth<=rail.clientWidth+1&&
+          document.querySelector('main').getBoundingClientRect().top<innerHeight/2&&document.body.scrollWidth<=innerWidth;
+      }));
+      await page.setViewportSize({width:1320,height:840});
+      const environments=button('Environments');
+      await environments.click();
+      await button('Browse models').click();
+      await button('Add to Environments').click();
+      await button('Remove from Environments').waitFor();
+      await environments.click();
+      await button('Free fly').waitFor();
+      await page.locator('nav [aria-label=Environments][aria-current=page]').waitFor();
+      await button('Free fly').click();
+      await page.keyboard.press('Escape');
+      await button('Free fly').waitFor();
+      await button('Remove from Environments').click();
+      await button('Browse models').waitFor();
+      assert.equal(await page.locator('.asset').count(),0);
+      await button('Browse models').click();
+      await button('Play animation').waitFor();
+      await page.screenshot({path:dir+'/wide.png'});
+      await button('Play animation').click();
+      await page.waitForFunction(()=>+document.querySelector('.timeline input').value>0);
+      await button('Pause').click();
+      await button('Rigging').click();
+      const toggle=page.locator('.art-actions').getByRole('button',{name:'Textures',exact:true});
+      await toggle.click();
+      await page.locator('.art-actions button[aria-pressed=false]').waitFor();
+      assert.equal(await toggle.getAttribute('aria-pressed'),'false');
+      await page.waitForTimeout(250);
+      await page.screenshot({path:dir+'/rig.png'});
+      await button('Mesh').click();await page.locator('.art-actions button:disabled').waitFor();await button('Mesh').click();
+      await button('Model').click();
+      const download=page.waitForEvent('download');
+      await button('Save PNG').click();
+      assert.match((await download).suggestedFilename(),/png$/);
+      await page.locator('header input[type=file]').setInputFiles(resolve(process.env.SAMPLES,'rig.glb'));
+      await page.getByRole('heading',{name:'rig.glb'}).waitFor();
+      await button('Play animation').waitFor();
+      await button('Ask Copper').click();
+      await page.locator('pd-browser-copper textarea').first().fill('How can I improve this rig?');
+      await button('Copy for my AI').click();
+      if(hosted){
+        await button('Ask on device').click();
+        await page.getByText('On-device reply',{exact:true}).waitFor();
+        await page.locator('pd-browser-copper textarea').first().fill('Fail');
+        await button('Ask on device').click();
+        await page.getByText(/On-device AI unavailable/).waitFor();
+        assert.deepEqual(await page.evaluate(()=>[prompts.length,destroyed,prompts[0].includes('rig.glb')]),[2,2,false]);
+      }else assert.equal(await button('Ask on device').count(),0);
+      await button('Get Desktop').click();
+      await page.getByRole('dialog').waitFor();
+      if(process.env.PREVIEW){
+        const installer=page.getByRole('link',{name:'Download Local for Mac'});
+        assert.equal(await installer.getAttribute('href'),'Prop-Dragon-Local.zip');
+      }
+      await button('Close download').click();
+      await button('Studio').click();
+      await button('Sound').click();
+      assert.equal(await button('Openverse').count(),0);
+      await button('Community').click();
+      await page.getByText('Prop Dragon starters').waitFor();
+      await button('Project checks').click();
+      await button('Models').click();
+      await button('Play animation').waitFor();
+      await button('New project').click();
+      await page.getByLabel('Project name',{exact:true}).fill('Harbor');
+      await button('Create project').click();
+      await page.getByText('No supported assets yet').waitFor();
+      assert.equal(await page.locator('.sources .source-row').filter({hasText:'Prop Dragon'}).count(),1);
+      const project=page.getByLabel('Project',{exact:true});
+      const harbor=await project.inputValue();
+      for(const name of ['My Drive','Team Drive']){
+        await button('Link a folder').click();
+        if(name==='Team Drive')await page.getByLabel('Storage provider').selectOption('Dropbox');
+        const picker=page.waitForEvent('filechooser');
+        await button('Choose synced folder').click();
+        await (await picker).setFiles(resolve(dir,name));
+        await page.getByRole('heading',{name:name+'.glb'}).waitFor();
+        await button('Play animation').waitFor();
+      }
+      await page.screenshot({path:dir+'/providers.png'});
+      await button('Community').click();
+      await button('Prepare to share').click();
+      await page.getByLabel('Sign your work').fill('Fixture');
+      await page.getByLabel('Source and rights holder').fill('Workshop sample');
+      await page.getByRole('checkbox',{name:/I have permission/}).check();
+      const [archive]=await Promise.all([page.waitForEvent('download'),button('Export local ZIP').click()]);
+      const {unzipSync}=await import('three/examples/jsm/libs/fflate.module.js');
+      const files=unzipSync(readFileSync(await archive.path()));
+      assert.deepEqual(Buffer.from(files['model-1.glb']),readFileSync(resolve(dir,'Team Drive','Team Drive.glb')));
+      assert.equal(JSON.parse(Buffer.from(files['manifest.json'])).components[0].title,'Team Drive.glb');
+      await button('Models').click();
+      await project.selectOption('browser');
+      await page.getByRole('heading',{name:'rig.glb'}).waitFor();
+      assert.equal(await button('Unlink My Drive').count(),0);
+      await project.selectOption(harbor);
+      await page.locator('.source-row').filter({hasText:'My Drive'}).click();
+      await page.getByRole('heading',{name:'My Drive.glb'}).waitFor();
+      await button('Unlink My Drive').click();
+      await page.getByText('No supported assets yet').waitFor();
+      await page.reload();
+      await project.selectOption(harbor);
+      await page.locator('.source-row').filter({hasText:'Reconnect'}).waitFor();
+      await project.selectOption('browser');
+      await button('Play animation').waitFor();
+      await page.setViewportSize({width:390,height:844});
+      await page.evaluate(()=>window.scrollTo(0,0));
+      await page.screenshot({path:dir+'/narrow.png',fullPage:true});
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);
+      console.log(hosted?'HTTPS fixture':'Local file','passed, no external requests');
+      await page.close();
+    }
+  }finally{await browser.close();}
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});

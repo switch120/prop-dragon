@@ -1,0 +1,328 @@
+// Offline Google callback and starter responses. Block every other request.
+const {chromium}=require('playwright');
+const {readFileSync}=require('node:fs');
+const {glb,fitted}=require('../infra/starter/model.cjs');
+const assert=require('node:assert/strict');
+async function run(){
+  const html=readFileSync('dist/pilot/index.html','utf8');
+  const {pilot:p}=JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]);
+  let projects=[];
+  const items=[],dir=process.env.PROOF;
+  const art=dir?readFileSync(dir+'/concept.jpg').toString('base64'):JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]).thumb.split(',').pop();
+  const spec=dir?JSON.parse(readFileSync(dir+'/sculpture.json')):{title:'Fin',surfaces:[{name:'Fin',axis:'y',profile:3,color:'55aeef',metal:.1,rough:.4,sections:[[0,0,0,.15,.22,0],[0,.4,0,.3,.3,10],[.3,.72,0,.01,.01,0]]}]};
+  const studio=p.origin+'/studio',errors=[],ops=[];
+  const bytes=glb(fitted('lantern','{"body":"CA773A","trim":"005354","accent":"FCE598","height":1.1}'));
+  const fixture=process.env.MESHY_FIXTURE?readFileSync(process.env.MESHY_FIXTURE):null;
+  let connected=false,builds=0;
+  const maxSteps=[];
+  const browser=await chromium.launch({executablePath:process.env.PW_CHROMIUM||undefined,args:['--enable-unsafe-swiftshader']});
+  const page=await browser.newPage({viewport:{width:1400,height:920}});
+  page.setDefaultTimeout(8500);
+  page.on('pageerror',e=>errors.push(e.message));
+  const member={memberId:'sample',folders:false,plan:'Community',hasModel:false,optedIn:false,
+    usage:{agent:{remaining:60},bonus:{remaining:0},render:{remaining:50},monthlyReset:'2027-01-01'}};
+  const button=name=>page.getByRole('button',{name,exact:true});
+  const headers={'access-control-allow-origin':p.origin,'access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'};
+  try{
+    await page.route('**/*',async route=>{
+      const r=route.request(),url=new URL(r.url());
+      const send=json=>route.fulfill({headers,json});
+      if(url.origin===p.origin&&url.pathname==='/studio')return route.fulfill({contentType:'text/html',body:html});
+      if(r.method()==='OPTIONS')return send({});
+      if(fixture&&url.origin===p.origin&&url.pathname==='/meshy.html')
+        return route.fulfill({contentType:'text/html',body:readFileSync('dist/pilot/meshy.html')});
+      if(fixture&&url.href===p.starter+'/meshy-return'){
+        assert.deepEqual(r.postDataJSON(),{state:'sample',code:'example',iss:null});
+        return send({received:true});
+      }
+      if(url.href.startsWith(p.domain+'/oauth2/authorize?')){
+        assert.equal(url.searchParams.get('redirect_uri'),studio);
+        assert.equal(url.searchParams.get('code_challenge_method'),'S256');
+        return route.fulfill({contentType:'text/html',body:'<meta http-equiv="refresh" content="0;url='+studio+'?code=sample&amp;state='+url.searchParams.get('state')+'">'});
+      }
+      if(url.href===p.domain+'/oauth2/token'){
+        assert.equal(new URLSearchParams(r.postData()).get('redirect_uri'),studio);
+        return send({id_token:'sample',expires_in:3000});
+      }
+      if(url.href===p.starter+'/starter'){
+        assert.equal(r.headers().authorization,'Bearer sample');
+        const data=r.postDataJSON();ops.push(data.op);
+        if(['model','chat'].includes(data.op))assert.equal(data.provider,'propdragon-v1');
+        if(data.op==='chat')assert.equal(data.kind,ops.filter(o=>o==='chat').length===1?'custom':'deep');
+        if(data.op==='workspace')return send({workspace:true,projects});
+        if(data.op==='saveProject'){
+          assert.equal(data.data.foundation.fits,1);
+          projects=[{...data.data,key:data.key,rev:'v1'}];return send({workspace:true,projects});
+        }
+        if(data.op==='tune'){
+          assert.deepEqual(Object.keys(data).sort(),['id','op','recipe','request']);
+          member.usage.agent.remaining-=2;
+          return send({workspace:true,usage:member.usage,recipe:{...data.recipe,fits:1,theme:'desert'}});
+        }
+        if(data.op==='meshy'&&fixture){
+          const reply=value=>send({workspace:true,...value});
+          const task='fixture',state='a'.repeat(43);
+          if(data.action==='state')return reply({connected});
+          if(data.action==='begin')return reply({state,url:'https://www.meshy.ai/oauth/authorize?state='+state});
+          if(data.action==='finish'){connected=true;return reply({connected});}
+          if(data.action==='disconnect'){connected=false;return reply({connected,revoked:true});}
+          assert.ok(connected&&items.some(i=>i.approved&&i.id===data.id));
+          if(data.action==='quote')return reply({credits:20,connection:state,balance:80,downloads:'Unlimited',tier:'Pro',email:'artist@example.test'});
+          if(data.action==='build'){
+            assert.equal(data.credits,20);assert.equal(data.connection,state);builds++;
+            return reply({job:{task,status:'PENDING'}});
+          }
+          if(data.action==='status')return reply({job:{task,status:'SUCCEEDED',progress:100}});
+          if(data.action==='download')return reply({ready:true});
+          if(data.action==='chunk'){
+            const size=2*1024*1024;
+            return reply({size:fixture.length,bytes:fixture.subarray(data.part*size,(data.part+1)*size).toString('base64')});
+          }
+          throw Error('Unexpected plugin request');
+        }
+        if(data.op==='gallery')return send({workspace:true,items});
+        if(data.op==='generateArt'){
+          assert.equal(data.key,projects[0].key);
+          if(data.maximum)maxSteps.push(data.type);
+          if(data.type==='mesh')assert.ok(items.find(i=>i.id===data.sources[0])?.approved);
+          if(data.type==='review')assert.ok(data.render.startsWith('data:image/jpeg;base64,'));
+          const item={id:data.id,prompt:data.prompt||items[0].prompt,sources:data.sources,type:data.type,status:'ready',created:Date.now()};
+          if(['refine','judge'].includes(data.type)){
+            assert.ok(data.render.startsWith('data:image/jpeg;base64,/9j/')&&data.render.length<190000);
+            const source=items.find(x=>x.id===data.sources[0]);
+            assert.equal(source.type,'mesh');
+            if(data.type==='refine'){
+              if(source.parent)assert.equal(data.feedback,items[0].id);
+              assert.equal(data.weathered,items.filter(x=>x.type==='mesh'&&!x.parent).length===1);
+              Object.assign(item,{type:'mesh',parent:source.id,weathered:data.weathered,sources:source.sources});
+            }else Object.assign(item,{type:'review',paired:true,winner:'revision'});
+          }
+          items.unshift(item);return send({workspace:true,item:{...item,maximum:data.maximum,status:'queued'}});
+        }
+        if(data.op==='approveArt'){
+          const item=items.find(i=>i.id===data.id);item.approved=true;
+          return send({workspace:true,item});
+        }
+        if(data.op==='artwork'){
+          const item=items.find(i=>i.id===data.id);
+          const pass=items.find(i=>i.id===item.parent)?.parent?2:1;
+          if(item.parent&&dir&&require('node:fs').existsSync(dir+'/pass'+pass+'.json'))return send({workspace:true,item,result:JSON.parse(readFileSync(dir+'/pass'+pass+'.json'))});
+          if(item.paired)return send({workspace:true,item,result:{winner:'revision',reason:'The new silhouette is closer.'}});
+          return send({workspace:true,item,...(item.type==='image'?{image:art}:{result:item.type==='mesh'?spec:'Shape reviewed'})});
+        }
+        if(data.op==='deleteProject'){
+          assert.equal(data.key,projects[0].key);projects=[];items.length=0;
+          return send({workspace:true,projects});
+        }
+        if(data.op==='updates')member.optedIn=data.enabled;
+        if(data.op==='chat')return send({...member,answer:'Drag the GLB into the Godot project.'});
+        if(data.op==='model'||data.op==='restore'){
+          member.hasModel=true;
+          return send({...member,name:'Copper lantern.glb',bytes:bytes.toString('base64')});
+        }
+        return send(member);
+      }
+      errors.push(url.pathname);return route.abort();
+    });
+    if(fixture){
+      await page.goto(p.origin+'/meshy.html?state=sample&code=example&unused=x');
+      await page.getByText(/Return to the Meshy panel/).waitFor();
+      assert.equal(page.url(),p.origin+'/meshy.html');
+    }
+    await page.goto(studio);
+    assert.equal(ops.length,0);
+    await button('Continue with Google').click();
+    await button('Make a prop with Copper').click();
+    await page.getByText('Make your first prop').waitFor();
+    assert.equal(page.url(),studio);
+    assert.equal(await page.locator('gam-metrics').count(),0);
+    assert.equal(await page.locator('#profile-menu').getByText('Cloud metrics').count(),0);
+    await button('Email updates').click();
+    const consent=page.getByLabel(/Email me Prop Dragon/);
+    assert.equal(await consent.isChecked(),false);
+    await consent.click();
+    await page.getByText(/You’re subscribed/).waitFor();
+    assert.equal(await consent.isChecked(),true);
+    await button('Make a prop').click();
+    await button('Create model · 4 Agent + 5 Render').click();
+    const download=page.waitForEvent('download');
+    await button('Save local copy').click();
+    assert.deepEqual(readFileSync(await (await download).path()),bytes);
+    member.usage.agent.remaining=56;
+    member.usage.render.remaining=45;
+    await button('Copper Cloud').click();
+    await page.getByText('56 Agent · 45 Render remaining').waitFor();
+    // A Desktop chat can settle while this dialog is open.
+    member.usage.agent.remaining=54;
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await page.getByText('54 Agent · 45 Render remaining').waitFor();
+    await button('Refresh balance').click();
+    await button('Refresh balance').waitFor();
+    assert.ok(ops.filter(op=>op==='account').length>=3);
+    await page.getByRole('dialog').getByRole('button',{name:'Ask Copper',exact:true}).click();
+    await page.getByLabel('Question for Copper').fill('How do I load this into Godot?');
+    await button('Ask Copper · 2 Agent').click();
+    await page.getByText(/Drag the GLB/).waitFor();
+    await button('Astra · In depth').click();
+    await button('Ask Astra · 4 Agent').click();
+    await button('Make a prop').click();
+    await button('Reopen last model · Free').click();
+    await button('Copper Cloud').click();
+    await button('Email updates').click();
+    await consent.click();
+    await page.getByText(/You’re unsubscribed/).waitFor();
+    assert.equal(await consent.isChecked(),false);
+    await button('Make a prop').click();
+    await button('Start with reference art').click();
+    await button('Close concept art').click();
+    if(fixture){
+      await button('Account menu').click();
+      await button(/App settings/).click();
+      await page.locator('pd-settings pd-meshy .toggle').click();
+      await button('Connect Meshy').waitFor();
+      await button('Close settings').click();
+    }
+    await button('New project').click();
+    await button(/Start a Godot foundation/).click();
+    const panel=page.locator('pd-foundation');
+    await panel.locator('input[placeholder="Name your game"]').fill('Team adventure');
+    await panel.locator('textarea').fill('A rover in the desert');
+    await button('Copper AI · 2 Agent').click();
+    await button('Restore Scout').waitFor();
+    assert.equal(projects.length,0);
+    await button('Create foundation').click();
+    await button('Download Godot ZIP').waitFor();
+    assert.equal(projects[0].foundation.theme,'desert');
+    await button('Close foundation').click();
+    await button('Concept art').click();
+    const dialog=page.locator('pd-concepts dialog');
+    await dialog.locator('textarea').fill('An alpine rescue robot with brass trim and teal armor');
+    await button('Generate art · 2 Agent + 5 Render').click();
+    await button('Close concept art').click();
+    await button('Concept art').click();
+    await button('Approve this concept').waitFor();
+    await dialog.locator('textarea').fill('Keep the fins and add copper boots');
+    await button('New version · 2 Agent + 5 Render').click();
+    await button('Open concept 2').waitFor();
+    await button('Compare').click();
+    await dialog.locator('.stage img').nth(1).waitFor();
+    await button('Remove').click();
+    assert.equal(await dialog.locator('pd-meshy').count(),0);
+    await button('Approve this concept').click();
+    if(fixture){
+      const plugin=page.locator('pd-meshy');
+      await plugin.locator('.toggle').click();
+      await button('Connect Meshy').click();
+      await page.getByRole('link',{name:/Continue to Meshy/}).waitFor();
+      await button('Review build · 20 Meshy credits').click();
+      assert.equal(builds,0);
+      if(dir)await plugin.screenshot({path:dir+'/confirm.png'});
+      await button('Cancel').click();
+      await page.setViewportSize({width:390,height:844});
+      await button('Review build · 20 Meshy credits').click();
+      assert.ok(await plugin.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      await page.setViewportSize({width:1400,height:920});
+      await button('Confirm · 20 Meshy credits').click();
+      await button('Import into Models').waitFor({timeout:15000});
+      if(dir)await dialog.screenshot({path:dir+'/ready.png'});
+      await button('Import into Models').click();
+      await page.getByRole('heading',{name:/Meshy-fixture.glb/}).first().waitFor({timeout:18000});
+      assert.equal(builds,1);assert.deepEqual(errors,[]);
+      if(dir)await page.screenshot({path:dir+'/imported.png'});
+      console.log('Meshy plugin passed with a local GLB and simulated OAuth, confirmation, task and transfer.');
+      return;
+    }
+    await button('Build 3D · 4 Agent + 10 Render').click();
+    await button('Compare with Copper · 2 Agent').waitFor();
+    await dialog.locator('pd-meshy .toggle').waitFor();
+    assert.equal(ops.includes('meshy'),false);
+    await page.waitForFunction(()=>document.querySelector('pd-concepts canvas')?.width===640);
+    await page.waitForTimeout(650);
+    if(dir)await dialog.screenshot({path:dir+'/gallery.png'});
+    const [glbFile]=await Promise.all([page.waitForEvent('download'),button('Download GLB').click()]);
+    const model=readFileSync(await glbFile.path());
+    assert.equal(model.toString('ascii',0,4),'glTF');
+    if(dir)require('node:fs').writeFileSync(dir+'/Rescue.glb',model);
+    if(dir&&process.env.GEOMETRY_PROOF){
+      const geo=dialog.getByRole('combobox',{name:'Geometry'});
+      assert.equal(await geo.inputValue(),'joined');
+      const counts={};
+      const inspect=(mode,bytes)=>{
+        const scene=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));
+        counts[mode]=scene.meshes.reduce((n,m)=>n+m.primitives.reduce((sum,p)=>sum+scene.accessors[p.indices].count/3,0),0);
+        assert.equal(scene.nodes.some(n=>n.name==='Joined body'),mode==='joined');
+        assert.equal(scene.nodes.filter(n=>n.extras?.eye).length,2);
+      };
+      inspect('joined',model);
+      for(const mode of ['original','optimized','joined']){
+        await geo.selectOption(mode);
+        await page.waitForFunction(()=>document.querySelector('pd-concepts canvas')?.width===640);
+        const [copy]=await Promise.all([page.waitForEvent('download'),button('Download GLB').click()]);
+        const bytes=readFileSync(await copy.path());
+        inspect(mode,bytes);
+        if(mode==='joined')await require('../tests/compare-glb.cjs').compareMaterials(bytes,model,true);
+      }
+      assert(counts.joined<counts.original&&counts.optimized<counts.original);
+      console.log('Gallery modes and exact re-export',counts);
+      assert.deepEqual(errors,[]);return;
+    }
+    await button('Weathered metal · Off').click();
+    const [detailed]=await Promise.all([page.waitForEvent('download'),button('Download GLB').click()]);
+    const textured=readFileSync(await detailed.path());
+    const gltf=JSON.parse(textured.toString('utf8',20,20+textured.readUInt32LE(12)));
+    assert.ok(gltf.images.every(i=>i.bufferView!==undefined&&!i.uri));
+    assert.ok(gltf.materials.some(m=>m.normalTexture&&m.pbrMetallicRoughness.metallicRoughnessTexture));
+    if(dir)require('node:fs').writeFileSync(dir+'/Weathered.glb',textured);
+    await button('Weathered metal · On').click();
+    const [restored]=await Promise.all([page.waitForEvent('download'),button('Download GLB').click()]);
+    const reopened=readFileSync(await restored.path());
+    if(spec.surfaces.some(s=>s.finish==='fur'||s.marks?.length)){
+      await require('../tests/compare-glb.cjs').compareMaterials(reopened,model,true);
+    }else assert.ok(reopened.equals(model));
+    await button('Compare with Copper · 2 Agent').click();
+    await dialog.getByText('Shape reviewed').waitFor();
+    await button('Weathered metal · Off').click();
+    assert.equal(await page.getByLabel('Review rounds').inputValue(),'2');
+    await button('Review & refine · 12 Agent + 20 Render max').click();
+    await button('Mesh 3').waitFor({timeout:35000});
+    await button('Mesh 3').click({timeout:18000});
+    await dialog.getByText('Revision preferred',{exact:true}).waitFor();
+    if(dir)await dialog.screenshot({path:dir+'/review.png'});
+    await button('Mesh 1').click();
+    await button('Weathered metal · Off').waitFor();
+    await button('Mesh 3').click();
+    await button('Weathered metal · On').waitFor();
+    await button('Back to approved art').click();
+    await dialog.getByText('Build with visual review',{exact:true}).click();
+    assert.equal(await page.getByLabel('Review rounds').inputValue(),'2');
+    await page.getByLabel('Review rounds').selectOption('1');
+    const maxMode=page.getByRole('checkbox',{name:'Maximum reasoning'});
+    assert.equal(await maxMode.isChecked(),false);
+    await maxMode.check();
+    await button('Build & refine · 10 Agent + 20 Render max').click();
+    await page.getByRole('progressbar',{name:'Waiting for Copper'}).waitFor();
+    if(process.env.PROGRESS_SHOT)await dialog.locator('.note').filter({hasText:'Astra Max'}).screenshot({path:process.env.PROGRESS_SHOT});
+    await button('Mesh 5').waitFor({timeout:28000});
+    assert.deepEqual(maxSteps,['mesh','refine','judge']);
+    await dialog.getByText('Revision preferred',{exact:true}).waitFor();
+    await button('Weathered metal · Off').waitFor();
+    await button('Inspect in Models').click();
+    await page.getByRole('heading',{name:/\.glb$/}).first().waitFor();
+    await button('Project settings').click();
+    await button('Delete project…').click();
+    assert.ok(await button('Delete permanently').isDisabled());
+    await page.getByLabel('Type Team adventure to confirm').fill('Team adventure');
+    await button('Delete permanently').click();
+    await button('Delete permanently').waitFor({state:'hidden'});
+    assert.equal(projects.length,0);
+    await page.goto(studio+'?updates=1');
+    await button('Continue with Google').click();
+    await page.getByRole('heading',{name:'Prop Dragon updates'}).waitFor();
+    assert.equal(ops.filter(x=>x==='generateArt').length,11);
+    assert.deepEqual(ops.filter(op=>!['workspace','account','history','artwork','approveArt','generateArt','gallery'].includes(op)),['join','updates','model','chat','chat','restore','updates','tune','saveProject','deleteProject','join']);
+    assert.deepEqual(errors,[]);
+    console.log('New member callback, opt-in/out, GLB download, chat, recovery and mailing link passed.');
+  }catch(e){if(dir)await page.screenshot({path:dir+'/failure.png'});console.error(await page.locator('dialog[open]').allInnerTexts(),ops,errors,(await page.locator('body').innerText()).slice(0,450));throw e;}
+  finally{await browser.close();}
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});

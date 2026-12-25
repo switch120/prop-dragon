@@ -1,5 +1,6 @@
 import {Answer} from './answer';
-import {Component, OnInit, OnDestroy, computed, input, signal} from '@angular/core';
+import {StudioLibrary} from './studio-library';
+import {Component,inject, OnInit, OnDestroy, computed, input, signal} from '@angular/core';
 import {DatePipe,DecimalPipe} from '@angular/common';
 import {Icon} from './icon';
 
@@ -16,11 +17,29 @@ type Installation={digest:string;status:string;expires:number;plan:{strategy:str
 type Run={id:string;installation?:Installation;proposal?:{bias:number;hints:{path:string;bias:number;shared:boolean}[]};
   lod?:{status:string;message?:string;analysis?:string;provider?:string;recommendation?:string;bias:number;result?:{godot:string;adapter:string;renderer:string;width:number;height:number;frames:number;rows:Row[]}};baseline?:Profile;optimization?:boolean;prompt:string;version:string;step:string;message:string;created:string;phase:string;uses:string[];attempts:Attempt[];hasOriginal:boolean};
 type State={runs:Run[];busy:boolean;version:string;
-  usage:{wallet?:{remaining:number;render:number;benchmark:number;perUSD:number};reviewers:number;limit:number;remaining:number;estimate?:{plan:number;review:number;samples:number;planReserve:number;reviewReserve:number};spent:number;engines:{plan:string;review:string};configured:boolean;expires?:string}};
-type Model={id:string;name:string;path:string;version?:string;mtime:number;uses:string[]};
+  usage:{managed?:boolean;wallet?:{remaining:number;render:number;benchmark:number;perUSD:number};reviewers:number;limit:number;remaining:number;estimate?:{plan:number;review:number;samples:number;planReserve:number;reviewReserve:number};spent:number;engines:{plan:string;review:string};configured:boolean;expires?:string}};
+type Model={creation?:unknown;id:string;name:string;path:string;version?:string;mtime:number;uses:string[]};
 
 @Component({selector:'gam-copper',imports:[Answer,Icon,DatePipe,DecimalPipe],templateUrl:'./copper.html',styleUrl:'./copper.css'})
 export class CopperStudio implements OnInit,OnDestroy {
+  private library=inject(StudioLibrary);
+  attached=signal('');
+  async attach(run:string,index:number,native:boolean){
+    if(this.sending())return;
+    this.sending.set(true);this.error.set('');this.attached.set('');
+    try{
+      const id=this.asset().id,verify=this.library.check(id);
+      const files=await Promise.all((native?['blend','glb']:['glb']).map(async ext=>{
+        const res=await fetch(this.base()+'/'+run+'/take-'+index+'/model.'+ext,{cache:'no-store'});
+        if(!res.ok)throw Error('Could not read the approved file.');
+        return new File([await res.blob()],'Copper edit.'+ext);
+      }));
+      verify();
+      await this.library.attach(id,files);
+      this.attached.set(run+'/'+index);
+    }catch(e){this.error.set(e instanceof Error?e.message:'Could not attach this edit.');}
+    finally{this.sending.set(false);}
+  }
   confirmInstall=signal('');
   expired(i:Installation){return i.expires<=Date.now();}
   install(r:Run,digest:string,decision:'approved'|'declined'){
@@ -78,10 +97,10 @@ export class CopperStudio implements OnInit,OnDestroy {
     if(!u||!estimate)return null;
     const count=u.reviewers||1;
     if(this.optimize())return {price:3*count*estimate.review,max:3*count*estimate.reviewReserve,history:estimate.samples,
-      blocked:u.remaining+1e-8<3*count*estimate.reviewReserve};
+      blocked:!u.managed&&u.remaining+1e-8<3*count*estimate.reviewReserve};
     return {price:estimate.plan+this.desired()*count*estimate.review,
       max:estimate.planReserve+3*count*estimate.reviewReserve,history:estimate.samples,
-      blocked:u.remaining+1e-8<estimate.planReserve};
+      blocked:!u.managed&&u.remaining+1e-8<estimate.planReserve};
   });
   drafts=computed(()=>this.run()?.phase==='done'?this.run()?.attempts.filter(t=>t.accepted||t.diff)??[]:[]);
   expiryWarning=computed(()=>{

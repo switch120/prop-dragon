@@ -21,3 +21,12 @@ button:disabled{opacity:.45;cursor:default}
 .embedded .actions{flex-wrap:wrap;gap:8px}
 .embedded .actions small{flex:1;min-width:180px}
 .embedded textarea{margin:10px 0 5px}
+.embedded[open]{grid-template-rows:minmax(75px,1fr) auto;min-height:205px;overflow:auto}
+.embedded>.head{display:none}
+.embedded>.scroll,.embedded>.compose{padding:10px max(14px,calc(50% - 390px))}
+.embedded textarea{padding:8px 11px;margin:4px 0;font-size:14px}
+.embedded button{padding:6px 10px;font-size:12px}
+.embedded small{font-size:11.5px}
+.embedded .actions:empty{display:none}
+:host-context(.split) textarea{height:42px}
+:host-context(.split) .embedded>.compose{padding-block:6px}

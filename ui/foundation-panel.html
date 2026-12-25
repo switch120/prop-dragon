@@ -1,0 +1,103 @@
+<dialog #sheet aria-labelledby="foundation-title" (close)="close()" (cancel)="busy()?$event.preventDefault():null">
+  <div class="top">
+    <gam-icon name="mountain"/><div><small>GODOT 4 · FOUNDATION</small>
+    <h2 id="foundation-title">{{record()?.name||'Start a playable project'}}</h2></div>
+    <button style="margin-left:auto" [disabled]="busy()" (click)="library()?library.set(false):libraryView()">{{library()?'Back to preview':'Saved kits'}}</button>
+    <button class="dismiss" [disabled]="busy()" aria-label="Close foundation" (click)="sheet.close()"><gam-icon name="x"/></button>
+  </div>
+  @if(library()){
+    <div class="kitlist">
+      <h3>Reuse a foundation</h3>
+      <p>Load a saved kit into this preview. Save changes separately to keep it in your project.</p>
+      @for(k of kits();track k.id){
+        <button [disabled]="busy()" (click)="reuse(k)"><gam-icon name="layers"/>{{kitTitle(k)}}</button>
+      }@empty{<p>{{busy()?'Opening your library…':'Save a foundation to keep its assets here.'}}</p>}
+      @if(cursor){<button [disabled]="busy()" (click)="libraryView(true)">More kits</button>}
+    </div>
+  }@else if(open()){
+    @let r=recipe();
+    <div class="columns">
+      <div>
+        <div class="stage">
+          @for(scene of [r]; track scene){
+            <canvas #canvas width="960" height="540" tabindex="0" aria-label="Play foundation preview" aria-describedby="play-help" (click)="canvas.focus()"></canvas>
+          }
+          <span class="score">{{status()}}</span>
+          @if(r.mode==='shooter'){<b class="aim">+</b>}
+        </div>
+        <div class="help" id="play-help"><button class="mute" [attr.aria-pressed]="muted()" (click)="muted.set(!muted())"><gam-icon name="audio-lines"/>{{muted()?'Unmute':'Mute'}}</button><strong>Live preview</strong> {{modes[r.mode][1]}} R to reset.</div>
+        <div class="section"><h3>Foundation assets</h3><small>Shared starter catalog</small></div>
+        @for(slot of slots();track slot.role;let i=$index){
+          <div class="slot">
+            <button [disabled]="busy()" [attr.aria-label]="'Download '+slot.model" (click)="download(i)"><gam-icon name="download"/></button>
+            <div><strong>{{slot.model}}</strong> <span [class.fitted]="slot.fitted">{{slot.fitted?'Fitted':'Unfitted'}}</span>
+            <p>{{slot.role}} · {{slot.fit}}</p></div>
+            <button [disabled]="busy()" (click)="swap(i)">{{slot.fitted?'Restore':'Fit'}} {{alternate(i)}}</button>
+          </div>
+        }
+        @if(bench().connected()&&record()&&!dirty()&&r.mode!=='platform'){
+          <p>Copper · Before building a replacement prop, I recommend concept art to check its shape and palette.</p>
+          <button [disabled]="busy()" (click)="sheet.close();bench().startReference({kind:'custom',prompt:'A '+slots()[1].model+' for '+palettes[r.theme][0]+', '+slots()[1].fit+'. Palette '+palettes[r.theme].slice(2).join(', ')})">Start with reference art</button>
+        }
+        @if(material().length){
+          <details class="inventory">
+            <summary>Browse all {{material().length}} saved assets</summary>
+            @for(a of material();track a.path){
+              <div class="slot">
+                <button [disabled]="busy()" (click)="extract(a.path,a.sha256)"><gam-icon name="download"/>{{a.path.split('/').pop()}}</button>
+                @if(a.path.endsWith('.wav')){<audio [src]="a.url" controls preload="none"></audio>}
+                @else if(a.url){<img [src]="a.url" [alt]="a.path">}
+                @else{<small>{{(a.bytes/1024).toFixed(0)}} KB · GLB</small>}
+              </div>
+            }
+          </details>
+        }
+      </div>
+      <fieldset [disabled]="busy()">
+        @if(!record()){
+          <label>Project name<input autofocus maxlength="64" placeholder="Name your game" [value]="name()" (input)="name.set($any($event.target).value)"></label>
+        }
+        <label>Game type<select [value]="r.mode" (change)="changeMode($any($event.target).value)">
+          @for(k of types;track k){<option [value]="k" [selected]="r.mode===k">{{modes[k][0]}}</option>}
+        </select></label>
+        <div class="styles">
+          <button [attr.aria-pressed]="!r.pixel" (click)="update({pixel:false})">Modern</button>
+          <button [attr.aria-pressed]="!!r.pixel" (click)="update({pixel:true})">8-bit style</button>
+        </div>
+        <div class="section"><strong>Palette</strong><span>{{palettes[r.theme][0]}}</span></div>
+        <div class="colors">
+          @for(t of themes;track t){
+            <button [attr.aria-label]="palettes[t][0]" [title]="palettes[t][0]" [attr.aria-pressed]="r.theme===t" (click)="update({theme:t})">
+              @for(c of palettes[t].slice(1,6);track $index){<i [style.background]="c"></i>}
+            </button>
+          }
+        </div>
+        <label class="slider">Speed<input type="range" min="3" max="9" [value]="r.speed" (change)="update({speed:+$any($event.target).value})"><output>{{r.speed}}</output></label>
+        <label class="slider">Objectives<input type="range" min="3" max="8" [value]="r.count" (change)="update({count:+$any($event.target).value})"><output>{{r.count}}</output></label>
+        @if(r.mode==='shooter'){
+          <label class="slider">Seconds<input type="range" min="15" max="120" [value]="r.seconds" (change)="update({seconds:+$any($event.target).value})"><output>{{r.seconds}}</output></label>
+        }
+        <div class="section"><span>Layout {{r.seed}}</span><button (click)="update({seed:r.seed%99999+1})"><gam-icon name="refresh-cw"/>Shuffle</button></div>
+        <label class="ask">Ask Copper to adjust the foundation
+          <textarea maxlength="400" rows="2" [value]="prompt()" (input)="prompt.set($any($event.target).value)" placeholder="Try snow, faster movement and 6 objectives"></textarea>
+        </label>
+        <div class="actions">
+          <button [disabled]="prompt().trim().length<3" (click)="ask(false)">Local commands</button>
+          @if(bench().connected()){<button [disabled]="prompt().trim().length<3" (click)="ask(true)">Copper AI · 2 Agent</button>}
+        </div>
+        <p>Try a palette, speed, layout, count, timer or “fit {{alternate(0)}}”. @if(bench().connected()){AI sends your request and settings to OpenAI.}</p>
+        @if(previous();as prev){<button class="undo" (click)="update(prev);previous.set(null)">Undo last change</button>}
+      </fieldset>
+    </div>
+  }
+  @if(error()){<p class="message error" role="alert">{{error()}}</p>}
+  @if(note()){<p class="message" role="status">{{note()}}</p>}
+  @if(open()&&!library()){
+    <div class="footbar">
+      <p>{{bench().connected()?'Private settings sync to Desktop.':'Saved on this device.'}} Downloads are separate copies.
+        @if(record()&&dirty()){<br>Changes are unsaved. Closing discards them.}</p>
+      @if(record()){<button [disabled]="busy()" (click)="download()"><gam-icon name="download"/>Download Godot ZIP</button>}
+      <button class="primary" [disabled]="busy()||!dirty()||!name().trim()" (click)="save()">{{busy()?'Working…':!record()?'Create foundation':dirty()?'Save changes':'Saved'}}</button>
+    </div>
+  }
+</dialog>

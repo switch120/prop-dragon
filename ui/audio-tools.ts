@@ -11,6 +11,7 @@ export type Cue = {
 export type Sound = {
   key:string; title:string; category:string; tags:string[]; duration?:number;
   waveform?:number[]; url?:string; file?:File; sha256?:string; cue?:Cue;
+  savedId?:string; savedHash?:string; origin?:string; provenance?:Record<string,unknown>;
 };
 export type Decoded = {
   pcm:Float32Array; meta:Analysis; peaks:number[]; digest:string;
@@ -96,6 +97,8 @@ export async function decode(sound:Sound,signal:AbortSignal):Promise<Decoded>{
 }
 
 export function evidence(sound:Sound, audio?:Decoded|null) {
+  if(sound.savedHash&&audio&&sound.savedHash!==audio.digest)return 'Saved file changed · Check source';
+  if(sound.savedId)return (sound.origin||'Local copy')+' · Verify rights before reuse';
   if(sound.sha256||sound.key.startsWith('workshop:'))return 'Original synthesis · No sampled recordings';
   const credit=sound.cue?.credit;
   if(credit?.expected && audio && credit.expected!==audio.digest)return 'File changed · License record may be stale';

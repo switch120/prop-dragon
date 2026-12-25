@@ -1,0 +1,108 @@
+<div class="catalog scroll">
+  <button class="new" (click)="open(null)"><gam-icon name="plus"/>New {{label()}}</button>
+  <h2>Project {{rig()?'rigs':'animations'}} <span class="count">{{choices().length}}</span></h2>
+  @if(choices().length){
+    <label class="search"><gam-icon name="search"/><input type="search" aria-label="Search project library" placeholder="Search project" [value]="search()" (input)="search.set($any($event.target).value)"></label>
+  }
+  @for(entry of filtered(); track entry.id){
+    <button class="entry" [attr.aria-pressed]="entry.id===item()?.id" (click)="open(entry)">
+      <span class="badge"><gam-icon [name]="rig()?'waypoints':'clapperboard'"/></span>
+      <span class="name"><b>{{entry.title}}</b><small>{{entry.modelId?'Model linked':'Unfitted'}}</small></span>
+    </button>
+  }@empty{<p>{{choices().length?'No matches.':'Saved '+(rig()?'rig plans':'clips and video takes')+' appear here.'}}</p>}
+  <h2>Prop Dragon library</h2>
+  @for(entry of templates();track entry.id){
+    <button class="entry" [attr.aria-pressed]="entry.id===item()?.id" (click)="open(entry)">
+      <span class="badge sketch"><pd-motion-drawing [joints]="thumbnail(entry,26)"/></span>
+      <span class="name"><b>{{entry.title}}</b><small>{{rig()?'Blank skeleton':entry.meta?.['duration']+' s · One joint'}}</small></span>
+    </button>
+  }
+</div>
+<div class="editor">
+  <div class="row heading"><gam-icon [name]="rig()?'waypoints':'clapperboard'"/><h2>{{rig()?'Rig suggestion':'Animation'}}</h2>
+    <span class="space"></span>
+    <small>{{model()?'Model selected':'Unfitted'}}</small>
+  </div>
+  <input hidden #file type="file" [accept]="rig()?'image/png,image/jpeg,image/webp':'video/*'" (change)="importFile(file)">
+  @if(rig()){
+    <div class="row shapes">
+      @for(b of bodies;track b){<button [disabled]="busy()" [attr.aria-pressed]="body()===b" (click)="shape(b)">{{b}}</button>}
+      <span class="space"></span>
+      <button class="action" [disabled]="busy()" (click)="file.click()"><gam-icon name="image"/>{{url()?'Replace':'Add picture'}}</button>
+    </div>
+  }
+  <div class="stage">
+    @if(rig()){
+      <pd-motion-drawing [editable]="true" [image]="url()" [aspect]="aspect()" [joints]="joints()" [selected]="joint()" (modify)="modify($event.index,{x:$event.x,y:$event.y})"/>
+    }@else if(url()){
+      <video #video controls playsinline [src]="url()" (loadedmetadata)="metadata(video)" (durationchange)="metadata(video)" (error)="videoError(video)"></video>
+    }@else if(hasClip()){
+      <pd-motion-drawing [joints]="frame()" />
+    }@else{
+      <div class="intro">
+        <pd-motion-drawing [joints]="thumbnail(null,-20)"/>
+        <h2>Start with a video</h2>
+        <p>Bring in a take or try a library motion. Pick a model now or fit it later.</p>
+        <button class="primary" (click)="file.click()"><gam-icon name="clapperboard"/> Import video</button>
+        <small>MP4 or WebM · Up to 256 MB</small>
+      </div>
+    }
+  </div>
+  @if(rig()){
+    <div class="row joints">
+      <select aria-label="Selected joint" [value]="joint()" (change)="joint.set(+$any($event.target).value)">
+        @for(j of joints();track $index){<option [value]="$index" [selected]="$index===joint()">{{j.name||'Unnamed joint'}}</option>}
+      </select>
+      <input aria-label="Joint name" maxlength="64" [value]="joints()[joint()].name" (input)="modify(joint(),{name:$any($event.target).value})">
+      <button class="action" [disabled]="joints().length>=128" (click)="add()">+ Child</button>
+      <button class="action" aria-label="Remove joint and descendants" title="Remove joint and descendants" [disabled]="!joint()" (click)="remove()"><gam-icon name="x"/></button>
+    </div>
+    <p>Drag joints onto a sketch or photo. Use a plain background for automatic alignment. This is a 2D plan.</p>
+  }@else if(url()){
+    <div class="row clip-strip"><small>{{filename()}}</small><span class="space"></span><button class="action" (click)="file.click()">Replace video</button></div>
+  }@else if(hasClip()){
+    <div class="row clip-strip">
+      <button class="action" [attr.aria-label]="playing()?'Pause motion':'Play motion'" (click)="play()"><gam-icon [name]="playing()?'pause':'play'"/></button>
+      <input type="range" aria-label="Preview time" min="0" [max]="duration()" step=".01" [value]="time()" (input)="stop();time.set(+$any($event.target).value)">
+      <small>{{time()|number:'1.1-1'}} / {{duration()|number:'1.1-1'}} s</small>
+    </div>
+    <p>Motion preview · Choose a joint on a rigged model to fit this clip.</p>
+  }
+  @if(failure()||message()){<p role="status" [class.warn]="failure()">{{failure()||message()}}</p>}
+</div>
+<div class="properties scroll">
+  <label>Name<input type="text" aria-label="Name" [placeholder]="rig()?'Forest fox':'Watering can lift'" [value]="title()" maxlength="100" (input)="title.set($any($event.target).value)"></label>
+  <div class="target">
+    <b>Model</b>
+    @if(model();as m){
+      <button class="selected" aria-label="Remove model" title="Remove model and browse others" (click)="chooseModel('')"><gam-icon name="box"/><span>{{m.name}}</span><gam-icon name="x"/></button>
+      @if(!rig()&&m.facts?.bones===0){<p class="warn">No bones detected. Use this model for reference only.</p>}
+    }@else{
+      <label class="search"><gam-icon name="search"/><input type="search" aria-label="Search models" placeholder="Search models" [value]="modelSearch()" (input)="modelSearch.set($any($event.target).value)"></label>
+      <div class="results scroll">
+        @for(m of matches().slice(0,40);track m.id){
+          <button [title]="m.path" (click)="chooseModel(m.id)"><gam-icon name="box"/><span>{{m.name}}</span><small>{{m.facts?.bones?m.facts?.bones+' bones':''}}</small></button>
+        }@empty{<p>{{models().length?'No matching models.':'No models in this project.'}}</p>}
+        @if(matches().length>40){<small>Refine your search for more results.</small>}
+      </div>
+      <small>Leave blank to fit later.</small>
+    }
+  </div>
+  <label>Direction
+    <textarea aria-label="Direction" maxlength="2000" [value]="notes()" [placeholder]="rig()?'Describe which parts bend, pivot or stay still.':'Which joint should move? Add timing and movement cues.'" (input)="notes.set($any($event.target).value)"></textarea>
+  </label>
+  @if(rig()&&body()==='Custom'){<p>For a custom rig, describe the structure and add a child joint to the root.</p>}
+  <div class="buttons">
+    @if(model()){
+      <button class="primary" [disabled]="!ready()" (click)="save(true)">{{rig()?'Save and view on model':'Save and open Perform'}} <gam-icon name="chevron-right"/></button>
+    }
+    <button [class]="model()?'action':'primary'" [disabled]="!ready()" (click)="save()">{{busy()?'Working…':copy()?'Save a copy':saved()?'Save changes':'Save to project'}}</button>
+    @if(copy()){<small>Changing models creates a copy.</small>}
+    @if(saved()){
+      @if(deleting()){
+        <p>Remove this project copy?</p>
+        <div class="row"><button class="action" (click)="deleting.set(false)">Cancel</button><button class="warn" (click)="erase()">Remove copy</button></div>
+      }@else{<button [disabled]="busy()" (click)="deleting.set(true)">Remove from library</button>}
+    }
+  </div>
+</div>

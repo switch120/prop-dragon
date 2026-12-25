@@ -1,0 +1,213 @@
+import {zipSync} from 'three/examples/jsm/libs/fflate.module.js';
+import {catalog,layout,modes,palettes,valid,type Recipe} from './foundation';
+import {effects,terrain,png,backdrop} from './foundation-world';
+import {parts,landscape} from './foundation-art';
+
+export const stable='4.8';
+const color=(hex:string)=>'Color('+hex.slice(1).match(/../g)!.map(c=>parseInt(c,16)/255).join(', ')+', 1)';
+const text=(s:string)=>new TextEncoder().encode(s);
+const controls={left:65,right:68,forward:87,back:83,turn_left:4194319,turn_right:4194321,action:32,interact:69,restart:82};
+function settings(r:Recipe,name:string){
+  // No arbitrary paths, sections or scripts can be introduced by a project title.
+  const title=name.replace(/[^\p{L}\p{N} _.-]/gu,' ').trim().slice(0,80)||'Foundation';
+  return `config_version=5
+
+[application]
+config/name="${title}"
+config/description="${modes[r.mode].join(' · ')}"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+run/main_scene="res://Main.tscn"
+
+[display]
+window/size/viewport_width=960
+window/size/viewport_height=540
+window/stretch/mode="viewport"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+${r.pixel?'scaling_3d/scale=0.333333\ntextures/default_filters/use_nearest_mipmap_filter=true\ntextures/canvas_textures/default_texture_filter=0':'anti_aliasing/quality/msaa_3d=1'}
+environment/defaults/default_clear_color=${color(palettes[r.theme][1])}
+
+[input]
+${Object.entries(controls).map(([action,key])=>action+'={\n"deadzone": 0.5,\n"events": [Object(InputEventKey,"physical_keycode":'+key+')]\n}').join('\n')}`;
+}
+function scene(r:Recipe){
+  const flat=r.mode==='platform',dim=flat?'2D':'3D';
+  const {pads,decor}=layout(r);
+  const at=(role:string,name:string,x:number,y:number,s=1)=>flat?
+    `[node name="${name}" type="Sprite2D" parent="."]
+texture = ExtResource("${role}")
+position = Vector2(${x}, ${y})`:
+    `[node name="${name}" parent="." instance=ExtResource("${role}")]
+position = Vector3(${x}, 0, ${y})
+scale = Vector3(${s}, ${s}, ${s})`;
+  return `[gd_scene format=3]
+[ext_resource type="Script" path="res://controller.gd" id="logic"]
+${catalog(r).map(a=>'[ext_resource type="'+(flat?'Texture2D':'PackedScene')+'" path="res://'+a.path+'" id="'+a.role+'"]').join('\n')}
+${Object.keys(effects).map(k=>'[ext_resource type="AudioStream" path="res://sounds/'+k+'.wav" id="'+k+'"]').join('\n')}
+${flat?'[ext_resource type="Texture2D" path="res://textures/horizon.svg" id="horizon"]':`[ext_resource type="Texture2D" path="res://textures/terrain.png" id="terrain"]
+[ext_resource type="PackedScene" path="res://assets/landscape.glb" id="landscape"]
+[sub_resource type="StandardMaterial3D" id="Grass"]
+albedo_texture = ExtResource("terrain")
+texture_filter = ${r.pixel?0:5}
+[sub_resource type="BoxMesh" id="Land"]
+material = SubResource("Grass")
+size = Vector3(38, 0.5, 38)
+[sub_resource type="ProceduralSkyMaterial" id="Weather"]
+sky_top_color = ${color(palettes[r.theme][1])}
+sky_horizon_color = Color(1,0.9,0.77,1)
+[sub_resource type="Sky" id="Dome"]
+sky_material = SubResource("Weather")
+[sub_resource type="Environment" id="Sky"]
+background_mode = 2
+sky = SubResource("Dome")
+fog_enabled = true
+fog_density = 0.013
+fog_light_color = ${color(palettes[r.theme][1])}
+background_color = ${color(palettes[r.theme][1])}
+ambient_light_source = 3
+ambient_light_color = Color(1,1,1,1)
+ambient_light_energy = 0.6`}
+
+[node name="Foundation" type="Node${dim}"]
+script = ExtResource("logic")
+
+${Object.keys(effects).map(k=>'[node name="'+k+'" type="AudioStreamPlayer" parent="."]\nstream = ExtResource("'+k+'")\nvolume_db = -8.0').join('\n')}
+${flat?`[node name="Horizon" type="Sprite2D" parent="."]
+texture = ExtResource("horizon")
+centered = false
+${pads.map(([x,y],i)=>at('landmark','Ledge'+i,x,y+10)).join('\n')}`:
+`[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-52, -30, 0)
+shadow_enabled = true
+[node name="Sky" type="WorldEnvironment" parent="."]
+environment = SubResource("Sky")
+[node name="Landscape" parent="." instance=ExtResource("landscape")]
+[node name="Ground" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.25, 0)
+mesh = SubResource("Land")
+[node name="View" type="Camera3D" parent="."]
+fov = 58.0
+${decor.map(([x,z,s],i)=>at('landmark','Prop'+i,x,z,s)).join('\n')}`}
+${pads.map(([x,y],i)=>at('objective','Goal'+i,x,flat?y-52:y)).join('\n')}
+${at('pilot','Pilot',flat?40:0,flat?464:0)}
+
+[node name="Overlay" type="CanvasLayer" parent="."]
+[node name="Panel" type="ColorRect" parent="Overlay"]
+offset_right = 960.0
+offset_bottom = 42.0
+color = Color(0.05,0.08,0.12,0.86)
+[node name="Status" type="Label" parent="Overlay"]
+offset_left = 12.0
+offset_top = 9.0
+theme_override_font_sizes/font_size = 15
+${r.mode==='shooter'?`[node name="Reticle" type="Label" parent="Overlay"]
+offset_left = 472.0
+offset_top = 251.0
+theme_override_font_sizes/font_size = 26
+text = "+"`:''}
+`;
+}
+function controller(r:Recipe){
+  const flat=r.mode==='platform',sim=r.mode==='sim',shooter=r.mode==='shooter',over=r.mode==='rpg'||sim;
+  return `extends Node${flat?'2D':'3D'}
+
+const SPEED = ${r.speed}.0
+const TOTAL = ${r.count}
+const HINT = "${modes[r.mode][1]}"
+var score := 0
+var vertical := 0.0
+var grounded := true
+var yaw := 0.0
+var remaining := ${r.seconds}.0
+@onready var pilot: Node${flat?'2D':'3D'} = $Pilot
+
+func _physics_process(delta: float) -> void:
+    if Input.is_action_just_pressed("restart"):
+        get_tree().reload_current_scene()
+        return
+    if score == TOTAL or remaining <= 0:
+        $Overlay/Status.text = ("Complete!" if score == TOTAL else "Time up") + "    %d / %d    R to restart" % [score, TOTAL]
+        return
+    var axis := Input.get_vector("left", "right", "forward", "back")
+    ${flat?`pilot.position.x = clampf(pilot.position.x + axis.x * SPEED * 52 * delta, 18, 942)
+    if grounded and Input.is_action_just_pressed("action"):
+        $jump.play()
+        vertical = -660
+    vertical += 1150 * delta
+    var foot := pilot.position.y + 22
+    pilot.position.y += vertical * delta
+    var floor_y := 486.0
+    for i in TOTAL:
+        var ledge: Sprite2D = get_node("Ledge%d" % i)
+        if absf(ledge.position.x - pilot.position.x) < 68 and foot <= ledge.position.y - 10:
+            floor_y = minf(floor_y, ledge.position.y - 10)
+    grounded = pilot.position.y + 22 >= floor_y and vertical >= 0
+    if grounded:
+        vertical = 0
+        pilot.position.y = floor_y - 22`:
+`    ${over?'if axis.length() > 0: pilot.rotation.y = atan2(-axis.x, -axis.y)':
+`yaw += Input.get_axis("turn_right", "turn_left") * 2.0 * delta
+    pilot.rotation.y = yaw` }
+    var movement := Vector3(axis.x, 0, axis.y).rotated(Vector3.UP, yaw)
+    pilot.position += movement * SPEED * delta
+    pilot.position.x = clampf(pilot.position.x, -13, 13)
+    pilot.position.z = clampf(pilot.position.z, -13, 13)
+    ${over?`$View.projection = Camera3D.PROJECTION_ORTHOGONAL
+    $View.size = 31
+    $View.position = Vector3(0, 32, 14)
+    $View.look_at(Vector3.ZERO)`:shooter?`remaining -= delta
+    if Input.is_action_just_pressed("action"): $pulse.play()
+    pilot.visible = false
+    $View.position = pilot.position + Vector3.UP * 0.55
+    $View.rotation.y = yaw`:`if pilot.position.y <= 0 and Input.is_action_just_pressed("action"):
+        $jump.play()
+        vertical = 7.0
+    vertical -= 18 * delta
+    pilot.position.y = maxf(0, pilot.position.y + vertical * delta)
+    $View.position = pilot.position + Vector3(0.65, 3, 5).rotated(Vector3.UP, yaw)
+    $View.look_at(pilot.position + Vector3(0, 0.7, -3).rotated(Vector3.UP, yaw))`}`.trim()}
+    for i in TOTAL:
+        var goal: Node${flat?'2D':'3D'} = get_node("Goal%d" % i)
+        if not goal.visible: continue
+        ${shooter?`goal.rotation.y = yaw
+        var offset := (goal.position - pilot.position).rotated(Vector3.UP, -yaw)
+        if Input.is_action_just_pressed("action") and offset.z < 0 and absf(offset.x) < 0.62:`:
+`if goal.position.distance_to(pilot.position) < ${flat?'38':over?'2.2 and Input.is_action_just_pressed("interact")':'1.5'}:`}
+            goal.visible = false
+            score += 1
+            $pickup.play()
+            ${sim?`var built := $Prop0.duplicate()
+            add_child(built)
+            built.position = goal.position
+            built.scale = Vector3.ONE`:''}
+            break
+    $Overlay/Status.text = "%d / %d   " % [score, TOTAL] + ${shooter?'("%ds   " % ceili(remaining)) + ':''}HINT + "   R to reset"
+`;
+}
+export async function generate(r:Recipe,name:string){
+  if(!valid(r))throw Error('Unsupported foundation version.');
+  const files=await parts(r);
+  if(r.mode==='platform')files['textures/horizon.svg']=text(backdrop(r));
+  else{
+    files['textures/terrain.png']=png(terrain(r));
+    files['assets/landscape.glb']=await landscape(r);
+  }
+  for(const [key,bytes] of Object.entries(effects))files['sounds/'+key+'.wav']=bytes;
+  const assets=await Promise.all(Object.entries(files).map(async([path,data])=>{
+    const hash=await crypto.subtle.digest('SHA-256',new Uint8Array(data));
+    const sha256=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
+    return {path,sha256,bytes:data.length};
+  }));
+  files['project.godot']=text(settings(r,name));
+  files['Main.tscn']=text(scene(r));
+  files['controller.gd']=text(controller(r));
+  files['foundation.json']=text(JSON.stringify({godot:stable,recipe:r,slots:catalog(r),assets},null,2));
+  files['README.txt']=text('Open project.godot in Godot '+stable+'. Press F5 to play. '+modes[r.mode][1]+
+    ' R to restart.\nReplace files under assets/ with the same format, size and pivot listed in foundation.json. Keep the node names. Changes made here stay local to this copy. No add-ons required.');
+  return files;
+}
+export async function archive(r:Recipe,name:string){
+  return zipSync(await generate(r,name),{level:6});
+}

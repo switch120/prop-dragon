@@ -1,11 +1,17 @@
-import {Component,computed,effect,ElementRef,inject,input,signal,untracked,OnDestroy} from '@angular/core';
+import {browserScope} from './pilot';
+import {Component,computed,effect,ElementRef,inject,input,linkedSignal,output,signal,untracked,viewChild,OnDestroy} from '@angular/core';
+import {Desktop} from './desktop';
 import {AddSound} from './add-sound';
 import {ListPlayer} from './list-player';
 import {MiniWave} from './wave';
 import {Icon} from './icon';
 import {DecimalPipe} from '@angular/common';
 import {fit,similarity,analyze} from './dsp';
-import {type Cue,type Sound,type Decoded,projectSound,decode,rate,score,evidence,peaks} from './audio-tools';
+import {type Sound,type Decoded,projectSound,decode,rate,score,evidence,peaks} from './audio-tools';
+import {type Preset,presets} from './takes';
+import {StudioLibrary} from './studio-library';
+import {type Asset} from './findings';
+import {linkExists,projectTakes,soundLink} from './model-sounds.data';
 
 interface Recording {
   id:number;title:string;seconds:number;creator:string;url:string;license:string;indexed:string;
@@ -19,8 +25,31 @@ const blank=():Saved=>({picks:[],disliked:[],queries:[]});
 @Component({selector:'sound-studio',host:{'[class.folded]':'folded()'},imports:[DecimalPipe,Icon,MiniWave,AddSound],templateUrl:'./studio.html',styleUrl:'./studio.css'})
 export class Studio implements OnDestroy {
   project=input.required<string>();
-  items=input.required<Cue[]>();
+  items=input.required<Asset[]>();
   initial=input('');
+  modelId=input('');
+  start=input('');
+  showModel=output<Asset>();
+  library=inject(StudioLibrary);
+  takes=computed(()=>projectTakes(this.library.items()));
+  models=computed(()=>this.items().filter(a=>a.kind==='model'));
+  targetId=linkedSignal(()=>this.modelId());
+  model=computed(()=>this.models().find(a=>a.id===this.targetId()));
+  context=signal('');
+  saving=signal(false);
+  outcome=signal('');
+  active=computed(()=>this.audition()?.sound??this.target());
+  editor=viewChild(AddSound);
+  removing=signal('');
+  references=computed(()=>{
+    const id=this.active()?.savedId;
+    return id?this.library.items().filter(i=>i.kind==='sound'&&i.modelId&&i.meta?.['soundId']===id):[];
+  });
+  canSave=computed(()=>{const s=this.active();return !!s&&!s.cue&&!s.savedId;});
+  duplicate=computed(()=>{
+    const s=this.active();
+    return !!s&&!!this.model()&&linkExists(this.library.items(),this.targetId(),s,this.context());
+  });
   sounds=computed(()=>this.items().filter(x=>x.kind==='sound').map(c=>projectSound(this.project(),c)));
   cueId=signal('');
   target=computed(()=>this.sounds().find(c=>c.cue?.id===(this.cueId()||this.initial()))??this.sounds()[0]);
@@ -46,9 +75,15 @@ export class Studio implements OnDestroy {
     return !q||[s.title,...s.tags].some(text=>text.toLowerCase().includes(q));
   }));
   starters=signal<Sound[]>([]);
+  recipes=computed(()=>{
+    if(this.starters().length||!['Starter','Library'].includes(this.source()))return [];
+    const q=this.search().trim().toLowerCase();
+    return presets.filter(p=>p.toLowerCase().includes(q));
+  });
   personal=signal<Sound[]>([]);
   source=signal('Library');
-  sources=['Library','Starter','Project','Local','Openverse'];
+  desktop=inject(Desktop);
+  sources=['Library','Starter','Project','Local',...this.desktop.browser?[]:['Openverse']];
   group=signal('');
   search=signal('');
   matches=signal(new Map<string,number>());
@@ -77,10 +112,10 @@ export class Studio implements OnDestroy {
   categories=computed(()=>[...new Set(this.starters().map(s=>s.category))]);
   list=computed(()=>{
     const tab=this.source(), group=this.group();
-    const entries=tab==='Starter'?this.starters():tab==='Project'?this.sounds():tab==='Local'?this.personal():
-      [...this.starters(),...this.personal(),...this.sounds()];
+    const entries=tab==='Starter'?this.starters():tab==='Project'?[...this.takes(),...this.sounds()]:tab==='Local'?this.personal():
+      [...this.takes(),...this.starters(),...this.personal(),...this.sounds()];
     const q=this.search().trim();
-    return entries.filter(s=>s.key!==this.target()?.key&&(!group||s.category===group))
+    return entries.filter(s=>(tab==='Project'||s.key!==this.target()?.key)&&(!group||s.category===group))
       .map(s=>({s,rank:score(s,q),match:this.matches().get(s.key)}))
       .filter(item=>!q||item.rank>0)
       .sort((a,b)=>((b.match??-1)-(a.match??-1))||b.rank-a.rank);
@@ -107,11 +142,12 @@ export class Studio implements OnDestroy {
   private cache=new Map<string,Decoded>();
   private cacheBytes=0;
   private folderId=0;
+  private opened='';
   constructor(){
-    void this.load();
+    if(!this.desktop.browser)void this.load();
     effect(()=>{
       const target=this.target();
-      const key='sound-review:'+this.project()+':'+(target?.key??'none');
+      const key=browserScope()+'sound-review:'+this.project()+':'+(target?.key??'none');
       untracked(()=>{
         if(this.saveKey===key){
           if(target && this.original())this.original.update(a=>a&&{...a,sound:target});
@@ -132,6 +168,21 @@ export class Studio implements OnDestroy {
         if(bed&&!has(bed.sound))void this.setBacking('');
       });
     });
+    effect(()=>{
+      const id=this.start(),s=this.takes().find(t=>t.savedId===id);
+      if(!id){this.opened='';return;}
+      if(id==='record'&&this.opened!==id){
+        const editor=this.editor();
+        if(editor){this.opened=id;untracked(()=>this.create(editor));}
+        return;
+      }
+      if(id==='starters'&&this.opened!==id){
+        this.opened=id;untracked(()=>this.selectSource('Starter'));return;
+      }
+      if(!s||this.opened===id)return;
+      this.opened=id;
+      untracked(()=>{this.selectSource('Project');void this.pick(s);});
+    });
   }
   async load(){
     try {
@@ -139,7 +190,7 @@ export class Studio implements OnDestroy {
       if(!r.ok)throw Error();
       const rows:{id:string;title:string;category:string;tags:string[];duration:number;sha256:string}[]=await r.json();
       this.starters.set(rows.map(s=>({...s,key:'starter:'+s.id,url:'/api/sounds/starter/'+s.id})));
-    }catch{this.libraryError.set('Starter sounds unavailable. Select Project or Local to work with your own sounds.');}
+    }catch{this.libraryError.set('Starter audio unavailable. You can still use the offline recipes.');}
   }
   ngOnDestroy(){
     this.listPlayer.transport.clear();this.session.abort();this.selected?.abort();this.matching?.abort();this.stop();
@@ -167,7 +218,7 @@ export class Studio implements OnDestroy {
     const attempt=++this.attempt;
     this.stop();this.cancelRank();this.selected?.abort();this.backingAttempt++;
     this.original.set(null);this.audition.set(null);this.backing.set(null);this.backingId.set('');
-    this.pending.set('');this.message.set('');this.semitones.set(0);this.matched.set(false);
+    this.pending.set('');this.message.set('');this.outcome.set('');this.semitones.set(0);this.matched.set(false);
     this.found.set(null);this.remoteError.set('');this.showSaved.set(false);this.showHidden.set(false);
     try{this.saved.set(JSON.parse(localStorage.getItem(this.saveKey)??'null')??blank());}catch{this.saved.set(blank());}
     if(!s)return;
@@ -189,21 +240,86 @@ export class Studio implements OnDestroy {
     }))]);
     this.selectSource('Local');this.search.set('');input.value='';
   }
-  create(editor:AddSound){
+  create(editor:AddSound,preset?:Preset){
     this.stop();
     this.host.nativeElement.querySelectorAll('audio').forEach(player=>player.pause());
-    editor.open();
+    if(preset)editor.openPreset(preset);else editor.open();
   }
-  accept(takes:Sound[]){
-    const keys=new Set(takes.map(t=>t.key));
-    for(const key of keys){
-      const audio=this.cache.get(key);
-      if(audio)this.cacheBytes-=audio.pcm.byteLength;
-      this.cache.delete(key);
+  private async store(s:Sound){
+    if(s.savedId||s.cue)return s;
+    const signal=this.session.signal;
+    let file=s.file;
+    if(!file){
+      if(!s.url?.startsWith('/api/sounds/starter/')||!s.sha256)throw Error('Select a local file or starter sound.');
+      const response=await fetch(s.url,{signal});
+      if(!response.ok)throw Error('Starter file unavailable.');
+      const blob=await response.blob();
+      file=new File([blob],s.title+'.wav',{type:blob.type});
     }
-    this.personal.update(entries=>[...takes,...entries.filter(item=>!keys.has(item.key))]);
-    this.search.set('');this.selectSource('Local');
-    void this.pick(takes[0]);
+    if(file.size>20*1024*1024)throw Error('Choose a file under 20 MiB.');
+    const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+    const sha256=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
+    if(s.sha256&&s.sha256!==sha256)throw Error('Starter file changed. Refresh the library.');
+    signal.throwIfAborted();
+    const source=s.sha256?'Prop Dragon starter':s.origin||'Local import';
+    const provenance=s.provenance??(s.sha256?{starter:s.key}:{filename:file.name});
+    const prior=this.takes().find(t=>t.savedHash===sha256&&t.title===s.title&&t.origin===source&&
+      JSON.stringify(t.provenance)===JSON.stringify(provenance));
+    if(prior)return prior;
+    const row=await this.library.save({kind:'sound',title:s.title,notes:'',blob:file,filename:file.name,
+      meta:{source,sha256,tags:s.category==='Local'?[]:s.tags,duration:s.duration,provenance}});
+    signal.throwIfAborted();
+    return projectTakes([row])[0];
+  }
+  async accept(takes:Sound[]){
+    if(this.saving()||!takes.length)return;
+    this.saving.set(true);this.outcome.set('');this.message.set('');
+    let added=0;
+    try{
+      let first:Sound|undefined;
+      for(const take of takes){
+        this.session.signal.throwIfAborted();
+        const item=await this.store(take);
+        first??=item;added++;
+      }
+      this.session.signal.throwIfAborted();
+      this.search.set('');this.selectSource('Project');
+      if(first)await this.pick(first);
+      this.outcome.set(added===1?'Saved in this project.':added+' takes saved in this project.');
+    }catch(e){this.message.set((added?added+' saved. ':'')+this.error(e)+' Your drafts are still in New sound.');}
+    finally{this.saving.set(false);}
+  }
+  async assign(){
+    const s=this.active(),model=this.model(),context=this.context().trim();
+    if(this.saving()||this.duplicate()||!s||(!model&&!this.canSave())||this.pending())return;
+    this.saving.set(true);this.outcome.set('');this.message.set('');
+    try{
+      const item=await this.store(s);
+      this.session.signal.throwIfAborted();
+      if(model&&!linkExists(this.library.items(),model.id,item,context)){
+        await this.library.save(soundLink(model.id,item,context));
+      }
+      this.session.signal.throwIfAborted();
+      if(s!==item){
+        this.search.set('');this.selectSource('Project');await this.pick(item);
+      }
+      this.outcome.set(model?item.title+' attached to '+model.name+'.':item.title+' saved to this project.');
+    }catch(e){this.message.set(this.error(e));}
+    finally{this.saving.set(false);}
+  }
+  async forget(id:string){
+    if(this.saving()||!id||id!==this.active()?.savedId||this.removing()!==id||this.references().length)return;
+    this.saving.set(true);this.stop();this.selected?.abort();this.message.set('');
+    const key=this.active()!.key;
+    try{
+      await this.library.remove(id);
+      const entry=this.cache.get(key);
+      if(entry){this.cacheBytes-=entry.pcm.byteLength;this.cache.delete(key);}
+      this.listPlayer.transport.clear();
+      if(this.active()?.savedId===id)this.audition.set(null);
+      this.outcome.set('Removed the saved copy from this project.');
+    }catch(e){this.message.set(this.error(e));}
+    finally{this.saving.set(false);this.removing.set('');}
   }
   cancelRank(){this.matching?.abort();this.matches.set(new Map());this.progress.set('');}
   async rank(){
@@ -227,6 +343,7 @@ export class Studio implements OnDestroy {
     }
   }
   async pick(s:Sound){
+    this.outcome.set('');this.removing.set('');
     this.stop();this.selected?.abort();this.message.set('');
     const ctrl=this.selected=new AbortController();
     this.pending.set(s.key);this.matched.set(false);this.semitones.set(0);this.audition.set(null);
@@ -303,7 +420,8 @@ export class Studio implements OnDestroy {
   exportEvidence(){
     const detail=(s?:Sound,d?:Decoded)=>{
       if(!s)return null;
-      return {title:s.title,source:s.cue?.path??(s.file?'Local file':s.key),sha256:d?.digest,
+      return {title:s.title,source:s.cue?.path??s.origin??(s.file?'Local file':s.key),sha256:d?.digest,
+        savedHash:s.savedHash,provenance:s.provenance,
         evidence:evidence(s,d),credits:s.cue?.credit,metrics:d?.meta};
     };
     const report={project:this.project(),time:new Date().toISOString(),status:'Review only. Verify source and provider terms before use.',
@@ -312,6 +430,7 @@ export class Studio implements OnDestroy {
         background:detail(this.backing()?.sound,this.backing()?.audio),backgroundDb:this.mix()},
       projectInventory:this.sounds().map(s=>({path:s.cue?.path,state:this.checks(s),
         evidence:s.cue?.credit,verifiedFileHash:s.key===this.original()?.sound.key?this.original()?.audio.digest:undefined})),
+      savedSounds:this.takes().map(s=>detail(s)),
       openverse:this.saved().picks};
     const link=document.createElement('a');
     link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));

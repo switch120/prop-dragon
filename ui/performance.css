@@ -10,6 +10,7 @@ p{margin-top:6px}
 .totals .on{border-color:var(--copper);background:#ffffff04;color:var(--ink)}
 strong{font-size:25px;color:var(--ink)}
 i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#85b6df}
+i[data-level=Critical]{background:#ff586d}
 i[data-level=High]{background:#f18e76}
 i[data-level=Medium]{background:#eec483}
 .tools span{margin-left:auto;font-size:12px}
@@ -29,3 +30,9 @@ small{display:block;font-size:12px;margin-top:4px}
 
 
 .item small button{margin-right:6px;color:#a9b9ca;background:#ffffff06;padding:1px 4px;border-radius:4px;font-size:11px}
+@media(max-width:1200px){
+  .totals{gap:6px}
+  .totals button{gap:7px;font-size:13px;padding:10px 6px}
+  .totals strong{font-size:21px}
+}
+.code-tip section{padding:0 20px 18px}.code-tip pre{overflow:auto;background:#101215;border-radius:8px;padding:15px;color:var(--mint);font:13px/1.6 var(--mono);margin:12px 0;user-select:text}

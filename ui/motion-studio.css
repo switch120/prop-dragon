@@ -1,0 +1,59 @@
+:host{display:grid;grid-template-columns:clamp(210px,20vw,308px) minmax(0,1fr) clamp(257px,23vw,360px);min-width:0;min-height:0;height:100%}
+.catalog,.properties{background:var(--surface);padding:18px 15px}
+.catalog{border-right:1px solid var(--line)}
+.properties{border-left:1px solid var(--line);display:flex;flex-direction:column;gap:18px;font-size:13px}
+.properties label,.target,.buttons{display:grid;gap:7px;font-weight:550}
+.properties small,.properties p{font-weight:400}
+.properties input[type=text],textarea,.joints input,select{
+  min-width:0;border:1px solid #393e44;background:var(--base);border-radius:7px;padding:8px 9px;line-height:1.35}
+.properties input[type=text],textarea{color:var(--ink);font:400 13px/1.45 'DM Sans Variable',sans-serif;width:100%}
+textarea{height:96px;resize:vertical}
+textarea:focus-visible{outline:1px solid var(--copper)}
+.search{display:flex!important;margin:0}
+.catalog h2{display:flex;align-items:center;gap:8px;font-size:15px;margin:21px 0 10px}
+.catalog p{padding:4px 0}
+.catalog .search{margin:0 0 8px}
+button{font-size:13px;font-weight:570;min-height:32px;color:var(--muted)}
+button:hover:enabled{color:var(--ink);background:#272c33}
+button:disabled{opacity:.45;cursor:default}
+.new,.action,.primary,.selected{background:var(--raised);border:1px solid #3a4049;padding:7px 11px;border-radius:7px;color:var(--ink)}
+.new,.selected{color:var(--copper);width:100%;background:#352920;border-color:#604632}
+.primary,.primary:hover:enabled{background:var(--copper);border-color:transparent;color:#25170e}
+.primary:hover:enabled{background:#ffc399}
+.buttons{margin-top:auto}
+.entry,.results button{display:flex;width:100%;padding:7px;border-radius:8px;gap:10px;text-align:left;justify-content:flex-start}
+.entry{color:var(--ink);margin:3px 0;border:1px solid transparent}
+.entry[aria-pressed=true]{background:#362b23;border-color:#704d38;color:var(--copper)}
+.name{flex:1}
+.badge{display:grid;place-items:center;width:38px;height:38px;color:#8bdcc3;background:#243632;border-radius:7px}
+.sketch{width:47px;height:47px;padding:4px;background:#27303a}
+.selected,.target,.results,.results button,.buttons,.properties label{min-width:0}
+.results{max-height:124px}
+.results button{padding:5px 7px;font-size:13px}
+.results button span,.selected span,.clip-strip small{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.results button small{font-size:11px}
+.editor{display:flex;min-height:0;min-width:0;flex-direction:column;background:#14171b;gap:12px;padding:18px;overflow:auto;scrollbar-width:thin}
+.heading>gam-icon{color:var(--copper)}
+.heading small{color:var(--mint);white-space:nowrap}
+.stage{display:grid;place-items:center;grid-template:minmax(0,1fr)/minmax(0,1fr);overflow:hidden;flex:1;min-height:200px;border-radius:12px;
+  background:radial-gradient(#8d9bbd33 .8px,transparent 1px) center/20px 20px,radial-gradient(ellipse at 50% 40%,#26313d,#171c22);
+  border:1px solid #323942}
+.stage>pd-motion-drawing{height:92%;width:92%}
+.stage video{width:100%;height:100%;object-fit:contain;background:#0c0e10}
+.intro{display:flex;flex-direction:column;align-items:center;gap:9px;padding:14px;text-align:center}
+.intro pd-motion-drawing{width:100px;height:clamp(65px,15vh,146px);margin-bottom:6px}
+.intro p{max-width:240px;font-size:13px}
+.intro button{padding-inline:18px;margin-top:6px}
+p{font-size:12px;color:var(--muted);line-height:1.5}
+p[role=status]{color:var(--mint)}
+p.warn,button.warn{color:#ffb79d}
+.shapes,.joints{gap:5px;flex-wrap:wrap}
+.shapes button{padding:6px 8px;border-radius:7px;font-size:12px}
+.shapes button[aria-pressed=true]{color:var(--copper);background:#3c2d22}
+.joints select,.joints input{flex:1;font-size:12px;width:0}
+.joints button{padding:7px;font-size:12px}
+.clip-strip input{flex:1;accent-color:var(--copper)}
+.clip-strip small:last-child{flex:0 0 auto;font:11px var(--mono)}
+@media(max-height:760px){.editor,.properties,.catalog{padding:13px}.properties{gap:12px}.results{max-height:84px}textarea{height:78px}.buttons{gap:6px}.editor{gap:9px}}
+.clip-strip input{min-width:0}
+.properties input::placeholder,textarea::placeholder{color:#959ba5}

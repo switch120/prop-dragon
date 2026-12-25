@@ -1,7 +1,7 @@
 @if(folded()){<button class="unfold" aria-label="Show sound library" (click)="folded.set(false)"><gam-icon name="search"/></button>}
 <aside class="library" [hidden]="folded()">
   <div class="pad">
-    <div class="row"><h2>Project sounds</h2><span class="count">{{sounds().length}}</span><div class="space"></div><button aria-label="Collapse sound library" (click)="folded.set(true)"><gam-icon name="chevron-left"/></button></div>
+    <div class="row"><h2>Game cues</h2><span class="count">{{sounds().length}}</span><div class="space"></div><button aria-label="Collapse sound library" (click)="folded.set(true)"><gam-icon name="chevron-left"/></button></div>
     <label class="search"><gam-icon name="search"/><input type="search" aria-label="Filter project sounds" placeholder="Filter cues" [value]="cueText()" (input)="cueText.set($any($event.target).value)"></label>
   </div>
   <div class="rights"><select aria-label="Filter rights evidence" [value]="rights()" (change)="rights.set($any($event.target).value)">
@@ -23,11 +23,11 @@
 <div class="center">
   <div class="heading row"><h2>Sound discovery</h2><span class="space"></span>
     <button class="secondary" (click)="exportEvidence()" title="Save the current evidence as JSON">Export evidence</button>
-    <button class="add" (click)="create(editor)"><span aria-hidden="true">+</span>Add sound</button>
+    <button class="add" [disabled]="saving()" (click)="create(editor)"><span aria-hidden="true">+</span>New sound</button>
   </div>
   <div class="tabs">
     @for(tab of sources;track tab){
-      <button [class.is]="tab===source()" (click)="selectSource(tab)">{{tab}}</button>
+      <button [class.is]="tab===source()" [attr.aria-pressed]="tab===source()" (click)="selectSource(tab)">{{tab}}@if(tab==='Project'&&takes().length){ · {{takes().length+sounds().length}}}</button>
     }
   </div>
   @if(source()!=='Openverse'){
@@ -41,8 +41,17 @@
       </div>
     }
     @if(libraryError()){<p class="notice">{{libraryError()}}</p>}
-    <div class="row summary"><span>{{list().length}} sounds</span><span class="space"></span><span class="listen-hint">Click a waveform to listen from that point</span><span class="space"></span>{{progress() || (matches().size?'Audio similarity':'Local search')}}</div>
+    <div class="row summary"><span>@if(list().length||!recipes().length){ {{list().length}} sounds }@if(recipes().length){ {{list().length?' · ':''}}{{recipes().length}} starter recipes }</span><span class="space"></span><span class="listen-hint">{{list().length?'Click a waveform to listen from that point':recipes().length?'Select a recipe to open the editor':''}}</span><span class="space"></span>{{progress() || (matches().size?'Audio similarity':'Local search')}}</div>
     <div class="scroll results">
+      @if(recipes().length){
+        <div class="recipes" aria-label="Starter recipes">
+          @for(preset of recipes();track preset){
+            <button [disabled]="saving()" (click)="create(editor,preset)" [attr.aria-label]="'Open '+preset+' recipe'">
+              <gam-icon name="activity"/>{{preset}}<span class="space"></span><gam-icon name="chevron-right"/>
+            </button>
+          }
+        </div>
+      }
       @for(row of list();track row.s.key){
         <div class="result split-row" [class.picked]="audition()?.sound?.key===row.s.key">
           <span class="badge" [class.mint]="row.s.sha256"><gam-icon name="audio-lines"/></span>
@@ -53,13 +62,13 @@
           @if(row.s.duration){<span class="mono">{{row.s.duration|number:'1.2-2'}} s</span>}
           <span class="tag">{{pending()===row.s.key?'Loading…':audition()?.sound?.key===row.s.key?'Selected':'Compare'}}</span>
         </div>
-      }@empty{
+      }@empty{ @if(!recipes().length){
         <div class="empty"><h2>{{source()==='Local'?'Choose a local sound folder':'No local matches'}}</h2>
-          <p>Listen to sound packs on this computer. Selected files stay in this browser session.</p>
+          <p>Try a new sound or choose a local folder. Save selected sounds to keep them in this project.</p>
           <button class="secondary" (click)="folder.click()">Choose folder</button>
         </div>
-      }
-      <button class="more" (click)="selectSource('Openverse')">Try Openverse for more sounds →</button>
+      }}
+      @if(!desktop.browser){<button class="more" (click)="selectSource('Openverse')">Try Openverse for more sounds →</button>}
     </div>
   }@else{
     <div class="scroll remote">
@@ -98,6 +107,31 @@
 <aside class="inspector scroll">
   <div class="inspect-title"><gam-icon name="volume-2"/><h2>Audition</h2></div>
   @if(message()){<p class="notice" role="status">{{message()}}</p>}
+  <section class="assign">
+    <div class="row"><h3>Use on model</h3>
+      <span class="space"></span>
+      @if(model();as m){<button class="return" (click)="showModel.emit(m)">View model <gam-icon name="chevron-right"/></button>}
+    </div>
+    <select aria-label="Attach sound to model" [disabled]="saving()" [value]="targetId()" (change)="targetId.set($any($event.target).value);context.set('');outcome.set('')">
+      <option value="">Project only</option>
+      @for(m of models();track m.id){<option [value]="m.id" [selected]="m.id===targetId()">{{m.name}} · {{m.path}}</option>}
+    </select>
+    @if(model();as m){
+      <input aria-label="Sound trigger or context" maxlength="200" placeholder="e.g. Walk · left foot lands" list="studio-events"
+        [value]="context()" [disabled]="saving()" (input)="context.set($any($event.target).value);outcome.set('')">
+      <datalist id="studio-events">@for(clip of m.facts?.clips??[];track $index){<option [value]="clip"></option>}</datalist>
+    }
+    @if(active();as item){
+      <small>{{audition()?'B':'A'}} · {{item.title}}@if(matched()){ · Raw version}</small>
+      @if(model()||canSave()){
+        <button class="add" [disabled]="!!pending()||saving()||duplicate()||!library.ready()" (click)="assign()">
+          {{saving()?'Saving…':duplicate()?'Already attached':model()?(canSave()?'Save & attach':'Attach sound'):'Save to project'}}
+        </button>
+      }
+    }@else{<small>Choose a sound or record a take to get started.</small>}
+    @if(outcome()){<small class="mint" role="status">{{outcome()}}</small>}
+    @if(library.problem()){<small class="amber" role="alert">{{library.problem()}}</small>}
+  </section>
   @for(slot of ['A','B'];track slot){
     @let data=slot==='A'?original()?.audio:processed();
     @let item=slot==='A'?target():audition()?.sound;
@@ -120,6 +154,16 @@
           <small>Match duration and RMS. Adjust pitch in semitones.</small>
         }
         <p [class.amber]="!item.sha256" [class.mint]="item.sha256">{{evidence(item,data)}}</p>
+        @if(item.savedId;as id){
+          @if(references().length){
+            <small>Detach from Models before removing this saved copy ({{references().length}} links).</small>
+          }@else if(removing()===id){
+            <div class="controls row"><button class="amber" (click)="forget(id)" [disabled]="saving()">Confirm removal</button>
+              <button (click)="removing.set('')">Cancel</button></div>
+          }@else{
+            <button class="secondary" [disabled]="saving()" (click)="removing.set(id)">Remove saved copy</button>
+          }
+        }
         @if(item.cue?.credit;as credit){
           <details><summary>Source record</summary><small>{{credit.manifest}}</small>
             <p>{{credit.description}}</p>

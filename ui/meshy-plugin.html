@@ -1,0 +1,47 @@
+<button class="toggle" [attr.aria-expanded]="expanded()" (click)="toggle()" [disabled]="busy()">
+  <strong>{{concept()?'Build with Meshy':'Meshy 3D'}}</strong><small>{{concept()?'Meshy credits':'Plugin'}} {{expanded()?'−':'+'}}</small>
+</button>
+@if(expanded()){
+  <section aria-label="Meshy plugin">
+    @if(!connected()){
+      <p>Connect your Meshy account for free. Builds use Meshy credits. Importing may require a paid plan or extra downloads. Only the approved image is sent when you confirm.</p>
+      @if(signIn()){
+        <a [href]="signIn()" target="_blank" rel="noopener noreferrer">Continue to Meshy ↗</a>
+        <p>Keep this panel open. Return here after signing in.</p>
+        <button (click)="cancel()" [disabled]="busy()">Cancel sign-in</button>
+      }@else{<button (click)="begin()" [disabled]="busy()">Connect Meshy</button>}
+    }@else{
+      @if(!concept()){
+        <p>Meshy connected. Open a project’s Concept art gallery, approve an image and choose Build with Meshy.</p>
+      }
+      @if(quote();as q){
+        <p class="account">{{q.email||'Connected'}} · {{q.tier}}</p>
+        @if(!job()){<p>{{q.balance}} credits · {{q.downloads??'Unknown'}} downloads left</p>}
+        @let j=job();
+        @if(j?.status==='SUCCEEDED'){
+          <p>Model ready. Importing may count as a Meshy download. Your Copper versions stay separate.</p>
+          <button class="accent" [disabled]="busy()" (click)="open()">Import into Models</button>
+        }@else if(j?.task&&j?.status!=='FAILED'&&j?.status!=='CANCELED'){
+          <p role="status">Meshy · {{j?.status}} · {{j?.progress}}%</p>
+          <progress max="100" [value]="j?.progress"></progress>
+          <p>You can return to this concept to check progress.</p>
+        }@else{
+          @if(j){<p>{{j.task?'Previous build failed or was canceled.':'Unconfirmed build. Recover using the saved request ID.'}}</p>}
+          <p>T3 Preview · N1 textures · 30,000 triangle target</p>
+          @if(q.reason){<p>{{q.reason}}</p>}
+          @else if(confirming()){
+            <p>Send the approved image to Meshy for a new model? Meshy saves it to your account. Importing can use one download. Your Prop Dragon credits stay untouched.</p>
+            <button class="accent" [disabled]="busy()" (click)="build()">Confirm · {{q.credits}} Meshy credits</button>
+            <button (click)="confirming.set(false)">Cancel</button>
+          }@else{
+            <button [disabled]="busy()" (click)="confirming.set(true)">{{j&&!j.task?'Recover request':'Review build'}} · {{q.credits}} Meshy credits</button>
+          }
+        }
+        @if(j?.task){<small>Task {{j?.task}}</small>}
+      }
+      <div><button [disabled]="busy()" (click)="refresh()">Refresh</button><button [disabled]="busy()" (click)="disconnect()">Disconnect</button></div>
+    }
+    @if(message()){<p role="status">{{message()}}</p>}
+    @if(error()){<p role="alert">{{error()}}</p>@if(!connected()){<button [disabled]="busy()" (click)="refresh()">Retry connection</button>}}
+  </section>
+}

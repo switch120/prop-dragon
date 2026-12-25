@@ -44,21 +44,34 @@ function setup(){
   Object.assign(process.env,{PGHOST:socket,PGDATABASE:'postgres',PGUSER:'workshop',COPPER_AUTO_LABELS:'off'});
   process.env.GAM_PINNED=(settings.pinned??[]).join(',');
   const file=join(home,'providers.env');
+  // Connected defaults use the signed main-process bridge. Never read a
+  // personal key or start a subscription worker as a hosted fallback.
+  const hosted=process.env.PD_CONNECTED==='1'&&!['codex','openai'].includes(settings.chatProvider);
+  if(hosted)process.env.PD_AI='1';
   if(fs.existsSync(file)){
-    const config=parseEnv(fs.readFileSync(file,'utf8'));
+    const fd=fs.openSync(file,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK);
+    let config;
+    try{
+      const info=fs.fstatSync(fd);
+      if(!info.isFile()||info.uid!==process.getuid()||(info.mode&0o077)||info.nlink!==1)
+        throw Error('Use a private providers.env file owned by your account with mode 0600.');
+      config=parseEnv(fs.readFileSync(fd,'utf8'));
+    }finally{fs.closeSync(fd);}
     for(const name of ['OPENAI_API_KEY','COPPER_KEY_EXPIRES','COPPER_TASK_USD','COPPER_MONTHLY_USD','COPPER_PROJECT_LIMITS',
       'COPPER_CHAT_MODEL','COPPER_LABEL_MODEL','COPPER_PLAN_EFFORT','COPPER_DISCUSS_EFFORT','COPPER_LABELS_EFFORT',
       'OPENVERSE_CLIENT_ID','OPENVERSE_CLIENT_SECRET','GAM_FREESOUND_PREVIEWS',
       'COPPER_MODE','COPPER_PLAN_MODEL','COPPER_REVIEW_MODEL','COPPER_PERFORMANCE_MODEL','COPPER_DISCUSS_PROVIDER',
       'COPPER_CODEX_MODEL','COPPER_REVIEW_EFFORT','COPPER_PERFORMANCE_EFFORT']){
+      if(hosted&&(name.startsWith('COPPER_')||name==='OPENAI_API_KEY'))continue;
       if(config[name])process.env[name]=config[name];
     }
   }
+  if(hosted)return;
   if(settings.taskLimit)process.env.COPPER_TASK_USD=String(Math.min(Number(settings.taskLimit),Number(process.env.COPPER_TASK_USD||100)));
-  if(settings.codex){
-    process.env.COPPER_DISCUSS_PROVIDER='codex';
-    process.env.COPPER_CODEX_MODEL=settings.codex;
-  }
+  if(settings.codex)process.env.COPPER_CODEX_MODEL=settings.codex;
+  if(settings.chatProvider==='codex'||settings.chatProvider==='openai')
+    process.env.COPPER_DISCUSS_PROVIDER=settings.chatProvider;
+  else if(settings.chatProvider!=='default'&&settings.codex)process.env.COPPER_DISCUSS_PROVIDER='codex';
   if(process.env.COPPER_DISCUSS_PROVIDER==='codex'||process.env.COPPER_MODE==='economy'){
     const exchange=join(socket,'exchange');
     fs.mkdirSync(exchange);

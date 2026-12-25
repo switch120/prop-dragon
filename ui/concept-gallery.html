@@ -1,0 +1,184 @@
+<dialog #dialog aria-labelledby="art-title" (close)="close()" (cancel)="busy()?$event.preventDefault():null">
+  <header>
+    <gam-icon name="image"/>
+    <div><small>COPPER · {{project()?.name||'PROJECT LIBRARY'}}</small><h2 id="art-title">Concept art</h2></div>
+    <select aria-label="Gallery project" [value]="key()" [disabled]="busy()" (change)="switch($any($event.target).value)">
+      <option value="">Choose a project</option>
+      @if(visibleDialog()){@for(p of projects();track p.key){<option [value]="p.key" [selected]="key()===p.key">{{p.name}}</option>}}
+    </select>
+    <button aria-label="Close concept art" [disabled]="busy()" (click)="dialog.close()"><gam-icon name="x"/></button>
+  </header>
+  <div class="body scroll">
+  @if(!project()){
+    <div class="intro">
+      <h3>Give your artwork a home</h3>
+      <p>Choose a saved project above or create one here. Each project keeps its own images, revisions, meshes and reviews.</p>
+      <label>New project name<input maxlength="64" [value]="name()" (input)="name.set($any($event.target).value)"></label>
+      <p>{{bench().capacity()}}</p>
+      <button class="primary" [disabled]="busy()||!name().trim()||bench().full()" (click)="create()">Create and open gallery</button>
+    </div>
+  }@else{
+    @let c=current();
+    @let image=details()[selected()]?.image;
+    <div class="layout">
+      <section class="board">
+        <div class="stage" [class.paired]="comparison()||mesh()">
+          @if(mesh()){
+            @if(details()[source()]?.image){<img [src]="details()[source()].image" alt="Approved concept">}
+            <canvas #model width="640" height="640" aria-label="Orbit generated mesh"></canvas>
+          }@else if(image){
+            <img [src]="image" [alt]="c?.prompt">
+            @if(comparison();as other){<img [src]="details()[other.id]?.image" alt="Second concept">}
+          }@else if(c){<p>Opening saved version…</p>}
+          @else{
+            <div class="empty">
+              <gam-icon name="image"/>
+              <h3>{{waiting()?'Copper is working':'Start with the silhouette'}}</h3>
+              <p>{{waiting()?'You can close this gallery and return to the saved result.':'Describe one asset. Try its shape, materials, colors and how it belongs in your game.'}}</p>
+            </div>
+          }
+        </div>
+        <div class="bar">
+          <strong>{{images().length}} {{images().length===1?'concept':'concepts'}}</strong>
+          @if(page()>0){<button (click)="paginate(-1)">Previous</button>}
+          @if(images().length>(page()+1)*6){<button (click)="paginate(1)">Next</button>}
+          <button [disabled]="busy()" (click)="refresh()">Refresh</button>
+          <button [disabled]="busy()" (click)="select('');prompt.set('')">+ New direction</button>
+        </div>
+        <div class="strip">
+          @for(e of visible();track e.id;let i=$index){
+            <div>
+              <button class="tile" [disabled]="busy()" [attr.aria-pressed]="selected()===e.id||side()===e.id" [attr.aria-label]="'Open concept '+(images().length-page()*6-i)" [title]="e.prompt" (click)="select(e.id);prompt.set('')">
+                @if(details()[e.id]?.image){<img [src]="details()[e.id].image" alt="">}
+                <span>{{e.approved?'✓ ':''}}{{images().length-page()*6-i}}</span>
+              </button>
+              @if(image&&selected()!==e.id){<button class="link" [disabled]="busy()" (click)="side.set(side()===e.id?'':e.id)">{{side()===e.id?'Remove':'Compare'}}</button>}
+            </div>
+          }
+        </div>
+      </section>
+      <aside>
+        @if((mesh()||(image&&c?.approved&&!comparison()))&&!phase()&&!waiting()){
+          <div class="quality">
+            <label><input type="checkbox" [checked]="maximum()" [disabled]="busy()" (change)="maximum.set($any($event.target).checked)"> Maximum reasoning</label>
+            <p>{{maximum()?'Astra Max · up to 65,536 tokens for geometry. Each step runs in the background for up to an hour. OpenAI stores responses temporarily. Copper requests deletion after retrieval.':'Astra High · standard 3D builds and reviews'}}</p>
+          </div>
+        }
+        @if(waiting();as job){
+          @if(job.maximum){
+            <div class="note" role="status">
+              <strong>Astra Max · {{job.parent?'Refinement':job.type==='review'?'Review':'Construction'}}</strong>
+              <progress aria-label="Waiting for Copper"></progress>
+              {{progress(job)}}
+              <p>This step continues if you close the gallery. Reopen this project to check the result.</p>
+            </div>
+          }
+        }
+        @if(phase()){
+          <div role="status" class="note">{{phase()}}<p>Keep this gallery open. Closing stops future steps. Work already sent can still finish and use credits.</p>
+            <button (click)="dialog.close()">Stop and close</button></div>
+        }@else if(waiting()&&!waiting()?.maximum){<p role="status" class="note">Copper is working on your {{waiting()?.type}}. You can leave and return to this project.</p>}
+        @if(c){<small>{{c.created|date:'MMM d · h:mm a'}} {{c.approved?'· APPROVED':''}}</small><p class="brief">{{c.prompt}}</p>}
+        @if(mesh();as m){
+          <h3>{{m.title}}</h3>
+          <p>{{m.surfaces.length}} surfaces @if(ready()){· {{triangles().toLocaleString()}} triangles} · Drag to orbit. Scroll to zoom.</p>
+          @if(!weathered()&&organic()){
+            <div class="loop">
+              <label>Geometry
+                <select class="geometry" [value]="meshMode()" [disabled]="busy()||waiting()" (change)="meshMode.set($any($event.target).value)">
+                  <option value="joined">Optimize and join</option>
+                  <option value="optimized">Optimize only</option>
+                  <option value="original">Original detail</option>
+                </select>
+              </label>
+              @if(ready()&&meshMode()==='joined'){
+                <p>{{joined()?joined()+' overlapping body surfaces joined.':'No suitable body join. Parts kept separate.'}} Saved designs stay editable.</p>
+              }
+            </div>
+          }
+          @if(versions().length>1){
+            <div class="versions" aria-label="Mesh versions">
+              @for(v of versions();track v.id;let i=$index){
+                <button [disabled]="busy()" [attr.aria-pressed]="v.id===selected()" (click)="select(v.id)">Mesh {{i+1}}</button>
+              }
+            </div>
+          }
+          @if(verdict();as vote){
+            <div class="note"><strong>{{vote.winner==='revision'?'Revision preferred':vote.winner==='tie'?'Tie · keep previous mesh':'Previous mesh preferred'}}</strong>
+              <p>{{vote.reason}}</p>
+              @if(retained()){<button [disabled]="busy()" (click)="select(retained())">Inspect alternate</button>}
+            </div>
+          }@else if(c?.parent&&!phase()){
+            <button [disabled]="busy()||waiting()||!ready()" (click)="runLoop(true)">Check saved revision · 2 Agent</button>
+          }
+          @if(m.diagnosis){<details><summary>What Copper noticed</summary><p>{{m.diagnosis}}</p></details>}
+          <button [attr.aria-pressed]="weathered()" [disabled]="busy()||waiting()" (click)="weathered.set(!weathered())">Weathered metal · {{weathered()?'On':'Off'}}</button>
+          @if(weathered()){
+            <p>Local preview and export with worn metal, scratches and mechanical details inferred from part names. Turn off to restore the original.</p>
+          }
+          <button class="primary" [disabled]="busy()" (click)="export()">Download GLB</button>
+          <button [disabled]="busy()" (click)="export(true)">Inspect in Models</button>
+          <div class="loop">
+            <label>Review rounds
+              <select [value]="rounds()" [disabled]="busy()||waiting()" (change)="rounds.set(+$any($event.target).value)">
+                <option value="1">1 round</option><option value="2">Up to 2</option>
+              </select>
+            </label>
+            <button class="primary" [disabled]="!ready()||busy()||waiting()" (click)="runLoop()">Review &amp; refine · {{rounds()*6}} Agent + {{rounds()*10}} Render max</button>
+            <p>Copper sends the approved art, mesh data, four clay views and two shaded views to OpenAI. It checks shape first, then the finish. Each revision costs 4 Agent + 10 Render, then 2 Agent for a fresh check. Copper stops on a tie or a worse result. All versions stay saved.</p>
+          </div>
+          <button [disabled]="!ready()||busy()||waiting()" (click)="submit('review')">Compare with Copper · 2 Agent</button>
+          <p>Feedback only. Sends four clay views, two shaded views and the concept to OpenAI.</p>
+          @if(message()){<p class="note">{{message()}}</p>}
+          @if(details()[source()]?.image){
+            <p>Shape or texture still off? Try a separate build from the approved image. Your Copper versions stay here.</p>
+            @for(id of [source()];track id){
+              <pd-meshy [project]="key()" [concept]="id" (inspect)="inspect.emit($event);dialog.close()"/>
+            }
+          }
+          <button [disabled]="busy()" (click)="select(source())">Back to approved art</button>
+        }@else{
+          @if(image&&c){
+            <div class="bar">
+              <button (click)="saveImage()">Save JPG</button>
+              @if(c.sources.length){<button [disabled]="busy()" (click)="select(source())">Earlier version</button>}
+            </div>
+            @if(!comparison()){
+              @if(!c.approved){<button [disabled]="busy()||waiting()" (click)="approve()">Approve this concept</button>}
+              @else{
+                <button class="primary" [disabled]="busy()||waiting()" (click)="submit('mesh')">Build 3D · 4 Agent + 10 Render</button>
+                <p>Copper builds an editable mesh in a few minutes. Check the silhouette against your art, then refine details or export a GLB.</p>
+                @for(id of [c.id];track id){
+                  <pd-meshy [project]="key()" [concept]="id" (inspect)="inspect.emit($event);dialog.close()"/>
+                }
+                <details class="build-loop">
+                  <summary>Build with visual review</summary>
+                  <div class="loop">
+                    <label>Review rounds
+                      <select [value]="rounds()" [disabled]="busy()||waiting()" (change)="rounds.set(+$any($event.target).value)">
+                        <option value="1">1 round</option><option value="2">Up to 2</option>
+                      </select>
+                    </label>
+                    <button [attr.aria-pressed]="weathered()" [disabled]="busy()||waiting()" (click)="weathered.set(!weathered())">Weathered metal · {{weathered()?'On':'Off'}}</button>
+                    <p>Sends the approved image, geometry and fixed renders to OpenAI. Each revision costs 4 Agent + 10 Render and each check 2 Agent. A tie or a worse result stops the loop. Keep this gallery open.</p>
+                    <button class="primary" [disabled]="busy()||waiting()" (click)="runLoop(false,true)">Build &amp; refine · {{4+rounds()*6}} Agent + {{10+rounds()*10}} Render max</button>
+                  </div>
+                </details>
+                @for(m of related(c.id);track m.id;let i=$index){<button [disabled]="busy()" (click)="select(m.id)">View mesh {{related(c.id).length-i}} · {{m.created|date:'shortTime'}}</button>}
+              }
+            }
+          }
+          <label>{{comparison()?'Blend these two designs':image?'Ask Copper for a revision':'Describe your asset'}}
+            <textarea maxlength="900" rows="4" [disabled]="busy()" [value]="prompt()" (input)="prompt.set($any($event.target).value)" [placeholder]="image?'Keep the silhouette. Use worn brass and a soft amber lens.':'A mountain rescue robot with swept fins and oversized copper boots'"></textarea>
+          </label>
+          @if(project()?.description){<button class="link" (click)="prompt.set((prompt()+' '+project()!.description).trim().slice(0,900))">+ Include project description</button>}
+          <button class="primary" [disabled]="busy()||waiting()||prompt().trim().length<3||!!c&&!image" (click)="submit('image')">{{image?'New version':'Generate art'}} · 2 Agent + 5 Render</button>
+          <p>OpenAI receives your brief and selected images. Each result stays in this project. Approving a concept is free.</p>
+        }
+        @if(entries()[0]?.status==='failed'){<p class="note">{{entries()[0].error}}</p>}
+      </aside>
+    </div>
+  }
+  @if(error()){<p role="alert">{{error()}}</p>}
+  </div>
+</dialog>

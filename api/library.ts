@@ -16,7 +16,9 @@ const version=(a:Asset)=>String(a.version??a.mtime);
 const fingerprint=(a:Asset)=>createHash('sha256').update('v2/'+a.path+'/'+version(a)).digest('hex');
 const sensitive=/sk-(?:proj-)?[\w-]{18,}|-----BEGIN .*PRIVATE KEY-----/i;
 const topics=['Optimize','Add rigging','Add animation','Add sound','Discuss'] as const;
-const chat=z.object({topic:z.enum(topics),version:z.string(),question:z.string().trim().min(1).max(1200)}).strict();
+const chat=z.object({topic:z.enum(topics),version:z.string(),
+  previous:z.array(z.object({question:z.string().max(350),reply:z.string().max(600)}).strict()).max(4).optional(),
+  question:z.string().trim().min(1).max(1200)}).strict();
 
 export function cleanTags(text:string,kind:string){
   return [...new Set(text.split('|').map(t=>t.trim().toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase()))
@@ -93,7 +95,9 @@ export class LibraryController implements OnModuleInit,OnApplicationShutdown{
     const rows=await this.db.query<Entry>(`SELECT id,asset,project,created,job FROM copper_runs
       WHERE project=ANY($1::text[]) AND (job->>'type' IS DISTINCT FROM 'labels')
       ORDER BY greatest(created,(job->'lod'->>'at')::timestamptz) DESC LIMIT 80`,[projects]);
-    return rows.rows.map(notice).filter(Boolean);
+    // Preserve the Copper review window even during imports across many games.
+    const runs=rows.rows.map(notice).filter(n=>n!==null);
+    return [...runs,...this.catalog.notices.values()].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
   }
 
   @Get(':project/thread')
@@ -129,16 +133,21 @@ export class LibraryController implements OnModuleInit,OnApplicationShutdown{
       if(history.turns.some(t=>!t.review&&t.phase==='working'))throw new ConflictException('Copper is still answering.');
       const matches=mentions(question,models);
       const focus=selected??(matches.length===1?matches[0]:undefined);
+      // A file being brought into Godot can live outside the catalog. In
+      // particular, Workshop's largest sample is not the user's new GLB.
+      const incoming=!focus&&!matches.length&&/\b(import(?:ing)?|bring(?:ing)?|load(?:ing)?|add(?:ing)?|open(?:ing)?|drag(?:ging)?)\b/i.test(question)
+        &&/\b(glb|gltf|fbx|obj|blend)\b/i.test(question);
       const previous=history.turns.slice(-6).map(t=>({question:t.question?.slice(0,300),reply:t.reply?.slice(0,480),
         subject:models.find(a=>a.id===t.target)?.name.slice(0,100)}));
-      const candidates=[...new Set([...(focus?[focus]:[]),...matches,
+      const candidates=incoming?[]:[...new Set([...(focus?[focus]:[]),...matches,
         ...models.slice().sort((a,b)=>(b.facts?.triangles??0)-(a.facts?.triangles??0))])].slice(0,14);
       const list=candidates.map(a=>({name:a.name.slice(0,100),asset:labelInput(a),triangles:a.facts?.triangles,bones:a.facts?.bones,
         clips:a.facts?.clips.length,uses:a.uses.length,possibleUses:a.runtime?.length}));
       const benchmark=focus?await this.benchmark(project,focus):undefined;
       const context={topic:'Project',question,godot:benchmark?.godot,project:doc.name.slice(0,100),renderer:doc.renderer,version:doc.version,
         counts:{assets:doc.assets.length,models:models.length,sounds:doc.assets.filter(a=>a.kind==='sound').length},
-        selected:focus&&labelInput(focus),matched:matches.length,selectedAndLargestModels:list,previous};
+        selected:focus&&labelInput(focus),matched:matches.length,selectedAndLargestModels:list,
+        ...(incoming?{source:'External file, no matching project model. Give import instructions for the file in the question.'}:{previous})};
       const links=focus?[focus.id]:matches.map(a=>a.id);
       try{
         return await this.metered(project,'project','Project conversation','thread',async id=>{
@@ -215,6 +224,8 @@ export class LibraryController implements OnModuleInit,OnApplicationShutdown{
     const input=chat.safeParse(raw);
     if(!input.success||sensitive.test(input.data.question))throw new BadRequestException('Use a short question without secrets.');
     const a=this.project(p.project).assets.find(a=>a.id===p.asset);
+    if(input.data.previous&&(p.project!=='creations'||input.data.previous.some(t=>sensitive.test(t.question)||sensitive.test(t.reply))))
+      throw new BadRequestException('Check the model conversation for sensitive information.');
     if(!a||version(a)!==input.data.version)throw new ConflictException('Refresh this asset.');
     return this.answer([p.project,p.asset,input.data.topic,input.data.version],async()=>{
       const previous=await this.history({...p,topic:input.data.topic});
@@ -228,9 +239,9 @@ export class LibraryController implements OnModuleInit,OnApplicationShutdown{
           topic,question,godot,asset:labelInput(a),bytes:a.bytes,tags:p.project==='workshop'?tags.filter(t=>t!=='Unlinked'):tags,
           uses:a.uses.length,aliases:a.aliases.length,possibleRuntimeMatches:a.runtime?.length??0,
           callers:a.uses.filter(name=>!sensitive.test(name)).slice(0,5).map(path=>path.split('/').pop()!.slice(0,80)),
-          facts:a.facts&&{...a.facts,clips:a.facts.clips.slice(0,10)},previous:previous.turns.slice(-4)
+          facts:a.facts&&{...a.facts,clips:a.facts.clips.slice(0,10)},previous:input.data.previous??previous.turns.slice(-4)
             .map(t=>({question:t.question.slice(0,350),reply:t.reply.slice(0,600)}))
-        },[],this.stop.signal,{...p,id,pass:1,retry:false}),input.data);
+        },[],this.stop.signal,{...p,id,pass:1,retry:false}),{topic,question,version:input.data.version});
       }catch(e){throw new ConflictException(e instanceof CopperError?e.message:'Copper could not reply.');}
     });
   }

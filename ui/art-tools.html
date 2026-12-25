@@ -1,4 +1,7 @@
 @let m=meta();
+@if(creation();as c){
+  <pd-revisions [modelId]="source().id" [hidden]="mode()!=='Modeling'" [ref]="c" [viewer]="viewer()"/>
+}
 @if(mode()==='Modeling'){
   <section>
     <h3>Surface &amp; scale</h3>
@@ -13,7 +16,7 @@
     </div>
     <small>Rest bounds in source units</small>
   </section>
-  @if(m.materials){
+  @if(m.materials&&!creation()){
     <section>
       <h3>Material preview</h3>
       <select aria-label="Material" [value]="material()" (change)="material.set(+$any($event.target).value)">
@@ -34,12 +37,13 @@
     @if(mode()==='Rigging'){
       <h3>Skeleton</h3>
       <dl><dt>Bones</dt><dd>{{m.bones}}</dd><dt>Skinned meshes</dt><dd>{{m.skinned}} / {{m.meshes}}</dd></dl>
-      @if(m.boneNames.length){
         <div class="art-actions">
+          @if(m.boneNames.length){
           <button [attr.aria-pressed]="skeleton()" (click)="skeleton.set(!skeleton());mesh.set(true)"><gam-icon name="waypoints"/>Skeleton</button>
           <button [attr.aria-pressed]="mesh()" (click)="mesh.set(!mesh());skeleton.set(true)"><gam-icon name="box"/>Mesh</button>
+          }
+          <button [disabled]="!mesh()" [attr.aria-pressed]="textures()" title="Toggle between the original surface and a translucent rig view" (click)="textures.set(!textures())">Textures</button>
         </div>
-      }
     }@else{
       <h3>Clip inspector</h3>
       @if(m.clips.length){

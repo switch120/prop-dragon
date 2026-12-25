@@ -1,7 +1,7 @@
 {
   "name": "prop-dragon-desktop",
   "productName": "Prop Dragon",
-  "version": "0.6.0",
+  "version": "0.21.0",
   "description": "A local creative workstation for Godot projects",
   "private": true,
   "main": "main.cjs",
@@ -11,9 +11,11 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test tests/*.test.cjs",
-    "package": "node build.mjs"
+    "package": "node build.mjs",
+    "package:local": "node build.mjs --local"
   },
   "devDependencies": {
+    "@electron/osx-sign": "2.7.3",
     "@electron/packager": "20.3.1",
     "@embedded-postgres/darwin-arm64": "18.7.0-beta.19",
     "electron": "45.8.2",

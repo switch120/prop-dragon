@@ -7,7 +7,10 @@
     </div>
     <div class="pages" role="group" aria-label="Settings sections">
       <button [attr.aria-pressed]="page()==='General'" (click)="page.set('General')"><gam-icon name="sliders-horizontal"/>General</button>
-      <button [attr.aria-pressed]="page()==='Performance'" (click)="page.set('Performance')"><gam-icon name="gauge"/>Performance</button>
+      @if(!desktop.browser){<button [attr.aria-pressed]="page()==='Performance'" (click)="page.set('Performance')"><gam-icon name="gauge"/>Performance</button>}
+      @if(desktop.hasUsage){
+        <button [attr.aria-pressed]="page()==='Usage'" (click)="open('Usage')"><gam-icon name="coins"/>Usage</button>
+      }
       @if(desktop.hasAccount){
         <button [attr.aria-pressed]="page()==='Account'" (click)="open('Account')"><gam-icon name="user-round"/>Account</button>
       }
@@ -18,15 +21,40 @@
     @let state=desktop.state();
     <div class="content scroll">
       @if(page()==='General'){
+        @if(desktop.browser){
+          <div><strong>Browser workspace</strong><p>GLBs stay in this tab until reload. Settings and saved Studio takes use browser storage. Reopen the same GLB to reconnect its takes.</p>
+          <p>{{webAccount()?'Web Studio uses Prop Dragon AI.':'This preview works without an account.'}} An available on-device model is optional. Install Desktop for project folders, local rendering and your own Codex or API account.</p></div>
+        }@else{
         <div><strong>Workspace</strong><p>These settings stay on this Mac.</p></div>
+        <div class="setting">
+          <div><strong>{{desktop.hasAccount?'Prop Dragon AI · All plans':'Bring your own AI'}}</strong><p>@if(desktop.hasAccount){The default uses your shared Agent credits. Sol handles chat, Astra plans and reviews edits, and Luna labels assets. You can switch to personal providers.} @else{Use your Codex subscription for Copper chat or your own API key for chat and visual reviews.} Local Blender and Godot work uses zero Prop Dragon credits.</p>
+          <p>Check your personal provider account for charges and limits.</p>
+          @if(desktop.api?.provider&&state?.provider){
+            <label class="provider">Copper provider
+              <select [disabled]="providerBusy()||!!desktop.busy()" (change)="setProvider($any($event.target))">
+                <option value="default" [selected]="state?.provider==='default'">{{desktop.hasAccount?'Prop Dragon AI · Agent credits':'Follow local configuration'}}</option>
+                <option value="codex" [selected]="state?.provider==='codex'">My Codex chat + personal API for reviews</option>
+                <option value="openai" [selected]="state?.provider==='openai'">My OpenAI API key</option>
+              </select>
+            </label>
+            <p>Sign in with the Codex CLI or configure your API key locally with <code>./gam rotate-key</code>. Copper won’t switch providers if your choice is unavailable.</p>
+            @if(providerNotice()){<p role="status">{{providerNotice()}}</p>}
+          }
+          </div>
+        </div>
         <label class="setting">
           <div><strong>Reopen last project</strong><p>Turn off to start in Workshop.</p></div>
           <input type="checkbox" role="switch" aria-label="Reopen last project" [checked]="prefs.restore()" (change)="prefs.set('restore',$any($event.target).checked)">
         </label>
+        }
         <label class="setting">
           <div><strong>Compact toolbar</strong><p>Show icons only to give the workspace more room.</p></div>
           <input type="checkbox" role="switch" aria-label="Compact toolbar" [checked]="prefs.compact()" (change)="prefs.set('compact',$any($event.target).checked)">
         </label>
+        @if(showing()&&(desktop.hasAccount||webAccount())){
+          <h3>Plugins</h3>
+          <pd-meshy/>
+        }
         @if(prefs.failed()){<p class="error" role="alert">Changes apply to this session only. Local storage is unavailable.</p>}
         @if(state){
           <h3>Local service</h3>
@@ -35,6 +63,90 @@
             <button class="control" [disabled]="!!desktop.busy()" (click)="desktop.run(state.native?'stop':'recover')">{{state.native?'Stop studio…':'Reconnect'}}</button>
           </div>
         }
+      }@else if(page()==='Usage'){
+        <section class="usage" aria-label="Credit usage" [attr.aria-busy]="desktop.usageBusy()">
+          @let u=desktop.usage();
+          <div class="section-head">
+            <div>
+              <strong>{{u?.owner?'Owner pilot':u?u.plan+' plan':'Account credits'}}</strong>
+              @if(u){<p>Monthly credits renew {{u.monthlyReset+'T00:00:00Z'|date:'MMM d':'UTC'}} at 00:00 UTC.</p>}
+            </div>
+            <button type="button" class="control" aria-label="Refresh usage" [disabled]="desktop.usageBusy()" (click)="desktop.syncUsage(true)">
+              <gam-icon name="refresh-cw"/>{{desktop.usageBusy()?'Syncing…':'Refresh'}}
+            </button>
+          </div>
+          @if(desktop.usageError()){
+            <p role="alert" class="error">{{desktop.usageError()}} {{u?'Showing the last synced balance.':'Try again when connected.'}}</p>
+          }
+          @if(u){
+            <div class="pools">
+              @for(p of pools;track p.key){
+                @let pool=u[p.key];
+                <section class="pool">
+                  <h2><gam-icon [name]="p.icon"/>{{p.name}} credits</h2>
+                  <div class="balance">{{pool.remaining|number}} <span>left</span></div>
+                  <div class="capacity" aria-hidden="true"><i [style.width.%]="100*pool.remaining/pool.issued"></i></div>
+                  <p>{{pool.issued-pool.remaining|number}} used of {{pool.issued|number}} monthly</p>
+                  @if(u.extra;as e){
+                    <p>{{e.purchased[p.key]|number}} purchased · {{e.test[p.key]|number}} test</p>
+                  }
+                </section>
+              }
+            </div>
+            <div class="bonus-line">
+              @if(u.bonus.issued){
+                <div><strong>Weekly bonus</strong> · Agent credits
+                  <p>Used first. Resets Monday, {{u.weeklyReset+'T00:00:00Z'|date:'MMM d':'UTC'}} at 00:00 UTC.</p>
+                </div>
+                <strong>{{u.bonus.remaining|number}} of {{u.bonus.issued|number}} left</strong>
+              }@else{<p>Creator and higher plans include a weekly bonus of Agent credits.</p>}
+            </div>
+            @if(u.extra;as e){
+              <details class="packs" (toggle)="refill.set(null)">
+                <summary>Credit refills <span>{{e.discount?e.discount+'% off':'Standard prices'}} · Preview</span></summary>
+                <p>Weekly and monthly credits go first. Refills carry over. Purchases are closed during the pilot.</p>
+                @for(p of pools;track p.key){
+                  <div class="pack">
+                    <strong>{{e.size|number}} {{p.name}}</strong>
+                    <span>{{e.prices[p.key]/100|currency:'USD'}}</span>
+                    @if(u.owner&&desktop.api?.testRefill){
+                      @if(refill();as order){
+                        @if(order.pool===p.key){
+                          <button class="control" (click)="refill.set(null)">Cancel</button>
+                          <button class="control" [disabled]="desktop.usageBusy()||!!desktop.usageError()||order.revision!==e.revision||order.cents!==e.prices[p.key]"
+                            (click)="desktop.testRefill(order);refill.set(null)">Confirm free test</button>
+                        }
+                      }@else{
+                        <button class="control" [disabled]="desktop.usageBusy()||!!desktop.usageError()"
+                          (click)="desktop.refillNotice.set('');refill.set({pool:p.key,cents:e.prices[p.key],revision:e.revision})">Test {{p.name}} refill</button>
+                      }
+                    }
+                  </div>
+                }
+                @if(desktop.refillNotice()){<p role="status" class="saved">{{desktop.refillNotice()}}</p>}
+                <p>Creator saves 10% · Workshop 20% · Studio 30%{{u.owner?' · Owner previews Studio pricing':''}}</p>
+              </details>
+            }
+            <div class="draw-title"><h3>Cloud equivalent</h3><span>{{u.equivalent.agent|number}} Agent · {{u.equivalent.render|number}} Render estimated</span></div>
+            <p>Personal AI and local tools cost 0 Prop Dragon credits. These estimates show what the same work would use in the cloud this month.</p>
+            <div class="breakdown">
+              <div><span>Copper chats</span><b>{{u.equivalent.breakdown.discuss|number}}</b></div>
+              <div><span>Render baselines</span><b>{{u.equivalent.breakdown.baseline|number}}</b></div>
+              <div><span>Plans &amp; reviews</span><b>{{u.equivalent.breakdown.plan+u.equivalent.breakdown.review|number}}</b></div>
+              <div><span>Rendered edits</span><b>{{u.equivalent.breakdown.edit|number}}</b></div>
+              <div><span>AI labels</span><b>{{u.equivalent.breakdown.labels|number}}</b></div>
+              <div><span>Other renders</span><b>{{u.equivalent.breakdown.render|number}}</b></div>
+            </div>
+            <details class="tariff">
+              <summary>How credits work</summary>
+              <p>{{u.applied|number}} bonus credits covered Agent work this month.</p>
+              <p>We estimate a completed chat at 2 Agent credits, a plan 4, a review 3 and a batch of AI labels 1. A baseline counts as 1 Render credit and an edited or manual render as 5.</p>
+              <p>Automatic local scans, previews, benchmarks and failed steps are free. Daily totals and a random installation ID sync to your account. Personal provider charges stay separate.</p>
+              <p>{{u.privateGeneration&&u.communityModels?'Your plan includes':'Creator and higher plans include'}} private hosted generation and Community model downloads when those services launch.</p>
+            </details>
+            <p class="pilot-note">Only compute paid for by Prop Dragon draws credits. Web and Desktop share the same balance. Your provider’s limits and fees still apply.</p>
+          }
+        </section>
       }@else if(page()==='Account'){
         @if(desktop.member();as account){
           <div class="profile">
@@ -80,6 +192,25 @@
               <button type="submit" class="control" [disabled]="!canSave()">{{saving()?'Saving…':'Save profile'}}</button>
             </div>
           </form>
+          @if(generation()||generationError()){
+            <div class="setting generation-privacy" [attr.aria-busy]="generationBusy()">
+              <div>
+                <strong>Always keep generated assets private</strong>
+                <p id="generation-summary">Hosted reuse is off today. Imported files and anything made from them stay private.</p>
+                <p id="generation-terms">With this switch off, we may offer reuse terms for new originals generated in the cloud. This setting never grants permission to share. Private cloud generation will require Creator or higher.</p>
+                @if(generationError()&&!generationBusy()){<p class="error" role="alert">{{generationError()}}</p>}
+              </div>
+              @if(generation();as preference){
+                <button type="button" role="switch" aria-label="Always keep generated assets private"
+                  aria-describedby="generation-summary generation-terms" [attr.aria-checked]="preference.privateOnly"
+                  [disabled]="generationBusy()" (click)="syncGeneration(preference)"></button>
+              }@else if(generationBusy()){
+                <span role="status">Checking…</span>
+              }@else{
+                <button type="button" class="control" (click)="syncGeneration()">Reload</button>
+              }
+            </div>
+          }
           <div class="setting">
             <div>
               <strong>Stay signed in on this Mac</strong>

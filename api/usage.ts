@@ -1,4 +1,5 @@
 import {policy,bindAccount,holdCredits,settleCredits,reserveAmount,balance} from './hosted-credits';
+import {initPilot,recordPilot} from './pilot';
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import type {Outcome,Stage,UsageEvent} from './metrics-data';
@@ -70,6 +71,7 @@ export class Meter {
   constructor(private db:Pool) {}
   async init(){
     await transaction(this.db,client=>bindAccount(client,policy));
+    if(!policy)await initPilot(this.db);
     await this.db.query(`CREATE TABLE IF NOT EXISTS copper_usage (
       id uuid PRIMARY KEY, run_id text NOT NULL REFERENCES copper_runs(id),
       project text NOT NULL, asset text NOT NULL, month text NOT NULL, started timestamptz NOT NULL,
@@ -84,7 +86,7 @@ export class Meter {
   async begin(scope:MeterScope,stage:Stage,model='',route:Pick<UsageEvent,'provider'|'billing'|'effort'|'role'>={}){
     const id=randomUUID(),now=new Date(),period=month(now);
     const cloud=['plan','review','labels','discuss'].includes(stage);
-    const paid=cloud&&!(stage==='discuss'&&route.provider==='codex'&&route.billing==='subscription');
+    const paid=cloud&&route.billing!=='agent'&&!(stage==='discuss'&&route.provider==='codex'&&route.billing==='subscription');
     if(policy&&route.billing==='subscription')throw new CopperError('Hosted mode requires API billing.');
     const reserved=paid?reservation(model):0;
     const creditHold=policy?reserveAmount(policy,stage,reserved):0;
@@ -132,6 +134,7 @@ export class Meter {
         // Once-only reconciliation even if a worker sends a duplicate completion.
         const changed=await client.query(`UPDATE copper_usage SET amount=$2,detail=$3::jsonb
           WHERE id=$1 AND detail->>'status'='running'`,[id,charge+hold,JSON.stringify(final)]);
+        if(changed.rowCount&&!policy&&route.billing!=='agent'&&status==='success')await recordPilot(client,id,stage);
         if(changed.rowCount&&paid)await client.query('UPDATE copper_budget SET amount=amount+$2 WHERE month=$1',
           [period,charge+hold-reserved]);
         if(changed.rowCount&&policy)await settleCredits(client,policy,period,creditHold,creditUsed,creditPending);

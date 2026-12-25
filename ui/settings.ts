@@ -1,7 +1,9 @@
 import {Component, computed, DestroyRef, ElementRef, HostListener, inject, signal, ViewChild} from '@angular/core';
-import {DatePipe,DecimalPipe} from '@angular/common';
+import {DatePipe,DecimalPipe,CurrencyPipe} from '@angular/common';
 import {Icon} from './icon';
-import {Desktop, Preferences, type Page, type Profile, type Report} from './desktop';
+import {Desktop, Preferences, type ChatProvider, type GenerationPreference, type Page, type Profile, type Report} from './desktop';
+import {MeshyPlugin} from './meshy-plugin';
+import {account} from './pilot';
 import {MemberDirectory} from './members';
 
 function nameError(value:string,limit:number){
@@ -10,15 +12,35 @@ function nameError(value:string,limit:number){
 }
 
 @Component({
-  selector:'pd-settings', imports:[Icon,DatePipe,DecimalPipe,MemberDirectory],
+  selector:'pd-settings', imports:[Icon,DatePipe,DecimalPipe,CurrencyPipe,MemberDirectory,MeshyPlugin],
   templateUrl:'./settings.html',styleUrl:'./settings.css'
 })
 export class Settings {
   @ViewChild('modal') modal!:ElementRef<HTMLDialogElement>;
   desktop=inject(Desktop);
+  webAccount=account;
   prefs=inject(Preferences);
+  pools=[{key:'agent',name:'Agent',icon:'copper-chat'},{key:'render',name:'Render',icon:'box'}] as const;
+  refill=signal<{pool:'agent'|'render';cents:number;revision:string}|null>(null);
   page=signal<Page>('General');
   showing=signal(false);
+  providerBusy=signal(false);
+  providerNotice=signal('');
+  async setProvider(select:HTMLSelectElement){
+    const api=this.desktop.api;
+    if(!api?.provider||this.providerBusy())return;
+    this.providerBusy.set(true);
+    this.providerNotice.set('');
+    try{
+      const result=await api.provider(select.value as ChatProvider);
+      if(!result.value)throw Error();
+      await this.desktop.refresh();
+      this.providerNotice.set('Saved. Quit and reopen the app to switch Copper providers.');
+    }catch{
+      select.value=this.desktop.state()?.provider??'default';
+      this.providerNotice.set('Could not save your chat provider.');
+    }finally{this.providerBusy.set(false);}
+  }
   // Merge fresh account data only into untouched fields. Never persist a draft to disk.
   private draft=signal<{id:string;values:Partial<Profile>}|null>(null);
   private saved=computed<Profile>(()=>{
@@ -38,6 +60,9 @@ export class Settings {
   studioError=computed(()=>nameError(this.profile().studioName,80));
   saving=signal(false);
   justSaved=signal(false);
+  generation=signal<GenerationPreference|null>(null);
+  generationBusy=signal(false);
+  generationError=signal('');
   canSave=computed(()=>this.unsaved()&&!this.displayError()&&!this.studioError()&&!this.saving()&&!this.desktop.accountBusy());
   maximum(report:Report){return Math.max(...report.results.flatMap(row=>row.samples));}
   constructor(){
@@ -56,21 +81,43 @@ export class Settings {
     if(event.target===this.modal.nativeElement)this.modal.nativeElement.close();
   }
   open(tab:Page='General'){
+    if(tab==='Performance'&&this.desktop.browser)return;
     if(tab==='Members'&&!this.desktop.admin())return;
     if(tab==='Account'&&!this.desktop.hasAccount)return;
+    if(tab==='Usage'&&!this.desktop.hasUsage)return;
     const dialog=this.modal.nativeElement;
     if(!dialog.open && document.querySelector('dialog[open]'))return;
     if(dialog.open && this.page()===tab)return;
+    this.refill.set(null);
+    this.desktop.refillNotice.set('');
     this.page.set(tab);
     this.showing.set(true);
     if(!dialog.open)dialog.showModal();
     void this.desktop.refresh();
     if(tab==='Account')this.refreshAccount();
+    if(tab==='Usage')void this.desktop.syncUsage();
   }
   refreshAccount(){
     this.justSaved.set(false);
     void this.desktop.refreshMember();
     void this.desktop.syncDevice();
+    void this.syncGeneration();
+  }
+  async syncGeneration(previous?:GenerationPreference){
+    const api=this.desktop.api;
+    if(!api?.generation||this.generationBusy())return;
+    this.generationBusy.set(true);
+    const fallback='Could not verify your generation privacy setting. Reload it and try again.';
+    try{
+      const {value,error}=await (previous?
+        api.saveGeneration({privateOnly:!previous.privateOnly,revision:previous.revision}):api.generation());
+      this.generation.set(value??null);
+      this.generationError.set(value===undefined?error||fallback:
+        value?.conflict?'This setting changed elsewhere. We loaded the latest choice. Check it before trying again.':'');
+    }catch{
+      this.generation.set(null);
+      this.generationError.set(fallback);
+    }finally{this.generationBusy.set(false);}
   }
   edit<K extends keyof Profile>(field:K,value:Profile[K]){
     const member=this.desktop.member();

@@ -1,0 +1,106 @@
+<section>
+  <div class="top"><h3>Model version {{start().version}}</h3>
+    <button class="history" [disabled]="busy()" [attr.aria-expanded]="show()" (click)="history()"><gam-icon name="rotate-ccw"/>Version history</button>
+  </div>
+  @if(show()){
+    <div class="log">
+      @for(row of rows();track row.version){
+        <button [disabled]="busy()" class="entry" [attr.aria-pressed]="(preview()?.version||start().version)===row.version"
+          (click)="preview.set(row.version===start().version?undefined:row)" [attr.aria-label]="'Preview version '+row.version">
+          <b>v{{row.version}}</b><span>@if(row.checkpoint){<b>Checkpoint · </b>}{{row.note}}@if(row.work&&row.note!==describe(row.work.counts)){<small>{{describe(row.work.counts)}}</small>}<small>{{row.surface}} {{row.at?(row.at|date:'MMM d, y · h:mm a'):''}}</small></span>
+          @if(row.version===rows()[0].version){<em>Latest</em>}
+        </button>
+      }
+      @if(before()){<button class="history" [disabled]="busy()" (click)="request({op:'history',before:before()})">Older versions</button>}
+    </div>
+  }
+  @if(job();as sync){
+    @if(conflict();as remote){
+      <div class="clash" role="alert">
+        <strong>Edits on two devices</strong>
+        <p>{{remote.surface}} saved v{{remote.version}} · {{remote.note}}</p>
+        @if(sync.overlaps().length){<p>Both versions changed {{sync.overlaps().join(', ')}}.</p>}
+        <small>Keep my edits applies your changes over v{{remote.version}} and keeps that version in history. Use cloud discards your local changes.</small>
+        <div class="art-actions">
+          <button class="save" [disabled]="busy()" (click)="sync.run({resolve:remote})">Keep my edits</button>
+          <button [disabled]="busy()" (click)="sync.run({discard:true})">Use cloud v{{remote.version}}</button>
+        </div>
+      </div>
+    }@else if(sync.problem()){
+      <p class="problem" role="alert">{{sync.problem()}}</p>
+      <button class="history" [disabled]="busy()" (click)="reload()">Retry sync</button>
+    }@else if(!loading()&&!issue()){
+      <div class="sync" role="status" [class.clean]="!busy()&&!dirty()">
+        {{sync.busy()?'Syncing…':dirty()?'Changes waiting to sync':'Synced · v'+start().version}}
+      </div>
+    }
+  }
+  @if(preview();as v){
+    <p>Previewing the model from v{{v.version}}. {{dirty()?'Wait for sync or resolve edits before restoring.':conflict()?'Load the latest version before restoring.':'Restore copies the model, files and conversation into a new version.'}}</p>
+    <div class="art-actions">
+      <button (click)="preview.set(undefined)" [disabled]="busy()">Back to edits</button>
+      @if(!conflict()&&!dirty()&&!issue()&&!loading()){
+        <button class="save" [disabled]="busy()" (click)="restore()">Restore as v{{start().version+1}}</button>
+      }
+    </div>
+  }@else{
+    @if(issue()){
+      <p class="problem" role="alert">{{issue()}}</p>
+      <button class="history" (click)="reload()">Retry</button>
+      @if(library.dirty(modelId())){<button class="history" (click)="reload(true)">Discard local Studio changes and load saved files</button>}
+    }@else if(loading()){<small role="status">Opening version files…</small>}
+    <fieldset [disabled]="locked()||loading()||!!issue()">
+      <div class="bundle">
+        @if(summary()){<strong>{{summary()}}</strong>}
+        @if(state()?.extras;as e){
+          @if(e.glb;as file){
+            <button class="history" (click)="view(file,dialog,host)">View Blender edit</button>
+            <button class="history" (click)="download(file)">Download {{file.name}}</button>
+          }
+          @if(e.blend;as file){<button class="history" (click)="download(file)">Download {{file.name}}</button>}
+          @if(e.blend||e.glb){<button class="history" (click)="removeEdit()">Remove Blender edit</button>}
+        }
+        <input #files hidden type="file" aria-label="Version files" multiple accept=".blend,.glb,.pdrig,.pdanimation,.pdsound,.wav,.ogg,.mp3" (change)="attach(files)">
+        <button class="history" (click)="files.click()">Attach files</button>
+        @if(native){
+          <details><summary>Use an edits folder</summary>
+            <small>Save a Blender pair here to update it together. Each import adds all Studio files in this folder as new takes. Remove previously imported takes first.</small>
+            <button class="history" (click)="folder('editFolder')">Open edits folder</button>
+            <button class="history" (click)="folder('editFiles')">Attach folder files</button>
+          </details>
+        }
+        <small>Include Studio files or select a .blend and its GLB preview together. A new Blender edit replaces the attached pair.</small>
+      </div>
+      <label for="part-picker">Part &amp; finish</label>
+      <select id="part-picker" aria-label="Material" [value]="index()" (change)="index.set(+$any($event.target).value)">
+        @for(p of parts();track $index){<option [value]="$index">Finish {{$index+1}} · {{p[0]}}</option>}
+      </select>
+      <div class="colors">
+        @for(value of palette;track value){
+          <button class="chip" [style.background]="value" [attr.aria-label]="'Tint '+value" [attr.aria-pressed]="selected()[1]==value.slice(1)" (click)="color(value)"></button>
+        }
+        <input type="color" aria-label="Custom tint" title="Custom tint" [value]="'#'+selected()[1]" (input)="color($any($event.target).value)">
+        <button class="icon" aria-label="Restore material" title="Restore material" (click)="change(1,start().parts[index()][1])" [disabled]="selected()[1]===start().parts[index()][1]"><gam-icon name="rotate-ccw"/></button>
+      </div>
+      <button class="history" [attr.aria-expanded]="fields()" (click)="fields.set(!fields())"><gam-icon [name]="fields()?'chevron-down':'chevron-right'"/>Position &amp; size</button>
+      @if(fields()){
+        @for(axis of axes;track axis.label){
+          <div class="coords">
+            @for(name of axis.names;track name){
+              <label>{{name}}<input #field type="number" step="any" [min]="axis.min" max="10" [value]="selected()[axis.start+$index]" (change)="dimension(field,axis.start+$index)"></label>
+            }
+          </div>
+        }
+      }
+      <input class="note" aria-label="Version note" placeholder="Checkpoint name (optional)" maxlength="100" [value]="note()" (input)="note.set($any($event.target).value)">
+      <button class="save" [disabled]="busy()||!!conflict()" (click)="save()">Save checkpoint</button>
+      <small>Auto-sync includes linked files and this model’s Copper chat in private My Creations.</small>
+    </fieldset>
+  }
+  @if(pending()){<p role="status">Loading…</p>}
+  @if(message()){<p class="problem" role="alert">{{message()}}</p>}
+  <dialog #dialog (close)="close()" aria-label="Blender preview">
+    <div class="top"><strong>{{caption()}}</strong><button class="history" (click)="dialog.close()">Close preview</button></div>
+    <div #host class="scene"></div>
+  </dialog>
+</section>

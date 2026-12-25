@@ -1,0 +1,48 @@
+@if(data();as result){
+  <div class="tabs" role="group" aria-label="Preview view">
+    @if(result.renderable&&!failed()){
+      <button [attr.aria-pressed]="view()==='render'" (click)="view.set('render')"><gam-icon name="image"/>Godot</button>
+    }
+    @if(result.outline.length){
+      <button [attr.aria-pressed]="view()==='outline'" (click)="view.set('outline')"><gam-icon name="network"/>{{script()?'Meshes':'Nodes'}}</button>
+    }
+    <button [attr.aria-pressed]="view()==='source'" (click)="view.set('source')"><gam-icon name="file-code"/>Source</button>
+  </div>
+  @if(view()==='render'){
+    @if(image()){
+      <img [src]="image()" [alt]="script()?'Declared primitive shapes rendered by Godot':'Static Godot rendering of '+asset().name">
+      <p class="caption">{{script()?'Declared shapes shown separately. Runtime placement and scale may differ.':'Static geometry only. Godot uses studio lighting and simplified materials.'}}</p>
+    }@else{<div class="center" role="status">Rendering in Godot…</div>}
+  }@else if(view()==='outline'){
+    <div class="tree scroll" tabindex="0" [attr.aria-label]="script()?'Mesh declarations':'Saved scene nodes'">
+      @for(node of result.outline;track $index){
+        <div class="node" [style.padding-left.px]="node.depth*14">
+          <gam-icon [name]="script()||node.type==='MeshInstance3D'?'box':'circle-dot'"/>
+          <strong>{{node.name}}</strong><small>{{node.type}}</small>
+        </div>
+      }
+      @if(result.more){<p class="caption">Showing the first 512 nodes.</p>}
+    </div>
+  }@else{
+    <div class="code scroll" tabindex="0" aria-label="Read-only source">
+      <pre class="numbers" aria-hidden="true">{{lines()}}</pre>
+      <pre>{{result.source}}</pre>
+    </div>
+    <p class="caption">{{result.truncated?'Source preview truncated · ':''}}Read only · Project scripts never run</p>
+  }
+}@else if(!failed()){
+  <div class="center" role="status">Reading local source…</div>
+}
+@if(message()){
+  <div class="notice" role="status">{{message()}}
+    @if(failed()){<button (click)="retry.set(retry()+1)">Retry</button>}
+  </div>
+}
+@if(scenes().length){
+  <div class="related scroll">
+    <small>Used by</small>
+    @for(scene of scenes();track scene.id){
+      <button [title]="scene.path" (click)="visit.emit(scene)"><gam-icon name="clapperboard"/>{{scene.name}}</button>
+    }
+  </div>
+}

@@ -72,7 +72,7 @@ function parse(bytes:Buffer) {
 }
 type Source=ReturnType<typeof parse>;
 
-function geometry({model,stream}:Source) {
+function geometry({model,stream}:Source, forThumbnail=true) {
   const visited=new Set<number>(), parts:Part[]=[];
   let count=0;
   const lo=new Vector3(Infinity,Infinity,Infinity), hi=lo.clone().negate(), v=new Vector3();
@@ -104,6 +104,7 @@ function geometry({model,stream}:Source) {
   for(const root of model.scenes[model.scene??0].nodes)visit(root,new Matrix4(),0);
   const dims=hi.sub(lo);
   ensure(count>0 && Number.isFinite(dims.length()) && dims.length()>0);
+  if(!forThumbnail)return parts;
   // A long prop should show its broad side even when authored along Z.
   const view=new Matrix4().lookAt(dims.z>1.4*dims.x?new Vector3(1,.34,.37):new Vector3(.36,.28,1),
     new Vector3(),new Vector3(0,1,0)).invert();
@@ -122,6 +123,32 @@ function geometry({model,stream}:Source) {
     (size-scale*(hi.x+lo.x))/2,(size+scale*(hi.y+lo.y))/2,-lo.z*scale);
   for(const part of parts)part.world.premultiply(project);
   return parts;
+}
+
+// Only send finite numeric triangles to Godot. Ignore source names, extension
+// metadata, materials, scripts, images and all URIs. Run in the GLB child.
+export function sceneTriangles(bytes:Buffer){
+  const source=parse(bytes), parts=geometry(source,false);
+  const vertices=new Float32Array(150_000*9);
+  const point=new Vector3();
+  let offset=0;
+  for(const {primitive,world,vertices:stream} of parts){
+    const indices=primitive.indices===undefined?null:source.stream(primitive.indices,1);
+    const count=indices?.count??stream.count;
+    ensure(count%3===0 && offset+count*3<=vertices.length);
+    for(let i=0;i<count;i++){
+      // Reverse winding from glTF (CCW) to Godot (CW).
+      const j=i%3===0?i:i%3===1?i+1:i-1;
+      const index=indices?indices.array[j*indices.stride]:j;
+      ensure(index<stream.count);
+      point.fromArray(stream.array,index*stream.stride).applyMatrix4(world);
+      ensure(point.lengthSq()<1e12);
+      point.toArray(vertices,offset);
+      offset+=3;
+    }
+  }
+  ensure(offset>0);
+  return Buffer.from(vertices.buffer,0,offset*4);
 }
 
 // Limit input pixels and accept only embedded raster formats. Do not feed

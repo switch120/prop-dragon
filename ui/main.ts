@@ -1,9 +1,25 @@
+import {CreationSync} from './model-sync';
+import {cloudFile} from './revisions';
+import {FoundationPanel} from './foundation-panel';
+import {valid as validFoundation} from './foundation';
+import {updatesOnly} from './pilot';
+import {Workbench,type ProjectBrief} from './workbench';
+import {GameOrganizer,type Indexed} from './game-organizer';
+import {gameFiles,inspectGame,type Directory} from './browser-library';
+import type {GameInfo} from '../api/game-details';
 import { bootstrapApplication } from '@angular/platform-browser';
-import { Component, signal, effect, inject, computed, ViewChild, ElementRef, OnDestroy, HostListener } from '@angular/core';
+import { untracked, Component, signal, effect, inject, computed, ViewChild, ElementRef, OnDestroy, HostListener, afterNextRender, Injector, linkedSignal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
+import {accept,category,icons as fileIcons,packStudio,unpackStudio,uploadFile} from './asset-transfer';
+import {purgeKits} from './foundation-vault';
+import {CloudStarter} from './cloud-starter';
+import {Pilot,enter,account,browserScope,type RemoteFile} from './pilot';
+import {ProjectTree} from './project-tree';
+import {BrowserCopper} from './browser-copper';
+import {BrowserLibrary,workshop} from './browser-library';
 import {Thread} from './thread';
 import {DatePipe} from '@angular/common';
-type Notice={id:string;at:string;asset:string;project:string;name:string;message:string;key:string;review:boolean;topic?:Topic;working:boolean;thread:boolean;approval:boolean;version?:string};
+type Notice={id:string;at:string;asset:string;project:string;name:string;message:string;key:string;review:boolean;topic?:Topic;working:boolean;thread:boolean;approval:boolean;version?:string;monitor?:boolean};
 import {CopperStudio} from './copper';
 import {MetricsPanel} from './metrics';
 import {Perform} from './perform';
@@ -15,54 +31,761 @@ import {Icon} from './icon';
 import {ListPlayer} from './list-player';
 import {MiniWave} from './wave';
 import {ModelThumb} from './model-thumb';
+import {ScenePreview} from './scene-preview';
 import {Studio} from './studio';
+import {StudioLibrary,type StudioItem} from './studio-library';
+import {ModelSounds} from './model-sounds';
+import {Drawing} from './motion-drawing';
+import {MotionStudio,RigReference} from './motion-studio';
+import {Community,type BrowseItem} from './community';
 
-import {type Asset} from './findings';
-import {PerformancePanel} from './performance';
+import {findings,urgentCount,type Asset} from './findings';
+import {PerformancePanel,savedChoices} from './performance';
 import {Guide,type Topic} from './guide';
 type Tags={byId:Record<string,string[]>;count:number;running:boolean;enabled:boolean;error?:string;revision:string};
 interface Project {
   id:string;name:string;revision:string;total:number;updated:string;
   version:string;renderer:string;failed:boolean;
 }
-type Snapshot = Project & {assets:Asset[]};
+type LinkedGame={id:string;dir?:Directory;stamp:string;game:GameInfo;catalog:Indexed[]};
+type Snapshot = Project & {assets:Asset[];game?:GameInfo;catalog?:Indexed[]};
 type Report = {blender?:{verified:boolean;version:string;vertices:number;bones:string[];action:string;socket:string;elapsed_seconds:number;native_verified?:boolean},
   godot?:{renderer:string;version:string;driver:string;adapter:string;render_ms:number;width:number;height:number},
   audio?:{verified:boolean;rate:number;channels:number;duration:number;version:string}};
-type Space='Assets'|'Project checks'|'Sound Studio'|'Copper'|'Metrics';
+type Space='Models'|'Environments'|'Studio'|'Community'|'Project checks';
+type Layout='preview'|'split'|'chat';
+type Tool='animation'|'rig'|'sound';
 
-@Component({selector:'gam-root',imports:[Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel],templateUrl:'./app.html'})
+@Component({selector:'gam-root',imports:[FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel],templateUrl:'./app.html'})
 class Workspace implements OnDestroy {
   preview=inject(ListPlayer);
   @ViewChild('player') player?:ElementRef<HTMLAudioElement>;
   desktop=inject(Desktop);
-  preferences=inject(Preferences);
-  spaces:{name:Space;icon:string;label:string}[]=[
-    {name:'Assets',icon:'boxes',label:'Assets'},
-    {name:'Copper',icon:'sparkles',label:'Copper'},
-    {name:'Sound Studio',icon:'audio-lines',label:'Sound'},
-    {name:'Project checks',icon:'scan-search',label:'Checks'},
-    {name:'Metrics',icon:'chart-column',label:'Metrics'}
-  ];
-  async connect(action:'recover'|'add'){
-    if(await this.desktop.run(action))void this.sync();
+  dragon=workshop?.logo??'dragon.svg';
+  download=workshop?.download;
+  pilot=new Pilot(this.desktop);
+  webMember=account;
+  tree=new ProjectTree(browserScope());
+  organizer=new GameOrganizer();
+  briefs=signal<ProjectBrief[]>([]);
+  private localKeys=new Map<string,string>();
+  private sharedKey(id:string){
+    if(id==='workshop'||id==='browser')return 'workshop';
+    if(/^pd-[a-f0-9-]{36}$/.test(id))return id;
+    const local='pd.key.'+browserScope()+'.'+id;
+    let key=this.localKeys.get(local)||localStorage.getItem(local);
+    if(!key){key='pd-'+crypto.randomUUID();this.localKeys.set(local,key);localStorage.setItem(local,key);}
+    return key;
   }
-  space=signal<Space>('Assets');
-  copper=computed(()=>this.space()==='Copper');
-  studio=computed(()=>this.space()==='Sound Studio');
-  metrics=computed(()=>this.space()==='Metrics');
-  metricScope=signal('');
-  metricProject=computed(()=>this.projects().find(p=>p.id===this.metricScope()));
+  projectKey=computed(()=>this.sharedKey(this.group()?.id||this.project()));
+  @ViewChild(MetricsPanel) cloudReport?:MetricsPanel;
+  @ViewChild('newGroup') newGroup?:ElementRef<HTMLDialogElement>;
+  private checkedWelcome=false;
+  updateBriefs(rows:ProjectBrief[]){
+    this.briefs.set(rows);
+    if(this.checkedWelcome)return;
+    this.checkedWelcome=true;
+    const member=account(),key='pd.welcome.'+(member?.memberId||this.desktop.member()?.id);
+    if(updatesOnly||rows.length||member?.hasModel||(!member&&!this.desktop.api?.workspace)||localStorage.getItem(key))return;
+    if(this.newGroup&&!document.querySelector('dialog[open]')){
+      this.newGroup.nativeElement.showModal();
+      localStorage.setItem(key,'seen');
+    }
+  }
+  groupNames=computed(()=>this.groups().map(g=>g.name));
+  foundation=computed(()=>this.briefs().find(p=>p.key===this.projectKey()&&p.foundation));
+  private building=0;
+  async loadFoundation(row:ProjectBrief){
+    const r=row.foundation,id='cloud-'+row.key;
+    if(!r||!validFoundation(r)||this.project()!==id||this.activeGame())return;
+    const sequence=++this.building;
+    try{
+      const files=await (await import('./foundation-godot')).generate(r,row.name);
+      const inputs=Object.entries(files).map(([path,bytes])=>{
+        const file=new File([new Uint8Array(bytes)],path.split('/').pop()!);
+        Object.defineProperty(file,'webkitRelativePath',{value:'Foundation/'+path});
+        return file;
+      });
+      const {game,catalog,models}=await inspectGame(inputs);
+      const folder=new BrowserLibrary();
+      const first=await folder.link(models,true);
+      if(this.project()!==id||sequence!==this.building||this.activeGame())return;
+      const old=this.folders.get(id);
+      if(old)folder.retainImports(old);
+      this.folders.set(id,folder);
+      this.switchProject(id,true,first);
+      this.doc.update(doc=>doc&&({...doc,game,catalog}));
+      old?.dispose();
+    }catch{this.importError.set('Could not prepare foundation assets. Reopen the project to retry.');}
+  }
+  async inspectSculpture({file,key}:{file:File;key:string}){
+    const id='cloud-'+key;
+    try{
+      const asset=await this.folder(id).import(file);
+      this.navigate('Models');this.switchProject(id,true,asset);this.details.set(true);
+    }catch(e){this.importError.set(e instanceof Error?e.message:'Could not open mesh.');}
+  }
+  cleanProjects(keys:string[]){
+    const active=keys.includes(this.projectKey());
+    const rev=this.briefs().find(p=>keys.includes(p.key))?.rev;
+    const ids=keys.map(key=>'cloud-'+key);
+    const removed=this.groups().filter(g=>keys.includes(this.sharedKey(g.id)));
+    this.tree.remove([...keys,...removed.map(g=>g.id)]);
+    for(const group of removed){
+      ids.push(...(group.drives||[]).map(d=>d.id));
+      const link='pd.key.'+browserScope()+'.'+group.id;
+      localStorage.removeItem(link);this.localKeys.delete(link);
+    }
+    if(active){this.building++;this.switchProject(this.desktop.browser?'cloud-browser':'workshop',true);}
+    for(const id of ids){
+      this.folders.get(id)?.dispose();this.folders.delete(id);
+      for(const prefix of ['map-list:','environment:','selection:','model:'])localStorage.removeItem(prefix+id);
+      const prefix='pd.organize.v1.'+browserScope()+'.'+id+'.';
+      for(const item of Object.keys(localStorage))if(item.startsWith(prefix))localStorage.removeItem(item);
+    }
+    this.gameRoots.update(map=>new Map([...map].filter(([id])=>!ids.includes(id))));
+    const owner=account()?.memberId||this.desktop.member()?.id||'local';
+    void Promise.all([purgeKits(owner,keys,rev),this.library.removeProjects(browserScope()||(this.desktop.hasAccount?owner:'local'),ids)])
+      .catch(()=>this.importError.set('The project was removed. Local cache cleanup could not finish.'));
+  }
+  foundationSaved(row:ProjectBrief){
+    this.collapsed.set(false);
+    if(this.group()?.id!==row.key){
+      this.navigate('Models');this.chooseGroup(row.key);
+    }else void this.loadFoundation(row);
+  }
+  projectTitle=computed(()=>this.briefs().find(p=>p.key===this.projectKey())?.name||this.doc()?.game?.name||this.group()?.name||'Project');
+  game=computed(()=>this.project()==='creations'||this.stale()?undefined:this.doc()?.game);
+  @ViewChild('bench') bench?:Workbench;
+  @ViewChild(CloudStarter) starterPanel?:CloudStarter;
+  @ViewChild('gameFilesInput') gameInput?:ElementRef<HTMLInputElement>;
+  private gameRoots=signal(new Map<string,LinkedGame>());
+  activeGame=computed(()=>this.gameRoots().get(this.project()));
+  private trackGame(root:LinkedGame){
+    this.gameRoots.update(roots=>new Map(roots).set(root.id,root));
+  }
+  private refreshingGame=false;
+  private gameTimer?:number;
+  private async applyGame(files:File[],dir?:Directory,rescan=false,newProject=false){
+    const stamp=JSON.stringify(files.map(f=>[f.webkitRelativePath,f.size,f.lastModified]));
+    if(rescan&&stamp===this.activeGame()?.stamp)return;
+    const project=this.project(),group=this.group(),prior=this.activeGame();
+    const {game,catalog,models}=await inspectGame(files);
+    const folder=new BrowserLibrary();
+    const first=await folder.link(models,true);
+    if(project!==this.project()||prior!==this.activeGame()||
+      (rescan&&(this.separate()||this.layout()!=='preview'||document.querySelector('dialog[open]'))))return;
+    const reuse=!newProject&&group&&!['browser','workshop','creations'].includes(group.id);
+    const key=reuse?group.id:(await this.bench!.blank(game.name)).key;
+    const id='cloud-'+key;
+    const old=this.folders.get(id);
+    if(old)folder.retainImports(old);
+    const assets=folder.assets(),selected=assets.find(m=>m.id===this.key()),current=this.doc()?.assets.find(m=>m.id===this.key());
+    this.trackGame({id,dir,stamp,game,catalog});
+    this.folders.set(id,folder);
+    // Keep the current camera, selection and Copper draft through unrelated saves.
+    if(rescan&&selected&&current&&selected.version===current.version){
+      this.doc.update(doc=>doc&&({...doc,game,catalog,assets:assets.map(a=>a.id===current.id?current:a),total:assets.length}));
+      old?.dispose();
+      return;
+    }
+    this.switchProject(id,true,selected||first);
+    old?.dispose();
+    if(!rescan)afterNextRender(()=>this.bench?.show('Project settings'),{injector:this.injector});
+  }
+  private importingNewGame=false;
+  async pickGame(newProject=false){
+    if((newProject||['browser','workshop','creations'].includes(this.group()?.id||''))&&this.bench?.full()){this.importError.set('Project limit reached. Delete a project or change plans.');return;}
+    if(this.desktop.api){await this.connect('add',newProject);return;}
+    this.importingNewGame=newProject;
+    const choose=(window as any).showDirectoryPicker;
+    if(!choose){this.gameInput?.nativeElement.click();return;}
+    try{
+      const dir:Directory=await choose.call(window,{mode:'read'});
+      await this.applyGame(await gameFiles(dir),dir,false,newProject);
+    }catch(e){if(!(e instanceof DOMException&&e.name==='AbortError'))this.importError.set('Choose the game root containing project.godot. Check folder access.');}
+  }
+  async importRoot(input:HTMLInputElement){
+    const files=Array.from(input.files??[]);input.value='';
+    if(!files.length)return;
+    try{await this.applyGame(files,undefined,false,this.importingNewGame);}
+    catch{this.importError.set('Choose the game root containing project.godot.');}
+  }
+  private async refreshGame(){
+    const current=this.activeGame();
+    if(this.refreshingGame||!current?.dir||document.hidden||current.id!==this.project()||this.separate()||this.layout()!=='preview'||document.querySelector('dialog[open]'))return;
+    try{
+      this.refreshingGame=true;
+      const files=await gameFiles(current.dir);
+      if(this.activeGame()===current&&current.id===this.project())await this.applyGame(files,current.dir,true);
+    }catch{
+      if(this.activeGame()===current){
+        this.trackGame({...current,dir:undefined});
+        this.importError.set('Godot sync paused. Reconnect the root in Project settings.');
+      }
+    }finally{this.refreshingGame=false;}
+  }
+  async openCreation(result:File|{path:string}){
+    if(result instanceof File)return this.openGenerated(result);
+    try{
+      const r=await fetch('/api/copper/creations',{method:'POST',headers:{'Content-Type':'application/json','X-Copper-Action':'studio'},body:'{}'});
+      if(!r.ok)throw Error();
+      const doc:Snapshot=await r.json();
+      const asset=doc.assets.find(a=>a.path===result.path||a.aliases.includes(result.path));
+      if(!asset)throw Error();
+      this.projects.update(all=>[...all.filter(p=>p.id!==doc.id),{...doc,total:doc.assets.length}]);
+      this.switchProject(doc.id,true);
+      this.doc.set(doc);this.loadMap();this.inspect(asset);this.details.set(true);
+      void this.refreshTags();
+    }catch{this.importError.set('Could not index this model. Reopen it from My Creations.');}
+  }
+  async openGenerated(file:File){
+    const id='cloud-browser';
+    try {
+      const asset=await this.folder(id).import(file);
+      this.switchProject(id,true,asset);
+      this.details.set(true);
+    }catch{
+      this.importError.set('Model saved. Reload Studio and reopen it from My Creations.');
+    }
+  }
+  progress=signal('');
+  transferError=signal('');
+  uploadResult=signal('');
+  dropTarget=signal<'row'|'panel'|null>(null);
+  remote=computed(()=>this.pilot.catalog()?.projects.find(p=>p.id===this.group()?.remote));
+  remoteRows=signal<Awaited<ReturnType<Pilot['driveList']>>>([]);
+  drivePath=signal<{id:string;name:string}[]>([]);
+  driveView=signal(false);
+  @ViewChild('cloudPanel',{static:true}) panel!:ElementRef<HTMLDialogElement>;
+  async task(message:string,work:()=>Promise<void>){
+    if(this.progress())return;
+    this.uploadResult.set('');this.progress.set(message);this.transferError.set('');this.deleting.set('');
+    try{await work();}
+    catch(e){this.transferError.set(e instanceof Error?e.message:'Could not complete the transfer.');}
+    finally{this.progress.set('');}
+  }
+  private lastCloudRead=0;
+  private readingCloud?:Promise<void>;
+  private pollClock?:number;
+  private lastDriveRead=0;
+  private driveReading=false;
+  driveStale=signal(false);
+  private failures=0;
+  staleCloud=signal(false);
+  @HostListener('window:focus')
+  @HostListener('window:online')
+  @HostListener('document:visibilitychange')
+  discoverRemote(resume=true){
+    if(!this.pilot.active||this.progress()||document.hidden||!navigator.onLine)return;
+    const open=this.panel?.nativeElement.open,now=Date.now();
+    const drive=open&&this.driveView()&&!this.pendingFile();
+    const interval=resume?2000:Math.min(240000,(open&&!drive?12000:60000)*2**this.failures);
+    if(!this.readingCloud&&now-this.lastCloudRead>=interval)
+      void this.refreshRemote().catch(()=>{});
+    if(!drive||!this.pilot.driveReady()||this.driveReading||now-this.lastDriveRead<(resume?2000:30000))return;
+    const path=this.drivePath();
+    this.lastDriveRead=now;this.driveReading=true;
+    void this.pilot.driveList(path.at(-1)!.id).then(rows=>{
+      if(this.drivePath()===path&&this.pilot.driveReady()&&!this.progress()){
+        this.remoteRows.set(rows);this.driveStale.set(false);
+      }
+    }).catch(()=>{if(this.drivePath()===path)this.driveStale.set(true);}).finally(()=>this.driveReading=false);
+  }
+  async refreshRemote(){
+    if(this.readingCloud)return this.readingCloud;
+    this.lastCloudRead=Date.now();
+    this.readingCloud=this.pilot.refresh().then(()=>{
+      this.failures=0;this.staleCloud.set(false);
+      this.tree.discover(this.pilot.catalog()!.projects,this.desktop.browser);
+    }).catch(e=>{this.failures=Math.min(5,this.failures+1);this.staleCloud.set(true);throw e;}).finally(()=>this.readingCloud=undefined);
+    return this.readingCloud;
+  }
+  accept=accept;
+  localReview=signal(false);
+  cloudFilter=signal('');
+  cloudResults=computed(()=>{
+    const query=this.cloudFilter().trim().toLowerCase();
+    return this.remote()?.files.filter(f=>!query||(f.name+' '+category(f.name)).toLowerCase().includes(query));
+  });
+  category=category;
+  fileIcons=fileIcons;
+  studioFiles=computed(()=>this.library.items().filter(i=>i.kind==='rig'||i.kind==='animation'||(i.kind==='sound'&&!!i.blob)));
+  studioPicker=signal(false);
+  linkedFiles=signal<{id:string;files:File[]}|null>(null);
+  pendingFile=signal<{file:File;item:Awaited<ReturnType<typeof unpackStudio>>;url:string;cloud:boolean}|null>(null);
+  clearFile(){
+    const asset=this.pendingFile();
+    if(asset?.url)URL.revokeObjectURL(asset.url);
+    this.pendingFile.set(null);
+  }
+  closePanel(){
+    this.dropTarget.set(null);this.uploadResult.set('');this.transferError.set('');
+    this.clearFile();this.cloudFilter.set('');this.localReview.set(false);this.linkedFiles.set(null);this.studioPicker.set(false);this.deleting.set('');
+  }
+  async reviewFile(file:File,cloud=false){
+    const item=await unpackStudio(file);
+    if(!this.panel.nativeElement.open)return;
+    this.clearFile();
+    this.pendingFile.set({file,item,cloud,url:item.blob?URL.createObjectURL(item.blob):''});
+  }
+  importStudio(){
+    const item=this.pendingFile()?.item,project=this.project();
+    if(!item||item.kind==='model')return;
+    const kind=item.kind;
+    void this.task('Adding to Studio…',async()=>{
+      const input={...item,project};
+      const saved=await this.library.save(input);
+      if(this.project()!==project)return;
+      this.panel.nativeElement.close();
+      this.openTool(kind,'',saved.id);
+    });
+  }
+  downloadMedia(item:Awaited<ReturnType<typeof unpackStudio>>){
+    if(item.blob&&item.filename)this.downloadFile(new File([item.blob],item.filename,{type:item.blob.type}));
+  }
+  downloadFile(file:File){
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(file);
+    link.download=file.name.replace(/[\\/:\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g,'_');
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+  }
+  private showCloud(){
+    this.closePanel();
+    this.driveView.set(false);this.deleting.set('');this.panel.nativeElement.showModal();
+  }
+  openCloud(){
+    this.showCloud();
+    void this.task('Refreshing…',()=>this.refreshRemote());
+  }
+  async createRemote(){
+    const group=this.group();
+    if(!group||group.remote)return;
+    const p=await this.pilot.create(group.name);
+    this.tree.bind(group,p.id);
+    return p;
+  }
+  saveLocalCopy(){
+    const model=this.selected();
+    if(!this.portable()||model?.kind!=='model')return;
+    const link=document.createElement('a');
+    link.href=this.source();
+    if(link.protocol!=='blob:')return;
+    link.download=this.fileName(model.path).replace(/[\\:\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g,'_');
+    link.click();
+  }
+  // Keep a misplaced file from navigating away. Studio has its own audio drop area.
+  @HostListener('document:dragover',['$event'])
+  @HostListener('document:drop',['$event'])
+  fileDrag(event:DragEvent){
+    const data=event.dataTransfer;
+    if(!data?.types.includes('Files'))return;
+    if(event.defaultPrevented){this.dropTarget.set(null);return;}
+    event.preventDefault();
+    const panel=this.panel.nativeElement;
+    const zone=event.target instanceof Element?event.target.closest('[data-cloud-drop]'):null;
+    const target=zone===panel?'panel':zone&&!panel.open?'row':null;
+    let allowed=this.pilot.active&&!!target&&!!this.remote()&&!this.progress();
+    if(target==='panel'){
+      // Browsers also dispatch backdrop drops to the modal itself.
+      const box=panel.getBoundingClientRect();
+      allowed=allowed&&!this.driveView()&&!this.linkedFiles()&&!this.localReview()&&!this.pendingFile()&&!this.studioPicker()
+        &&event.clientX>=box.left&&event.clientX<=box.right&&event.clientY>=box.top&&event.clientY<=box.bottom;
+    }
+    if(event.type==='dragover'){
+      data.dropEffect=allowed?'copy':'none';
+      this.dropTarget.set(allowed?target:null);
+      return;
+    }
+    this.dropTarget.set(null);
+    if(!allowed)return;
+    const files=Array.from(data.files);
+    const directory=Array.from(data.items).some(item=>item.webkitGetAsEntry?.()?.isDirectory);
+    if(target==='row')this.showCloud();
+    if(directory||!files.length){
+      this.uploadResult.set('');
+      this.transferError.set('Drop individual asset files. Folders cannot be uploaded.');
+      return;
+    }
+    this.uploadBatch(files);
+  }
+  @HostListener('document:dragend')
+  @HostListener('document:dragleave',['$event'])
+  leaveDrop(event?:DragEvent){
+    if(!event?.relatedTarget)this.dropTarget.set(null);
+  }
+  pickCloud(input:HTMLInputElement){
+    const files=Array.from(input.files??[]);
+    input.value='';
+    if(files.length)this.uploadBatch(files);
+  }
+  private uploadBatch(files:File[]){
+    const group=this.group();
+    if(!group||!this.pilot.active)return;
+    void this.task('Preparing assets…',async()=>{
+      this.cloudFilter.set('');
+      const errors:string[]=[];
+      let saved=0;
+      for(const [index,file] of files.entries()){
+        const label=(index+1)+' of '+files.length+' · '+file.name+' · ';
+        this.progress.set(label+'Preparing…');
+        if(this.group()?.id!==group.id)throw Error('Project changed. Remaining uploads stopped.');
+        try{
+          const source=await uploadFile(file);
+          if(this.group()?.id!==group.id)throw Error('Project changed.');
+          const project=this.remote()??await this.createRemote();
+          if(!project)throw Error('Open a connected cloud folder first.');
+          if(project.files.some(f=>f.name.toLowerCase()===source.name.toLowerCase()))
+            throw Error('File name already in use. Choose a new name.');
+          await this.pilot.upload(project.id,source,msg=>this.progress.set(label+msg));
+          saved++;
+        }catch(e){
+          errors.push(file.name+' — '+(e instanceof Error?e.message:'Upload failed.'));
+        }
+      }
+      if(errors.length)await this.refreshRemote().catch(()=>{});
+      this.uploadResult.set('Uploaded '+saved+' of '+files.length+' to '+group.name+'.');
+      this.transferError.set(errors.join('\n'));
+    });
+  }
+  saveCloud(copy?:StudioItem|File){
+    const selected=this.selected(),url=copy||!selected?'':this.source();
+    void this.task('Preparing asset…',async()=>{
+      let source=copy instanceof File?copy:copy?packStudio(copy):undefined;
+      if(!source&&selected&&['model','sound'].includes(selected.kind)){
+        if(selected.bytes>64*1024*1024)throw Error('Choose an asset under 64 MiB.');
+        const bytes=await fetch(url,{cache:'no-store'});
+        if(!bytes.ok)throw Error('Reopen the asset before saving.');
+        source=new File([await bytes.blob()],this.fileName(selected.path));
+      }
+      if(!source)throw Error('Choose an asset first.');
+      source=await uploadFile(source);
+      const project=this.remote()??await this.createRemote();
+      if(!project)throw Error('Select a project first.');
+      try{
+        await this.pilot.upload(project.id,source,msg=>this.progress.set(msg));
+        this.closePanel();this.driveView.set(false);
+      }
+      catch(e){await this.refreshRemote().catch(()=>{});throw e;}
+    });
+  }
+  deleting=signal('');
+  deleteCloud(file:RemoteFile){
+    const project=this.remote();
+    if(!project)return;
+    if(this.deleting()!==file.id){this.deleting.set(file.id);return;}
+    this.deleting.set('');
+    void this.task('Removing…',()=>this.pilot.remove(project.id,file.id));
+  }
+  openRemote(file:RemoteFile){
+    const project=this.remote(),group=this.group();
+    if(!project||!group)return;
+    void this.task('Opening…',async()=>{
+      const model=await this.pilot.read(project.id,file,msg=>this.progress.set(msg));
+      if(category(file.name)==='model')await this.previewRemote('cloud-'+group.id,model);
+      else await this.reviewFile(model,true);
+    });
+  }
+  async previewRemote(folder:string,model:File){
+    const asset=await this.folder(folder).import(model);
+    this.panel.nativeElement.close();
+    this.switchProject(folder,true,asset);
+  }
+  driveFolder=signal('');
+  openGoogle(id='root',name='My Drive',linked=''){
+    this.closePanel();this.driveStale.set(false);this.driveView.set(true);this.transferError.set('');this.driveFolder.set(linked);
+    this.drivePath.set([{id,name}]);this.remoteRows.set([]);
+    this.panel.nativeElement.showModal();
+    if(this.pilot.driveReady())this.showGoogle();
+  }
+  showGoogle(path=this.drivePath()){
+    void this.task('Opening Google Drive…',async()=>{
+      if(!this.pilot.driveReady()){
+        this.progress.set('Complete the Google permission screen in your browser…');
+        await this.pilot.connect();this.progress.set('Reading folder…');
+      }
+      const rows=await this.pilot.driveList(path.at(-1)!.id);
+      this.driveStale.set(false);this.lastDriveRead=Date.now();this.drivePath.set(path);this.remoteRows.set(rows);
+    });
+  }
+  chooseGoogle(row:ReturnType<typeof this.remoteRows>[number]){
+    if(row.mimeType==='application/vnd.google-apps.folder'){
+      this.driveFolder.set('');
+      this.showGoogle([...this.drivePath(),{id:row.id,name:row.name}]);return;
+    }
+    void this.task('Opening from Google Drive…',async()=>{
+      const file=await this.pilot.driveRead(row);
+      if(category(file.name)!=='model')return this.reviewFile(file);
+      const id=this.driveFolder()||this.linkGoogle();
+      if(id)await this.previewRemote(id,file);
+    });
+  }
+  linkGoogle(){
+    const group=this.group(),row=this.drivePath().at(-1);
+    if(!group||!row)return;
+    const id=group.drives?.find(d=>d.google===row.id)?.id??'drive-'+crypto.randomUUID();
+    if(!group.drives?.some(d=>d.id===id))this.tree.providers(group,[...group.drives??[],{id,name:row.name,provider:'Google Drive',google:row.id}]);
+    this.driveFolder.set(id);
+    return id;
+  }
+  connectProject(){void this.task('Creating folder…',async()=>{await this.createRemote();});}
+  refreshCloud(){this.deleting.set('');void this.task('Refreshing…',()=>this.refreshRemote());}
+  cancelConnect(){this.pilot.cancel();this.panel.nativeElement.close();}
+  disconnectDrive(){this.remoteRows.set([]);void this.pilot.disconnect();}
+  groups=computed(()=>{
+    const groups=this.tree.list(this.projects(),this.desktop.browser).map(g=>({...g}));
+    const rows=this.briefs();
+    for(const row of rows){
+      const existing=groups.find(g=>this.sharedKey(g.id)===row.key);
+      if(existing)existing.name=row.name;
+      else if(row.key!=='workshop')groups.push({name:row.name,id:row.key,folders:[]});
+    }
+    return groups;
+  });
+  group=computed(()=>this.groups().find(g=>g.folders.includes(this.project())||'cloud-'+g.id===this.project()||
+    g.drives?.some(d=>d.id===this.project())));
+  mounts=computed(()=>this.projects().filter(m=>this.group()?.folders.includes(m.id)));
+  portable=computed(()=>this.desktop.browser||this.project().startsWith('cloud-')||this.project().startsWith('drive-'));
+  cloudOpen=signal(this.desktop.browser);
+  localOpen=signal(!this.desktop.browser);
+  private folders=new Map<string,BrowserLibrary>();
+  importError=signal('');
+  provider=signal('Google Drive');
+  reconnect=signal('');
+  creating=signal(false);
+  async newProject(name:string,dialog:HTMLDialogElement,online:boolean){
+    if(this.creating())return;
+    name=name.trim();
+    if(!name||this.groups().some(g=>g.name.toLowerCase()===name.toLowerCase())){
+      this.importError.set('Use a unique project name.');return;
+    }
+    try{
+      this.creating.set(true);
+      const row=await this.bench!.blank(name);
+      const id=row.key;
+      if(online&&this.pilot.active){
+        try{const remote=await this.pilot.create(name);this.tree.create(name,remote.id,id);}
+        catch{this.importError.set('Project saved. Could not add the optional cloud folder.');}
+      }
+      dialog.close();this.importError.set('');
+      this.chooseGroup(id);
+    }catch(e){this.importError.set(e instanceof Error?e.message:'Project could not be saved.');}
+    finally{this.creating.set(false);}
+  }
+  chooseGroup(id:string){
+    const group=this.groups().find(g=>g.id===id);
+    if(!group)return;
+    const mount=this.mountsFor(group.folders);
+    this.localOpen.set(!this.desktop.browser);this.cloudOpen.set(this.desktop.browser||!mount);
+    this.switchProject(mount??'cloud-'+id);
+    const row=this.foundation();
+    if(row&&!mount)void this.loadFoundation(row);
+  }
+  private mountsFor(ids:string[]){return ids.find(id=>this.projects().some(m=>m.id===id));}
+  folder(id:string){
+    let folder=this.folders.get(id);
+    if(!folder){folder=new BrowserLibrary();this.folders.set(id,folder);}
+    return folder;
+  }
+  openProvider(id:string,picker:HTMLInputElement){
+    if(this.linked(id)){
+      const folder=this.folder(id);
+      if(folder.files.some(f=>category(f.name)!=='model')){
+        this.closePanel();this.driveView.set(false);this.transferError.set('');
+        this.linkedFiles.set({id,files:folder.files});this.panel.nativeElement.showModal();
+      }else this.switchProject(id);
+    }
+    else{this.reconnect.set(id);picker.click();}
+  }
+  linked(id:string){return !!this.folders.get(id)?.name;}
+  async linkFolder(input:HTMLInputElement){
+    const files=Array.from(input.files??[]);input.value='';
+    const group=this.group(),prior=group?.drives?.find(d=>d.id===this.reconnect());
+    if(!group||!files.length)return;
+    this.importError.set('');
+    const id=prior?.id??'drive-'+crypto.randomUUID();
+    const folder=new BrowserLibrary();
+    try{
+      const first=await folder.link(files);
+      if(this.group()?.id!==group.id)return;
+      if(prior&&folder.name!==prior.name)throw Error('Choose the original folder or add a new one.');
+      if(!prior){
+        const entry={id,name:folder.name,provider:this.provider()};
+        this.tree.providers(group,[...group.drives??[],entry]);
+      }
+      this.folders.get(id)?.dispose();this.folders.set(id,folder);
+      if(folder.files.some(f=>category(f.name)!=='model'))this.openProvider(id,input);
+      else this.switchProject(id,true,first);
+    }catch(e){this.importError.set(e instanceof Error?e.message:'Could not link this folder.');}
+  }
+  removeFolder(id:string){
+    const group=this.group();
+    if(!group)return;
+    try{this.tree.providers(group,(group.drives??[]).filter(d=>d.id!==id));}
+    catch{this.importError.set('Cannot update folder links. Check device storage.');return;}
+    if(this.project()===id)this.chooseGroup(group.id);
+    this.folders.get(id)?.dispose();this.folders.delete(id);
+  }
+  chooseLinked(id:string,file:File){
+    void this.task('Reading asset…',async()=>{
+      if(category(file.name)!=='model')return this.reviewFile(file);
+      const asset=this.folder(id).assets().find(a=>a.path===file.webkitRelativePath);
+      if(asset){this.panel.nativeElement.close();this.switchProject(id,true,asset);}
+    });
+  }
+  async importAsset(input:HTMLInputElement){
+    const file=input.files?.[0];input.value='';
+    const group=this.group();
+    if(!file||!group)return;
+    this.importError.set('');
+    if(category(file.name)!=='model'){
+      this.closePanel();this.driveView.set(false);this.localReview.set(true);this.panel.nativeElement.showModal();
+      void this.task('Reading asset…',()=>this.reviewFile(file));return;
+    }
+    const id='cloud-'+group.id;
+    try{
+      const asset=await this.folder(id).import(file);
+      if(this.group()?.id===group.id)this.switchProject(id,true,asset);
+    }catch(e){this.importError.set(e instanceof Error?e.message:'Could not read this GLB.');}
+  }
+  private showBrowserModel(chosen?:Asset){
+    const id=this.project(),folder=this.folder(id);
+    if(id==='cloud-browser'&&this.desktop.browser)folder.sample();
+    const local=this.activeGame()?.id===id?this.activeGame():undefined;
+    const assets=folder.assets();
+    const doc={game:local?.game,catalog:local?.catalog,id,name:this.group()?.name??'Project',revision:String(assets.length),total:assets.length,
+      updated:new Date().toISOString(),version:'',renderer:'On device',failed:false,assets};
+    this.doc.set(doc);this.loadMap();
+    const asset=chosen??this.preferred();
+    if(this.environments()&&!chosen){if(asset)this.select(asset);return;}
+    if(asset)this.inspect(asset);
+    else this.openSpace('Models');
+  }
+  saveImage(){
+    const viewer=this.viewer();
+    if(!viewer)return;
+    const link=document.createElement('a');
+    link.href=viewer.capture();link.download='Prop-Dragon.png';link.click();
+  }
+  preferences=inject(Preferences);
+  destinations:{name:Space;icon:string;label:string}[]=[
+    {name:'Models',icon:'boxes',label:'Models'},
+    {name:'Environments',icon:'mountain',label:'Environments'},
+    {name:'Studio',icon:'sliders-horizontal',label:'Studio'},
+    {name:'Community',icon:'users-round',label:'Community'},
+    {name:'Project checks',icon:'scan-search',label:'Checks'},
+  ];
+  async connect(action:'recover'|'add',newProject=false){
+    const group=this.group(),mounted=this.projects().map(m=>m.id);
+    const result=await this.desktop.run(action);
+    if(!result)return;
+    if(action==='add'&&typeof result==='string'&&group){
+      if(!newProject&&mounted.includes(result)&&!group.folders.includes(result)){
+        this.importError.set('That folder already belongs to another project.');return;
+      }
+      try{
+        if(!newProject&&!['workshop','creations'].includes(group.id))this.tree.attach(this.groups().find(g=>g.id===group.id)??group,result);
+        else if(!mounted.includes(result)){
+          const row=await this.bench!.blank('Godot project',this.sharedKey(result));
+          this.tree.attach({id:row.key,name:row.name,folders:[]},result);
+        }
+        this.localOpen.set(true);
+        this.openSpace('Models');this.switchProject(result);
+      }
+      catch{this.importError.set('Could not attach this folder. Check the project menu.');}
+    }
+    await this.sync();
+  }
+  library=inject(StudioLibrary);
+  modelSync=inject(CreationSync);
+  space=signal<Space>('Models');
+  studio=computed(()=>this.space()==='Studio');
+  tools=[{kind:'animation',label:'Animation',icon:'clapperboard'},{kind:'rig',label:'Rigging',icon:'waypoints'},{kind:'sound',label:'Sound',icon:'audio-lines'}] as const;
+  tool=signal<Tool>('animation');
+  studioModel=signal('');
+  studioStart=signal('');
+  contribution=signal('');
+  pendingTake=signal<StudioItem|null>(null);
+  related=computed(()=>this.library.items().filter(i=>i.modelId===this.key()));
+  rig=computed(()=>this.related().find(i=>i.kind==='rig'));
+  animations=computed(()=>this.related().filter(i=>i.kind==='animation'));
+  layouts=[
+    {id:'preview',label:'Model only',icon:'box'},
+    {id:'split',label:'Split view',icon:'rows-2'},
+    {id:'chat',label:'Chat only',icon:'copper-chat'}
+  ] as const;
+  layout=signal<Layout>('preview');
+  drawerMounted=signal(false);
+  projectChat=signal(false);
+  inProject=computed(()=>this.projectChat()||!this.selected());
+  projectVisible=computed(()=>this.inProject()&&this.layout()!=='preview');
+  details=signal(localStorage.getItem('details-hidden')!=='yes');
+  toggleDetails(){
+    this.details.update(v=>!v);
+    localStorage.setItem('details-hidden',this.details()?'no':'yes');
+  }
+  changeLayout(mode:Layout){
+    if(mode!=='preview'&&this.flight())this.fly(false);
+    if(mode==='chat'){
+      this.player?.nativeElement.pause();
+      if(this.playing())this.playback(this.clip(),false);
+    }
+    this.layout.set(mode);
+    if(mode!=='preview')this.drawerMounted.set(true);
+    if(mode!=='preview')requestAnimationFrame(()=>{
+      if(this.inProject())this.thread?.focusComposer();
+      else this.guide?.focusComposer();
+    });
+  }
+  openTool(kind:Tool,model='',start=''){
+    this.tool.set(kind);this.studioStart.set(start);this.studioModel.set(model);
+    this.openSpace('Studio');
+  }
+  navigate(name:Space){
+    if(name===this.space())return;
+    this.studioModel.set('');this.studioStart.set('');this.contribution.set('');
+    this.openSpace(name);
+  }
+  changeChat(value:Topic|'Review'|'project'){
+    if(value==='project')this.openProjectChat();
+    else this.changeTopic(value);
+  }
+  openContribution(){
+    this.contribution.set(this.key());this.openSpace('Community');
+  }
+  browse(event:BrowseItem){
+    if(event.kind==='model'){
+      this.switchProject('workshop');
+      localStorage.setItem('selection:workshop','rig');
+      this.openSpace('Models',this.models().find(a=>a.id==='rig'));
+    }else this.openTool(event.kind,event.modelId??'',event.id);
+  }
+  applyToModel({model,item}:{model:Asset;item:StudioItem}){
+    if(item.project!==this.project())return;
+    this.inspect(model);this.details.set(true);
+    if(item.kind==='animation'){
+      this.mode.set('Animation');this.pendingTake.set(item);
+    }else this.mode.set('Rigging');
+  }
+  @ViewChild(Perform) set capture(value:Perform|undefined){
+    const item=this.pendingTake();
+    if(value&&item)requestAnimationFrame(()=>{
+      if(item===this.pendingTake()&&this.mode()==='Animation'&&this.art()&&this.viewer()===value.viewer()){
+        this.pendingTake.set(null);value.openSaved(item);
+      }
+    });
+  }
   performancePage=computed(()=>this.space()==='Project checks');
-  separate=computed(()=>this.studio()||this.metrics()||this.performancePage());
-  art=computed(()=>this.space()==='Assets'&&this.selected()?.kind==='model');
+  environments=computed(()=>this.space()==='Environments');
+  separate=computed(()=>this.space()!=='Models'&&!this.environments());
+  art=computed(()=>!this.separate()&&this.selected()?.kind==='model');
   mode=signal('Modeling');
-  modes=['Modeling','Textures','Rigging','Animation','Copper'];
+  modes=['Modeling','Textures','Rigging','Animation','Sounds'];
   subjects=['Discuss','Optimize','Add animation','Add rigging','Add sound','Review'] as const;
   subject=signal<Topic|'Review'>('Discuss');
   guideTopic=computed<Topic>(()=>{const s=this.subject();return s==='Review'?'Discuss':s;});
-  wide=signal(false);
-  chatting=computed(()=>this.art()&&this.mode()==='Copper'&&!this.full()&&this.panel());
+  @ViewChild(Guide) guide?:Guide;
   runId=signal('');
   inbox=signal<Notice[]>([]);
   alerts=signal(false);
@@ -72,7 +795,7 @@ class Workspace implements OnDestroy {
   unread=computed(()=>this.inbox().filter(n=>!this.seen().has(n.key)&&!n.working));
   projectNames=computed(()=>new Map(this.projects().map(p=>[p.id,p.name])));
   async poll(){
-    if(this.reading)return;
+    if(this.desktop.browser||this.reading)return;
     this.reading=true;
     try{this.inbox.set(await this.read<Notice[]>('copper/library/activity/inbox'));}
     catch{/* Keep the previous activity list when the host is offline. */}
@@ -88,8 +811,13 @@ class Workspace implements OnDestroy {
       this.switchProject(n.project);this.pendingNotice=n;return;
     }
     this.mark([n]);
-    if(n.thread){this.openSpace('Copper');return;}
+    if(n.thread){this.openSpace('Models');this.openProjectChat();return;}
     const a=this.assets().find(a=>a.id===n.asset);
+    if(n.monitor){
+      if(a&&!this.stale())this.inspect(a);
+      else this.openSpace('Project checks');
+      return;
+    }
     if(!a){this.alerts.set(true);return;}
     this.inspect(a);
     if(n.review)this.edit('',n.id);
@@ -100,16 +828,14 @@ class Workspace implements OnDestroy {
     if(event.run)this.edit('',event.run);
   }
   changeTopic(choice:Topic|'Review'){
-    if(choice==='Review')this.edit();
-    else this.ask(choice);
+    if(choice==='Review'&&this.art())this.edit();
+    else if(choice!=='Review')this.ask(choice);
   }
   evidence=signal('');
-  topic=signal<Topic|null>(null);
-  menu=signal(false);
   @HostListener('document:click',['$event'])
   closeMenu(e:MouseEvent){
     if(!(e.target as Element)?.closest?.('.notifications'))this.alerts.set(false);
-    if(this.menu()&&!(e.target as Element)?.closest?.('.split-ask'))this.menu.set(false);}
+  }
   brief=signal('');
   flight=signal(false);
   collapsed=signal(localStorage.getItem('library-hidden')==='yes');
@@ -125,6 +851,11 @@ class Workspace implements OnDestroy {
   markMap(a:Asset){
     this.mapped.update(m=>({...m,[a.id]:!a.tags?.includes('Map')}));
     localStorage.setItem(this.mapKey(),JSON.stringify(this.mapped()));
+    if(this.environments()){
+      const next=this.visible()[0]??this.collection()[0];
+      if(next)this.select(next);
+      else{this.unload();this.key.set('');this.layout.set('preview');}
+    }
   }
   collapse(){this.collapsed.update(v=>!v);localStorage.setItem('library-hidden',this.collapsed()?'yes':'no');}
   fly(enable:boolean){this.viewer()?.flight(enable);this.flight.set(enable);this.camera.set('perspective');}
@@ -135,6 +866,7 @@ class Workspace implements OnDestroy {
     if(this.viewer()===v)this.perf.set(fps+' fps · browser preview');
   }
   async refreshTags(start=true,force=false){
+    if(this.portable())return;
     const gen=++this.tagGeneration;
     clearTimeout(this.tagTimer);
     const path='copper/library/'+this.project();
@@ -151,45 +883,68 @@ class Workspace implements OnDestroy {
   }
   tag(t:string){this.tagSet.update(set=>set.includes(t)?set.filter(v=>v!==t):[...set,t]);this.list.nativeElement.scrollTop=0;}
   ask(topic:Topic,evidence=''){
-    this.evidence.set(evidence);this.menu.set(false);if(this.flight())this.fly(false);
-    if(!this.art()){this.topic.set(topic);return;}
-    this.full.set(false);this.panel.set(true);this.mode.set('Copper');
-    this.subject.set(topic);this.runId.set('');this.inspector.nativeElement.scrollTop=0;
+    this.evidence.set(evidence);this.projectChat.set(false);
+    this.subject.set(topic);this.runId.set('');
+    this.changeLayout(this.layout()==='chat'?'chat':'split');
   }
   edit(brief='',run=''){
-    this.topic.set(null);this.menu.set(false);this.full.set(false);this.panel.set(true);
-    this.mode.set('Copper');this.wide.set(true);this.subject.set('Review');
-    this.runId.set(run);this.brief.set(brief);this.inspector.nativeElement.scrollTop=0;
+    this.projectChat.set(false);this.subject.set('Review');
+    this.runId.set(run);this.brief.set(brief);this.changeLayout('chat');
   }
+  private injector=inject(Injector);
   inspect(a:Asset,chat=''){
-    this.openSpace('Assets',a);
+    const project=this.project();
+    this.collapsed.set(false);
+    this.projectChat.set(false);
+    this.openSpace('Models',a);
+    if(this.layout()==='chat')this.changeLayout('split');
     if(chat)this.ask(a.kind==='model'?'Optimize':'Discuss',chat);
+    // The catalog rows are recreated after leaving Checks. Keep a newer
+    // selection or project change from scrolling to an unrelated row.
+    afterNextRender(()=>{
+      if(this.separate()||this.project()!==project||this.key()!==a.id)return;
+      // Center within the catalog without moving the whole page on narrow screens.
+      const list=this.list.nativeElement,row=list.querySelector('.asset.chosen');
+      if(row){
+        const item=row.getBoundingClientRect();
+        list.scrollTop+=item.top-list.getBoundingClientRect().top+(item.height-list.clientHeight)/2;
+      }
+    },{injector:this.injector});
+  }
+  @ViewChild(Thread) thread?:Thread;
+  openProjectChat(){
+    this.projectChat.set(true);
+    this.changeLayout(this.layout()==='chat'||!this.selected()?'chat':'split');
   }
   openSpace(name:Space,chosen?:Asset){
     if(this.space()===name&&!chosen)return;
-    this.preview.transport.clear();this.menu.set(false);this.topic.set(null);this.brief.set('');
-    this.space.set(name);this.full.set(false);this.panel.set(true);
+    this.preview.transport.clear();this.brief.set('');
+    if(this.environments()||name==='Environments'){
+      this.query.set('');this.chooseFilter('');this.key.set('');
+      this.projectChat.set(false);this.layout.set('preview');this.collapsed.set(false);
+    }
+    this.space.set(name);this.full.set(false);
     this.inspector.nativeElement.scrollTop=0;
-    if(this.separate()){this.unload();return;}
+    if(this.separate()){this.unload();this.layout.set('preview');return;}
     if(chosen){this.query.set('');this.chooseFilter('');}
     const asset=chosen??this.preferred();
     if(!asset){this.unload();this.key.set('');return;}
     this.select(asset);
   }
+  private selectionKey(){return (this.environments()?'environment:':'selection:')+this.project();}
   preferred(){
-    const options=this.copper()?this.models():this.assets();
-    const last=localStorage.getItem((this.copper()?'model:':'selection:')+this.project());
+    const options=this.collection();
+    const last=localStorage.getItem(this.selectionKey());
     return options.find(a=>a.id===this.key())??options.find(a=>a.id===last)??options[0];
   }
   projects=signal<Project[]>([]);
-  project=signal(this.preferences.restore() ? localStorage.getItem('project') ?? 'workshop' : 'workshop');
+  project=signal(this.desktop.browser?'cloud-browser':this.preferences.restore() ? localStorage.getItem('project') ?? 'workshop' : 'workshop');
   doc=signal<Snapshot|null>(null);
   report=signal<Report>({});
   key=signal('');
   filter=signal('');
   query=signal('');
   full=signal(false);
-  panel=signal(true);
   stale=signal(false);
   offline=signal(false);
   copied=signal(false);
@@ -211,24 +966,35 @@ class Workspace implements OnDestroy {
   waveform=signal<number[]>([]);
   icons={model:'box',sound:'audio-lines',scene:'clapperboard',procedural:'file-code'};
   labels={model:'Model',sound:'Sound',scene:'Scene',procedural:'Script'};
-  filters=[{key:'',name:'All'},{key:'model',name:'Models'},{key:'map',name:'Maps'},{key:'sound',name:'Sounds'},{key:'scene',name:'Scenes'},{key:'procedural',name:'Scripts'}];
+  filters=[{key:'',name:'All'},{key:'model',name:'Models'},{key:'sound',name:'Sounds'},{key:'scene',name:'Scenes'},{key:'procedural',name:'Scripts'}];
   assets=computed(()=> (this.doc()?.assets??[]).map((a):Asset=>{
-    const raw=this.tags()?.byId[a.id]??[];
+    const raw=[...new Set([...this.organizer.labels(a),...(this.tags()?.byId[a.id]??a.tags??[])])];
     const tags=this.demo()?raw.filter(t=>t!=='Unlinked'):raw;
     return {...a,tags:this.mapped()[a.id]===undefined?tags:[...(this.mapped()[a.id]?['Map']:[]),...tags.filter(t=>t!=='Map')]};
   }));
-  tagOptions=computed(()=>[...new Set((this.copper()?this.models():this.assets()).flatMap(a=>a.tags??[]))].sort());
+  findingChoices=linkedSignal(()=>savedChoices(this.project()));
+  findings=computed(()=>findings(this.assets(),this.findingChoices(),this.demo(),!this.portable()));
+  urgent=computed(()=>urgentCount(this.findings()));
+  urgentLabel=computed(()=>this.urgent()+' open critical or high priority '+(this.urgent()===1?'finding':'findings'));
+  collection=computed(()=>this.environments()?this.models().filter(a=>a.tags?.includes('Map')):this.assets());
+  tagOptions=computed(()=>[...new Set(this.collection().flatMap(a=>a.tags??[]))].sort());
   dependencies=computed(()=>this.assets().filter(a=>a.uses.includes(this.selected()?.path??'')));
-  typeMatch(a:Asset,kind:string){return !kind||a.kind===kind||(kind==='map'&&a.tags?.includes('Map'));}
+  typeMatch(a:Asset,kind:string){return !kind||a.kind===kind;}
   models=computed(()=>this.assets().filter(a=>a.kind==='model'));
   visible=computed(()=> {
     if(this.separate())return [];
-    const q=this.query().trim().toLowerCase(),kind=this.copper()?'model':this.filter();
-    return this.assets().filter(a=>this.typeMatch(a,kind)&&this.tagSet().every(t=>a.tags?.includes(t))&&(!q||[a.name,a.path,...a.aliases,...a.uses,...a.tags??[],...a.facts?.clips??[]].some(v=>v.toLowerCase().includes(q))));
+    const q=this.query().trim().toLowerCase(),kind=this.filter();
+    return this.collection().filter(a=>this.typeMatch(a,kind)&&this.tagSet().every(t=>a.tags?.includes(t))&&(!q||[a.name,a.path,...a.aliases,...a.uses,...a.tags??[],...a.facts?.clips??[]].some(v=>v.toLowerCase().includes(q))));
   });
   selected=computed(()=> this.assets().find(a=>a.id===this.key()));
   demo=computed(()=>this.project()==='workshop');
-  source=computed(()=>'/api/projects/'+this.project()+'/assets/'+this.key()+'/file?v='+(this.selected()?.version ?? this.selected()?.mtime));
+  resolveAsset=(id:string,version:string)=>this.portable()?this.folder(this.project()).url(id):
+    '/api/projects/'+encodeURIComponent(this.project())+'/assets/'+encodeURIComponent(id)+'/file?v='+encodeURIComponent(version);
+  source=computed(()=>{
+    // Read the selection so replacing the same model invalidates its previous object URL.
+    const asset=this.selected();
+    return this.resolveAsset(this.key(),String(asset?.version??asset?.mtime));
+  });
   @ViewChild('surface',{static:true}) surface!:ElementRef<HTMLElement>;
   @ViewChild('search',{static:true}) search!:ElementRef<HTMLInputElement>;
   @ViewChild('list',{static:true}) list!:ElementRef<HTMLElement>;
@@ -236,10 +1002,55 @@ class Workspace implements OnDestroy {
   @ViewChild('inspector',{static:true}) inspector!:ElementRef<HTMLElement>;
   private epoch=0;
   private running=false;
-  private timer = setInterval(()=>{void this.sync();void this.poll();},4000);
+  private timer = this.desktop.browser?undefined:setInterval(()=>{void this.sync();void this.poll();},4000);
 
   constructor(){
-    this.loadMap();void this.sync();void this.poll();
+    if(this.desktop.browser)this.gameTimer=window.setInterval(()=>void this.refreshGame(),15000);
+    effect(()=>{
+      const doc=this.doc(),game=this.game(),key=browserScope()+'.'+this.project()+'.'+(game?.name||'');
+      untracked(()=>this.organizer.use(key,game,doc?.catalog??doc?.assets??[]));
+    });
+    this.loadMap();
+    if(this.pilot.active){
+      this.lastCloudRead=Date.now();
+      this.pollClock=window.setInterval(()=>this.discoverRemote(false),3000);
+      if(this.pilot.catalog())this.tree.discover(this.pilot.catalog()!.projects,this.desktop.browser);
+      else void this.refreshRemote().catch(()=>{});
+    }
+    if(this.desktop.browser){
+      afterNextRender(()=>this.showBrowserModel());
+    }else{void this.sync();void this.poll();}
+    const member=computed(()=>account()?.memberId||this.desktop.member()?.id||'');
+    effect(()=>{
+      const owner=member(),project=this.project(),creations=this.desktop.browser?'cloud-browser':'creations';
+      const local=browserScope()||(this.desktop.hasAccount?owner:'local');
+      untracked(()=>{
+        void this.library.open(project===creations&&owner?owner:local,project);
+        void this.modelSync.resumeFor(owner,creations,project);
+      });
+    });
+    // Update the downloadable file without tearing down the current camera,
+    // inspector, or conversation when background work finishes.
+    this.modelSync.deliver=async(id,result)=>{
+      const doc=this.doc();
+      if(!doc?.assets.some(a=>a.id===id&&a.creation?.key===result.key))return;
+      if(!result.path){
+        const asset=await this.folder(doc.id).import(cloudFile(result));
+        this.doc.update(current=>current?.id===doc.id?{...current,assets:current.assets.map(a=>
+          a.id===id?{...a,...asset}:a)}:current);
+      }else{
+        const response=await fetch('/api/copper/creations',{method:'POST',headers:{'Content-Type':'application/json','X-Copper-Action':'studio'},body:'{}'});
+        if(!response.ok)throw Error('Saved online. Reopen My Creations to refresh Desktop.');
+        const refreshed:Snapshot=await response.json();
+        if(this.doc()?.id===refreshed.id)this.doc.set(refreshed);
+      }
+    };
+    effect(()=>{
+      const asset=this.selected(),ref=asset?.creation;
+      this.modelSync.selected=ref&&asset?asset.id:'';
+      if(asset&&ref&&this.library.ready()&&this.doc()?.id===this.project())
+        untracked(()=>void this.modelSync.open(asset.id,ref));
+    });
     effect(cleanup=>{
       const viewer=this.viewer();
       if(!viewer||!this.playing()||!this.art())return;
@@ -248,19 +1059,18 @@ class Workspace implements OnDestroy {
     });
   }
   unload(){
-    this.flight.set(false);this.perf.set('');
+    this.drawerMounted.set(false);this.flight.set(false);this.perf.set('');
     this.media?.abort();this.viewer.set(null);this.playing.set(false);this.loading.set(false);
   }
-  ngOnDestroy(){this.tagGeneration++;clearTimeout(this.tagTimer);clearInterval(this.timer);this.unload();}
+  ngOnDestroy(){clearInterval(this.gameTimer);clearInterval(this.pollClock);this.clearFile();this.tagGeneration++;clearTimeout(this.tagTimer);clearInterval(this.timer);this.unload();this.folders.forEach(folder=>folder.dispose());}
   @HostListener('window:keydown',['$event'])
   shortcuts(e:KeyboardEvent) {
     if(document.querySelector('dialog[open],:popover-open'))return;
     if(e.key==='Escape'&&this.alerts()){this.alerts.set(false);return;}
     if(e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLSelectElement)return;
     if(e.key==='Escape'&&this.preview.state()){this.preview.transport.stop();return;}
-    if(this.separate()||this.topic())return;
+    if(this.separate())return;
     if(e.key==='Escape'&&this.flight()){this.fly(false);return;}
-    if(e.key==='Escape'&&this.menu()){this.menu.set(false);return;}
     if (e.key==='Escape') {this.full.set(false);return;}
     if (e.key==='/' && !(e.target instanceof HTMLInputElement)) {e.preventDefault();if(this.collapsed())this.collapse();requestAnimationFrame(()=>this.search.nativeElement.focus());}
   }
@@ -270,6 +1080,7 @@ class Workspace implements OnDestroy {
     return r.json();
   }
   async sync() {
+    if(this.desktop.browser)return;
     if(this.running) return;
     this.running=true;
     const epoch=this.epoch;
@@ -277,11 +1088,17 @@ class Workspace implements OnDestroy {
       const [projects,report]=await Promise.all([this.read<Project[]>('projects'),this.read<Report>('projects/workshop/report')]);
       if (this.epoch!==epoch) return;
       this.projects.set(projects);this.report.set(report);
+      if(this.portable()){
+        this.offline.set(false);
+        return;
+      }
       const id=projects.some(p=>p.id===this.project()) ? this.project() : 'workshop';
       this.project.set(id);
       const doc=await this.read<Snapshot>('projects/'+id+'?since='+(this.doc()?.revision || ''));
       if (this.epoch!==epoch) return;
+      const recovered=this.stale()&&!doc.failed;
       this.offline.set(false);this.stale.set(doc.failed);
+      if(recovered&&!doc.assets)void this.refreshTags();
       if (!doc.assets) return;
       const old=this.selected();
       if(this.doc()?.id!==doc.id){this.tags.set(null);this.loadMap();}
@@ -295,23 +1112,36 @@ class Workspace implements OnDestroy {
     } catch {if(this.epoch===epoch)this.offline.set(true);}
     finally {this.running=false;if(this.epoch!==epoch)void this.sync();}
   }
-  switchProject(id:string){
-    if(id===this.project())return;
-    this.pendingNotice=undefined;this.wide.set(false);this.mode.set('Modeling');
+  switchProject(id:string,refresh=false,chosen?:Asset){
+    if(this.desktop.browser&&id==='workshop')id='cloud-browser';
+    if(id===this.project()&&!refresh)return;
+    this.importError.set('');
+    this.pendingNotice=undefined;this.mode.set('Modeling');this.pendingTake.set(null);
+    this.studioStart.set('');this.studioModel.set('');this.contribution.set('');
+    if(!this.projectChat())this.layout.set('preview');
     this.preview.transport.clear();this.epoch++;
-    localStorage.setItem('project',id);
+    if(!id.startsWith('cloud-')&&!id.startsWith('drive-'))localStorage.setItem('project',id);
     this.unload();this.doc.set(null);this.project.set(id);
-    this.tagGeneration++;clearTimeout(this.tagTimer);this.tags.set(null);this.topic.set(null);this.menu.set(false);this.brief.set('');
+    this.tagGeneration++;clearTimeout(this.tagTimer);this.tags.set(null);this.brief.set('');
     this.query.set('');this.filter.set('');this.tagSet.set([]);this.key.set('');this.stale.set(false);
     this.list.nativeElement.scrollTop=0;
-    void this.sync();
+    if(this.portable()){
+      this.cloudOpen.set(true);this.showBrowserModel(chosen);
+      if(!this.desktop.browser)void this.sync();
+    }
+    else{this.localOpen.set(true);void this.sync();}
   }
   chooseFilter(f:string){this.tagSet.set([]);this.filter.set(f);this.list.nativeElement.scrollTop=0;}
   size(n:number){return n>=1048576?(n/1048576).toFixed(2)+' MB':Math.max(1,Math.round(n/1024))+' KB';}
   fileName(p:string){return p.split('/').pop()!;}
-  select(a:Asset){
-    this.subject.set('Discuss');this.runId.set('');this.wide.set(false);this.evidence.set('');
-    this.topic.set(null);this.menu.set(false);this.mode.set('Modeling');this.brief.set('');
+  select(a:Asset,fromList=false){
+    this.pendingTake.set(null);
+    if(fromList){
+      this.projectChat.set(false);
+      if(this.layout()==='chat')this.changeLayout('split');
+    }
+    this.subject.set('Discuss');this.runId.set('');this.evidence.set('');
+    this.mode.set('Modeling');this.brief.set('');
     this.preview.transport.stop();
     this.unload();
     const signal=(this.media=new AbortController()).signal;
@@ -321,11 +1151,11 @@ class Workspace implements OnDestroy {
     this.inspector.nativeElement.scrollTop=0;
     this.modelError.set(false);this.copied.set(false);this.still.set(false);
     this.key.set(a.id);
-    localStorage.setItem('selection:'+this.project(),a.id);
+    localStorage.setItem(this.selectionKey(),a.id);
     if(a.kind==='model')localStorage.setItem('model:'+this.project(),a.id);
     this.waveform.set([]);
     this.loading.set(a.kind==='model');
-    if(this.separate()||this.copper()){this.loading.set(false);return;}
+    if(this.separate()){this.loading.set(false);return;}
     if(a.kind==='model') void this.loadModel(this.source(),signal);
     if(a.kind==='sound' && a.bytes<16000000) void this.loadWave(this.source(),signal);
   }
@@ -336,6 +1166,12 @@ class Workspace implements OnDestroy {
       const model=await renderAsset(this.surface.nativeElement,url,signal);
       if(signal.aborted){model.dispose();return;}
       this.viewer.set(model);
+      if(this.portable()){
+        const {triangles,meshes,clips,bones,textured}=model.stats;
+        const tags=[bones?'Rigged':'',clips.length?'Animated':'',textured?'Textured':''].filter(Boolean);
+        const facts={triangles,instances:meshes,clips,bones,textures:textured};
+        this.doc.update(doc=>doc&&({...doc,assets:doc.assets.map(a=>a.id===this.key()?{...a,tags,facts}:a)}));
+      }
     }catch{ if(!signal.aborted)this.modelError.set(true); }
     finally{if(!signal.aborted)this.loading.set(false);}
   }
@@ -373,4 +1209,4 @@ class Workspace implements OnDestroy {
     catch{this.copied.set(false);}
   }
 }
-bootstrapApplication(Workspace).catch(error=>console.error(error));
+enter().then(ok=>ok?bootstrapApplication(Workspace):undefined).catch(error=>console.error(error));

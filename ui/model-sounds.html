@@ -1,0 +1,76 @@
+<section>
+  <div class="row"><h3>Attached sounds</h3><span class="count">{{links().length}}</span>
+    <span class="space"></span>
+    <button class="studio-link" (click)="openStudio.emit('record')"><gam-icon name="plus"/>New sound</button>
+  </div>
+  @for(row of links();track row.link.id){
+    <div class="clip">
+      <div class="row">
+        @if(row.sound;as sound){<gam-wave [sound]="sound"/>}
+        <div class="name"><b>{{row.sound?.title||row.link.title}}</b>
+          <small [title]="row.sound?.cue?.path">{{row.sound?.cue?.path||row.sound?.origin||(row.sound?'Saved sound':'Source unavailable')}}</small>
+        </div>
+        <button class="icon" [disabled]="saving()" [attr.aria-label]="'Detach '+row.link.title" title="Detach from model" (click)="remove(row.link)"><gam-icon name="x"/></button>
+      </div>
+      @if(row.changed){<small class="alert">Project file changed since attachment.</small>}
+      @if(editing()===row.link.id){
+        <input aria-label="Edit sound context" maxlength="200" placeholder="When should it play?" list="cue-events" [value]="notes()"
+          (input)="notes.set($any($event.target).value)" (keydown.enter)="update(row.link,row.sound)">
+        <div class="row">
+          <button class="primary" [disabled]="saving()" (click)="update(row.link,row.sound)">Save context</button>
+          <button (click)="cancel()">Cancel</button>
+        </div>
+      }@else{
+        <div class="row"><span class="trigger">{{row.link.notes||'General'}}</span>
+          <button class="edit" (click)="edit(row.link)">Edit context</button></div>
+      }
+    </div>
+  }@empty{
+    <p>Link a sound to {{model().name}} and describe when it plays.</p>
+  }
+  @if(status()){<p role="status" class="alert">{{status()}}</p>}
+</section>
+<datalist id="cue-events">
+  @for(clip of model().facts?.clips??[];track $index){<option [value]="clip"></option>}
+</datalist>
+@if(!editing()){
+  <section>
+    <h3>Attach from project</h3>
+    <label class="search"><gam-icon name="search"/>
+      <input type="search" aria-label="Search project sounds" placeholder="Find a sound" [value]="search()"
+        (input)="search.set($any($event.target).value);key.set('');status.set('')">
+    </label>
+    @if(selected();as s){
+      <div class="picker row">
+        <gam-wave [sound]="s"/>
+        <select aria-label="Sound to attach" [value]="s.key" (change)="key.set($any($event.target).value);status.set('')">
+          @for(option of options();track option.key){
+            <option [value]="option.key" [selected]="option.key===s.key">{{option.title}} · {{option.cue?.path||'Saved'}}</option>
+          }
+        </select>
+      </div>
+      <label>Trigger or context
+        <input maxlength="200" placeholder="e.g. Walk · left foot lands" list="cue-events" [value]="notes()"
+          (input)="notes.set($any($event.target).value);status.set('')" (keydown.enter)="attach()">
+      </label>
+      <button class="primary" [disabled]="saving()||duplicate()" (click)="attach()">{{duplicate()?'Already attached':'Attach sound'}}</button>
+      <small>Links stay in this local workspace. Game files stay unchanged.</small>
+    }@else{
+      <p>No matching sounds.</p>
+    }
+    <button class="browse" (click)="openStudio.emit('')">Browse or record in Studio <gam-icon name="chevron-right"/></button>
+  </section>
+  @if(shared().length){
+    <section>
+      <h3>Shared references</h3>
+      <p>These sounds appear in the same files as this model. Pick one to review before attaching it.</p>
+      @for(match of shared();track match.sound.key){
+        <div class="row clip"><gam-wave [sound]="match.sound"/>
+          <button class="name" (click)="search.set('');key.set(match.sound.key);status.set('Selected '+match.sound.title+' above.')">
+            <b>{{match.sound.title}}</b><small [title]="match.refs.join(', ')">{{match.refs.join(', ')}}</small>
+          </button>
+        </div>
+      }
+    </section>
+  }
+}

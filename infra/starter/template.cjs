@@ -1,0 +1,52 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path');
+const read=file=>fs.readFileSync(path.join(__dirname,file),'utf8');
+const source=read('handler.cjs').replace(/require\('(\.\.?\/[\w/.-]+\.cjs)'\)/g,(_,file)=>
+  '(()=>{const module={exports:{}};'+read(file)+';return module.exports;})()')+
+  '\nconst dispatch=(()=>{const exports={handler:handle};'+read('../installation.cjs')+';return exports.protectedHandler;})();'+
+  '\n';
+const ref=Ref=>({Ref}),sub=value=>({'Fn::Sub':value}),att=(name,key='Arn')=>({'Fn::GetAtt':[name,key]});
+const resources={};
+function add(id,Type,Properties){resources[id]={Type:'AWS::'+Type,Properties};return ref(id);}
+const origin='https://propdragon.aethercode.com';
+const issuer=sub('https://cognito-idp.us-east-1.amazonaws.com/${Pool}');
+const api=add('Api','ApiGatewayV2::Api',{ProtocolType:'HTTP',Name:'Prop Dragon starter',
+  CorsConfiguration:{AllowOrigins:[origin],AllowHeaders:['content-type','authorization'],AllowMethods:['POST'],MaxAge:600}});
+const authorizer=add('Auth','ApiGatewayV2::Authorizer',{ApiId:api,Name:'WebGoogle',AuthorizerType:'JWT',
+  IdentitySource:['$request.header.Authorization'],JwtConfiguration:{Issuer:issuer,Audience:[ref('Client'),ref('DesktopClient')]}});
+add('Logs','Logs::LogGroup',{LogGroupName:'/aws/lambda/prop-dragon-starter',RetentionInDays:7});
+const table=name=>sub('arn:aws:dynamodb:us-east-1:${AWS::AccountId}:table/${'+name+'}');
+const role=add('Role','IAM::Role',{AssumeRolePolicyDocument:{Version:'2012-10-17',Statement:[
+  {Effect:'Allow',Action:'sts:AssumeRole',Principal:{Service:'lambda.amazonaws.com'}}]},
+  Policies:[{PolicyName:'Starter',PolicyDocument:{Version:'2012-10-17',Statement:[
+    {Effect:'Allow',Action:['logs:CreateLogStream','logs:PutLogEvents'],Resource:att('Logs')},
+    {Effect:'Allow',Action:['dynamodb:GetItem','dynamodb:ConditionCheckItem','dynamodb:UpdateItem'],Resource:table('Members')},
+    {Effect:'Allow',Action:['dynamodb:GetItem','dynamodb:ConditionCheckItem','dynamodb:PutItem','dynamodb:Query','dynamodb:UpdateItem'],Resource:table('Catalog'),
+      Condition:{'ForAllValues:StringLike':{'dynamodb:LeadingKeys':['HOSTED#*','STARTER#*']},Null:{'dynamodb:LeadingKeys':'false'}}},
+    {Effect:'Allow',Action:'dynamodb:DeleteItem',Resource:table('Catalog'),
+      Condition:{'ForAllValues:StringLike':{'dynamodb:LeadingKeys':['HOSTED#*']},Null:{'dynamodb:LeadingKeys':'false'}}},
+    {Effect:'Allow',Action:'dynamodb:UpdateItem',Resource:table('ProofTable')},
+    {Effect:'Allow',Action:'lambda:InvokeFunction',Resource:sub('arn:aws:lambda:us-east-1:${AWS::AccountId}:function:prop-dragon-starter')},
+    {Effect:'Allow',Action:'ssm:GetParameter',Resource:['openai','meshy-encryption'].map(name=>sub('arn:aws:ssm:us-east-1:${AWS::AccountId}:parameter/prop-dragon/starter/'+name))}
+  ]}}]});
+const fn=add('Starter','Lambda::Function',{FunctionName:'prop-dragon-starter',Runtime:'nodejs22.x',Handler:'index.handler',Role:att('Role'),
+  Timeout:require('./study-timeouts.cjs').workerSeconds,MemorySize:512,Architectures:['arm64'],Code:{ZipFile:require('esbuild').transformSync(source,{target:'node22',minify:true,charset:'ascii'}).code},
+  Environment:{Variables:{ISSUER:issuer,DESKTOP_CLIENT:ref('DesktopClient'),DESKTOP_KEYS:ref('DesktopKeys'),PROOFS:ref('ProofTable'),OAUTH_CLIENT:ref('Client'),MEMBERS:ref('Members'),CATALOG:ref('Catalog'),ORIGIN:origin,ENABLED:ref('Enabled')}}});
+const sweep=add('StudySweep','Events::Rule',{ScheduleExpression:'rate(1 minute)',State:'ENABLED',
+  Targets:[{Id:'PollStudies',Arn:att('Starter'),Input:JSON.stringify({studioTick:true})}]});
+add('SweepInvoke','Lambda::Permission',{FunctionName:fn,Principal:'events.amazonaws.com',Action:'lambda:InvokeFunction',SourceArn:att('StudySweep')});
+add('Integration','ApiGatewayV2::Integration',{ApiId:api,IntegrationType:'AWS_PROXY',IntegrationUri:att('Starter'),PayloadFormatVersion:'2.0',TimeoutInMillis:29000});
+add('Route','ApiGatewayV2::Route',{ApiId:api,RouteKey:'POST /starter',AuthorizationType:'JWT',AuthorizerId:authorizer,Target:sub('integrations/${Integration}')});
+add('Invoke','Lambda::Permission',{FunctionName:fn,Principal:'apigateway.amazonaws.com',Action:'lambda:InvokeFunction',
+  SourceAccount:ref('AWS::AccountId'),SourceArn:sub('arn:aws:execute-api:us-east-1:${AWS::AccountId}:${Api}/*/POST/starter')});
+add('MeshyReturn','ApiGatewayV2::Route',{ApiId:api,RouteKey:'POST /meshy-return',Target:sub('integrations/${Integration}')});
+add('MeshyInvoke','Lambda::Permission',{FunctionName:fn,Principal:'apigateway.amazonaws.com',Action:'lambda:InvokeFunction',
+  SourceAccount:ref('AWS::AccountId'),SourceArn:sub('arn:aws:execute-api:us-east-1:${AWS::AccountId}:${Api}/*/POST/meshy-return')});
+add('DesktopRoute','ApiGatewayV2::Route',{ApiId:api,RouteKey:'POST /desktop',AuthorizationType:'JWT',AuthorizerId:authorizer,Target:sub('integrations/${Integration}')});
+add('DesktopInvoke','Lambda::Permission',{FunctionName:fn,Principal:'apigateway.amazonaws.com',Action:'lambda:InvokeFunction',
+  SourceAccount:ref('AWS::AccountId'),SourceArn:sub('arn:aws:execute-api:us-east-1:${AWS::AccountId}:${Api}/*/POST/desktop')});
+add('Stage','ApiGatewayV2::Stage',{ApiId:api,StageName:'$default',AutoDeploy:true,DefaultRouteSettings:{ThrottlingBurstLimit:6,ThrottlingRateLimit:2}});
+const template={AWSTemplateFormatVersion:'2010-09-09',Parameters:{DesktopClient:{Type:'String'},DesktopKeys:{Type:'String'},ProofTable:{Type:'String'},Pool:{Type:'String'},Client:{Type:'String'},Catalog:{Type:'String'},Members:{Type:'String'},
+  Enabled:{Type:'String',AllowedValues:['no','yes'],Default:'no'}},Resources:resources,Outputs:{Endpoint:{Value:att('Api','ApiEndpoint')}}};
+if(require.main===module)console.log(JSON.stringify(template));
+module.exports=template;

@@ -8,14 +8,22 @@ function listen(channel,callback) {
 }
 if (process.isMainFrame && location.protocol==='file:') {
   contextBridge.exposeInMainWorld('startup',{
+    ...(process.argv.includes('--pd-local')?{local:true}:{}),
     start:remember=>run('start',remember), resume:()=>run('resume'), cancel:()=>run('cancel'),
     message:callback=>listen('startup',callback),opening:callback=>listen('opening',callback)
   });
 } else if(process.isMainFrame && location.href==='http://127.0.0.1:19150/') {
   contextBridge.exposeInMainWorld('dragon',{
-    member:()=>run('member'),consent:enabled=>run('consent',enabled),signOut:()=>run('signOut'),
+    ...(process.argv.includes('--pd-local')?{}:{
+    workspace:request=>run('workspace',request),
+    cloud:request=>run('cloud',request),member:()=>run('member'),consent:enabled=>run('consent',enabled),signOut:()=>run('signOut'),
     saveProfile:values=>run('saveProfile',values),remember:enabled=>run('remember',enabled),remembered:()=>run('remembered'),
+    usage:()=>run('usage'),usageChanged:callback=>listen('usage-changed',callback),
+    testRefill:order=>run('testRefill',order),
+    generation:()=>run('generation'),saveGeneration:change=>run('saveGeneration',change),
     members:cursor=>run('members',cursor),manage:change=>run('manage',change),
+    }),
+    provider:choice=>run('provider',choice),
     status:()=>run('status'), stop:()=>run('stop'), recover:()=>run('recover'),
     add:()=>run('add'), render:()=>run('render'),
     compare:tool=>run('compare',tool), save:()=>run('export'),

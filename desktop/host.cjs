@@ -16,7 +16,14 @@ function permits(page,boot,studio,online,action,arg,authenticated) {
   if(page===boot)return action==='start'?typeof arg==='boolean':arg===undefined && ['resume','cancel'].includes(action);
   if(page!==studio || authenticated!==true)return false;
   if(action==='consent'||action==='remember')return typeof arg==='boolean';
+  if(action==='workspace')return online&&!!arg&&['library','creation','history','rollback','revise','getPieces','putPieces','editFolder','editFiles','workspace','saveCreator','saveProject','organize','tune','kits','concept','reference','generateArt','gallery','artwork','approveArt','deleteProject','meshy'].includes(arg.op)&&JSON.stringify(arg).length<=(arg.op==='putPieces'?2900000:arg.op==='generateArt'?195000:arg.op==='revise'?24000:12000);
+  if(action==='cloud')return online&&arg&&typeof arg==='object'&&
+    ['list','create','begin','write','read','remove','driveStart','driveFinish','driveGet','driveClose'].includes(arg.op)
+    &&JSON.stringify(arg).length<=4250000;
+  if(action==='provider')return online&&['default','codex','openai'].includes(arg);
+  if(action==='testRefill')return online&&require('./auth.cjs').validOrder(arg);
   if(action==='saveProfile')return require('./auth.cjs').validSettings(arg);
+  if(action==='saveGeneration')return require('./auth.cjs').validGenerationChange(arg);
   if(action==='members')return arg===undefined || (typeof arg==='string' && /^[\w-]{1,64}$/.test(arg));
   if(action==='manage')return !!arg && typeof arg==='object' && !Array.isArray(arg) &&
     typeof arg.id==='string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(arg.id) &&
@@ -25,8 +32,8 @@ function permits(page,boot,studio,online,action,arg,authenticated) {
      (Object.hasOwn(arg,'status') && ['active','suspended'].includes(arg.status)));
   if(action==='compare')return page===studio && online && ['Blender','Godot'].includes(arg);
   if(arg!==undefined)return false;
-  return ['status','member','signOut','remembered'].includes(action) || (online ?
-    ['render','export','add','stop'].includes(action) : action==='recover');
+  return ['status','member','signOut','remembered','generation'].includes(action) || (online ?
+    ['render','export','add','stop','usage'].includes(action) : action==='recover');
 }
 
 function completed(previous, items) {
@@ -88,6 +95,14 @@ function host(root, home, tmp) {
   };
 }
 function sourceLink(href){
+  if(typeof href==='string'&&href.startsWith('https://www.meshy.ai/oauth/authorize?')&&href.length<1200){
+    const url=new URL(href),params=url.searchParams;
+    const expected={client_id:'https://propdragon.aethercode.com/meshy-client.json',
+      redirect_uri:'https://propdragon.aethercode.com/meshy.html',resource:'https://mcp.meshy.ai/mcp',
+      response_type:'code',code_challenge_method:'S256'};
+    return !url.hash&&params.size===7&&Object.entries(expected).every(([k,v])=>params.get(k)===v)&&
+      ['state','code_challenge'].every(k=>/^[\w-]{43}$/.test(params.get(k)||''));
+  }
   if(['https://docs.openverse.org/terms_of_service','https://freesound.org/help/tos_web/'].includes(href))return true;
   const match=/^https:\/\/freesound\.org\/people\/([^/?#]+)\/sounds\/[1-9][0-9]{0,9}\/$/.exec(href);
   if(!match)return false;

@@ -24,6 +24,7 @@ dialog {padding:0;width:min(1390px,96vw);height:min(880px,94dvh);max-width:98vw;
 .modes button[aria-pressed=true] {color:var(--copper);background:#392c24;border-color:#5b4130}
 .modes small {margin-left:auto}
 .pair {display:grid;grid-template-columns:1fr 1fr;flex:1;min-height:300px;gap:8px}
+.pair.single {grid-template-columns:1fr}
 .feed,.render {min-width:0;position:relative;border-radius:9px;overflow:hidden;background:#090c10;border:1px solid #303740}
 .render {background:radial-gradient(ellipse at 54% 34%,#36404a,#222a33 68%,#1b2129);cursor:grab}
 .feed video,.marks {position:absolute;inset:0;width:100%;height:100%;object-fit:contain}

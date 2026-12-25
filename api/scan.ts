@@ -1,3 +1,4 @@
+import {gameDetails,controls} from './game-details';
 import {meshFacts,runtimeMatches,type MeshFacts} from './discovery';
 import { createHash } from 'node:crypto';
 import { extractCredits, type Credit } from './credits';
@@ -28,7 +29,7 @@ const sensitive = /(?:^|[-_. ])(?:secrets?|credentials?|passwords?|api[-_]?keys?
 const sourceTypes = new Set(['.gd', '.tscn', '.tres']);
 const soundTypes = new Set(['.wav', '.ogg', '.mp3']);
 type Entry = { path: string; ext: string; stat: Stats };
-type Analysis = { bias?:number;shared?:boolean;procedural: boolean; refs: string[]; hints:string[] };
+type Analysis = { help:boolean;raw:boolean; bias?:number;shared?:boolean;procedural: boolean; refs: string[]; hints:string[] };
 type Cached = { stamp: string; hash?: string; analysis?: Analysis; facts?:MeshFacts };
 // Store digests and extracted references, never project source or binary contents.
 const cache = new Map<string, Cached>();
@@ -66,6 +67,21 @@ async function knownFile(root: string, path: string, ext: string, limit: number)
   if (stat.isFile() && stat.size > 0 && stat.size <= limit) return { path, ext, stat };
 }
 
+// Preview only a catalogued source with its exact scanned identity. Do not
+// add these formats to the generic media, download or thumbnail routes.
+export async function readSceneSource(root:string, item:Asset){
+  const ext=extname(item.path).toLowerCase(),file=join(root,item.path);
+  if(!file.startsWith(root+'/')||item.path!==normalize(item.path)||
+    !((item.kind==='scene'&&ext==='.tscn')||(item.kind==='procedural'&&ext==='.gd')))return;
+  const entry=await knownFile(root,item.path,ext,maxSource);
+  if(!entry||assetVersion(entry.stat)!==item.version||entry.stat.nlink!==1)return;
+  return inspect(file,entry.stat,async fd=>{
+    const data=Buffer.alloc(entry.stat.size);
+    if((await fd.read(data,0,data.length,0)).bytesRead!==data.length||data.includes(0))return;
+    return data.toString('utf8');
+  });
+}
+
 // Limit concurrent open files and avoid loading binary models into memory.
 async function each<T>(items: T[], run: (item: T) => Promise<void>) {
   let cursor = 0;
@@ -98,7 +114,7 @@ async function inventory(root: string) {
         if (e.name.startsWith('.') || sensitive.test(e.name) || /[\\\x00-\x1f]/.test(e.name)) continue;
         const path = join(dir, e.name);
         if (e.isDirectory() && !skipFolder.test(e.name)) next.push(path);
-        if (e.isFile() && /\.(?:glb|wav|ogg|mp3|tscn|tres|gd)$/i.test(e.name)) found.push(path);
+        if (e.isFile() && /\.(?:glb|wav|ogg|mp3|tscn|tres|gd|png|jpg|webp|svg|cs|gdshader)$/i.test(e.name)) found.push(path);
       }
     });
     await each(found, async path => {
@@ -135,7 +151,7 @@ function analyze(source: string, path: string): Analysis {
     || /\.\s*(?:add_surface_from_arrays|surface_add_vertex|add_vertex)\s*\(/.test(code);
   const bias=Number(code.match(/\.lod_bias\s*=\s*(\d+(?:\.\d*)?)\s*$/m)?.[1]);
   const shared=/\.mesh\s*=\s*\w+\.mesh\b/.test(code);
-  return { bias:bias>0&&bias<=128?bias:undefined,shared,procedural, refs: [...refs],hints:[...hints] };
+  return { ...controls(code),bias:bias>0&&bias<=128?bias:undefined,shared,procedural, refs: [...refs],hints:[...hints] };
 }
 
 async function detail(root: string, entry: Entry, hash:boolean) {
@@ -160,28 +176,7 @@ async function detail(root: string, entry: Entry, hash:boolean) {
   return result;
 }
 
-function metadata(source: string, fallback: string) {
-  let section = '';
-  const config = new Map<string, string>();
-  for (const line of source.split(/\r?\n/)) {
-    const header = /^\s*\[([^\]]+)\]/.exec(line);
-    if (header) section = header[1];
-    const setting = /^\s*([\w/]+)\s*=\s*(.+)/.exec(line);
-    if (setting) config.set(section + '/' + setting[1], setting[2]);
-  }
-  const value = (key: string) => /^"((?:\\.|[^"\\])*)"/.exec(config.get(key) ?? '')?.[1].replace(/\\"/g, '"');
-  const features = config.get('application/config/features') ?? '';
-  const renderer = value('rendering/renderer/rendering_method') ??
-    (features.includes('"GL Compatibility"') ? 'gl_compatibility' :
-     features.includes('"Forward Plus"') ? 'forward_plus' : features.includes('"Mobile"') ? 'mobile' : '');
-  return {
-    name: value('application/config/name') || fallback,
-    renderer,
-    version: /"(\d+\.\d+(?:\.\d+)?)"/.exec(features)?.[1] ?? '',
-  };
-}
-
-export async function scan(root: string) {
+export async function scan(root: string,creations=false) {
   root = resolve(root);
   if (await realpath(root) !== root) throw new Error('Expected a project mount');
   const config = await knownFile(root, 'project.godot', '.godot', maxSource);
@@ -212,7 +207,7 @@ export async function scan(root: string) {
   const details = new Map<string, Cached>();
   await each(files, async file => {
     if (sourceTypes.has(file.ext) || file.ext === '.glb') {
-      const data = await detail(root,file,file.ext==='.glb'&&bySize.get(file.stat.size)!>1);
+      const data = await detail(root,file,file.ext==='.glb'&&(creations||bySize.get(file.stat.size)!>1));
       if (data) details.set(file.path, data);
     }
   });
@@ -252,10 +247,11 @@ export async function scan(root: string) {
   for (const file of files) {
     const data = details.get(file.path);
     if (data?.analysis) record(file.path, data.analysis.refs);
+    if (!sourceTypes.has(file.ext)&&!soundTypes.has(file.ext)&&file.ext!=='.glb') continue;
     if (file.ext === '.tres' || (file.ext === '.gd' && !data?.analysis?.procedural)) continue;
     // Only byte-identical GLBs collapse. A sound or scene can intentionally
     // have different import settings or behavior at each path.
-    const key = data?.hash ? 'glb:' + data.hash : file.path;
+    const key = !creations&&data?.hash ? 'glb:' + data.hash : file.path;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key)!.push(file);
   }
@@ -273,7 +269,17 @@ export async function scan(root: string) {
       const a=details.get(file)?.analysis;
       return a?.bias?[{path:file,bias:a.bias,shared:!!a.shared}]:[];
     }):[];
+    let creation;
+    if(creations&&ext==='.glb'&&details.get(path)?.hash){
+      const marker=join(dirname(path),'.'+details.get(path)!.hash+'.json');
+      try{
+        const info=await knownFile(root,marker,'.json',24000);
+        const json=info&&await inspect(join(root,marker),info.stat,fd=>fd.readFile('utf8'));
+        if(json)creation=JSON.parse(json);
+      }catch(e){if(!transient(e)&&!(e instanceof SyntaxError))throw e;}
+    }
     assets.push({
+      ...(creation?{creation}:{}),
       ...(lodHints.length?{lodHints}:{}),
       id: createHash('sha256').update(path).digest('hex').slice(0, 24),
       version: assetVersion(stat),
@@ -284,5 +290,16 @@ export async function scan(root: string) {
       uses: [...new Set(members.flatMap(item => [...(uses.get(item.path) ?? [])]))].sort(),
     });
   }
-  return { ...metadata(source, basename(root)), assets };
+  // Files may vanish during an ordinary save, but losing the mount itself
+  // must never turn the last good inventory into a mass removal notice.
+  const finalConfig = await knownFile(root,config.path,config.ext,maxSource);
+  if (!finalConfig || stamp(finalConfig.stat)!==stamp(config.stat) || await realpath(root)!==root)
+    throw new Error('Project changed during scan');
+  const scripts=files.filter(f=>f.ext==='.gd'&&details.get(f.path)?.analysis);
+  const game={...gameDetails(source,basename(root)),scripts:scripts.length,
+    inputHelp:scripts.some(f=>details.get(f.path)?.analysis?.help),
+    rawKeys:scripts.filter(f=>details.get(f.path)?.analysis?.raw).slice(0,12).map(f=>f.path)};
+  const catalog=files.map(f=>({id:createHash('sha256').update(f.path).digest('hex').slice(0,24),
+    name:basename(f.path),kind:f.ext.slice(1),version:assetVersion(f.stat),mtime:f.stat.mtimeMs}));
+  return {name:game.name,version:game.version,renderer:game.renderer,game,catalog,assets};
 }

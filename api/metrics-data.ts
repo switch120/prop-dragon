@@ -4,7 +4,7 @@ export type Stage='benchmark'|'labels'|'discuss'|'plan'|'review'|'baseline'|'edi
 export type Outcome='running'|'success'|'failed'|'cancelled'|'blocked'|'interrupted';
 export interface UsageEvent {
   credits?:number;creditsHeld?:number;creditRate?:number;
-  provider?:string;billing?:'api'|'subscription';effort?:string;role?:string;
+  provider?:string;billing?:'api'|'subscription'|'agent';effort?:string;role?:string;
   stage:Stage; location:'local'|'cloud'; model:string; pass:number; retry:boolean;
   at:string; durationMs:number; status:Outcome; input:number; cached:number; output:number; reasoning:number;
   cost:number; held:number; reserved:number; bytes:number; inputRate:number; cachedRate:number; outputRate:number;

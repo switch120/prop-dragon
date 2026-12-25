@@ -1,11 +1,11 @@
 # Find and inspect assets
 
-Start in **Assets**. Filter by type and click tags to combine them. The search also matches embedded clip names, resource paths, aliases and referring files. Use the arrow to hide the library. The search icon or slash key brings it back. Sound Studio has its own collapsible cue list.
+Start in **Models**. Filter by type and click tags to combine them. The search also matches embedded clip names, resource paths, aliases and referring files. Use the arrow to hide the library. The search icon or slash key brings it back. Sound Studio has its own collapsible cue list.
 
 - **Models** are GLB files. Use the inspector to view materials, preview up to 48 embedded textures, toggle bones, select and play animation clips, and [compare poses](model-studio.md).
-- **Maps** are a subset of models. Names and Copper categories suggest environments. Use **Register as map** or **Remove from Maps** to correct the list for this browser and project. **Free fly** works on any loaded GLB. Drag to look with inverted vertical movement, use WASD to move, Q and E to descend and ascend, Shift for speed and Escape to reset. Click the viewport if keyboard focus moves elsewhere. Flight ignores collisions. The preview shows the exported environment, without runtime scripts, spawned objects or game logic.
-- **Sounds** are WAV, OGG and MP3 cues. Click a waveform to audition from that point or select a cue to enter [Sound Studio](sound-studio.md).
-- **Scenes** are saved Godot node hierarchies in TSCN files. **Scripts** are GDScript files with geometry construction calls. Both show references and link to directly referenced catalog assets. The scanner never runs game code.
+- **Environments** in the main navigation shows GLBs with the existing Map tag. Names and Copper categories suggest environments. In **Models**, select a GLB and choose **Add to Environments** in its Modeling details. **Remove from Environments** only changes membership for this browser and project. The original file stays in Models. **Free fly** works on any loaded GLB. Drag to look with inverted vertical movement, use WASD to move, Q and E to descend and ascend, Shift for speed and Escape to reset. At normal speed you can cross the longest side of the preview in about 1.5 seconds. Click the viewport if keyboard focus moves elsewhere. Flight ignores collisions. The preview shows the exported environment, without runtime scripts, spawned objects or game logic.
+- **Sounds** are WAV, OGG and MP3 cues. Click a waveform to audition from that point or select a cue to open [Studio → Sound](sound-studio.md).
+- **Scenes** are saved Godot node hierarchies in TSCN files. **Scripts** are GDScript files with geometry construction calls. Both show [static Godot previews](scene-preview.md) when supported, read-only source and links to referenced catalog assets. The scanner never runs game code.
 
 ## Copper tags and conversations
 
@@ -17,7 +17,7 @@ Local tags describe files and direct references. Desktop disables automatic clou
 
 ## Project checks
 
-The project console runs local checks on the current catalog. It groups findings by priority and check, then sorts by the number of occurrences and source size. Select an asset to inspect it or send its finding to Copper for discussion. Change the priority or mark the finding reviewed. These preferences are saved in this browser per project. Changed evidence or a replacement file reopens the finding. Workshop fixtures are excluded.
+The **Checks** badge counts open Critical and High findings in the current project. Empty models, scenes and sounds start at Critical. Workshop fixtures are excluded. Groups start collapsed. Expand a priority and check to see findings sorted by occurrence count and source size. Select an asset to reveal it in the catalog or send its finding to Copper for discussion. Change the priority or mark a finding reviewed to update the badge. These preferences are saved in this browser per project. Changed evidence or a replacement file reopens the finding.
 
 Checks flag repeated files, sources of at least 16 MiB, over 100,000 estimated mesh triangles, at least 250 mesh nodes, unreadable geometry, possible overlap with procedural geometry and assets without known direct links. A matching string in a script is a possible runtime link. Cue sheets can provide direct file references. Generated paths, UID references and external libraries can escape detection. Never delete a file on this evidence alone.
 

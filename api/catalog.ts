@@ -7,12 +7,14 @@ import { stat, readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { scan, type Asset } from './scan';
 import { ProjectQueue } from './queue';
+import { MountMonitor, activity, catalogChange } from './monitor';
 
 export interface Project {
   id: string;
   name: string;
   version: string;
   renderer: string;
+  catalog?: Awaited<ReturnType<typeof scan>>['catalog'];
   assets: Asset[];
   revision: string;
   updated: string;
@@ -59,6 +61,8 @@ export class Catalog implements OnModuleInit, OnApplicationShutdown {
   private interval?: ReturnType<typeof setInterval>;
   private readonly pins = new Set<string>();
   private readonly queue = new ProjectQueue(id => this.refresh(id), this.pins);
+  private monitor?: MountMonitor;
+  readonly notices = new Map<string,ReturnType<typeof activity>>();
   constructor() {
     this.db.on('error', e => console.error('Idle database connection error', e.message));
   }
@@ -68,6 +72,7 @@ export class Catalog implements OnModuleInit, OnApplicationShutdown {
       id text PRIMARY KEY, revision text NOT NULL, document jsonb NOT NULL,
       updated timestamptz NOT NULL DEFAULT now()
     )`);
+    await this.db.query('ALTER TABLE catalogs ADD COLUMN IF NOT EXISTS activity jsonb');
     const mounted = nativeProjects();
     const ids = ['workshop', ...mounted
       .filter(id => /^[a-f0-9]{16}$/.test(id)).sort()];
@@ -76,20 +81,28 @@ export class Catalog implements OnModuleInit, OnApplicationShutdown {
         version:'',renderer:'',assets:[],revision:'',updated:''});
     }
     await this.refresh('workshop');
+    if(mounted.includes('creations')&&await stat(gameRoot('creations')+'/project.godot').then(()=>true,()=>false))
+      await this.refresh('creations');
     // An unmounted project must never appear just because an old cache exists.
     for (const id of (process.env['GAM_PINNED'] || '').split(',')) {
       if (this.entries.has(id.trim())) this.pins.add(id.trim());
     }
+    this.monitor = new MountMonitor(this.queue, ids.slice(1));
     for (const id of ids.slice(1)) this.queue.enqueue(id);
-    this.interval = setInterval(() => {
-      this.queue.poll();
-    }, 6000);
+    this.interval = setInterval(() => this.monitor?.poll(), 6000);
   }
 
   async onApplicationShutdown() {
     clearInterval(this.interval);
+    this.monitor?.stop();
     await this.queue.stop();
     await this.db.end();
+  }
+  async creations(){
+    if(!nativeProjects().includes('creations'))throw Error('Connected Desktop required');
+    await this.update('creations');
+    this.failures.delete('creations');
+    return this.entries.get('creations');
   }
   async ping() { await this.db.query('SELECT 1'); }
   get(id: string) {
@@ -100,24 +113,45 @@ export class Catalog implements OnModuleInit, OnApplicationShutdown {
 
   private async refresh(id: string) {
     try {
+      const priorActivity = this.notices.get(id);
       await this.update(id);
-      this.failures.delete(id);
+      if (this.failures.delete(id) && id !== 'workshop' && this.notices.get(id) === priorActivity) {
+        this.notices.set(id,activity(id,'Project available','Monitoring resumed'));
+      }
+      if (id !== 'workshop') this.monitor?.ready(id,gameRoot(id));
     } catch (err) {
+      this.monitor?.detach(id);
+      if (id !== 'workshop' && !this.failures.has(id))
+        this.notices.set(id,activity(id,'Catalog unavailable','Check the folder or drive. Retrying automatically.'));
+      if (!this.failures.has(id)) console.error('Index failed', id, (err as NodeJS.ErrnoException)?.code ?? 'scan failed');
       this.failures.add(id);
-      console.error('Index failed', id, (err as NodeJS.ErrnoException)?.code ?? 'scan failed');
     }
   }
 
   private async update(id: string) {
-    const data = id === 'workshop' ? await workshop() : await scan(gameRoot(id));
+    const data = id === 'workshop' ? await workshop() : await scan(gameRoot(id),id==='creations');
     const body = JSON.stringify(data);
     const revision = createHash('sha256').update(body).digest('hex').slice(0,24);
-    if (this.entries.get(id)?.revision === revision) return;
+    const previous = this.entries.get(id);
+    if (previous?.revision === revision) return;
+    let change:ReturnType<typeof activity>|undefined;
+    if (id !== 'workshop') {
+      if (previous?.revision) change = catalogChange(id,previous.assets,data.assets);
+      else {
+        // Compare to the last local snapshot after a restart, but only
+        // after this registration's live disk scan has succeeded.
+        const saved = (await this.db.query(`
+          SELECT activity, CASE WHEN revision<>$2 THEN document->'assets' END AS assets
+          FROM catalogs WHERE id=$1`,[id,revision])).rows[0];
+        change = saved?.assets ? catalogChange(id,saved.assets,JSON.parse(body).assets) : saved?.activity;
+      }
+    }
     const result = await this.db.query(`
-      INSERT INTO catalogs(id, revision, document) VALUES ($1, $2, $3::jsonb)
-      ON CONFLICT (id) DO UPDATE SET revision=EXCLUDED.revision, document=EXCLUDED.document, updated=now()
-        WHERE catalogs.revision IS DISTINCT FROM EXCLUDED.revision RETURNING updated`, [id, revision, body]);
+      INSERT INTO catalogs(id, revision, document, activity) VALUES ($1, $2, $3::jsonb, $4::jsonb)
+      ON CONFLICT (id) DO UPDATE SET revision=EXCLUDED.revision, document=EXCLUDED.document, activity=EXCLUDED.activity, updated=now()
+        WHERE catalogs.revision IS DISTINCT FROM EXCLUDED.revision RETURNING updated`, [id, revision, body, change]);
     const stamp = result.rows[0] || (await this.db.query('SELECT updated FROM catalogs WHERE id=$1',[id])).rows[0];
     this.entries.set(id, {id, ...data, revision, updated:stamp.updated.toISOString()});
+    if (change) this.notices.set(id,change);
   }
 }

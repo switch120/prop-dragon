@@ -1,7 +1,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const sharp = require('sharp');
-const {renderThumbnail} = require('../dist/api/thumbnail-image');
+const {renderThumbnail,sceneTriangles} = require('../dist/api/thumbnail-image');
 
 async function fixture(change=()=>{},format='png') {
   const data=await sharp({create:{width:4,height:4,channels:3,background:'#ed2b03'}}).toFormat(format).toBuffer();
@@ -40,6 +40,14 @@ for(const type of ['png','jpeg'])test('render embedded '+type+' material with tw
   assert.ok(red.every(n=>n>200));
   assert.equal(data[3],0);
 });
+test('static scene preview sends only world-space triangles with Godot winding',async()=>{
+  const raw=sceneTriangles(await fixture(doc=>{doc.nodes[0].name='user secret';}));
+  const points=Array.from(new Float32Array(raw.buffer,raw.byteOffset,raw.length/4));
+  assert.deepEqual(points,[0,0,0, 0,1,0, 1,0,0, 2,0,0, 2,1,0, 3,0,0]);
+  const external=await fixture(doc=>{doc.buffers[0].uri='external.bin';});
+  assert.throws(()=>sceneTriangles(external));
+});
+
 test('several materials on one mesh share the same projection',async()=>{
   const original=await renderThumbnail(await fixture());
   const multi=await renderThumbnail(await fixture(doc=>{

@@ -6,6 +6,7 @@ import {type Edit,type Preset,editTake,envelope,findSteps,presets,synthesize,tak
 
 type Draft = {
   id:number; name:string; source:string; pcm:Float32Array; shape:number[]; edit:Edit;
+  provenance:Record<string,unknown>;
 };
 const maxTakes=24, maxDuration=60, sessionFrames=takeRate*240;
 const title=(s:string)=>s.trim().slice(0,80)||'Untitled take';
@@ -66,6 +67,9 @@ export class AddSound implements OnDestroy {
   open(){
     this.resetMessage();
     this.sheet().nativeElement.showModal();
+  }
+  openPreset(preset:Preset){
+    this.tab.set('Synthesize');this.preset.set(preset);this.open();
   }
   close(){this.release();this.sheet().nativeElement.close();}
   ngOnDestroy(){this.release();}
@@ -229,7 +233,7 @@ export class AddSound implements OnDestroy {
         }
         if(!this.room(1,pcm.length))break;
         const name=mic?'Take '+(this.next+1):(file as File).name.replace(/\.[^.]+$/,'');
-        this.append(name,mic?'Recording':'Import',pcm);
+        this.append(name,mic?'Recording':'Import',pcm,mic?{source:'Microphone'}:{source:'Import',filename:(file as File).name});
       }catch{skipped++;}
     }
     if(ticket!==this.ticket)return;
@@ -243,15 +247,16 @@ export class AddSound implements OnDestroy {
     }
     return true;
   }
-  private append(name:string,source:string,pcm:Float32Array){
+  private append(name:string,source:string,pcm:Float32Array,provenance:Record<string,unknown>){
     const id=++this.next;
-    this.drafts.update(all=>[{id,name:title(name),source,pcm,shape:envelope(pcm),edit:untouched(pcm)},...all]);
+    this.drafts.update(all=>[{id,name:title(name),source,pcm,shape:envelope(pcm),edit:untouched(pcm),provenance},...all]);
     this.selected.set(id);
   }
   generate(){
     this.stopPlayback();this.resetMessage();
     const pcm=synthesize(this.preset(),++this.seed,this.pitch(),this.seconds());
-    if(this.room(1,pcm.length))this.append(this.preset()+' '+this.seed,'Synth',pcm);
+    if(this.room(1,pcm.length))this.append(this.preset()+' '+this.seed,'Synth',pcm,
+      {source:'Prop Dragon preset',preset:this.preset(),seed:this.seed,pitch:this.pitch(),seconds:this.seconds()});
   }
   choose(id:number){this.stopPlayback();this.resetMessage();this.selected.set(id);}
   remove(id:number){
@@ -282,7 +287,8 @@ export class AddSound implements OnDestroy {
     if(!this.room(regions.length, regions.reduce((sum,s)=>sum+s.end-s.start,0)))return;
     for(let i=regions.length-1;i>=0;i--){
       const part=regions[i];
-      this.append(title(draft.name)+' · '+(i+1),'Slice',data.slice(part.start,part.end));
+      this.append(title(draft.name)+' · '+(i+1),'Slice',data.slice(part.start,part.end),
+        {...draft.provenance,slice:{from:draft.name,edit:draft.edit,part}});
     }
     this.note.set(`Created ${regions.length} slices. The original take is still in the list.`);
   }
@@ -302,6 +308,7 @@ export class AddSound implements OnDestroy {
     const pcm=editTake(d.pcm,d.edit);
     const file=new File([waveFile(pcm)],name.replace(/[^\p{L}\p{N} _.-]/gu,'_')+'.wav',{type:'audio/wav'});
     return {key:'take:'+d.id,title:name,category:'Private take',tags:[d.source],file,
+      origin:String(d.provenance['source']),provenance:{...d.provenance,edit:d.edit,rate:takeRate},
       waveform:envelope(pcm),duration:pcm.length/takeRate};
   }
   download(){

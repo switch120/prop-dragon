@@ -1,7 +1,7 @@
 import {gameRoot,desktop} from './paths';
 import 'reflect-metadata';
 import {LibraryController} from './library';
-import { Controller, Get, Header, Module, NotFoundException, Param, Query, Req, Res } from '@nestjs/common';
+import { Controller, Post, Get, Header, Module, NotFoundException, Param, Query, Req, Res } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Request, Response, NextFunction } from 'express';
@@ -13,6 +13,7 @@ import { Copper, CopperController } from './copper';
 import { MetricsController } from './metrics';
 import { serveMedia } from './media';
 import { serveThumbnail } from './thumbnails';
+import { serveScene } from './scene-preview';
 
 @Controller('api')
 class Api {
@@ -43,9 +44,15 @@ class Api {
     return { database: 'online', access: 'read-only', host: process.arch };
   }
 
+  @Post('copper/creations')
+  async creations(){
+    try{return await this.catalog.creations();}
+    catch{throw new NotFoundException('Could not index the creation.');}
+  }
+
   @Get('projects')
   projects() {
-    return Array.from(this.catalog.entries.values(), ({assets, ...p}) =>
+    return Array.from(this.catalog.entries.values(), ({assets,catalog, ...p}) =>
       ({ ...p, total: assets.length, failed:this.catalog.failures.has(p.id) }));
   }
 
@@ -67,6 +74,9 @@ class Api {
     const doc = this.catalog.get(p.project);
     const item = doc?.assets.find(a => a.id === p.asset);
     if (!item || !doc || this.catalog.failures.has(p.project)) throw new NotFoundException();
+    if(p.mode==='inspect'||p.mode==='frame'){
+      return serveScene(this.catalog,doc,item,p.mode,req,res);
+    }
     if (p.mode === 'thumbnail') {
       return serveThumbnail(this.catalog, p.project, item, req, res);
     }
@@ -98,7 +108,7 @@ export async function bootstrap(onShutdownReady?: () => void) {
       return res.status(403).end();
     }
     if (!['GET','HEAD'].includes(req.method)) {
-      if(req.method!=='POST'||!req.url.startsWith('/api/copper/'))return res.status(405).end();
+      if(req.method!=='POST'||(!req.url.startsWith('/api/copper/')&&req.url!=='/api/metrics/render'))return res.status(405).end();
       if(req.headers['x-copper-action']!=='studio'||!req.is('application/json'))return res.status(403).end();
     }
     res.setHeader('X-Content-Type-Options','nosniff');

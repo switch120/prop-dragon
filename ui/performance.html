@@ -2,16 +2,28 @@
   <div class="top"><div><h1>Project checks</h1><p>Copper checks {{assets().length}} assets as the catalog changes. Findings are leads for review. Dynamic references can be missed.</p></div>
     <button class="toggle" (click)="done.set(!done());priority.set('')">{{done()?'Show open':'Reviewed'}} · {{done()?open().length:all().length-open().length}}</button>
   </div>
+  @for(t of tips();track t.key){
+    @let key='game-'+t.key;
+    @let stamp=t.code+t.evidence;
+    @if(done()===(choices()[key]?.ack===stamp)){
+      <details class="code-tip">
+        <summary><i data-level="Medium"></i>Godot · {{t.title}}</summary>
+        <section><p>{{t.evidence}}</p><p>{{t.tip}}</p><pre>{{t.code}}</pre>
+          <button class="toggle" (click)="update(key,{ack:done()?'':stamp})">{{done()?'Reopen':'Mark reviewed'}}</button>
+        </section>
+      </details>
+    }
+  }
   <div class="totals">
     <button [class.on]="!priority()" (click)="show('')"><strong>{{open().length}}</strong>Open findings</button>
     @for(t of totals();track t.priority){<button [class.on]="priority()===t.priority" (click)="show(t.priority)"><i [attr.data-level]="t.priority"></i><strong>{{t.n}}</strong>{{t.priority}} priority</button>}
   </div>
   <div class="tools"><input type="search" aria-label="Search findings" [value]="query()" placeholder="Search assets, tags or checks" (input)="query.set($any($event.target).value)">
     <select aria-label="Finding type" (change)="group.set($any($event.target).value)"><option value="">All checks</option>@for(g of groups();track g){<option>{{g}}</option>}</select>
-    <span>{{visible().length}} {{done()?'reviewed':'open'}} · Overrides saved on this device</span>
+    <span>{{visible().length}} {{done()?'reviewed':'open'}} · {{saveFailed()?'Could not save changes on this device':'Overrides saved on this device'}}</span>
   </div>
   @for(s of sections();track s.priority+s.title){
-    <details open><summary><i [attr.data-level]="s.priority"></i>{{s.priority}} · {{s.title}} <span>{{s.items.length}} {{s.items.length===1?'asset':'assets'}}</span></summary>
+    <details><summary><i [attr.data-level]="s.priority"></i>{{s.priority}} · {{s.title}} <span>{{s.items.length}} {{s.items.length===1?'asset':'assets'}}</span></summary>
       @for(f of s.items;track f.key){
         <div class="item">
           <div><button class="link" [title]="f.a.path" (click)="inspect.emit(f.a)">{{f.a.name}}</button><small>@for(t of f.a.tags?.slice(0,3);track t){<button (click)="query.set(t)">{{t}}</button>}</small></div>
