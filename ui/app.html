@@ -1,7 +1,6 @@
+
 @if(webMember()?.usage?.owner){<gam-metrics/>}
-<pd-workbench #bench [projectKey]="projectKey()" [game]="game()" [title]="projectTitle()" [organizer]="organizer"
-  [syncMode]="desktop.browser?(activeGame()?.dir?'Watching while viewing models':'Snapshot · reselect to refresh'):'Watching for changes'"
-  (deleted)="cleanProjects([$event])" (cleanup)="cleanProjects($event)" (sculpted)="inspectSculpture($event)" (opened)="openCreation($event)" (changed)="updateBriefs($event)" (checks)="navigate('Project checks')" (add)="pickGame()" (create)="starterPanel?.open()"/>
+
 <pd-foundation #foundry [bench]="bench" [names]="groupNames()" (saved)="foundationSaved($event)"/>
 <input #gameFilesInput type="file" webkitdirectory multiple hidden (change)="importRoot(gameFilesInput)">
 <div class="workspace" [class.browser]="desktop.browser" [attr.data-edition]="desktop.edition" [class.compact]="preferences.compact()" [class.focused]="full()">
@@ -10,12 +9,12 @@
     @for(tab of destinations;track tab.name){
       @if(tab.name==='Community'){
         @if(bench.connected()){
-          <button class="destination" aria-label="Concept art" title="Concept art" (click)="bench.startReference()"><gam-icon name="image"/><span>Concepts</span></button>
-          <button class="destination" aria-label="My Creations" title="My Creations" (click)="bench.show('My Creations')"><gam-icon name="layers"/><span>Creations</span></button>
+          <button class="destination" [attr.aria-current]="frame.page()==='Concepts'?'page':null" aria-label="Concept art" title="Concept art" (click)="bench.startReference()"><gam-icon name="image"/><span>Concepts</span></button>
+          <button class="destination" [attr.aria-current]="frame.page()==='Creations'?'page':null" aria-label="My Creations" title="My Creations" (click)="bench.show('My Creations')"><gam-icon name="layers"/><span>Creations</span></button>
         }
         <span class="rail-rule"></span>
       }
-      <button class="destination" [attr.aria-current]="space()===tab.name?'page':null"
+      <button class="destination" [attr.aria-current]="!frame.page()&&space()===tab.name?'page':null"
           [title]="tab.name==='Project checks'&&urgent()?tab.name+' · '+urgentLabel():tab.name"
           [attr.aria-description]="tab.name==='Project checks'&&urgent()?urgentLabel():null"
           [attr.aria-label]="tab.name" (click)="navigate(tab.name)">
@@ -25,10 +24,14 @@
         }
       </button>
     }
-    <button class="destination" aria-label="Project settings" title="Project settings" (click)="bench.show('Project settings')"><gam-icon name="folder"/><span>Project</span></button>
+    <button class="destination" [attr.aria-current]="frame.page()==='Feedback'?'page':null" aria-label="Feedback queue" title="Feedback queue" (click)="queue.open()">
+      <gam-icon name="pen-line"/><span>Feedback</span>
+      @if(queue.queued().length){<em class="checks-badge">{{queue.queued().length}}</em>}
+    </button>
+    <button class="destination" [attr.aria-current]="frame.page()==='Project'?'page':null" aria-label="Project settings"  title="Project settings" (click)="bench.show('Project settings')"><gam-icon name="folder"/><span>Project</span></button>
     <div class="space"></div>
     @if(desktop.hasUsage){
-      <button class="destination usage-link" aria-label="Usage" aria-describedby="usage-popover"
+      <button class="destination usage-link" [attr.aria-current]="frame.page()==='Usage'?'page':null" aria-label="Usage" aria-describedby="usage-popover"
         (mouseenter)="desktop.syncUsage()" (focus)="desktop.syncUsage()" (click)="settings.open('Usage')">
         <gam-icon name="coins"/><span>Usage</span>
       </button>
@@ -75,7 +78,22 @@
       @if(pilot.hosted){<button (click)="pilot.signOut()"><gam-icon name="lock-keyhole"/>Sign out</button>}
     </div>
   </nav>
-<div class="shell" [class.studio]="separate()" [class.fold]="collapsed()&&!separate()" [class.full]="full()" [class.nopanel]="!separate()&&!details()">
+<div class="shell" [class.framed]="!!frame.page()" [class.studio]="separate()" [class.fold]="collapsed()&&!separate()" [class.full]="full()" [class.nopanel]="!separate()&&!details()">
+<pd-feedback #queue [native]="!portable()" [resolve]="resolveAsset" (opening)="stopForFeedback()" [revision]="doc()?.revision||''" [scope]="feedbackScope()" [project]="project()" [title]="projectTitle()" [assets]="assets()"
+  [unavailable]="offline()||stale()||!doc()||!!(desktop.hasAccount&&!desktop.member())" (visit)="visitFeedback($event)"/>
+<pd-workbench #bench [projectKey]="projectKey()" [game]="game()" [title]="projectTitle()" [organizer]="organizer"
+  [syncMode]="desktop.browser?(activeGame()?.dir?'Watching while viewing models':'Snapshot · reselect to refresh'):'Watching for changes'"
+  (deleted)="cleanProjects([$event])" (cleanup)="cleanProjects($event)" (sculpted)="inspectSculpture($event)" (opened)="openCreation($event)" (changed)="updateBriefs($event)" (checks)="navigate('Project checks')" (add)="pickGame()" (create)="starterPanel?.open()"/>
+<pd-settings #settings>
+  <details class="workshop-checks">
+    <summary>Workshop sample checks</summary>
+    @if(report();as r){
+      <div class="tool"><gam-icon name="box"/><div><b>Blender {{r.blender?.version}}</b><small>{{r.blender?.verified?'Rig and texture round trip verified':'Waiting for conversion'}}</small></div></div>
+      <div class="tool"><gam-icon name="clapperboard"/><div><b>Godot {{r.godot?.version}}</b><small>{{r.godot?.adapter || 'Waiting for preview'}}</small></div></div>
+      @if(r.audio){<div class="tool"><gam-icon name="audio-lines"/><div><b>FFmpeg {{r.audio.version}}</b><small>{{r.audio.verified?'Lossless round trip verified':'Waiting for audio'}}</small></div></div>}
+    }
+  </details>
+</pd-settings>
   <header>
     <div class="brand">Prop Dragon</div><span class="line"></span>
     @if(desktop.browser){
@@ -85,7 +103,7 @@
     <div class="switch">
       <gam-icon name="folder"/>
         <span>{{projectTitle()}}</span><gam-icon name="chevrons-up-down"/>
-        <select aria-label="Project" [value]="group()?.id" (change)="chooseGroup($any($event.target).value)">
+        <select aria-label="Project" [disabled]="bench.busy()||(frame.page()==='Concepts'&&bench.gallery().busy())" [value]="group()?.id" (change)="chooseGroup($any($event.target).value)">
           @for(p of groups();track p.id){<option [value]="p.id" [selected]="p.id===group()?.id">{{p.name}}{{p.remote?' · Cloud':''}}</option>}
         </select>
     </div>
@@ -130,6 +148,7 @@
   }@else if(studio()){
     <div class="studio-desk">
       <div class="studio-tabs" role="group" aria-label="Studio tools">
+        @if(fromFeedback()){<button class="feedback-link" title="Return to feedback queue (Esc)" (click)="returnToFeedback()"><gam-icon name="chevron-left"/>Feedback</button>}
         <h1>Studio</h1>
         @for(t of tools;track t.kind){
           <button [attr.aria-pressed]="tool()===t.kind" (click)="tool()!==t.kind&&openTool(t.kind,studioModel())"><gam-icon [name]="t.icon"/>{{t.label}}</button>
@@ -146,7 +165,7 @@
       </div>
       @for(id of [project()];track id){
         @if(tool()==='sound'){
-          <sound-studio [project]="id" [items]="assets()" [initial]="key()" [modelId]="studioModel()" [start]="studioStart()" (showModel)="inspect($event);mode.set('Sounds');details.set(true)"/>
+          <sound-studio [queue]="queue" [project]="id" [items]="assets()" [initial]="key()" [modelId]="studioModel()" [start]="studioStart()" (showModel)="inspect($event);mode.set('Sounds');details.set(true)"/>
         }@else{
           @for(k of [tool()];track k){
             <pd-motion-studio [project]="id" [assets]="assets()" [kind]="k==='rig'?'rig':'animation'" [initial]="studioModel()" [start]="studioStart()" (applyToModel)="applyToModel($event)"/>
@@ -155,8 +174,9 @@
       }
     </div>
   }@else if(space()==='Community'){
-    @for(id of [project()];track id){
-      <pd-community [resolveAsset]="resolveAsset" [assets]="assets()" [initial]="contribution()" [name]="doc()?.name||'Project'" (browse)="browse($event)"/>
+    @for(id of [feedbackOwner()+'|'+project()];track id){
+      <pd-community [online]="bench.connected()" [recipe]="foundation()?.foundation" (openCopy)="inspectSculpture({file:$event,key:group()?.id||projectKey()})" [resolveAsset]="resolveAsset" [assets]="assets()" [initial]="contribution()" [name]="projectTitle()" (browse)="browse($event)"
+        [galleryKey]="bench.connected()?bench.target()?.key||'':''" (fit)="foundry.tryStarter($event,foundation())" (pilot)="foundry.tryPilot($event,foundation()?.foundation)"/>
     }
   }
   @if(!separate()&&!full()&&collapsed()){<button class="unfold" title="Show library" aria-label="Show library" (click)="collapse()"><gam-icon name="search"/></button>}
@@ -212,6 +232,11 @@
         <button [class.active]="filter()===option.key" [attr.aria-pressed]="filter()===option.key" (click)="chooseFilter(option.key)">{{option.name}}</button>
       }</div>
       }
+      @if(!environments()){
+        <button class="review-filter" [attr.aria-pressed]="reviewOnly()" (click)="reviewOnly.set(!reviewOnly());list.scrollTop=0">
+          <gam-icon name="scan-search"/>Needs review @if(reviewOnly()){ · {{visible().length}} <gam-icon name="x"/>}
+        </button>
+      }
       <div class="tagbar"><gam-icon name="list-filter"/>
         <select aria-label="Filter by tag" (change)="tag($any($event.target).value);$any($event.target).selectedIndex=0">
           <option value="" disabled selected>Filter by tag</option>
@@ -243,7 +268,8 @@
             }@else if(item.kind==='sound'){<gam-wave [cue]="item" [project]="project()" (beforePlay)="player?.nativeElement?.pause()"/>}
             @else{<gam-icon [name]="icons[item.kind]"/>}
           </div>
-          <div class="asset-label"><button class="name row-choice" [attr.aria-pressed]="chosen" (click)="select(item,true)"><b>{{item.name}}</b><small>{{labels[item.kind]}} · {{size(item.bytes)}}</small></button>
+          <div class="asset-label"><button class="name row-choice" [attr.aria-pressed]="chosen" (click)="select(item,true)"><b>{{displayName(item)}} @if(item.review?.label&&item.name!==item.review?.label){ · {{item.name}}}</b>
+            <small>@if(queue.ids().has(item.id)){<span class="queued">Queued · </span>}{{reviewReason(item)||labels[item.kind]+' · '+size(item.bytes)}}</small></button>
             <div class="chips">@for(t of item.tags?.slice(0,3);track t){<button [class.on]="tagSet().includes(t)" (click)="tag(t)">{{t}}</button>}</div>
           </div>
           @if(chosen){<span class="dot"></span>}
@@ -259,10 +285,18 @@
   </aside>
   <main [class.split]="layout()==='split'" [class.chat-only]="layout()==='chat'">
     <div class="bar">
+      @if(fromFeedback()){<button class="feedback-link" title="Return to feedback queue (Esc)" (click)="returnToFeedback()"><gam-icon name="chevron-left"/>Feedback</button>}
       @if(selected();as a){
-        <gam-icon [name]="icons[a.kind]"/><h1>{{a.name}}</h1><span class="format">{{a.path.split('.').pop()}}</span>
+        <gam-icon [name]="icons[a.kind]"/><h1>{{displayName(a)}}</h1><span class="format">{{a.path.split('.').pop()}}</span>
       }
       <div class="space"></div>
+      @if(selected();as a){
+        @if(a.kind==='model'||a.kind==='sound'){
+          <button class="review-action" aria-label="Queue feedback" title="Queue feedback" (click)="captureFeedback(queue,a)">
+            <gam-icon name="pen-line"/><span>Queue feedback</span>
+          </button>
+        }
+      }
       @if(portable()&&viewer()){<button class="icon" aria-label="Save PNG" title="Save PNG" (click)="saveImage()"><gam-icon name="download"/></button>}
       @if(!full()){<button class="icon details-toggle" (click)="toggleDetails()" [attr.aria-expanded]="details()" [title]="details()?'Hide details':'Show details'" aria-label="Toggle details"><gam-icon name="panel-right"/></button>}
       <button class="icon" [attr.aria-label]="full()?'Exit focus':'Focus preview'" [title]="full()?'Exit focus':'Focus preview'" (click)="full.set(!full())"><gam-icon [name]="full()?'shrink':'expand'"/></button>
@@ -513,7 +547,9 @@
         <section class="result"><div class="row"><gam-icon name="circle-check"/>{{a.kind==='model'?'Rig verified':a.kind==='sound'?'Audio verified':'Scene rendered'}}</div>
           <p>{{a.kind==='model'?'The model kept its bones, texture, socket and animation after export and reimport.':a.kind==='sound'?'The FLAC round trip preserved the original waveform.':'The software renderer produced a complete frame in an isolated Godot project.'}}</p></section>
       }@else if(!portable()){
-        <section><h3>Referenced by · {{a.uses.length}}</h3><div class="uselist">@for(file of a.uses;track file){<div><gam-icon name="file-code"/>{{file}}</div>}@empty{<p>No direct references found. Dynamic uses may exist.</p>}</div></section>
+        <section><h3>Direct references · {{a.uses.length}}</h3><div class="uselist">@for(file of a.uses;track file){<div><gam-icon name="file-code"/>{{file}}</div>}@empty{<p>No direct references found. Dynamic uses may exist.</p>}</div></section>
+        @if(a.indirect?.length){<section><h3>Callers of matching scripts</h3><div class="uselist">@for(path of a.indirect;track path){<div>{{path}}</div>}</div></section>}
+        @if(a.shaders?.length){<section><h3>Shaders in matching scripts</h3><p>Runtime materials may differ from this preview.</p><div class="uselist">@for(path of a.shaders;track path){<div>{{path}}</div>}</div></section>}
         @if(a.runtime?.length){<section><h3>Possible runtime matches</h3><div class="uselist">@for(path of a.runtime;track path){<div>{{path}}</div>}</div></section>}
         @if(a.aliases.length){<section><h3>Identical files</h3><div class="uselist">@for(path of a.aliases;track path){<div>{{path}}</div>}</div></section>}
       }
@@ -538,6 +574,12 @@
 <dialog #newGroup class="install" aria-labelledby="new-title">
   <form (submit)="$event.preventDefault();newProject(projectName.value,newGroup,publishName.checked)">
     <h2 id="new-title">New project</h2>
+    @if(linkedFolders().length){
+      <h3>On this device · Read-only</h3>
+      @for(folder of linkedFolders();track folder.id){
+        <button type="button" class="web-action" (click)="newGroup.close();navigate('Models');switchProject(folder.id)"><gam-icon name="folder"/>{{folder.name}} · {{folder.total}} assets</button>
+      }
+    }
     @if(bench.connected()){<p>{{bench.capacity()}} @if(bench.full()){ · Delete a project in Project settings or change plans.}</p>}
     <p>Start with a playable game, bring your own Godot project or create a blank workspace. @if(bench.connected()){Project names sync to your account. Linked files stay on your device.}</p>
     <div class="starts">
@@ -575,16 +617,7 @@
     <code>npm --prefix desktop run package:local</code>
   }
 </dialog>
-<pd-settings #settings>
-  <details class="workshop-checks">
-    <summary>Workshop sample checks</summary>
-    @if(report();as r){
-      <div class="tool"><gam-icon name="box"/><div><b>Blender {{r.blender?.version}}</b><small>{{r.blender?.verified?'Rig and texture round trip verified':'Waiting for conversion'}}</small></div></div>
-      <div class="tool"><gam-icon name="clapperboard"/><div><b>Godot {{r.godot?.version}}</b><small>{{r.godot?.adapter || 'Waiting for preview'}}</small></div></div>
-      @if(r.audio){<div class="tool"><gam-icon name="audio-lines"/><div><b>FFmpeg {{r.audio.version}}</b><small>{{r.audio.verified?'Lossless round trip verified':'Waiting for audio'}}</small></div></div>}
-    }
-  </details>
-</pd-settings>
+
 @if(desktop.message()&&!settings.showing()){
   <div role="status" class="task-notice" [class.problem]="desktop.failed()">
     <gam-icon [name]="desktop.busy()?'clock':desktop.failed()?'triangle-alert':'circle-check'"/>

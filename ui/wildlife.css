@@ -1,0 +1,14 @@
+.hero.wildlife{background:linear-gradient(110deg,#19332f 8%,#245653 53%,#83a49b)}
+.wildlife strong{color:#b9f4da;font-size:14px}
+.trail{display:flex;align-items:center;margin:0 0 20px}
+.model{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(280px,1fr);gap:28px}
+aside{padding:20px 22px;background:var(--surface);border:1px solid var(--line);border-radius:16px;min-width:0;overflow-wrap:anywhere}
+aside button{width:100%;margin-bottom:8px}
+.still{background:radial-gradient(ellipse at 55% 40%,#486967,#243839);border-radius:16px;aspect-ratio:1.3;display:grid;place-items:center}
+.still img{width:98%;filter:drop-shadow(0 14px 14px #0006)}
+ul{margin:0 0 20px;padding:0;display:flex;flex-wrap:wrap;gap:5px}
+li{list-style:none;font-size:13px;border:1px solid #40534f;border-radius:7px;padding:4px 9px;color:#b5e6d7}
+summary{cursor:pointer;color:var(--copper)}
+details b,code{display:block;font-size:12px;margin:5px 0 8px}
+code{color:var(--muted);font:11px/1.5 var(--mono);overflow-wrap:anywhere}
+@media(max-width:1020px){.model{grid-template-columns:1fr}.still{max-height:320px;width:100%}.still img{max-height:300px;object-fit:contain}}

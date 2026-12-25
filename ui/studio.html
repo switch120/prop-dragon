@@ -2,17 +2,20 @@
 <aside class="library" [hidden]="folded()">
   <div class="pad">
     <div class="row"><h2>Game cues</h2><span class="count">{{sounds().length}}</span><div class="space"></div><button aria-label="Collapse sound library" (click)="folded.set(true)"><gam-icon name="chevron-left"/></button></div>
-    <label class="search"><gam-icon name="search"/><input type="search" aria-label="Filter project sounds" placeholder="Filter cues" [value]="cueText()" (input)="cueText.set($any($event.target).value)"></label>
+    <label class="search"><gam-icon name="search"/><input type="search" aria-label="Filter project sounds" placeholder="Filter cues" [value]="cueText()" (input)="filterCues($any($event.target).value)"></label>
   </div>
   <div class="rights"><select aria-label="Filter rights evidence" [value]="rights()" (change)="rights.set($any($event.target).value)">
     @for(row of counts();track row[0]){<option [value]="row[0]">{{row[0]}} · {{row[1]}}</option>}
-  </select></div>
+  </select>
+    <button class="review-filter" [attr.aria-pressed]="needsFit()" (click)="needsFit.set(!needsFit())"><gam-icon name="scan-search"/>Needs review @if(needsFit()){ · {{cues().length}} <gam-icon name="x"/>}</button>
+  </div>
   <div class="scroll assets">
     @for(s of cues();track s.key){
       <div class="asset split-row" [class.chosen]="target()?.key===s.key" [title]="s.cue?.path">
         <span class="thumb sound"><gam-wave [sound]="s" (beforePlay)="stop()"/></span>
-        <div class="asset-label"><button class="name row-choice" (click)="cueId.set(s.cue!.id)" [attr.aria-pressed]="target()?.key===s.key"><b>{{s.title}}</b><small>{{s.cue?.path}}</small></button>
-          <div class="chips">@for(t of s.cue?.tags?.slice(0,3);track t){<button (click)="cueText.set(t)">{{t}}</button>}</div></div>
+        <div class="asset-label"><button class="name row-choice" (click)="cueId.set(s.cue!.id)" [attr.aria-pressed]="target()?.key===s.key"><b>{{s.title}}</b><small>@if(queue().ids().has(s.cue!.id)){<span class="queued">Queued · </span>}{{s.cue?.path}}</small>
+          @if(needsFit()){<small>{{s.cue?.review?.reason||'Check runtime use'}}</small>}</button>
+          <div class="chips">@for(t of s.cue?.tags?.slice(0,3);track t){<button (click)="filterCues(t)">{{t}}</button>}</div></div>
         @if(s.cue?.credit?.warning){<gam-icon class="amber" name="triangle-alert"/>}
       </div>
     }@empty{<p>No matching project sounds. You can still audition the library.</p>}
@@ -107,6 +110,18 @@
 <aside class="inspector scroll">
   <div class="inspect-title"><gam-icon name="volume-2"/><h2>Audition</h2></div>
   @if(message()){<p class="notice" role="status">{{message()}}</p>}
+  @if(cueAsset();as a){
+    <section class="review-target">
+      <b>A · {{a.name}}</b>
+      <small>{{a.path}}</small>
+      @if(a.review?.context){<small>{{a.review?.context}}</small>}
+      @if(a.wave;as f){<small>Target · {{formatName(f)}}</small>}
+      @if(!cues().includes(target())){<small class="amber">Active cue outside filter. Select a result to switch.</small>}
+      @if(retained()&&!audition()&&!pending()){<small>Queued B · {{retained()?.title}}. Reconnect the sound folder to compare again.</small>}
+      @if(formatWarning()){<small class="amber">B has a different or unknown format. Verify before use.</small>}
+      <button class="review-action" [disabled]="!!pending()||!original()" (click)="recordFeedback()"><gam-icon name="pen-line"/>Queue feedback</button>
+    </section>
+  }
   <section class="assign">
     <div class="row"><h3>Use on model</h3>
       <span class="space"></span>
@@ -174,10 +189,16 @@
           </details>
         }
         @if(slot==='A' && item.cue?.uses?.length){
-          <details><summary>Referenced by · {{item.cue!.uses.length}}</summary>
+          <details><summary>Direct references · {{item.cue!.uses.length}}</summary>
             @for(path of item.cue!.uses;track path){<small>{{path}}</small>}
           </details>
         }
+        @if(slot==='A'&&item.cue?.runtime?.length){
+          <details><summary>Possible runtime matches · {{item.cue!.runtime!.length}}</summary>
+            @for(path of item.cue!.runtime;track path){<small>{{path}}</small>}
+          </details>
+        }
+        @if(slot==='B'&&data?.format;as f){<small>{{formatName(f)}}</small>}
       }@else{<p>{{slot==='A'?'No project sound selected.':'Select a sound from the library to compare it here.'}}</p>}
     </section>
   }
@@ -195,4 +216,4 @@
     }@else{<p>Choose a second project cue to hear both options in the same mix.</p>}
   </section>
 </aside>
-<gam-add-sound #editor (added)="accept($event)"/>
+<gam-add-sound #editor [target]="cueAsset()?.wave" (added)="accept($event)"/>

@@ -4,7 +4,7 @@ const installMessage={pending:'Game installation awaiting approval',approved:'In
   failed:'Installation needs attention',declined:'Installation declined',reverted:'Previous game files restored'};
 type Turn={
   installation?:{status:keyof typeof installMessage;digest:string;plan:{evidence:string}};
-  type?:'discuss'|'thread'|'labels';phase:string;topic?:string;target?:string;version?:string;
+  type?:'discuss'|'thread'|'labels'|'feedback';phase:string;topic?:string;target?:string;version?:string;
   assetName:string;question?:string;prompt?:string;step?:string;fromThread?:boolean;data?:{reply:string;links?:string[];run?:string;provider?:string};
   attempts?:{accepted:boolean;safe?:boolean;review?:{decision:string};decision?:string}[];lod?:{at:string;status:string;message?:string;recommendation?:string;analysis?:string;provider?:string};
 };
@@ -21,7 +21,7 @@ export function threadTurn({id,created,job,asset}:Entry){
     reply:review?(i?[installMessage[i.status],i.plan.evidence,result].filter(Boolean).join('\n\n'):result||job.step):job.phase==='failed'?'Copper could not answer. Check the provider and allowance.':job.data?.reply};
 }
 export function notice({id,project,job,asset,created}:Entry){
-  if(job.type==='labels')return null;
+  if(job.type==='labels'||job.type==='feedback')return null;
   const review=!job.type,thread=job.type==='thread';
   const pending=job.phase!=='done'?0:job.attempts?.filter(a=>a.accepted&&a.safe&&a.review?.decision==='ready'&&!a.decision).length??0;
   const lod=job.lod;

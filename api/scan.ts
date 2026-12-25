@@ -1,3 +1,5 @@
+import {modelReview,soundShortlist,type ReviewHint} from './review-metadata';
+import {waveFormat,type WaveFormat} from './wav';
 import {gameDetails,controls} from './game-details';
 import {meshFacts,runtimeMatches,type MeshFacts} from './discovery';
 import { createHash } from 'node:crypto';
@@ -17,6 +19,11 @@ export type Asset = {
   credit?: Credit;
   facts?:MeshFacts;
   runtime?:string[];
+  review?:ReviewHint;
+  wave?:WaveFormat;
+  referenceVersions?:Record<string,string>;
+  indirect?:string[];
+  shaders?:string[];
   lodHints?:{path:string;bias:number;shared:boolean}[];
   uses: string[];
   aliases: string[];
@@ -30,7 +37,7 @@ const sourceTypes = new Set(['.gd', '.tscn', '.tres']);
 const soundTypes = new Set(['.wav', '.ogg', '.mp3']);
 type Entry = { path: string; ext: string; stat: Stats };
 type Analysis = { help:boolean;raw:boolean; bias?:number;shared?:boolean;procedural: boolean; refs: string[]; hints:string[] };
-type Cached = { stamp: string; hash?: string; analysis?: Analysis; facts?:MeshFacts };
+type Cached = { stamp: string; hash?: string; wave?:WaveFormat; analysis?: Analysis; facts?:MeshFacts };
 // Store digests and extracted references, never project source or binary contents.
 const cache = new Map<string, Cached>();
 
@@ -138,7 +145,7 @@ function analyze(source: string, path: string): Analysis {
     if (token[0] === '#' || token[0] === ';') return '';
     const value = token.slice(1, -1);
     if(/^[a-zA-Z0-9_-]{4,90}$/.test(value)) hints.add(value);
-    if (/\.(?:glb|wav|ogg|mp3|tscn|tres|gd)$/i.test(value)) {
+    if (/\.(?:glb|wav|ogg|mp3|tscn|tres|gd|gdshader)$/i.test(value)) {
       if (value.startsWith('res://')) refs.add(normalize(value.slice(6)));
       else if (!value.includes(':') && !value.startsWith('/') &&
                /(?:\b(?:preload|load)\s*\(|\bpath\s*=)\s*$/.test(source.slice(Math.max(0, offset - 50), offset))) {
@@ -147,6 +154,9 @@ function analyze(source: string, path: string): Analysis {
     }
     return ' ';
   });
+  if(path.endsWith('.gd')){
+    for(const match of code.matchAll(/\bstreams\s*\.\s*([a-zA-Z_]\w{1,89})\b/g))hints.add(match[1]);
+  }
   const procedural = /\b(?:SurfaceTool|MeshDataTool|(?:Array|Immediate|Box|Cylinder|Sphere|Capsule|Prism|Plane|Quad|Torus|RibbonTrail|TubeTrail|Text)Mesh|CSG\w+3D)\s*\.\s*new\s*\(/.test(code)
     || /\.\s*(?:add_surface_from_arrays|surface_add_vertex|add_vertex)\s*\(/.test(code);
   const bias=Number(code.match(/\.lod_bias\s*=\s*(\d+(?:\.\d*)?)\s*$/m)?.[1]);
@@ -162,6 +172,11 @@ async function detail(root: string, entry: Entry, hash:boolean) {
   const result: Cached | undefined = await inspect(file, entry.stat, async fd => {
     if (sourceTypes.has(entry.ext)) {
       return { stamp: key, analysis: analyze(await fd.readFile('utf8'), entry.path) };
+    }
+    if(entry.ext==='.wav'){
+      const head=Buffer.alloc(Math.min(entry.stat.size,4096));
+      const n=(await fd.read(head,0,head.length,0)).bytesRead;
+      return {stamp:key,wave:waveFormat(head.subarray(0,n))};
     }
     const facts=await meshFacts(fd,entry.stat.size);
     if(!hash)return {stamp:key,facts};
@@ -200,13 +215,33 @@ export async function scan(root: string,creations=false) {
       if (!(error instanceof SyntaxError) && !transient(error)) throw error;
     }
   }
+  // Optional review indexes are metadata only, never assets or paths to serve.
+  const optional=async <T>(path:string,parse:(text:string)=>T)=>{
+    try{
+      const entry=await knownFile(root,path,extname(path),maxSource);
+      if(entry?.stat.nlink===1)return await inspect(join(root,path),entry.stat,async fd=>parse(await fd.readFile('utf8')));
+    }catch(error){
+      if(!(error instanceof SyntaxError)&&!transient(error))throw error;
+    }
+  };
+  const labels=await optional('previews/model-review/catalog.csv',modelReview);
+  const shortlist=await optional('tools/sound_review/freesound.json',soundShortlist);
+  const versions=new Map(files.map(f=>[f.path,assetVersion(f.stat)]));
+  const cueContext=new Map<string,string>();
   const bySize = new Map<number, number>();
   for (const f of files) {
     if (f.ext === '.glb') bySize.set(f.stat.size, (bySize.get(f.stat.size) ?? 0) + 1);
   }
   const details = new Map<string, Cached>();
   await each(files, async file => {
-    if (sourceTypes.has(file.ext) || file.ext === '.glb') {
+    if(file.ext==='.wav'||file.ext==='.glb'){
+      const path=file.path+'.import';
+      try{
+        const entry=await knownFile(root,path,'.import',maxSource);
+        if(entry)versions.set(path,assetVersion(entry.stat));
+      }catch(error){if(!transient(error))throw error;}
+    }
+    if (sourceTypes.has(file.ext) || file.ext === '.glb'||file.ext==='.wav') {
       const data = await detail(root,file,file.ext==='.glb'&&(creations||bySize.get(file.stat.size)!>1));
       if (data) details.set(file.path, data);
     }
@@ -230,9 +265,14 @@ export async function scan(root: string,creations=false) {
         if(!entry)continue;
         const text=await inspect(join(root,path),entry.stat,fd=>fd.readFile('utf8'));
         const sheet=text&&JSON.parse(text);
+        versions.set(path,assetVersion(entry.stat));
         if(Array.isArray(sheet?.cues))for(const row of sheet.cues){
           for(const name of [row?.file,...(Array.isArray(row?.files)?row.files:[])]){
-            if(typeof name==='string' && /^[^/\\]+\.(wav|ogg|mp3)$/i.test(name))record(path,[join(folder,name)]);
+            if(typeof name==='string' && /^[^/\\]+\.(wav|ogg|mp3)$/i.test(name)){
+              const asset=join(folder,name);
+              record(path,[asset]);
+              if(typeof row.when==='string')cueContext.set(asset,row.when.slice(0,160));
+            }
           }
         }
       }catch(error){if(!(error instanceof SyntaxError)&&!transient(error))throw error;}
@@ -265,6 +305,19 @@ export async function scan(root: string,creations=false) {
     const name = basename(path, extname(path)).replace(/[-_]+/g, ' ').replace(/\b[a-z]/g, c => c.toUpperCase());
     const kind = ext === '.glb' ? 'model' : ext === '.gd' ? 'procedural' : soundTypes.has(ext) ? 'sound' : 'scene';
     const runtime=runtimeMatches(path,hints);
+    const direct=[...new Set(members.flatMap(item=>[...(uses.get(item.path)??[])]))].sort();
+    const scripts=[...new Set([...direct,...runtime])].filter(p=>p.endsWith('.gd'));
+    const indirect=kind==='model'? [...new Set(scripts.flatMap(p=>[...(uses.get(p)??[])]))]
+      .filter(p=>p.endsWith('.gd')&&!scripts.includes(p)).sort().slice(0,16):[];
+    const shaders=kind==='model'?[...new Set(scripts.flatMap(p=>details.get(p)?.analysis?.refs??[]))]
+      .filter(p=>p.endsWith('.gdshader')&&versions.has(p)).sort().slice(0,16):[];
+    const references=[...direct,...runtime,...indirect,...shaders,path+'.import'];
+    const referenceVersions=Object.fromEntries(references.filter(p=>versions.has(p)).map(p=>[p,versions.get(p)!]));
+    const review=kind==='model'?members.map(m=>labels?.get(m.path)).find(Boolean):kind==='sound'?{
+      context:cueContext.get(path),
+      reason:!credits.get(path)?.manifest.startsWith('tools/sound_review/')&&
+        path.startsWith('public/audio/')&&shortlist?.has(basename(path,ext).replace(/^fit-/,''))?'Shortlist without a recorded fit':undefined
+    }:undefined;
     const lodHints=kind==='model'?[...new Set([...runtime,...(uses.get(path)??[])])].flatMap(file=>{
       const a=details.get(file)?.analysis;
       return a?.bias?[{path:file,bias:a.bias,shared:!!a.shared}]:[];
@@ -287,7 +340,11 @@ export async function scan(root: string,creations=false) {
       path, kind, name, bytes: stat.size, mtime: stat.mtimeMs,
       ...(credits.has(path) ? {credit:credits.get(path)} : {}),
       aliases: members.slice(1).map(item => item.path),
-      uses: [...new Set(members.flatMap(item => [...(uses.get(item.path) ?? [])]))].sort(),
+      uses:direct,
+      ...(review&&(review.label||review.reason||review.context)?{review}:{}),
+      ...(details.get(path)?.wave?{wave:details.get(path)!.wave}:{}),
+      ...(indirect.length?{indirect}:{}),...(shaders.length?{shaders}:{}),
+      ...(Object.keys(referenceVersions).length?{referenceVersions}:{}),
     });
   }
   // Files may vanish during an ordinary save, but losing the mount itself

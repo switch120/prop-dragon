@@ -2,6 +2,10 @@ export interface Asset {
   creation?:import('./revisions').CreationRef;
   id:string;name:string;path:string;kind:'model'|'sound'|'scene'|'procedural';
   bytes:number;mtime:number;version?:string;uses:string[];aliases:string[];runtime?:string[];
+  review?:import('../api/review-metadata').ReviewHint;
+  referenceVersions?:Record<string,string>;
+  wave?:import('../api/wav').WaveFormat;
+  indirect?:string[];shaders?:string[];
   facts?:{triangles:number;instances:number;textures:number;clips:string[];bones:number};
   tags?:string[];
 }

@@ -1,0 +1,87 @@
+@let p=preview();
+@let item=row();
+<div class="lineup heading">
+  <h2>{{item.name}}</h2>
+  @if(item.use){<small>{{item.use}}</small>}
+  <span>{{p.decision==='pending'?'Pending review':p.decision}}</span>
+</div>
+<small class="path">{{item.path}}</small>
+<div class="change"><b>Proposed change</b> {{p.info.summary}}</div>
+
+@if(p.info.profile;as profile){
+  <div class="sides">
+    <div>
+      <strong>A · Original</strong>
+      <small>{{profile.air}}× from release · Y {{profile.y}} m</small>
+    </div>
+    <div>
+      <strong>B · AI copy</strong>
+      <small>Centered pivot · {{profile.held}}× → {{profile.air}}×</small>
+    </div>
+  </div>
+  <div class="duet">
+    <canvas #canvas aria-label="Original and proposed release with synchronized camera and spin"></canvas>
+    @if(ready()&&viewer;as v){
+      <div class="readout" aria-hidden="true"><b>{{profile.air.toFixed(3)}}× · {{v.drift}} mm off center</b><b>{{scale().toFixed(3)}}× · Centered</b></div>
+    }
+  </div>
+  <div class="lineup transport">
+    <button [disabled]="!ready()" (click)="toggle()"><gam-icon [name]="playing()?'pause':'play'"/>{{playing()?'Pause':'Play ¼×'}}</button>
+    <input aria-label="Time after release in milliseconds" type="range" min="0" [max]="end" [value]="ms()" (input)="scrub(+$any($event.target).value)">
+    <output>{{ms()}} ms</output>
+    <button [disabled]="!ready()" (click)="scrub(0)">Release</button>
+    <button [disabled]="!ready()" (click)="scrub(viewer!.duration)">End of blend</button>
+    <button [disabled]="!ready()" title="Reset view" aria-label="Reset view" (click)="viewer?.reset()"><gam-icon name="rotate-ccw"/></button>
+  </div>
+  <small>Drag to orbit · Scroll to zoom · Both sides show simulated flight. Only the copy adds a Release clip. The mesh, materials and rest pose are unchanged.</small>
+  <small>Check hand contact, shaders, collisions and landing in the game.</small>
+}@else if(waves();as wave){
+  <div class="lineup sound-head">
+    <b>Sound comparison</b>
+    <small>{{(wave.duration*1000).toFixed(0)}} ms · Same time and level scales</small>
+    <button (click)="listen(0,true)"><gam-icon [name]="pair()?'pause':'play'"/>{{pair()?'Stop pair':'Play A then B'}}</button>
+  </div>
+  <div class="tracks">
+    @for(lane of wave.lanes;track lane.label;let i=$index){
+      <div class="lane" [class.active]="sound()===i">
+        <div class="lineup">
+          <strong>{{lane.label}} · {{lane.title}}</strong>
+          <small>Peak {{lane.peak}} at {{lane.peakMs}} ms · RMS {{lane.rms}}</small>
+        </div>
+        <div class="track">
+          <button (click)="listen(i)"><gam-icon [name]="sound()===i?'pause':'play'"/>{{sound()===i?'Stop':'Play'}} {{lane.label}}</button>
+          <div class="trace">
+            <svg viewBox="-1 0 642 1000" preserveAspectRatio="none" role="img" [attr.aria-label]="lane.title+' waveform'">
+              <path [attr.d]="lane.path" stroke="currentColor" stroke-width="1.05" fill="none"/>
+            </svg>
+            @if(sound()===i){<i [style.left.%]="cursor()*100"></i>}
+          </div>
+        </div>
+      </div>
+    }
+    <div class="ticks" aria-hidden="true">
+      @for(tick of [0,1,2,3,4];track tick){<div>{{(wave.duration*tick*250).toFixed(0)}} ms</div>}
+    </div>
+  </div>
+  <small>Isolated playback · A is the saved game cue. B is a separate variant. No game triggers have been reassigned.</small>
+  @if(item.capture.candidate;as candidate){
+    <small>{{p.info.digest===candidate.sha256?'Matches the queued B file exactly':'Different from the queued B file'}} · {{candidate.title}}</small>
+  }
+}
+@if(failure()){<p role="alert">Couldn’t preview both files. Return to the queue to retry.</p>}
+@else if(!ready()){<p role="status">Checking both copies…</p>}
+<div class="brief">
+  <b>Review note</b>
+  <p>{{item.note}}</p>
+  @if(item.capture.modelPath){<small>Linked model · {{item.capture.modelPath}}</small>}
+  @if(item.capture.backing){<small>Backing cue · {{item.capture.backing}} · Excluded from this playback</small>}
+  <details><summary>File fingerprints · SHA-256</summary><small>A · {{p.info.source}}</small><small>B · {{p.info.digest}}</small></details>
+</div>
+<div class="lineup decision">
+  <button (click)="back.emit()"><gam-icon name="chevron-left"/>Back to queue</button>
+  <small>Approval saves this decision locally. Game files stay unchanged.</small>
+  @if(p.decision==='pending'){
+    <button (click)="decide.emit('rejected')" [disabled]="busy()||!ready()||blocked()">Reject</button>
+    <button class="primary" (click)="decide.emit('approved')" [disabled]="busy()||!ready()||blocked()"><gam-icon name="check"/>Approve copy</button>
+  }@else{<button (click)="decide.emit('pending')" [disabled]="busy()||blocked()">Undo decision</button>}
+</div>

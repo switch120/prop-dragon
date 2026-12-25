@@ -5,7 +5,7 @@ import {model,sprite,dispose} from './foundation-art';
 
 // The live preview interprets the same bounded scene plan as the Godot exporter.
 // It never evaluates source files, including scripts in an attached project.
-export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>void,muted:()=>boolean){
+export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>void,muted:()=>boolean,customPilot?:T.Group){
   const flat=r.mode==='platform',sim=r.mode==='sim',shoot=r.mode==='shooter',over=sim||r.mode==='rpg';
   const {pads,decor}=layout(r),names=catalog(r).map(x=>x.model);
   const [,sky,land]=palettes[r.theme];
@@ -54,7 +54,7 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
     scene.add(scenery(r));
     ground.receiveShadow=true;ground.position.y=-.25;scene.add(ground);
     const add=(i:number,x:number,z:number,s=1)=>{
-      const m=model(r,names[i]);m.traverse(o=>o.castShadow=true);m.position.set(x,0,z);m.scale.setScalar(s);scene.add(m);return m;
+      const m=i===0&&customPilot?customPilot:model(r,names[i]);m.traverse(o=>o.castShadow=true);m.position.set(x,0,z);m.scale.setScalar(s);scene.add(m);return m;
     };
     for(const [x,z,s] of decor)add(1,x,z,s);
     for(const [x,z] of pads){
@@ -153,6 +153,7 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
   return ()=>{cancelAnimationFrame(frame);events.abort();
     sounds.forEach(clip=>{clip.pause();URL.revokeObjectURL(clip.src);});
     if(scene.background instanceof T.Texture)scene.background.dispose();
+    if(customPilot)scene.remove(customPilot);
     scene.traverse(o=>{if(o instanceof T.Mesh)o.material.map?.dispose();});
     dispose(scene);scene.traverse(o=>{if(o instanceof T.DirectionalLight)o.dispose();});renderer?.dispose();renderer?.forceContextLoss();};
 }

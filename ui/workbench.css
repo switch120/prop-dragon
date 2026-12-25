@@ -23,7 +23,7 @@ button.primary:hover:enabled{color:#25160c;background:#ffc69e}
 strong{font-size:16px;color:var(--ink)}
 .name span,.hint,.file{font-size:12px;font-weight:450}
 b,.quiet,code{color:var(--copper)}
-.hint{margin-top:24px}
+.hint{position:static;margin-top:24px}
 .empty{text-align:center;padding:34px 0}
 fieldset{margin:0;padding:0;border:0;min-width:0}
 .avatars{gap:8px;margin-top:14px;flex-wrap:wrap}
@@ -50,3 +50,10 @@ details input{margin:10px 0}
 .danger{margin-top:24px;border-top:1px solid var(--line);padding-top:12px}
 .danger strong,.danger>button{color:#ffa89a}
 .danger button.erase{background:#aa3a32;color:white}
+
+
+.workspace-page .body{width:100%;max-width:1180px;align-self:center}
+.creation-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px}
+.creation-grid>div{padding:12px;border:1px solid var(--line);background:var(--base);border-radius:12px}
+.creation-grid .first{grid-column:1/-1;display:grid;justify-items:center;gap:14px;text-align:center;padding:clamp(32px,12vh,150px) 18px}
+.first>gam-icon{color:var(--copper)}

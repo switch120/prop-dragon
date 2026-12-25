@@ -1,7 +1,9 @@
 import {zipSync} from 'three/examples/jsm/libs/fflate.module.js';
-import {catalog,layout,modes,palettes,valid,type Recipe} from './foundation';
+import {catalog,keys,layout,modes,palettes,valid,type Recipe} from './foundation';
 import {effects,terrain,png,backdrop} from './foundation-world';
 import {parts,landscape} from './foundation-art';
+
+import {cues,cuePath,cueId,fingerprint,type PrivateModel} from './reuse';
 
 export const stable='4.8';
 const color=(hex:string)=>'Color('+hex.slice(1).match(/../g)!.map(c=>parseInt(c,16)/255).join(', ')+', 1)';
@@ -186,28 +188,40 @@ func _physics_process(delta: float) -> void:
     $Overlay/Status.text = "%d / %d   " % [score, TOTAL] + ${shooter?'("%ds   " % ceili(remaining)) + ':''}HINT + "   R to reset"
 `;
 }
-export async function generate(r:Recipe,name:string){
+export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
   if(!valid(r))throw Error('Unsupported foundation version.');
-  const files=await parts(r);
+  const files=await parts(r,pilot);
+  const slots=catalog(r).map(slot=>pilot&&slot.role==='pilot'?{
+    ...slot,model:pilot.spec.title,id:'private-'+pilot.sourceHash,fitted:true,fit:'Up to 1.8 m · base pivot'
+  }:slot);
+  const stock=new Map(slots.map(s=>[s.path,s.id]));
   if(r.mode==='platform')files['textures/horizon.svg']=text(backdrop(r));
   else{
     files['textures/terrain.png']=png(terrain(r));
     files['assets/landscape.glb']=await landscape(r);
   }
-  for(const [key,bytes] of Object.entries(effects))files['sounds/'+key+'.wav']=bytes;
+  for(const cue of keys(cues)){
+    files[cuePath(cue)]=effects[cue].slice();
+    stock.set(cuePath(cue),cueId(cue));
+  }
   const assets=await Promise.all(Object.entries(files).map(async([path,data])=>{
-    const hash=await crypto.subtle.digest('SHA-256',new Uint8Array(data));
-    const sha256=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
-    return {path,sha256,bytes:data.length};
+    const id=stock.get(path);
+    const source=pilot&&path==='assets/pilot.glb'?
+      {origin:'private-render',sourceHash:pilot.sourceHash,transform:'pilot-v1',visibility:'private'}:
+      id?{origin:'prop-dragon',id}:{origin:'local-scenery'};
+    return {path,sha256:await fingerprint(data),bytes:data.length,source};
   }));
   files['project.godot']=text(settings(r,name));
   files['Main.tscn']=text(scene(r));
   files['controller.gd']=text(controller(r));
-  files['foundation.json']=text(JSON.stringify({godot:stable,recipe:r,slots:catalog(r),assets},null,2));
+  files['foundation.json']=text(JSON.stringify({godot:stable,format:'pd-foundation/1',recipe:r,slots,assets},null,2));
+  files['CREDITS.txt']=text(['Prop Dragon · Foundation assets',...assets.map(a=>a.path+' · '+
+    (a.source.origin==='private-render'?'Private Copper render · fitted copy · no sharing rights granted':
+      'Prop Dragon · '+(a.source.id??'Local scenery')))].join('\n'));
   files['README.txt']=text('Open project.godot in Godot '+stable+'. Press F5 to play. '+modes[r.mode][1]+
     ' R to restart.\nReplace files under assets/ with the same format, size and pivot listed in foundation.json. Keep the node names. Changes made here stay local to this copy. No add-ons required.');
   return files;
 }
-export async function archive(r:Recipe,name:string){
-  return zipSync(await generate(r,name),{level:6});
+export async function archive(r:Recipe,name:string,pilot?:PrivateModel){
+  return zipSync(await generate(r,name,pilot),{level:6});
 }

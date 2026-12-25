@@ -1,8 +1,14 @@
 # When a generated asset can be reused
 
+The [wildlife pilot and explicit member listings](community.md) have separate permissions. This proposal covers future automatic reuse only.
+
 **Proposed US pilot policy for counsel review.** Standard hosted generation defaults to unlisted member reuse once the member accepts a standing contributor agreement. Offer a private route at the same decision point. Until a member chooses, keep everything private. Keep **List in Community** off until the member publishes a specific version.
 
-This design covers a future hosted generator. Today’s [Community drafts and local ZIPs](community.md) do not grant reuse rights. The desktop’s expression of interest, export approval, sign-in and marketing choices cannot stand in for a grant. Existing work stays private. The [FTC warns against quietly expanding past data permissions](https://www.ftc.gov/policy/advocacy-research/tech-at-ftc/2024/02/ai-other-companies-quietly-changing-your-terms-service-could-be-unfair-or-deceptive).
+This policy covers future automatic cross-member delivery of hosted generations. The [member pilot](community.md) handles explicit contributions separately. The current Copper generator keeps results in the member's own workspace. Successful new images, sculptures and quick designs receive a private `pd-render/1` source receipt in the same write as the result. It fingerprints the decoded JPEG or the serialized editable design. Project, job, creation time and parent versions remain on the existing records. Reviews and failed jobs do not receive render receipts. No new copy, consent, contributor grant or listing is created.
+
+**Source and export are different versions.** My renders checks the source fingerprint where available. Older results can be opened privately with an in-memory hash. No backfill runs. A GLB is produced on the device. Its exact bytes have a separate digest in a review ZIP or foundation export. A local contribution ZIP records the source hash and the need for review. Never submit a source receipt as a reuse decision. Copper meshes derive from images and briefs can contain project context. The current pipeline supplies no evidence of a cleared independent hosted original.
+
+Today’s [Community drafts and local ZIPs](community.md) do not grant reuse rights. The desktop’s expression of interest, export approval, sign-in and marketing choices cannot stand in for a grant. Existing work stays private. The [FTC warns against quietly expanding past data permissions](https://www.ftc.gov/policy/advocacy-research/tech-at-ftc/2024/02/ai-other-companies-quietly-changing-your-terms-service-could-be-unfair-or-deceptive).
 
 ## What the member sees
 

@@ -1,8 +1,9 @@
+import {ReuseMatch} from './reuse-match';
 import {Component,afterNextRender,ElementRef,input,output,signal,viewChild} from '@angular/core';
 import {cloudFile} from './revisions';
 import {account,refreshAccount,starter,updatesOnly} from './pilot';
 
-@Component({selector:'pd-starter',templateUrl:'./cloud-starter.html',styleUrl:'./cloud-starter.css',
+@Component({selector:'pd-starter',imports:[ReuseMatch],templateUrl:'./cloud-starter.html',styleUrl:'./cloud-starter.css',
   host:{'(window:focus)':'refresh()'}})
 export class CloudStarter {
   logo=input.required<string>();

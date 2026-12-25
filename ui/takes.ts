@@ -136,7 +136,8 @@ export function synthesize(preset: Preset, seed: number, pitch: number, seconds:
 }
 
 /** RIFF PCM, one 16-bit little-endian sample per frame. */
-export function waveFile(pcm: Float32Array): ArrayBuffer {
+export function waveFile(pcm: Float32Array, rate=takeRate): ArrayBuffer {
+  if(!Number.isInteger(rate)||rate<8000||rate>96000)throw Error('Unsupported WAV sample rate.');
   const buffer = new ArrayBuffer(44 + pcm.length*2);
   const view = new DataView(buffer);
   const text = (offset:number, s:string) => {
@@ -145,7 +146,7 @@ export function waveFile(pcm: Float32Array): ArrayBuffer {
   const u16 = (offset:number,v:number)=>view.setUint16(offset,v,true);
   const u32 = (offset:number,v:number)=>view.setUint32(offset,v,true);
   text(0,'RIFF');u32(4,buffer.byteLength-8);text(8,'WAVEfmt ');
-  u32(16,16);u16(20,1);u16(22,1);u32(24,takeRate);u32(28,takeRate*2);
+  u32(16,16);u16(20,1);u16(22,1);u32(24,rate);u32(28,rate*2);
   u16(32,2);u16(34,16);text(36,'data');u32(40,pcm.length*2);
   for(let i=0;i<pcm.length;i++){
     const value=clamp(pcm[i],-1,1);

@@ -1,3 +1,6 @@
+import {WorkspaceFrame} from './frame';
+import {FeedbackPanel} from './feedback-panel';
+import {displayName,matches,reviewKey,reason} from './feedback';
 import {CreationSync} from './model-sync';
 import {cloudFile} from './revisions';
 import {FoundationPanel} from './foundation-panel';
@@ -56,8 +59,9 @@ type Space='Models'|'Environments'|'Studio'|'Community'|'Project checks';
 type Layout='preview'|'split'|'chat';
 type Tool='animation'|'rig'|'sound';
 
-@Component({selector:'gam-root',imports:[FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel],templateUrl:'./app.html'})
+@Component({selector:'gam-root',imports:[FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel],templateUrl:'./app.html'})
 class Workspace implements OnDestroy {
+  frame=inject(WorkspaceFrame);
   preview=inject(ListPlayer);
   @ViewChild('player') player?:ElementRef<HTMLAudioElement>;
   desktop=inject(Desktop);
@@ -65,6 +69,41 @@ class Workspace implements OnDestroy {
   download=workshop?.download;
   pilot=new Pilot(this.desktop);
   webMember=account;
+  @ViewChild(Studio) soundPanel?:Studio;
+  @ViewChild(FeedbackPanel) feedbackPanel?:FeedbackPanel;
+  feedbackOwner=computed(()=>account()?.memberId||this.desktop.member()?.id||'local');
+  feedbackScope=computed(()=>reviewKey(this.feedbackOwner(),this.project()));
+  displayName=displayName;
+  reviewReason=reason;
+  reviewOnly=signal(false);
+  captureFeedback(panel:FeedbackPanel,a:Asset){
+    const clip=this.info()?.clips?.[this.clip()];
+    const viewer=this.viewer();
+    let thumbnail='';
+    if(a.kind==='model'&&viewer&&(this.portable()||clip)){
+      try{thumbnail=viewer.capture(320);}catch{/* Fall back to the catalog preview. */}
+    }
+    panel.open(a,clip?{clip,seconds:+this.elapsed().toFixed(3)}:{},thumbnail);
+  }
+  stopForFeedback(){
+    this.soundPanel?.stop();
+    this.player?.nativeElement?.pause();
+    this.preview.transport.stop();
+  }
+  feedbackLink=signal('');
+  fromFeedback=computed(()=>!!this.feedbackLink()&&this.feedbackLink()===this.feedbackScope()&& !this.frame.page());
+  returnToFeedback(){
+    this.feedbackLink.set('');
+    this.feedbackPanel?.resume();
+  }
+  visitFeedback(a:Asset){
+    this.feedbackLink.set(this.feedbackScope());
+    if(a.kind==='sound'&&this.studio()&&this.soundPanel){this.soundPanel.focusCue(a.id);return;}
+    this.reviewOnly.set(false);
+    this.inspect(a);
+    if(a.kind==='sound')this.openTool('sound');
+  }
+
   tree=new ProjectTree(browserScope());
   organizer=new GameOrganizer();
   briefs=signal<ProjectBrief[]>([]);
@@ -144,6 +183,7 @@ class Workspace implements OnDestroy {
       for(const item of Object.keys(localStorage))if(item.startsWith(prefix))localStorage.removeItem(item);
     }
     this.gameRoots.update(map=>new Map([...map].filter(([id])=>!ids.includes(id))));
+    for(const id of ids)localStorage.removeItem(reviewKey(this.feedbackOwner(),id));
     const owner=account()?.memberId||this.desktop.member()?.id||'local';
     void Promise.all([purgeKits(owner,keys,rev),this.library.removeProjects(browserScope()||(this.desktop.hasAccount?owner:'local'),ids)])
       .catch(()=>this.importError.set('The project was removed. Local cache cleanup could not finish.'));
@@ -545,6 +585,7 @@ class Workspace implements OnDestroy {
   });
   group=computed(()=>this.groups().find(g=>g.folders.includes(this.project())||'cloud-'+g.id===this.project()||
     g.drives?.some(d=>d.id===this.project())));
+  linkedFolders=computed(()=>this.projects().filter(p=>!['creations','workshop'].includes(p.id)));
   mounts=computed(()=>this.projects().filter(m=>this.group()?.folders.includes(m.id)));
   portable=computed(()=>this.desktop.browser||this.project().startsWith('cloud-')||this.project().startsWith('drive-'));
   cloudOpen=signal(this.desktop.browser);
@@ -579,6 +620,13 @@ class Workspace implements OnDestroy {
     const mount=this.mountsFor(group.folders);
     this.localOpen.set(!this.desktop.browser);this.cloudOpen.set(this.desktop.browser||!mount);
     this.switchProject(mount??'cloud-'+id);
+    const page=this.frame.page();
+    afterNextRender(()=>{
+      if(page!==this.frame.page())return;
+      if(page==='Concepts')this.bench?.startReference();
+      if(page==='Feedback')this.feedbackPanel?.open();
+      if(page==='Project')this.bench?.show('Project settings');
+    },{injector:this.injector});
     const row=this.foundation();
     if(row&&!mount)void this.loadFoundation(row);
   }
@@ -658,7 +706,7 @@ class Workspace implements OnDestroy {
       updated:new Date().toISOString(),version:'',renderer:'On device',failed:false,assets};
     this.doc.set(doc);this.loadMap();
     const asset=chosen??this.preferred();
-    if(this.environments()&&!chosen){if(asset)this.select(asset);return;}
+    if((this.environments()||this.frame.page())&&!chosen){if(asset&&!this.separate())this.select(asset);return;}
     if(asset)this.inspect(asset);
     else this.openSpace('Models');
   }
@@ -743,6 +791,8 @@ class Workspace implements OnDestroy {
     this.openSpace('Studio');
   }
   navigate(name:Space){
+    this.feedbackLink.set('');
+    this.frame.leave();
     if(name===this.space())return;
     this.studioModel.set('');this.studioStart.set('');this.contribution.set('');
     this.openSpace(name);
@@ -917,6 +967,7 @@ class Workspace implements OnDestroy {
     this.changeLayout(this.layout()==='chat'||!this.selected()?'chat':'split');
   }
   openSpace(name:Space,chosen?:Asset){
+    this.frame.leave();
     if(this.space()===name&&!chosen)return;
     this.preview.transport.clear();this.brief.set('');
     if(this.environments()||name==='Environments'){
@@ -984,7 +1035,8 @@ class Workspace implements OnDestroy {
   visible=computed(()=> {
     if(this.separate())return [];
     const q=this.query().trim().toLowerCase(),kind=this.filter();
-    return this.collection().filter(a=>this.typeMatch(a,kind)&&this.tagSet().every(t=>a.tags?.includes(t))&&(!q||[a.name,a.path,...a.aliases,...a.uses,...a.tags??[],...a.facts?.clips??[]].some(v=>v.toLowerCase().includes(q))));
+    return this.collection().filter(a=>this.typeMatch(a,kind)&&this.tagSet().every(t=>a.tags?.includes(t))
+      &&(!this.reviewOnly()||!!reason(a))&&matches(a,q));
   });
   selected=computed(()=> this.assets().find(a=>a.id===this.key()));
   demo=computed(()=>this.project()==='workshop');
@@ -1069,6 +1121,9 @@ class Workspace implements OnDestroy {
     if(e.key==='Escape'&&this.alerts()){this.alerts.set(false);return;}
     if(e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLSelectElement)return;
     if(e.key==='Escape'&&this.preview.state()){this.preview.transport.stop();return;}
+    if(e.key==='Escape'&&!e.defaultPrevented&&!e.repeat&&this.fromFeedback()&&!this.flight()&&!this.full()&&!(e.target instanceof HTMLInputElement)){
+      e.preventDefault();this.returnToFeedback();return;
+    }
     if(this.separate())return;
     if(e.key==='Escape'&&this.flight()){this.fly(false);return;}
     if (e.key==='Escape') {this.full.set(false);return;}
@@ -1113,10 +1168,11 @@ class Workspace implements OnDestroy {
     finally {this.running=false;if(this.epoch!==epoch)void this.sync();}
   }
   switchProject(id:string,refresh=false,chosen?:Asset){
+    this.feedbackLink.set('');
     if(this.desktop.browser&&id==='workshop')id='cloud-browser';
     if(id===this.project()&&!refresh)return;
     this.importError.set('');
-    this.pendingNotice=undefined;this.mode.set('Modeling');this.pendingTake.set(null);
+    this.reviewOnly.set(false);this.pendingNotice=undefined;this.mode.set('Modeling');this.pendingTake.set(null);
     this.studioStart.set('');this.studioModel.set('');this.contribution.set('');
     if(!this.projectChat())this.layout.set('preview');
     this.preview.transport.clear();this.epoch++;

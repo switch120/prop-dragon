@@ -1,3 +1,4 @@
+import {formatName,type WaveFormat} from '../api/wav';
 import {Component,computed,ElementRef,OnDestroy,input,output,signal,viewChild} from '@angular/core';
 import {DecimalPipe} from '@angular/common';
 import {Icon} from './icon';
@@ -18,6 +19,13 @@ const title=(s:string)=>s.trim().slice(0,80)||'Untitled take';
 export class AddSound implements OnDestroy {
   private sheet=viewChild.required<ElementRef<HTMLDialogElement>>('sheet');
   context=input(false);
+  target=input<WaveFormat>();
+  formatName=formatName;
+  compatible=computed(()=>{
+    const f=this.target();
+    return !!f&&f.pcm&&f.channels===1&&f.bits===16&&f.rate>=8000&&f.rate<=96000;
+  });
+  outputRate=computed(()=>this.compatible()?this.target()!.rate:takeRate);
   added=output<Sound[]>();
   readonly tabs=['Record','Import','Synthesize'];
   readonly presets=presets;
@@ -303,27 +311,48 @@ export class AddSound implements OnDestroy {
     this.drafts.update(all=>[...variants,...all]);this.selected.set(variants[0].id);
     this.note.set('Two speed variations added. Listen to each take before saving.');
   }
-  private render(d:Draft):Sound {
+  private async render(d:Draft):Promise<Sound> {
     const name=title(d.name);
-    const pcm=editTake(d.pcm,d.edit);
-    const file=new File([waveFile(pcm)],name.replace(/[^\p{L}\p{N} _.-]/gu,'_')+'.wav',{type:'audio/wav'});
+    let pcm=editTake(d.pcm,d.edit);
+    const rate=this.outputRate();
+    if(rate!==takeRate){
+      const context=new OfflineAudioContext(1,Math.max(1,Math.round(pcm.length*rate/takeRate)),rate);
+      const source=context.createBufferSource();
+      source.buffer=context.createBuffer(1,pcm.length,takeRate);
+      source.buffer.getChannelData(0).set(pcm);
+      source.connect(context.destination);source.start();
+      pcm=(await context.startRendering()).getChannelData(0);
+    }
+    const file=new File([waveFile(pcm,rate)],name.replace(/[^\p{L}\p{N} _.-]/gu,'_')+'.wav',{type:'audio/wav'});
     return {key:'take:'+d.id,title:name,category:'Private take',tags:[d.source],file,
-      origin:String(d.provenance['source']),provenance:{...d.provenance,edit:d.edit,rate:takeRate},
-      waveform:envelope(pcm),duration:pcm.length/takeRate};
+      origin:String(d.provenance['source']),provenance:{...d.provenance,edit:d.edit,editRate:takeRate,rate},
+      waveform:envelope(pcm),duration:pcm.length/rate};
   }
-  download(){
+  async download(){
     const d=this.current();
-    if(!d)return;
-    const file=this.render(d).file!;
-    const link=document.createElement('a');
-    link.href=URL.createObjectURL(file);link.download=file.name;link.click();
-    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+    if(!d||this.locked())return;
+    const ticket=++this.ticket;
+    this.busy.set('Preparing WAV…');
+    try{
+      const file=(await this.render(d)).file!;
+      if(ticket!==this.ticket)return;
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(file);link.download=file.name;link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+    }catch{this.warning.set('Could not prepare the WAV.');}
+    finally{if(ticket===this.ticket)this.busy.set('');}
   }
-  send(all=false){
+  async send(all=false){
     const draft=this.current();
     if(!draft||this.locked())return;
-    const sounds=[this.render(draft)];
-    if(all)for(const other of this.drafts())if(other.id!==draft.id)sounds.push(this.render(other));
-    this.close();this.added.emit(sounds);
+    const ticket=++this.ticket;
+    this.busy.set('Preparing takes…');
+    try{
+      const sounds=[await this.render(draft)];
+      if(all)for(const other of this.drafts())if(other.id!==draft.id)sounds.push(await this.render(other));
+      if(ticket!==this.ticket)return;
+      this.close();this.added.emit(sounds);
+    }catch{this.warning.set('Could not prepare the takes.');}
+    finally{if(ticket===this.ticket)this.busy.set('');}
   }
 }

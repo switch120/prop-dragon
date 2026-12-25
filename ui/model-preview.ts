@@ -213,15 +213,15 @@ export function playback(root: THREE.Object3D, clips: THREE.AnimationClip[]) {
 // Render three matched poses without changing the active clip, speed or play state.
 export function poseStrip(viewer: {
   time(): number; seek(index: number,time: number): void; play(index: number,playing: boolean): void;
-  rest(): void; capture(): string;
-}, clip: number, duration: number, posed: boolean, playing: boolean) {
+  rest(): void; capture(maxSize?:number): string;
+}, clip: number, duration: number, posed: boolean, playing: boolean, maxSize=1600) {
   if (!Number.isFinite(duration) || duration <= 0) return [];
   const saved = viewer.time();
   try {
     return [0.25, 0.5, 0.75].map(ratio => {
       const time = ratio * duration;
       viewer.seek(clip, time);
-      const image = viewer.capture();
+      const image = viewer.capture(maxSize);
       if (!image.startsWith('data:image/png')) throw new Error('Could not capture frame');
       return { image, time };
     });

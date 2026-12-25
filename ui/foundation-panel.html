@@ -2,7 +2,7 @@
   <div class="top">
     <gam-icon name="mountain"/><div><small>GODOT 4 · FOUNDATION</small>
     <h2 id="foundation-title">{{record()?.name||'Start a playable project'}}</h2></div>
-    <button style="margin-left:auto" [disabled]="busy()" (click)="library()?library.set(false):libraryView()">{{library()?'Back to preview':'Saved kits'}}</button>
+    @if(!pilot()){<button style="margin-left:auto" [disabled]="busy()" (click)="library()?library.set(false):libraryView()">{{library()?'Back to preview':'Saved kits'}}</button>}@else{<small style="margin-left:auto">Private copy</small>}
     <button class="dismiss" [disabled]="busy()" aria-label="Close foundation" (click)="sheet.close()"><gam-icon name="x"/></button>
   </div>
   @if(library()){
@@ -26,13 +26,17 @@
           @if(r.mode==='shooter'){<b class="aim">+</b>}
         </div>
         <div class="help" id="play-help"><button class="mute" [attr.aria-pressed]="muted()" (click)="muted.set(!muted())"><gam-icon name="audio-lines"/>{{muted()?'Unmute':'Mute'}}</button><strong>Live preview</strong> {{modes[r.mode][1]}} R to reset.</div>
-        <div class="section"><h3>Foundation assets</h3><small>Shared starter catalog</small></div>
+        <div class="section"><h3>Foundation assets</h3><small>{{pilot()?'Private pilot + starters':'Shared starter catalog'}}</small></div>
         @for(slot of slots();track slot.role;let i=$index){
           <div class="slot">
+            @if(i===0&&pilot()){
+              <button [disabled]="busy()" aria-label="Download fitted pilot" (click)="download(i)"><gam-icon name="download"/></button>
+              <div><strong>{{pilot()!.spec.title}}</strong> <span class="fitted">Private</span><p>Pilot · up to 1.8 m · base pivot</p></div>
+            }@else{
             <button [disabled]="busy()" [attr.aria-label]="'Download '+slot.model" (click)="download(i)"><gam-icon name="download"/></button>
             <div><strong>{{slot.model}}</strong> <span [class.fitted]="slot.fitted">{{slot.fitted?'Fitted':'Unfitted'}}</span>
             <p>{{slot.role}} · {{slot.fit}}</p></div>
-            <button [disabled]="busy()" (click)="swap(i)">{{slot.fitted?'Restore':'Fit'}} {{alternate(i)}}</button>
+            <button [disabled]="busy()" (click)="swap(i)">{{slot.fitted?'Restore':'Fit'}} {{alternate(i)}}</button>}
           </div>
         }
         @if(bench().connected()&&record()&&!dirty()&&r.mode!=='platform'){
@@ -54,11 +58,11 @@
         }
       </div>
       <fieldset [disabled]="busy()">
-        @if(!record()){
+        @if(!record()&&!pilot()){
           <label>Project name<input autofocus maxlength="64" placeholder="Name your game" [value]="name()" (input)="name.set($any($event.target).value)"></label>
         }
         <label>Game type<select [value]="r.mode" (change)="changeMode($any($event.target).value)">
-          @for(k of types;track k){<option [value]="k" [selected]="r.mode===k">{{modes[k][0]}}</option>}
+          @for(k of types;track k){@if(!pilot()||(k!=='shooter'&&k!=='platform')){<option [value]="k" [selected]="r.mode===k">{{modes[k][0]}}</option>}}
         </select></label>
         <div class="styles">
           <button [attr.aria-pressed]="!r.pixel" (click)="update({pixel:false})">Modern</button>
@@ -78,6 +82,7 @@
           <label class="slider">Seconds<input type="range" min="15" max="120" [value]="r.seconds" (change)="update({seconds:+$any($event.target).value})"><output>{{r.seconds}}</output></label>
         }
         <div class="section"><span>Layout {{r.seed}}</span><button (click)="update({seed:r.seed%99999+1})"><gam-icon name="refresh-cw"/>Shuffle</button></div>
+        @if(!pilot()){
         <label class="ask">Ask Copper to adjust the foundation
           <textarea maxlength="400" rows="2" [value]="prompt()" (input)="prompt.set($any($event.target).value)" placeholder="Try snow, faster movement and 6 objectives"></textarea>
         </label>
@@ -86,6 +91,7 @@
           @if(bench().connected()){<button [disabled]="prompt().trim().length<3" (click)="ask(true)">Copper AI · 2 Agent</button>}
         </div>
         <p>Try a palette, speed, layout, count, timer or “fit {{alternate(0)}}”. @if(bench().connected()){AI sends your request and settings to OpenAI.}</p>
+        }
         @if(previous();as prev){<button class="undo" (click)="update(prev);previous.set(null)">Undo last change</button>}
       </fieldset>
     </div>
@@ -94,10 +100,14 @@
   @if(note()){<p class="message" role="status">{{note()}}</p>}
   @if(open()&&!library()){
     <div class="footbar">
+      @if(pilot()){
+        <p>Private preview only. Download a playable copy with your fitted model. Nothing is saved to your project or shared.</p>
+        <button class="primary" [disabled]="busy()" (click)="download()">Download Godot ZIP</button>
+      }@else{
       <p>{{bench().connected()?'Private settings sync to Desktop.':'Saved on this device.'}} Downloads are separate copies.
         @if(record()&&dirty()){<br>Changes are unsaved. Closing discards them.}</p>
       @if(record()){<button [disabled]="busy()" (click)="download()"><gam-icon name="download"/>Download Godot ZIP</button>}
-      <button class="primary" [disabled]="busy()||!dirty()||!name().trim()" (click)="save()">{{busy()?'Working…':!record()?'Create foundation':dirty()?'Save changes':'Saved'}}</button>
+      <button class="primary" [disabled]="busy()||!dirty()||!name().trim()" (click)="save()">{{busy()?'Working…':!record()?'Create foundation':dirty()?'Save changes':'Saved'}}</button>}
     </div>
   }
 </dialog>

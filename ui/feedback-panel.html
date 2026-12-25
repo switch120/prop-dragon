@@ -1,0 +1,137 @@
+<dialog #sheet (close)="!sheet.open&&resetView()" [class.wide]="viewing()" aria-labelledby="feedback-title">
+  @if(detail()){
+    <div class="lineup trail">
+      <button class="crumb" (click)="back()" [disabled]="preparing()&&busy()"><gam-icon name="chevron-left"/>Feedback queue</button>
+      <gam-icon name="chevron-right"/>
+      <h2 tabindex="-1" id="feedback-title">{{preparing()?'AI sync':viewing()?'Compare A/B':source()?'Model preview':'Edit feedback'}}</h2>
+      <small>{{title()}} · Pass {{review().pass+1}}</small>
+      <button class="close" (click)="back()" aria-label="Close and return to feedback queue" title="Return to feedback queue (Esc)" [disabled]="preparing()&&busy()"><kbd>Esc</kbd><gam-icon name="x"/></button>
+    </div>
+  }@else{
+    <div class="lineup">
+      <gam-icon name="pen-line"/>
+      <div><small>{{title()}} · Pass {{review().pass+1}}</small>
+        <h2 tabindex="-1" id="feedback-title">{{current()?'Asset feedback':'Feedback queue'}} · {{queued().length}}</h2></div>
+      <button class="close" aria-label="Close feedback" (click)="close()"><gam-icon name="x"/></button>
+    </div>
+    <p class="privacy">Local review · Game files stay read-only.@if(enabled()){ AI sync runs only when you choose Generate copies.}</p>
+  }
+  @if(error()){<p role="alert">{{error()}}</p>}
+  @else if(source();as original){
+    <pd-feedback-model [row]="original.row" [url]="original.url"/>
+  }@else if(viewing();as row){
+    @if(previews()[row.id];as preview){
+      <pd-feedback-compare [preview]="preview" [row]="row" [base]="base()" [busy]="busy()" [blocked]="!!status(row)"
+        (back)="back()" (decide)="decide(row,$event)"/>
+      @if(status(row)){<p role="alert">{{status(row)}}. Review the latest source before deciding.</p>}
+    }
+    @if(notice()){<p role="alert">{{notice()}}</p>}
+  }@else if(preparing()){
+    <h2>AI sync · {{count()}} selected</h2>
+    <p>Send selected notes, use labels and asset types to {{provider()==='propdragon'?'Prop Dragon AI · 2 Agent credits per batch':provider()+' · provider usage applies'}}. Files stay on this device.</p>
+    <small>Choose up to 8 cues or rigid props. Configure local scale and Y offset for thrown models in game units.</small>
+    @if(hasProps()){
+      <div class="pair">
+        <label>Held scale<input type="number" min=".01" max="10" step=".001" [value]="held" (input)="held=$any($event.target).valueAsNumber"></label>
+        <label>Original flight Y<input type="number" step=".001" [value]="offset" (input)="offset=$any($event.target).valueAsNumber"></label>
+      </div>
+    }
+    @for(v of plans();track v.row.id;let i=$index){
+      <article>
+        <div class="lineup">
+          <label class="lineup"><input type="checkbox" [checked]="v.selected" (change)="changePlan(i,{selected:$any($event.target).checked})">{{v.row.name}}</label>
+          @if(v.row.kind==='model'){
+            <label class="lineup">Flight scale<input type="number" min=".01" max="10" step=".001" [value]="v.air" (input)="changePlan(i,{air:$any($event.target).valueAsNumber})"></label>
+          }
+        </div>
+        <details><summary>{{v.row.use||'Review note'}}</summary><p>{{v.row.note}}</p></details>
+      </article>
+    }
+    @if(notice()){<p role="status">{{notice()}}</p>}
+    <div class="lineup">
+      <button (click)="back()" [disabled]="busy()">Cancel</button>
+      <button class="primary" [disabled]="busy()||!count()||count()>8||unavailable()" (click)="sync()">Generate copies</button>
+    </div>
+  }@else if(current();as row){
+    @let a=asset(row);
+    <div class="subject">
+      <b>{{row.name}}</b><small>{{row.path}}</small>
+      @if(a&&reason(a)){<small>{{reason(a)}}</small>}
+      @if(row.format;as f){<small>Preserve {{formatName(f)}}</small>}
+      @if(row.capture.clip){<small>{{row.capture.clip}} · {{row.capture.seconds}} s</small>}
+      @if(row.capture.candidate;as b){
+        <small>Comparing B · {{b.title}} · {{b.matched?'Matched':'Raw'}} @if(b.format){ · {{formatName(b.format)}} } </small>
+      }
+      @if(a?.runtime?.length||a?.uses?.length||a?.indirect?.length||a?.shaders?.length){
+        <details><summary>Where it’s used</summary>
+          @for(p of a?.uses;track p){<small>Direct · {{p}}</small>}
+          @for(p of a?.runtime;track p){<small>Possible runtime match · {{p}}</small>}
+          @for(p of a?.indirect;track p){<small>Caller of matching script · {{p}}</small>}
+          @for(p of a?.shaders;track p){<small>Shader in matching script · {{p}}</small>}
+        </details>
+      }
+    </div>
+    @if(status(row)){<p role="alert">{{status(row)}}. Reopen the current asset to review it again.</p>}
+    <label>Where or when?<input maxlength="200" placeholder="e.g. First-person throw" [value]="row.use" (input)="edit(row,{use:$any($event.target).value})"></label>
+    <label>What should change or stay the same?
+      <textarea autofocus rows="4" maxlength="3000" [value]="row.note" placeholder="Describe the adjustment and how to check it…" (input)="edit(row,{note:$any($event.target).value})"></textarea>
+    </label>
+    <div class="lineup"><button (click)="showQueue()">View queue</button>
+      @if(row.state==='draft'&&row.note&&!notice()){<small>Draft saved</small>}
+      <button class="primary" [disabled]="!row.note.trim()||!!status(row)" (click)="submit(row)">{{row.state==='draft'?'Queue feedback':'Save changes'}}</button>
+    </div>
+  }
+  @if(frame.page()==='Feedback'&&!error()){
+    <div [hidden]="detail()">
+    <div class="lineup tools">
+      <select aria-label="Review pass" [value]="review().pass" (change)="select(+$any($event.target).value)">
+        @for(pass of review().passes;track $index){<option [value]="$index" [selected]="review().pass===$index">Pass {{$index+1}}</option>}
+      </select>
+      <button (click)="select(review().passes.length)">Start empty pass</button>
+      <input #file type="file" accept=".json,application/json" hidden (change)="restore(file)">
+      <button [disabled]="unavailable()" (click)="file.click()" title="Restore notes into a new pass">Restore JSON</button>
+      <button class="primary" title="Export notes and references only" [disabled]="!ready().length" (click)="download()">Export JSON · {{ready().length}}</button>
+    </div>
+    @if(notice()){<p role="status">{{notice()}}</p>}
+    @if(enabled()&&missing().length&&provider()){
+      <div class="subject lineup">
+        @if(provider()==='offline'){<small>Connect an AI provider to generate copies.</small>}
+        @else{<small>{{missing().length}} awaiting generation · PCM16 WAV or static GLB</small>
+          <button class="primary" [disabled]="busy()" (click)="prepare()">AI sync</button>}
+      </div>
+    }
+
+    @if(queued().length>ready().length){<p role="alert">{{queued().length-ready().length}} queued item(s) need a fresh review before export.</p>}
+    <div class="cards">
+    @for(row of rows();track row.id){
+      @let preview=previews()[row.id];
+      <article>
+        <div class="lineup">
+          <gam-icon [name]="row.kind==='sound'?'audio-lines':'box'"/>
+          <b>{{row.name}}</b><small>{{row.use}}</small>
+          <span>{{preview?(preview.decision==='pending'?'Pending review':preview.decision):row.state}}</span>
+        </div>
+        @if(row.state!=='removed'){
+          <pd-feedback-media [row]="row" [project]="project()" [asset]="status(row)?undefined:asset(row)"
+            [thumb]="thumbnail(row)" [original]="original(row)" (inspect)="inspect(row)"/>
+        }
+        <small class="filename" [title]="row.path">{{row.path}}</small>
+        @if(row.note.length>120){
+          <details class="note"><summary><div>{{row.note}}</div><gam-icon name="chevron-down"/></summary></details>
+        }@else{<p>{{row.note}}</p>}
+        @if(preview){<small class="change">{{summary(row,preview)}}</small>}
+        @else if(row.capture.candidate;as b){<small>Queued reference · {{b.title}}</small>}
+        @if(status(row)){<small class="warning">{{status(row)}}</small>}
+        <div class="lineup">
+          @if(asset(row);as a){<button class="open-asset" (click)="go(a,row)">Open asset</button>}
+          @if(row.state!=='removed'){<button (click)="editNote(row)">Edit</button>}
+          <button (click)="remove(row)">{{row.state==='removed'?'Undo removal':'Remove'}}</button>
+          @if(preview){<button class="primary" (click)="compare(row)">Compare A/B</button>}
+        </div>
+      </article>
+    }@empty{<div class="subject"><b>Ready for a new review</b><p>Open a model or select a game cue in Sound Studio, then choose Queue feedback.</p></div>}
+    </div>
+    </div>
+  }
+  @if(current()&&notice()){<p role="alert">{{notice()}}</p>}
+</dialog>

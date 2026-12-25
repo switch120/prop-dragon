@@ -1,3 +1,5 @@
+import type {FeedbackPanel} from './feedback-panel';
+import {formatName} from '../api/wav';
 import {browserScope} from './pilot';
 import {Component,computed,effect,ElementRef,inject,input,linkedSignal,output,signal,untracked,viewChild,OnDestroy} from '@angular/core';
 import {Desktop} from './desktop';
@@ -25,6 +27,51 @@ const blank=():Saved=>({picks:[],disliked:[],queries:[]});
 @Component({selector:'sound-studio',host:{'[class.folded]':'folded()'},imports:[DecimalPipe,Icon,MiniWave,AddSound],templateUrl:'./studio.html',styleUrl:'./studio.css'})
 export class Studio implements OnDestroy {
   project=input.required<string>();
+  queue=input.required<FeedbackPanel>();
+  formatName=formatName;
+  needsFit=signal(false);
+  cueAsset=computed(()=>this.items().find(a=>a.id===this.target()?.cue?.id));
+  private pairs=new Map<string,{sound:Sound;matched:boolean;pitch:number}>();
+  private previous='';
+  private previousPass=-1;
+  retained=computed(()=>{
+    const a=this.cueAsset();
+    if(!a)return;
+    return this.queue().queued().find(r=>r.asset===a.id&&!this.queue().status(r)&&r.capture.candidate)?.capture.candidate;
+  });
+  private async reconnect(){
+    const b=this.retained(),target=this.target();
+    if(!b||!target||this.audition()||this.pending())return;
+    const sound=[...this.personal(),...this.takes(),...this.starters(),...this.sounds()].find(s=>
+      s.title===b.title&&(s.savedHash===b.sha256||s.sha256===b.sha256||s.file?.name===b.title||s.cue));
+    if(!sound)return;
+    const audio=await this.audio(sound).catch(()=>null);
+    if(!audio||audio.digest!==b.sha256||target.key!==this.target()?.key||this.retained()!==b||
+       this.audition()||this.pending()||this.session.signal.aborted)return;
+    this.audition.set({sound,audio});this.matched.set(b.matched);this.semitones.set(b.pitch);
+  }
+  focusCue(id:string){
+    this.needsFit.set(false);this.rights.set('All cues');this.cueText.set('');
+    this.cueId.set(id);
+  }
+  filterCues(value:string){
+    this.cueText.set(value);
+    const list=this.cues();
+    if(value.trim()&&list.length===1)this.cueId.set(list[0].cue!.id);
+  }
+  recordFeedback(){
+    const a=this.cueAsset(),b=this.audition(),bed=this.backing();
+    if(!a||this.original()?.sound.key!==this.target()?.key)return;
+    this.stop();
+    this.queue().open(a,{sourceHash:this.original()?.audio.digest,modelPath:this.model()?.path,
+      trigger:this.context(),backing:bed?.sound.cue?.path,gain:bed?this.mix():undefined,
+      candidate:b?{title:b.sound.title,sha256:b.audio.digest,format:b.audio.format,
+        matched:this.matched(),pitch:this.semitones()}:undefined});
+  }
+  formatWarning=computed(()=>{
+    const a=this.original()?.audio.format,b=this.audition()?.audio.format;
+    return !!a&&!!this.audition()&&(!b||a.rate!==b.rate||a.bits!==b.bits||a.channels!==b.channels||a.pcm!==b.pcm);
+  });
   items=input.required<Asset[]>();
   initial=input('');
   modelId=input('');
@@ -59,9 +106,9 @@ export class Studio implements OnDestroy {
   checks(s:Sound){
     if(s.key.startsWith('workshop:'))return 'Original synthesis';
     if(!s.cue?.credit)return 'No record';
-    if(s.cue.credit.warning)return 'Needs review';
+    if(s.cue.credit.warning)return 'Review rights';
     if(this.original()?.sound.key===s.key && s.cue.credit.expected &&
-       this.original()?.audio.digest!==s.cue.credit.expected)return 'Needs review';
+       this.original()?.audio.digest!==s.cue.credit.expected)return 'Review rights';
     return 'Recorded claims';
   }
   counts=computed(()=>{
@@ -70,6 +117,7 @@ export class Studio implements OnDestroy {
     return Object.entries(counts);
   });
   cues=computed(()=>this.sounds().filter(s=>{
+    if(this.needsFit()&&!s.cue?.review?.reason&&!(s.cue?.runtime?.length&&!s.cue.uses.length))return false;
     if(this.rights()!=='All cues' && this.checks(s)!==this.rights())return false;
     const q=this.cueText().trim().toLowerCase();
     return !q||[s.title,...s.tags].some(text=>text.toLowerCase().includes(q));
@@ -146,9 +194,16 @@ export class Studio implements OnDestroy {
   constructor(){
     if(!this.desktop.browser)void this.load();
     effect(()=>{
-      const target=this.target();
+      this.retained();this.personal();this.takes();this.starters();this.original();
+      untracked(()=>{if(this.original()?.sound.key===this.target()?.key)void this.reconnect();});
+    });
+    effect(()=>{
+      const target=this.target(),pass=this.queue().review().pass;
       const key=browserScope()+'sound-review:'+this.project()+':'+(target?.key??'none');
       untracked(()=>{
+        if(this.previousPass!==pass){
+          this.previousPass=pass;this.pairs.clear();this.previous='';this.saveKey='';
+        }
         if(this.saveKey===key){
           if(target && this.original())this.original.update(a=>a&&{...a,sound:target});
           return;
@@ -215,6 +270,10 @@ export class Studio implements OnDestroy {
     return result;
   }
   private async resetCue(s?:Sound){
+    const last=this.audition();
+    if(this.previous&&last)this.pairs.set(this.previous,{sound:last.sound,matched:this.matched(),pitch:this.semitones()});
+    this.previous=s?.key??'';
+    const pair=this.pairs.get(this.previous);
     const attempt=++this.attempt;
     this.stop();this.cancelRank();this.selected?.abort();this.backingAttempt++;
     this.original.set(null);this.audition.set(null);this.backing.set(null);this.backingId.set('');
@@ -224,7 +283,14 @@ export class Studio implements OnDestroy {
     if(!s)return;
     try{
       const audio=await this.audio(s);
-      if(attempt===this.attempt)this.original.set({sound:s,audio});
+      if(attempt!==this.attempt)return;
+      this.original.set({sound:s,audio});
+      if(pair&&!this.pending()&&!this.audition()&&(!pair.sound.savedId||this.takes().some(t=>t.key===pair.sound.key))){
+        await this.pick(pair.sound);
+        if(attempt===this.attempt&&this.audition()?.sound.key===pair.sound.key){
+          this.matched.set(pair.matched);this.semitones.set(pair.pitch);
+        }
+      }
     }catch(e){if(attempt===this.attempt)this.message.set(this.error(e));}
   }
   error(e:unknown){return e instanceof Error?e.message:'Could not decode this sound.';}
@@ -316,6 +382,7 @@ export class Studio implements OnDestroy {
       const entry=this.cache.get(key);
       if(entry){this.cacheBytes-=entry.pcm.byteLength;this.cache.delete(key);}
       this.listPlayer.transport.clear();
+      for(const [key,pair] of this.pairs)if(pair.sound.savedId===id)this.pairs.delete(key);
       if(this.active()?.savedId===id)this.audition.set(null);
       this.outcome.set('Removed the saved copy from this project.');
     }catch(e){this.message.set(this.error(e));}

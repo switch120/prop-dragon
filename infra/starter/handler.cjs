@@ -52,8 +52,10 @@ const {validVersion,versions}=require('./versions.cjs');
 const {validRecipe,tune,tuned,legacy,artId,validWorkspace:baseWorkspace,validBatch,organize,organized}=require('./workspace.cjs');
 const validWorkspace=r=>projectOps.includes(r.op)?projectRequest(r):baseWorkspace(r)||artId(r.key)&&validVersion(r);
 const art=(id,key)=>catalog('HOSTED#'+id,'ART#'+key);
-const archive=(id,key,model,kind)=>({Put:{TableName:CATALOG,Item:{
- ...art(id,key).Key,design:S(model),kind:S(kind),title:S(JSON.parse(model).title)}}});
+const {renderReceipt}=require('./render-receipt.cjs');
+const archive=(id,key,model,kind,providerModel)=>({Put:{TableName:CATALOG,Item:{
+ ...art(id,key).Key,design:S(model),kind:S(kind),title:S(JSON.parse(model).title),
+ ...(providerModel?{render:S(JSON.stringify(renderReceipt('design',JSON.parse(model),providerModel)))}:{})}}});
 async function workspace(r,actor,member,state,desktop=false){
  const pk='HOSTED#'+actor.id,ok=data=>respond(200,{workspace:true,...data});
  const old=state?.lastModel&&!state.artKey;
@@ -311,7 +313,7 @@ async function worker(event){
     UpdateExpression:'SET responseId=:id,study=:s,leaseUntil=:next',
     ExpressionAttributeValues:{':p':S('working'),':id':S(responseId),':s':S(JSON.stringify(job)),':next':N(Date.now()+10000)}}));
  };
- const finish=(status,result,error)=>{
+ const finish=(status,result,error,providerModel)=>{
   const writes=[absent(grave(pk,key)),{Delete:{...lock,ConditionExpression:'requestId=:id',ExpressionAttributeValues:{':id':S(id)}}}];
   if(job.maximum){
    if(responseId)writes.push({Update:{...ticket(event),UpdateExpression:'SET cleanup=:id',ExpressionAttributeValues:{':id':S(responseId)}}});
@@ -319,6 +321,7 @@ async function worker(event){
   }
   delete job.progress;
   const summary={...job,status,...(job.paired&&result?{winner:result.winner}:{}),...(error?{error}:{})};
+  if(status==='ready')summary.render=renderReceipt(job.type,result,providerModel);
   const item={...addr.Key,phase:S(status),study:S(JSON.stringify(summary))};
   if(status==='ready'){
    if(job.type==='image'){
@@ -365,8 +368,22 @@ async function cloudMetrics(){
   return respond(200,{workspace:true,limit:pilotLimit,committed:count(budget?.committedMicros),
     attempts:count(budget?.attempts),tasks,asOf:Date.now()});
 }
+const community=require('./social.cjs');
+const wildlife=require('../../shared/wildlife.json');
+async function original(asset){
+ const {S3Client,GetObjectCommand}=require('@aws-sdk/client-s3');
+ const client=new S3Client({maxAttempts:2});
+ try{
+   const result=await client.send(new GetObjectCommand({Bucket:process.env.WILDLIFE_BUCKET,
+     Key:'pilot/wildlife/v1/'+asset.version+'.glb',Range:'bytes=0-'+asset.bytes}));
+   if(result.ContentLength!==asset.bytes){result.Body?.destroy?.();return;}
+   return Buffer.from(await result.Body.transformToByteArray());
+ }finally{client.destroy();}
+}
+const social=community.social({wildlife,original,catalog,read,rows,transaction,S,N,fail,respond,MEMBERS});
 function valid(r,desktop){
   if(!r||typeof r.op!=='string')return false;
+  if(r.op==='community')return community.valid(r);
   if(r.op==='cloudMetrics')return !desktop&&Object.keys(r).length===1;
   if(r.op==='meshy')return meshy.valid(r,projectId,uuid);
   if(validWorkspace(r))return true;
@@ -385,7 +402,7 @@ function valid(r,desktop){
 function prepare(r,desktop){
   if(desktop)return {prompt:r.prompt,instructions:r.instructions,images:r.images,schema:schemas[r.task==='performance'?'discuss':r.task]};
   const chat=r.op==='chat',preset=r.kind!=='custom';
-  const instructions=chat?'You are Copper, a technical artist in Prop Dragon Game Studio. Give practical, specific Godot 4, art, rigging, animation and sound advice. Use concrete steps, identify assumptions, and ask clarifying questions if needed. Use only the supplied summary and conversation as context. When asked about making a new prop, recommend Start with reference art in My Creations to review shape and palette first. Respect a request to skip this. You have no access to project files or tools.':preset?guided:system;
+  const instructions=chat?'You are Copper, a technical artist in Prop Dragon Game Studio. Give practical, specific Godot 4, art, rigging, animation and sound advice. Use concrete steps, identify assumptions, and ask clarifying questions if needed. Use only the supplied summary and conversation as context. When asked about making a new prop, first suggest checking Community starters and the member’s own saved renders for a free match. Do not assume a match exists. If none fits, recommend Concepts to review shape and palette before building. Respect a request to skip this. You have no access to project files or tools.':preset?guided:system;
   return {prompt:(!chat&&preset?r.kind+' - ':'')+r.prompt,instructions,images:[]};
 }
 function decode(r,text,desktop,meter){
@@ -408,16 +425,18 @@ async function handle(event){
   let r;
   try{r=JSON.parse(event.body);}catch{}
   if(!desktop&&r?.op==='generateArt'&&Buffer.byteLength(event.body)>195000)return fail(400,'Invalid request.');
-  if(!desktop&&r?.op!=='generateArt'&&r?.op!=='putPieces'&&Buffer.byteLength(event.body)>(r?.op==='revise'?24000:12000))return fail(400,'Invalid request.');
+  if(r?.op==='community'&&Buffer.byteLength(event.body)>(r.action==='publish'?410000:2000))return fail(400,'Invalid contribution.');
+  if(!desktop&&r?.op!=='community'&&r?.op!=='generateArt'&&r?.op!=='putPieces'&&Buffer.byteLength(event.body)>(r?.op==='revise'?24000:12000))return fail(400,'Invalid request.');
   const concept=r?.op==='concept';
   if(concept||(!desktop&&['model','chat'].includes(r?.op))){
     if(r.provider!=='propdragon-v1')return fail(409,'Copper now uses OpenAI. Refresh Studio to review the update.');
     delete r.provider;
   }
-  if(!valid(r,desktop))return fail(400,'Use a short prompt of at least three characters.');
+  if(!valid(r,desktop))return fail(400,r?.op==='community'?'Check the model or profile fields. Use plain text without links or email addresses.':'Use a short prompt of at least three characters.');
   const member=await membership(actor,r);
   if(!member)return fail(403,'Account unavailable.');
   if(r.op==='cloudMetrics')return member.owner?cloudMetrics():fail(403,'Owner access required.');
+  if(r.op==='community')return social(r,actor,member);
   if(r.op==='meshy')return plugin.handle(r,actor,member);
   return billed(actor,member,desktop,r);
 }
@@ -542,14 +561,14 @@ async function billed(actor,member,desktop,r,study){
   row[price.index]+=agent;row[6]+=render;
   if(study){
     const item={...state,...key.Key,counters:S(JSON.stringify(counters)),revision:S(r.id)};
-    await transaction([check,release,...reconcile,...study.finish('ready',result),{Put:{TableName:CATALOG,Item:item,...previous}}]);
+    await transaction([check,release,...reconcile,...study.finish('ready',result,undefined,price.model),{Put:{TableName:CATALOG,Item:item,...previous}}]);
     return respond(200,{workspace:true});
   }
   const data=result.reference??result.model;
   const writes=[],artKey=model?now+'#'+r.id:state?.artKey?.S;
   if(model){
     if(state?.lastModel&&!state.artKey)writes.push(archive(actor.id,legacy,state.lastModel.S,'original'));
-    writes.push(archive(actor.id,artKey,JSON.stringify(data),concept?'concept':r.kind));
+    writes.push(archive(actor.id,artKey,JSON.stringify(data),concept?'concept':r.kind,price.model));
   }
   const item={...key.Key,...(artKey?{artKey:S(artKey)}:{}),counters:S(JSON.stringify(counters)),requestId:S(r.id),revision:S(r.id),
     ...(desktop&&!batch&&!concept?{}:{last:S(JSON.stringify(result))}),...(model?{lastModel:S(JSON.stringify(data))}:state?.lastModel?{lastModel:state.lastModel}:{})};

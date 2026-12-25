@@ -1,0 +1,55 @@
+import * as T from 'three';
+import {model,sprite,dispose} from './foundation-art';
+import {starterAssets,type Theme} from './foundation';
+import {stock} from './stock.generated';
+import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {effects} from './foundation-world';
+import {cues,type Cue} from './reuse';
+
+// A single short-lived drawing context for the entire palette. Sprites and
+// downloads remain available without WebGL.
+export async function thumbnails(theme:Theme){
+  const images:Record<string,string>={};
+  const scene=new T.Scene();
+  const light=new T.DirectionalLight(0xfff2d9,2.2);
+  light.position.set(-3,5,-4);
+  scene.add(light,new T.HemisphereLight(0xe6f5ff,0xd5b5a7,1.9));
+  let renderer:T.WebGLRenderer|undefined;
+  try{
+    const canvas=document.createElement('canvas');
+    if(canvas.getContext('webgl2',{alpha:true,antialias:true})){
+      renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
+      renderer.setSize(320,208,false);
+    }
+    function snapshot(id:string,root:T.Group){
+      if(!renderer)return;
+      try{
+        scene.add(root);
+        const box=new T.Box3().setFromObject(root),center=box.getCenter(new T.Vector3());
+        const span=box.getSize(new T.Vector3());
+        const h=.68*Math.max(span.y,span.x*.78,span.z*.78);
+        const camera=new T.OrthographicCamera(-h*320/208,h*320/208,h,-h,.01,50);
+        camera.position.copy(center).add(new T.Vector3(-4,2.4,id.startsWith('pd-v1-prop-')?9:-9));
+        camera.lookAt(center);
+        renderer.render(scene,camera);
+        images[id]=canvas.toDataURL('image/png');
+      }finally{scene.remove(root);dispose(root);}
+    }
+    for(const {recipe,model:name,id} of starterAssets(theme)){
+      if(recipe.mode==='platform')images[id]='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(sprite(recipe,name));
+      else if(renderer)snapshot(id,model(recipe,name));
+    }
+    if(renderer){
+      const loader=new GLTFLoader();
+      for(const {id,base64} of stock){
+        const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
+        snapshot(id,(await loader.parseAsync(bytes.buffer,'')).scene);
+      }
+    }
+  }finally{renderer?.dispose();renderer?.forceContextLoss();}
+  return images;
+}
+export function soundFile(key:Cue){
+  if(!Object.hasOwn(cues,key))throw Error('Unknown cue.');
+  return new Blob([new Uint8Array(effects[key])],{type:'audio/wav'});
+}

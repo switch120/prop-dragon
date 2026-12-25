@@ -1,3 +1,4 @@
+import {ReuseMatch} from './reuse-match';
 import {Component,ElementRef,afterRenderEffect,computed,inject,input,output,signal,viewChild} from '@angular/core';
 import {MeshyPlugin} from './meshy-plugin';
 import {DatePipe} from '@angular/common';
@@ -13,7 +14,7 @@ type Study={maximum?:boolean;progress?:string;parent?:string;weathered?:boolean;
 type Detail={image?:string;result?:string|Sculpture|Verdict};
 const pending=(s:Study)=>s.status==='queued'||s.status==='working';
 
-@Component({selector:'pd-concepts',imports:[DatePipe,Icon,MeshyPlugin],templateUrl:'./concept-gallery.html',styleUrl:'./concept-gallery.css'})
+@Component({selector:'pd-concepts',imports:[DatePipe,Icon,MeshyPlugin,ReuseMatch],templateUrl:'./concept-gallery.html',styleUrl:'./concept-gallery.css'})
 export class ConceptGallery {
   bench=input.required<Workbench>();
   private desktop=inject(Desktop);
@@ -39,6 +40,10 @@ export class ConceptGallery {
   joined=signal(0);
   prompt=signal('');name=signal('');busy=signal(false);error=signal('');ready=signal(false);
   page=signal(0);images=computed(()=>this.entries().filter(e=>e.type==='image'&&e.status==='ready'));
+  duplicate=computed(()=>{
+    const text=this.prompt().trim().toLowerCase();
+    return text&&this.images().find(i=>!i.sources.length&&i.prompt?.trim().toLowerCase()===text);
+  });
   visible=computed(()=>this.images().slice(this.page()*6,this.page()*6+6));
   visibleDialog=signal(false);
   private generation=0;
@@ -64,11 +69,14 @@ export class ConceptGallery {
   close(){this.visibleDialog.set(false);this.cancel();this.prompt.set('');this.key.set('');}
   ngOnDestroy(){this.cancel();}
   show(prompt=''){
-    this.visibleDialog.set(true);this.name.set('');
-    this.dialog().nativeElement.showModal();
+    this.visibleDialog.set(true);
+    this.bench().frame.open('Concepts',this.dialog().nativeElement);
     const key=this.bench().projectKey();
-    this.switch(this.projects().some(p=>p.key===key)?key:'',prompt);
-    void this.bench().reloadProjects().catch(()=>this.error.set('Could not refresh the project list.'));
+    this.switch(this.bench().target()?key:'',prompt);
+    const run=this.generation;
+    void this.bench().reloadProjects().then(()=>{
+      if(run===this.generation&&this.bench().target()&&!this.key())this.switch(key,prompt);
+    }).catch(()=>{if(run===this.generation)this.error.set('Could not refresh the project list.');});
   }
   switch(key:string,prompt=''){
     this.cancel();this.key.set(key);this.prompt.set(prompt);
@@ -83,9 +91,11 @@ export class ConceptGallery {
   }
   create(){
     void this.task(async()=>{
-      const name=this.name().trim();
-      if(!name||this.projects().some(p=>p.name.toLowerCase()===name.toLowerCase()))throw Error('Choose a unique project name.');
-      const row=await this.bench().blank(name);
+      const name=this.bench().title().trim(),key=this.bench().projectKey(),run=this.generation;
+      if(key==='workshop')return;
+      if(!name||this.projects().some(p=>p.name.toLowerCase()===name.toLowerCase()))throw Error('A project with this name already exists. Select it above or rename this project in Project settings.');
+      const row=await this.bench().blank(name,key);
+      if(run!==this.generation||this.bench().projectKey()!==key)return;
       this.switch(row.key,this.prompt());
     });
   }
@@ -143,7 +153,9 @@ export class ConceptGallery {
   related(id:string){return this.entries().filter(i=>i.type==='mesh'&&i.status==='ready'&&i.sources[0]===id);}
   approve(){
     void this.task(async()=>{
+      const run=this.generation;
       const {item}=await memberRequest({op:'approveArt',key:this.key(),id:this.selected()});
+      if(run!==this.generation)return;
       this.listing++;
       this.entries.update(list=>list.map(i=>i.id===item.id?item:i));
     });
@@ -151,12 +163,13 @@ export class ConceptGallery {
   submit(type:Study['type']){
     if(this.waiting())return;
     void this.task(async()=>{
-      const id=crypto.randomUUID(),key=this.key(),sources=[this.selected(),this.side()].filter(Boolean);
+      const run=this.generation,id=crypto.randomUUID(),key=this.key(),sources=[this.selected(),this.side()].filter(Boolean);
       const request={op:'generateArt',type,key,id,sources,...(this.maximum()&&type!=='image'?{maximum:true}:{})};
       const extra=type==='image'?{prompt:this.prompt().trim()}:type==='mesh'?{}:{render:(await import('./sculpture')).evidence([this.mesh()!],this.weathered(),this.meshMode())};
       let item:Study;
       try{({item}=await memberRequest({...request,...extra}));}
-      catch(e){await this.refresh();throw e;}
+      catch(e){if(run===this.generation)await this.refresh();throw e;}
+      if(run!==this.generation)return;
       this.listing++;
       this.entries.update(list=>[item,...list.filter(e=>e.id!==id)]);
       this.timer=window.setTimeout(()=>this.refresh(),2200);

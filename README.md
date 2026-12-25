@@ -25,6 +25,7 @@ This repository is a public source preview. Connected builds require identity co
 
 | I want to… | Start here |
 | --- | --- |
+| Queue feedback for models and sounds | [Review passes](docs/library.md#review-assets-without-editing-the-game) and [compare AI copies in Desktop](docs/library.md#compare-ai-copies-in-desktop) |
 | Find where a file is used in a game | [Asset library](docs/library.md) |
 | Turn a video reference into bone motion | [Perform](docs/perform.md) |
 | Record a footstep and trim a take | [Sound Studio](docs/sound-studio.md) |
@@ -120,7 +121,7 @@ Forgetting a folder leaves game files intact. See the [full optimization and LOD
 - Check **Copper Cloud** on web or **Usage** on connected Desktop for your own credits. See [personal spending controls and owner reporting](docs/metrics.md).
 - **[Studio → Sound](docs/sound-studio.md)** records, imports or synthesizes takes. Trim, split and compare them, then save a WAV or attach the sound with trigger notes in **Models → Sounds**.
 - **Studio → Animation** saves videos and directions for later fitting. **Studio → Rigging** turns a sketch or photo into an editable 2D joint suggestion. Start with a blank skeleton or select a model first.
-- **[Community](docs/community.md)** previews the included library and prepares private attribution drafts for review. The [AWS service](infra/community/README.md) saves a generation privacy setting under **App settings → Account**. [Hosted reuse](docs/generated-assets.md), uploads and publishing are disabled.
+- **[Community](docs/community.md)** includes 60 foundation models, 40 animated Gumleaf Grove wildlife models in **Explore → Wildlife**, credited Godot project copies, opt-in creator profiles and member listings. Open **Explore** to browse, follow, like, save or share. Free accounts get five new hosted models per month. Paid members get unlimited copies. **Library** contains the earlier starters. **My renders** and local contribution drafts stay private. [Automatic hosted reuse](docs/generated-assets.md) remains disabled.
 - **Animation or Rigging → [Perform](docs/perform.md)** compares a video take with the selected model. Mark two or more poses for a bone to export an animated GLB. Save a local copy or download your work before leaving.
 
 ## Data boundaries and rollout

@@ -269,16 +269,16 @@ export async function renderAsset(host:HTMLElement, url:string, signal:AbortSign
     motion(jointIndex:number,clipIndex:number) {
       return alive ? animation.motion(model.joints[jointIndex],clipIndex) : null;
     },
-    sequence(index:number,posed:boolean,playing:boolean) {
-      return poseStrip(this,index,stats.clipDurations[index],posed,playing);
+    sequence(index:number,posed:boolean,playing:boolean,maxSize=1600) {
+      return poseStrip(this,index,stats.clipDurations[index],posed,playing,maxSize);
     },
-    capture(): string {
+    capture(maxSize=1600): string {
       if (!alive) throw new Error('Model preview closed');
       // Read pixels in this render pass, without retaining a drawing buffer
       // or advancing the clip during a posed comparison.
       draw();
       const canvas=renderer.domElement;
-      const ratio=1600/Math.max(canvas.width,canvas.height);
+      const ratio=maxSize/Math.max(canvas.width,canvas.height);
       if(ratio>=1)return canvas.toDataURL('image/png');
       const thumb=document.createElement('canvas');
       thumb.width=Math.max(1,Math.round(canvas.width*ratio));
