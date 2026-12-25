@@ -204,15 +204,30 @@ function plugin({catalog,read,transaction,S,N,fail,respond,getStudy,picture,load
   const call=mcp(data.access,signal);
   const info=async()=>price(await call('get_balance'),await call('get_account'));
   const summary=j=>j&&({request:j.request,task:j.task,status:j.status,progress:j.progress||0,created:j.created});
-  if(action==='quote')return ok({...await info(),connection,job:summary(job)});
+  // OAuth grants rotate on reconnect. Bind a pending upload to the provider's
+  // account response, never an address or identity supplied by the renderer.
+  const accountEmail=q=>typeof q.email==='string'?q.email.trim().toLowerCase():'';
+  const blocked=q=>{
+   const email=accountEmail(q);
+   if(job&&!job.task){
+    if(Date.now()-job.created>=29*86400000)return 'Recovery expired. Check the existing request in Meshy.';
+    if(job.connection!==connection&&(!email||!job.binding||box.open(job.binding).email!==email))
+     return 'Reconnect the original Meshy account to recover this request.';
+   }else if(!email)return 'Meshy could not verify the account email. No model requested.';
+   return q.reason;
+  };
+  if(action==='quote'){
+   const quote=await info();
+   return ok({...quote,reason:blocked(quote),connection,job:summary(job)});
+  }
   if(action==='build'){
    check(r.connection===connection,'Meshy account changed. Check the new price.');
    if(job?.task&&!['FAILED','CANCELED'].includes(job.status))return ok({job:summary(job)});
-   const quote=await info();
-   check(!quote.reason&&r.credits===quote.credits,quote.reason||'Meshy price changed. Refresh before confirming.');
+   const quote=await info(),reason=blocked(quote);
+   check(!reason&&r.credits===quote.credits,reason||'Meshy price changed. Refresh before confirming.');
    const retry=job&&!job.task;
-   if(retry)check(job.connection===connection&&job.request===r.request&&Date.now()-job.created<29*86400000,'Check the existing request in Meshy. No new job started.');
-   const pending=retry?job:{request:r.request,connection,created:Date.now(),status:'SUBMITTING',
+   if(retry)check(job.request===r.request,'Check the existing request in Meshy. No new job started.');
+   const pending=retry?job:{request:r.request,connection,binding:box.seal({email:accountEmail(quote)}),created:Date.now(),status:'SUBMITTING',
     upload:await upload(call,Buffer.from(await picture(pk,r.key,r.id),'base64'),signal)};
    // Persist the exact request before the only billable MCP call. A lost
    // response can be recovered with the same provider idempotency key.
@@ -220,7 +235,7 @@ function plugin({catalog,read,transaction,S,N,fail,respond,getStudy,picture,load
    const result=await call('image_to_3d',{request_id:pending.request,image_upload_id:pending.upload,
     ai_model:geometry,topology:'triangle',target_polycount:30000,texture_model:texture,should_texture:true});
    check(taskId(result.task_id),'Meshy is confirming the request. Recheck this concept.');
-   const created={...pending,status:'PENDING',task:result.task_id};delete created.upload;
+   const created={...pending,connection,status:'PENDING',task:result.task_id};delete created.upload;delete created.binding;
    await transaction([member.check,{Update:{...addr,UpdateExpression:'SET #job=:j, revision=:v',ConditionExpression:'#job=:old',ExpressionAttributeNames:{'#job':'job'},
     ExpressionAttributeValues:{':j':S(JSON.stringify(created)),':old':S(JSON.stringify(pending)),':v':S(random())}}}]);
    return ok({job:summary(created)});

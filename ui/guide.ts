@@ -1,3 +1,4 @@
+import {conversationBody} from './conversation';
 import {Answer} from './answer';
 import {StudioLibrary} from './studio-library';
 import {Component,inject,input,output,signal,computed,ViewChild,ElementRef} from '@angular/core';
@@ -68,11 +69,11 @@ export class Guide{
     if(this.blocked()||!this.enabled()||!question)return;
     this.busy.set(true);this.error.set('');
     const verify=a.creation?this.library.check(a.id):undefined;
-    const previous=a.creation?this.turns().slice(-4).map(t=>({question:t.question.slice(0,350),reply:t.reply.slice(0,600)})):undefined;
+    const body=conversationBody(question,this.topic(),String(a.version??a.mtime),a.creation?this.turns():undefined);
     const key=this.draftKey();drafts.delete(key);
     try{
       const r=await fetch(this.base(),{method:'POST',headers:{'Content-Type':'application/json','X-Copper-Action':'studio'},
-        body:JSON.stringify({question,previous,topic:this.topic(),version:String(a.version??a.mtime)}),signal:AbortSignal.timeout(240000)});
+        body,signal:AbortSignal.timeout(240000)});
       const result=await r.json();
       if(!r.ok)throw Error(result.message||'Message failed.');
       if(a.creation){

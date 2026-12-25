@@ -33,7 +33,8 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   const models=[],queue=[];
   const jpeg='/9j/'+Buffer.alloc(280000).toString('base64');
   const loft={title:'Flame',surfaces:[{name:'flame',axis:'y',color:'eea205',rough:.5,metal:.1,profile:2,sections:[[0,0,0,.1,.2,0],[.2,.6,0,.5,.4,0],[0,1,0,.01,.01,0]]}]};
-  const tools=[];
+  const tools=[],buildRequests=[];
+  let meshyEmail='artist@example.test';
   const file=glb(fitted('tree',palette));
   let submits=0,polls=0,deletes=0;
   const fakeFetch=async(url,args)=>{
@@ -65,9 +66,13 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
       if(method==='notifications/initialized')return new Response('',{status:202});
       assert.equal(method,'tools/call');
       tools.push(params.name);
+      if(params.name==='image_to_3d'){
+        buildRequests.push(params.arguments);
+        if(buildRequests.length===1)throw Error('Lost response after dispatch');
+      }
       const structuredContent={
         get_balance:{balance:43,prices:{geometry:{'meshy-t3-preview':10},texture:{'meshy-n1':{'2k':10}}},downloads:{unlimited:true}},
-        get_account:{entitlements:{can_download:true}},
+        get_account:{email:meshyEmail,entitlements:{can_download:true}},
         create_upload:{upload_id:'art',upload_method:'PUT',upload_headers:{'If-None-Match':'*'},upload_url:'https://meshy-assets.s3.us-west-2.amazonaws.com/test'},
         image_to_3d:{task_id:'example'},get_task:{task_id:'example',status:'SUCCEEDED',progress:100},
         download_model:{url:'https://assets.meshy.ai/test'}
@@ -365,10 +370,35 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal((await call(plugin('build',{...confirmed,credits:19}),second)).code,409);
   assert.equal((await call(plugin('build',{...confirmed,url:'https://example.com'}),second)).code,400);
   assert.ok(!tools.includes('create_upload'));
+  assert.equal((await call(plugin('build',confirmed),second)).code,409);
+  assert.equal(buildRequests.length,1);
+  async function reconnect(email){
+    assert.equal((await call(plugin('disconnect'),second)).connected,false);
+    meshyEmail=email;
+    const {state}=await call(plugin('begin'),second);
+    assert.equal((await out.handler({...callback,body:JSON.stringify({state,code:'test'})})).statusCode,200);
+    assert.equal((await call(plugin('finish',{state}),second)).connected,true);
+    return call(plugin('quote',source),second);
+  }
+  const otherQuote=await reconnect('other@example.test');
+  assert.match(otherQuote.reason,/original Meshy account/);
+  assert.equal((await call(plugin('build',{...confirmed,connection:otherQuote.connection}),second)).code,409);
+  const ownQuote=await reconnect('artist@example.test');
+  assert.equal(ownQuote.reason,'');
+  assert.equal(ownQuote.job.request,confirmed.request);
+  assert.equal(ownQuote.job.binding,undefined);
+  assert.notEqual(ownQuote.connection,q.connection);
+  assert.equal((await call(plugin('build',confirmed),second)).code,409);
+  confirmed.connection=ownQuote.connection;
+  assert.equal((await call(plugin('build',{...confirmed,request:randomUUID()}),second)).code,409);
+  assert.equal(buildRequests.length,1);
   const submission=await call(plugin('build',confirmed),second);
   assert.equal(submission.job?.task,'example',JSON.stringify(submission));
   assert.equal((await call(plugin('build',confirmed),second)).job.task,'example');
-  assert.equal(tools.filter(t=>t==='image_to_3d').length,1);
+  assert.equal(tools.filter(t=>t==='create_upload').length,1);
+  assert.equal(buildRequests.length,2);
+  assert.equal(buildRequests[0].request_id,confirmed.request);
+  assert.deepEqual(buildRequests[0],buildRequests[1]);
   assert.equal((await call(plugin('status',source),second)).job.status,'SUCCEEDED');
   assert.equal((await call(plugin('download',source),second)).ready,true);
   assert.equal((await call(plugin('chunk',{...source,part:0}),second)).bytes,file.toString('base64'));
