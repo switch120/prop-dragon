@@ -1,0 +1,247 @@
+import {checkEdit,download,empty,linked,upload,type Extras,type Turn} from './continuity';
+import {unpackStudio} from './asset-transfer';
+import type {CreationRef,Revision} from './revisions';
+type Session={revision?:Revision;key:string;base:number;stamp:string;changed:boolean;extras:Extras;managed:string[]};
+const stamp=(items:StudioItem[])=>items.map(i=>i.id+':'+i.updated).sort().join('|');
+import {Injectable, signal} from '@angular/core';
+
+export type StudioKind='animation'|'rig'|'sound'|'model';
+export type StudioInput={
+  id?:string;kind:StudioKind;title:string;notes:string;modelId?:string;blob?:Blob;filename?:string;meta?:Record<string,unknown>;
+};
+export type StudioItem=StudioInput & {id:string;project:string;updated:number};
+export interface CreditDraft {
+  id:string; title:string; signature:string; rights:string; license:string;
+  components:{title:string;kind:StudioKind;version:string}[];
+  notes:string; updated:number; allowReuse:boolean;
+}
+type Scope={owner:string;project:string};
+type Collection='items'|'drafts';
+
+// Blobs are stored by structured clone. Never serialize recordings into preferences or send them to the project API.
+@Injectable({providedIn:'root'})
+export class StudioLibrary {
+  private db?:Promise<IDBDatabase>;
+  private scope?:Scope;
+  items=signal<StudioItem[]>([]);
+  drafts=signal<CreditDraft[]>([]);
+  problem=signal('');
+  ready=signal(false);
+  private sessions=signal(new Map<string,Session>());
+  private active=new Map<string,object>();
+  loading=signal(new Set<string>());
+  errors=signal(new Map<string,string>());
+  currentScope(){return this.scope;}
+  // A fresh Studio instance can retry work even before the model is selected.
+  savedSessions(){return this.sessions();}
+  session(id:string){return this.sessions().get(id);}
+  linked(id:string){return linked(this.items(),id);}
+  private stamp(id:string){return stamp(this.linked(id));}
+  dirty(id:string){
+    const s=this.session(id);
+    return !!s?.changed||this.stamp(id)!==(s?.stamp??'');
+  }
+  check(id:string){
+    const s=this.session(id),scope=this.scope;
+    const verify=()=>{
+      if(!s||scope!==this.scope||this.session(id)?.extras!==s.extras||this.loading().has(id)||this.errors().has(id))
+        throw Error('Wait for this version to finish loading, then try again.');
+    };
+    verify();return verify;
+  }
+  private async write(id:string,session:Session,add:StudioItem[],remove:StudioItem[],guard:()=>void){
+    const db=await this.database(),scope=this.scope!;
+    guard();
+    const gone=new Set(remove.map(i=>i.id));
+    await new Promise<void>((resolve,reject)=>{
+      const tx=db.transaction('items','readwrite'),store=tx.objectStore('items');
+      tx.oncomplete=()=>resolve();tx.onabort=()=>reject(Error('Could not save locally. Check available disk space.'));
+      try{
+        for(const key of gone)store.delete([scope.owner,scope.project,key]);
+        for(const value of add)store.put({...scope,id:value.id,value});
+        store.put({...scope,id:'@work:'+id,value:{...session,id:'@work:'+id}});
+      }catch(e){tx.abort();reject(e);}
+    });
+    if(scope!==this.scope)return;
+    this.items.update(all=>[...add,...all.filter(i=>!gone.has(i.id))]);
+    this.sessions.update(map=>new Map(map).set(id,session));
+  }
+  async hydrate(id:string,c:CreationRef,force=false){
+    const scope=this.scope,prior=this.session(id),base=c.revision.version;
+    if(!scope||!this.ready())return;
+    if(!force&&prior?.key===c.key&&prior.base>=base&&!this.errors().has(id)){
+      if(prior.base===base&&!prior.revision){
+        // Upgrade pre-autosync sessions so a queued edit can resume on startup.
+        try{
+          await this.write(id,{...prior,revision:c.revision},[],[],()=>{
+            if(this.scope!==scope||this.session(id)!==prior)throw Error();
+          });
+        }catch{if(this.scope===scope)this.problem.set('Unable to store this version locally. Reopen the model.');}
+      }
+      return;
+    }
+    const token={},before=this.stamp(id);
+    this.active.set(id,token);
+    this.loading.update(set=>new Set(set).add(id));
+    const verify=()=>{
+      if(scope!==this.scope||this.active.get(id)!==token||before!==this.stamp(id)||prior!==this.session(id))
+        throw Error('Work changed while opening this version. Reopen it to try again.');
+    };
+    try{
+      if(!force&&this.dirty(id)&&(prior||c.revision.work))
+        throw Error('This device has unsaved work from an earlier version. Discard it to load the cloud copy.');
+      const session={key:c.key,base,revision:c.revision,stamp:'',extras:empty(),changed:false,managed:[] as string[]};
+      if(!force&&prior?.revision&&prior.key===c.key&&
+          JSON.stringify(prior.revision.work?.hashes)===JSON.stringify(c.revision.work?.hashes)){
+        await this.write(id,{...prior,base,revision:c.revision},[],[],verify);
+      }else if(!prior&&!force&&!c.revision.work){
+        await this.write(id,session,[],[],verify);
+      }else{
+        const {items,extras}=c.revision.work?await download(c.key,c.revision.work,scope.project,id,verify):{items:[],extras:empty()};
+        const remove=this.items().filter(i=>i.modelId===id&&i.kind!=='model'||prior?.managed.includes(i.id)&&
+          !this.items().some(x=>x.modelId!==id&&x.meta?.['soundId']===i.id));
+        await this.write(id,{...session,extras,managed:items.filter(i=>!i.modelId).map(i=>i.id),stamp:stamp(items)},items,remove,verify);
+      }
+      if(scope===this.scope)this.errors.update(map=>{const next=new Map(map);next.delete(id);return next;});
+    }catch(e){
+      if(scope===this.scope&&this.active.get(id)===token)this.errors.update(map=>new Map(map).set(id,e instanceof Error?e.message:'Reopen this version.'));
+    }finally{
+      if(scope===this.scope&&this.active.get(id)===token){
+        this.active.delete(id);
+        this.loading.update(set=>{const next=new Set(set);next.delete(id);return next;});
+      }
+    }
+  }
+  async prepare(id:string,c:CreationRef){
+    const scope=this.scope,s=this.session(id),before=this.stamp(id);
+    if(!s||s.key!==c.key||s.base!==c.revision.version)throw Error('Reopen this model to load the current version.');
+    const verify=()=>{
+      const now=this.session(id);
+      if(this.scope!==scope||now?.key!==s.key||now.base!==s.base||this.loading().has(id))
+        throw Error('Workspace changed. Reopen My Creations.');
+    };
+    const work=this.dirty(id)?await upload(c.key,this.linked(id),s.extras,c.revision.work,verify):undefined;
+    verify();
+    return {work,unchanged:()=>this.session(id)===s&&this.stamp(id)===before,commit:async(revision:Revision)=>{
+      // A take or reply may arrive while a large file is in transit.
+      // Only acknowledge the exact items and extras in this upload.
+      verify();
+      const now=this.session(id)!;
+      await this.write(id,{...now,stamp:before,base:revision.version,revision,changed:now.extras!==s.extras},[],[],()=>{
+        verify();
+        if(this.session(id)!==now)throw Error('Local work changed during sync.');
+      });
+    }};
+  }
+  async append(id:string,turn:Turn){
+    const verify=this.check(id),s=this.session(id)!;
+    await this.write(id,{...s,changed:true,extras:{...s.extras,turns:[...s.extras.turns,turn]}},[],[],verify);
+  }
+  async attach(id:string,files:File[]){
+    const verify=this.check(id),s=this.session(id)!,project=this.scope!.project;
+    const extras={...s.extras},add:StudioItem[]=[],managed=[...s.managed];
+    if(files.reduce((n,f)=>n+f.size,0)>60*1024*1024)throw Error('Choose up to 60 MiB.');
+    const edits=files.filter(f=>/\.(blend|glb)$/i.test(f.name));
+    if(edits.length){
+      delete extras.blend;delete extras.glb;
+      for(const file of edits){
+        await checkEdit(file);
+        const ext=/\.blend$/i.test(file.name)?'blend':'glb';
+        if(extras[ext])throw Error('Choose one Blender project and its GLB export.');
+        extras[ext]=file;
+      }
+    }
+    for(const f of files.filter(f=>!edits.includes(f))){
+      const item=await unpackStudio(f),uuid=crypto.randomUUID(),updated=Date.now();
+      if(item.kind==='sound'){
+        managed.push(uuid);
+        add.push({...item,id:uuid,project,updated},{id:crypto.randomUUID(),project,updated,modelId:id,
+          kind:'sound',meta:{soundId:uuid},title:item.title,notes:item.notes});
+      }else add.push({...item,id:uuid,project,updated,modelId:id});
+    }
+    await this.write(id,{...s,managed,changed:true,extras},add,[],verify);
+  }
+  async clearEdit(id:string){
+    const verify=this.check(id),s=this.session(id)!;
+    await this.write(id,{...s,changed:true,extras:{turns:s.extras.turns}},[],[],verify);
+  }
+  private database(){
+    return this.db??=new Promise<IDBDatabase>((resolve,reject)=>{
+      const open=indexedDB.open('prop-dragon-studio',1);
+      open.onupgradeneeded=()=>{
+        for(const name of ['items','drafts']){
+          const table=open.result.createObjectStore(name,{keyPath:['owner','project','id']});
+          table.createIndex('scope',['owner','project']);
+        }
+      };
+      open.onerror=()=>reject(open.error);
+      open.onsuccess=()=>resolve(open.result);
+    });
+  }
+  async removeProjects(owner:string,projects:string[]){
+    const db=await this.database();
+    const tx=db.transaction(['items','drafts'],'readwrite');
+    const ready=new Promise<void>((ok,fail)=>{tx.oncomplete=()=>ok();tx.onabort=()=>fail(tx.error);});
+    for(const name of ['items','drafts'])for(const id of projects){
+      tx.objectStore(name).delete(IDBKeyRange.bound([owner,id],[owner,id,[]]));
+    }
+    await ready;
+  }
+  async open(owner:string,project:string){
+    if(owner===this.scope?.owner&&project===this.scope.project)return;
+    const scope=this.scope={owner,project};
+    this.sessions.set(new Map());this.errors.set(new Map());this.loading.set(new Set());this.active.clear();
+    this.items.set([]);this.drafts.set([]);this.ready.set(false);this.problem.set('');
+    if(!owner||!project)return;
+    try{
+      const db=await this.database();
+      const read=<T>(name:Collection)=>new Promise<T[]>((resolve,reject)=>{
+        const r=db.transaction(name).objectStore(name).index('scope').getAll([owner,project]);
+        r.onsuccess=()=>resolve(r.result.map(row=>row.value).sort((a,b)=>b.updated-a.updated));
+        r.onerror=()=>reject(r.error);
+      });
+      const [items,drafts]=await Promise.all([read<StudioItem>('items'),read<CreditDraft>('drafts')]);
+      if(scope!==this.scope)return;
+      this.sessions.set(new Map(items.filter(i=>i.id.startsWith('@work:')).map(i=>[i.id.slice(6),i as unknown as Session])));
+      this.items.set(items.filter(i=>!i.id.startsWith('@work:')));this.drafts.set(drafts);this.ready.set(true);
+    }catch{if(scope===this.scope)this.problem.set('Local library unavailable. Reopen the app and check free space.');}
+  }
+  private async change(collection:Collection,id:string,value?:StudioItem|CreditDraft){
+    const scope=this.scope;
+    if(!scope||!this.ready())throw Error('Wait for the project library to open.');
+    try{
+      const db=await this.database();
+      if(scope!==this.scope)throw Error();
+      await new Promise<void>((resolve,reject)=>{
+        const tx=db.transaction(collection,'readwrite');
+        tx.oncomplete=()=>resolve();
+        tx.onabort=()=>reject(tx.error);
+        const table=tx.objectStore(collection);
+        if(value)table.put({...scope,id,value});
+        else table.delete([scope.owner,scope.project,id]);
+      });
+      if(scope===this.scope)this.problem.set('');
+    }catch{
+      const message='Could not update the local library. Check free space and try again.';
+      if(scope===this.scope)this.problem.set(message);
+      throw Error(message);
+    }
+    return scope===this.scope;
+  }
+  async save(input:StudioInput):Promise<StudioItem>{
+    const project=this.scope?.project;
+    if(!project||('project' in input&&input.project!==project))throw Error('Reopen this item in its original project.');
+    const item={...input,id:input.id||crypto.randomUUID(),project,updated:Date.now()};
+    if(await this.change('items',item.id,item))this.items.update(list=>[item,...list.filter(i=>i.id!==item.id)]);
+    return item;
+  }
+  async remove(id:string){
+    if(await this.change('items',id))this.items.update(list=>list.filter(i=>i.id!==id));
+  }
+  async credit(item:CreditDraft){
+    if(await this.change('drafts',item.id,item))this.drafts.update(list=>[item,...list.filter(i=>i.id!==item.id)]);
+  }
+  async forgetCredit(id:string){
+    if(await this.change('drafts',id))this.drafts.update(list=>list.filter(i=>i.id!==id));
+  }
+}

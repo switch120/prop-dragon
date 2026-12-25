@@ -56,7 +56,15 @@ cancel.addEventListener('click', async () => {
   cancel.disabled = false;
 });
 
-if (signInBridge) {
+if(signInBridge?.local){
+  intro.textContent='Starting your self-hosted studio…';
+  device.hidden=true;
+  cancel.hidden=true;
+  document.querySelector('h1').textContent='Prop Dragon Local';
+  signInBridge.resume().then(result=>{
+    if(result?.error)message.textContent=result.error;
+  }).catch(()=>{message.textContent='Could not start the local studio.';});
+}else if (signInBridge) {
   signInBridge.message(ready);
   signInBridge.opening(()=>{
     intro.textContent = 'Your membership is active.';

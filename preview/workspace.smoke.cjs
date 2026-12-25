@@ -1,0 +1,316 @@
+// Offline Google callback and starter responses. Block every other request.
+const {chromium}=require('playwright');
+const {readFileSync}=require('node:fs');
+const {glb,fitted}=require('../infra/starter/model.cjs');
+const assert=require('node:assert/strict');
+async function run(){
+  const html=readFileSync('dist/pilot/index.html','utf8');
+  const {pilot:p}=JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]);
+  const studio=p.origin+'/studio',errors=[],ops=[];
+  const model=fitted('lantern','{"body":"CA773A","trim":"005354","accent":"FCE598","height":1.1}');
+  const bytes=glb(model);
+  const chunks=new Map();
+  let hold;
+  const versions=[{version:1,surface:'Copper',parts:model.parts,note:'Original model'}];
+  const browser=await chromium.launch({executablePath:process.env.PW_CHROMIUM||undefined,args:['--enable-unsafe-swiftshader']});
+  const page=await browser.newPage({viewport:{width:1400,height:920}});
+  page.setDefaultTimeout(8500);
+  page.on('pageerror',e=>errors.push(e.message));
+  const member={memberId:'sample',folders:false,plan:'Community',hasModel:false,optedIn:false,
+    usage:{agent:{remaining:60},bonus:{remaining:0},render:{remaining:50},monthlyReset:'2027-01-01'}};
+  const button=name=>page.getByRole('button',{name,exact:true});
+  const headers={'access-control-allow-origin':p.origin,'access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'};
+  try{
+    let creator={displayName:'',studioName:'',avatar:'initials',bio:'',experience:'',role:''},projects=[];
+    const handle=async route=>{
+      const r=route.request(),url=new URL(r.url());
+      const send=json=>route.fulfill({headers,json});
+      if(url.origin===p.origin&&url.pathname==='/studio')return route.fulfill({contentType:'text/html',body:html});
+      if(r.method()==='OPTIONS')return send({});
+      if(url.href.startsWith(p.domain+'/oauth2/authorize?')){
+        assert.equal(url.searchParams.get('redirect_uri'),studio);
+        assert.equal(url.searchParams.get('code_challenge_method'),'S256');
+        return route.fulfill({contentType:'text/html',body:'<meta http-equiv="refresh" content="0;url='+studio+'?code=sample&amp;state='+url.searchParams.get('state')+'">'});
+      }
+      if(url.href===p.domain+'/oauth2/token'){
+        assert.equal(new URLSearchParams(r.postData()).get('redirect_uri'),studio);
+        return send({id_token:'sample',expires_in:3000});
+      }
+      if(url.href===p.starter+'/starter'){
+        assert.equal(r.headers().authorization,'Bearer sample');
+        const data=r.postDataJSON();ops.push(data.op);
+        if(data.op==='workspace')return send({workspace:true,creator,projects});
+        if(data.op==='saveCreator'){creator=data.data;assert.equal(creator.avatar,'leaf');return send({workspace:true,creator});}
+        if(data.op==='saveProject'){projects=[{...data.data,key:data.key,rev:'test'}];return send({workspace:true,projects});}
+        if(data.op==='library')return send({workspace:true,items:[{key:'0000000000000#legacy',title:'Copper lantern',kind:'original'}]});
+        if(data.op==='putPieces'){
+          const hashes=data.pieces.map(value=>{
+            const hash=require('node:crypto').createHash('sha256').update(value,'base64').digest('hex');
+            chunks.set(hash,value);return hash;
+          });
+          return send({workspace:true,hashes});
+        }
+        if(data.op==='getPieces')return send({workspace:true,pieces:data.pieces.map(h=>chunks.get(h))});
+        if(data.op==='history'&&data.after)return send({workspace:true,rows:data.after<versions.length?[versions.at(-1)]:[]});
+        if(data.op==='history')return send({workspace:true,rows:[...versions].reverse()});
+        if(['creation','revise','rollback'].includes(data.op)){
+          if(data.op!=='creation'){
+            if(hold){const wait=hold;hold=undefined;await wait;}
+            if(data.base!==versions.length)return route.fulfill({headers,status:409,json:{error:'A newer version exists. Open version history to load it.'}});
+            versions.push({surface:'Web',checkpoint:data.checkpoint,version:versions.length+1,note:data.note||'Restored v'+data.target,
+              work:data.target?versions[data.target-1].work:data.work??versions.at(-1).work,
+              parts:data.parts||versions[data.target-1].parts,at:Date.now()});
+          }
+          const revision=versions.at(-1);
+          return send({workspace:true,key:data.key,revision,name:'Copper lantern.glb',bytes:glb({...model,parts:revision.parts}).toString('base64')});
+        }
+        if(data.op==='organize'){
+          if(ops.filter(op=>op==='organize').length>1){
+            assert.deepEqual(data.items,['gd player.gd']);
+            return send({workspace:true,description:'Changed',genre:'Adventure',directions:'Jump',tags:[['Movement']]});
+          }
+          assert.equal(data.items.length,2);
+          assert.ok(!JSON.stringify(data).includes('Private data'));
+          return send({workspace:true,description:'Collect objects',genre:'Adventure',directions:'Jump',tags:[['Prop'],['Player']]});
+        }
+        if(['model','chat'].includes(data.op))assert.equal(data.provider,'propdragon-v1');
+        if(data.op==='chat')assert.equal(data.kind,ops.filter(o=>o==='chat').length===1?'custom':'deep');
+        if(data.op==='updates')member.optedIn=data.enabled;
+        if(data.op==='chat')return send({...member,answer:'Drag the GLB into the Godot project.'});
+        if(data.op==='model'||data.op==='restore'){
+          member.hasModel=true;
+          return send({...member,name:'Copper lantern.glb',bytes:bytes.toString('base64')});
+        }
+        return send(member);
+      }
+      errors.push(url.pathname);return route.abort();
+    };
+    await page.route('**/*',handle);
+    await page.addInitScript(()=>{
+      const interval=window.setInterval;
+      window.setInterval=(fn,ms,...rest)=>{
+        if(ms===15000)window.rescan=fn;
+        return interval(fn,ms,...rest);
+      };
+    });
+    await page.goto(studio);
+    assert.equal(ops.length,0);
+    await button('Continue with Google').click();
+    await button('Make a prop with Copper').click();
+    await page.getByText('Make your first prop').waitFor();
+    assert.equal(page.url(),studio);
+    await button('Explore Studio').click();
+    await button('My Creations').click();
+    await button('Open Copper lantern').waitFor();
+    if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/library.png'});
+    await button('Open Copper lantern').click();
+    await page.getByRole('heading',{name:'Copper lantern.glb'}).waitFor();
+    const download=page.waitForEvent('download');
+    await button('Save local copy').click();
+    assert.deepEqual(readFileSync(await (await download).path()),bytes);
+    await button('Tint #61c9b8').click();
+    await button('Position & size').click();
+    const width=page.locator('pd-revisions').getByLabel('Width',{exact:true});
+    await width.fill('1.44');await width.press('Tab');
+    if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/editor.png'});
+    await page.getByText('Model version 2',{exact:true}).waitFor();
+    assert.equal(versions[1].parts[0][1],'61c9b8');
+    assert.equal(versions[1].parts[0][5],1.44);
+    assert.equal(versions[1].note,'Autosave');
+    const newFile=page.waitForEvent('download');
+    await button('Save local copy').click();
+    assert.deepEqual(readFileSync(await (await newFile).path()),glb({...model,parts:versions[1].parts}));
+    await button('Version history').click();
+    await button('Preview version 1').click();
+    await button('Restore as v3').waitFor();
+    if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/versions.png'});
+    await button('Restore as v3').click();
+    await page.getByText('Model version 3',{exact:true}).waitFor();
+    const restored=page.waitForEvent('download');
+    await button('Save local copy').click();
+    assert.deepEqual(readFileSync(await (await restored).path()),bytes);
+    await button('My Creations').click();
+    await button('Open Copper lantern').click();
+    await page.getByText('Model version 3',{exact:true}).waitFor();
+    await button('Version history').click();
+    await button('Preview version 2').waitFor();
+    await button('Version history').click();
+    // Keep native source files private. Optional fixtures come from an
+    // external folder, never the static Studio bundle.
+    const folder=process.env.PD_REVISION_FIXTURE;
+    let files=[];
+    await page.context().setOffline(true);
+    if(folder){
+      files=require('node:fs').readdirSync(folder).filter(f=>/\.(blend|glb|pdrig|pdanimation|wav)$/.test(f));
+      assert.equal(files.length,5);
+      await page.getByLabel('Version files').setInputFiles(files.map(f=>folder+'/'+f));
+      await button('View Blender edit').click();
+      await page.getByText(/2 bones · Handle sway/).waitFor();
+      await button('Close preview').click();
+    }
+    await button('Split view').click();
+    const copper=page.locator('pd-browser-copper');
+    await copper.getByLabel('Ask Copper').fill('How do I import the lantern?');
+    await copper.getByRole('button',{name:'Ask Copper',exact:true}).click();
+    await copper.getByText(/Drag the GLB/).waitFor();
+    await button('Model only').click();
+    await page.context().setOffline(false);
+    await page.getByText('Model version 4',{exact:true}).waitFor();
+    assert.deepEqual(versions[3].work.counts,folder?[1,1,1,1,1]:[0,0,0,0,1]);
+    await button('Version history').click();
+    await button('Preview version 3').click();
+    await button('Restore as v5').click();
+    await page.getByText('Model version 5',{exact:true}).waitFor();
+    await page.locator('pd-revisions .bundle strong').waitFor({state:'detached'});
+    await button('Version history').click();
+    await button('Preview version 4').click();
+    await button('Restore as v6').click();
+    await page.getByText('Model version 6',{exact:true}).waitFor();
+    await page.locator('pd-revisions .bundle strong').filter({hasText:'Copper reply'}).waitFor();
+    assert.ok(ops.includes('getPieces'));
+    if(folder){
+      for(const file of files.filter(f=>/\.(glb|blend)$/.test(f))){
+        const saved=page.waitForEvent('download');
+        await button('Download '+file).click();
+        assert.deepEqual(readFileSync(await (await saved).path()),readFileSync(folder+'/'+file));
+      }
+    }
+    await button('Split view').click();
+    await copper.getByText(/How do I import the lantern/).waitFor();
+    await copper.getByText(/Drag the GLB/).waitFor();
+    await button('Model only').click();
+    // A checkpoint is useful even immediately after an autosave.
+    await page.getByLabel('Version note').fill('Before lighting');
+    await button('Save checkpoint').click();
+    await page.getByText('Synced · v7',{exact:true}).waitFor();
+    assert.equal(versions[6].checkpoint,true);
+    assert.equal(versions[6].note,'Before lighting');
+    assert.deepEqual(versions[6].work,versions[5].work);
+    member.hasModel=true;
+    const other=await browser.newPage({viewport:{width:1400,height:920}});
+    other.setDefaultTimeout(10000);
+    other.on('pageerror',e=>errors.push(e.message));
+    const second=name=>other.getByRole('button',{name,exact:true});
+    await other.route('**/*',handle);
+    await other.goto(studio);
+    await second('Continue with Google').click();
+    await second('My Creations').click();
+    await second('Open Copper lantern').click();
+    await other.getByText('Synced · v7',{exact:true}).waitFor();
+    await other.context().setOffline(true);
+    await second('Tint #79acf8').click();
+    await button('Tint #61c9b8').click();
+    await page.getByText('Synced · v8',{exact:true}).waitFor();
+    await other.context().setOffline(false);
+    await other.getByText('Edits on two devices').waitFor();
+    assert.equal(versions.length,8);
+    assert.equal(versions[7].parts[0][1],'61c9b8');
+    if(process.env.SHOTS)await other.screenshot({path:process.env.SHOTS+'/conflict.png'});
+    await second('Keep my edits').click();
+    await other.getByText('Synced · v9',{exact:true}).waitFor();
+    assert.equal(versions[8].parts[0][1],'79acf8');
+    // Resume without manually opening history. A width edit and finish can merge.
+    await page.bringToFront();
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await page.getByText('Synced · v9',{exact:true}).waitFor({timeout:17000});
+    await other.context().setOffline(true);
+    await second('Position & size').click();
+    const otherWidth=other.locator('pd-revisions').getByLabel('Width',{exact:true});
+    await otherWidth.fill('1.51');await otherWidth.press('Tab');
+    await button('Tint #b395ef').click();
+    await page.getByText('Synced · v10',{exact:true}).waitFor();
+    await other.context().setOffline(false);
+    await other.getByText('Synced · v11',{exact:true}).waitFor();
+    assert.equal(versions[10].parts[0][1],'b395ef');
+    assert.equal(versions[10].parts[0][5],1.51);
+    assert.deepEqual(versions[10].work,versions[6].work);
+    // A second edit during an outstanding request must survive its acknowledgement.
+    let finish;
+    hold=new Promise(resolve=>finish=resolve);
+    await second('Tint #e58b52').click();
+    await other.getByText('Syncing…',{exact:true}).waitFor();
+    await second('Tint #e0c969').click();
+    finish();
+    await other.getByText('Synced · v13',{exact:true}).waitFor();
+    assert.equal(versions[11].parts[0][1],'e58b52');
+    assert.equal(versions[12].parts[0][1],'e0c969');
+    // Drop the page with an offline draft. Reload and sign in again, so
+    // the test cannot pass through in-memory state or a manual save.
+    await other.context().setOffline(true);
+    await second('Tint #79acf8').click();
+    await other.reload();
+    await other.context().setOffline(false);
+    await second('Continue with Google').click();
+    await second('My Creations').click();
+    await second('Open Copper lantern').click();
+    await other.getByText('Synced · v14',{exact:true}).waitFor();
+    assert.equal(versions[13].parts[0][1],'79acf8');
+    assert.deepEqual(versions[13].work,versions[6].work);
+    await other.close();
+    console.log('Autosaves, offline restart, checkpoint, concurrent edits, live refresh and disjoint merge passed.');
+    await button('Account menu').click();
+    await button('Creator profile').click();
+    await page.getByLabel('Display name').fill('Test developer');
+    await button('Avatar leaf').click();
+    await button('Save creator profile').click();
+    await page.getByText(/Profile saved/).waitFor();
+    await button('Close panel').click();
+    await button('Project settings').click();
+    await page.getByRole('dialog').getByRole('textbox',{name:'Project name',exact:true}).fill('Game Jam');
+    await button('Save project details').click();
+    await page.getByText(/Project details saved/).waitFor();
+    await button('Close panel').click();
+    await page.evaluate(()=>Object.defineProperty(window,'showDirectoryPicker',{value:undefined,configurable:true}));
+    const dir=require('node:fs').mkdtempSync('/private/tmp/pd-game-');
+    try{
+      const write=(name,data)=>require('node:fs').writeFileSync(dir+'/'+name,data);
+      write('project.godot','[application]\nconfig/name="Lantern Walk"\nconfig/features=PackedStringArray("4.6")\n[input]\njump={\n}\n');
+      write('lantern.glb',bytes);
+      write('player.gd','func test():\n    print(Input.is_key_pressed(KEY_B)) # Private data');
+      for(const name of ['project.godot','lantern.glb','player.gd'])require('node:fs').utimesSync(dir+'/'+name,1730000000,1730000000);
+      const [picker]=await Promise.all([page.waitForEvent('filechooser'),button('Add Godot root').click()]);
+      await picker.setFiles(dir);
+      await page.locator('pd-workbench dialog[open]').getByText('Lantern Walk',{exact:true}).first().waitFor();
+      await page.getByRole('button',{name:/Enable auto-labeling/}).click();
+      await page.getByText('Up to date').waitFor();
+      assert.equal(await page.getByLabel('Genre',{exact:true}).inputValue(),'Adventure');
+      if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/project.png'});
+      await page.setViewportSize({width:390,height:780});
+      if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/small-project.png'});
+      assert.ok(await page.locator('pd-workbench dialog[open]').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      await page.setViewportSize({width:1400,height:920});
+      const selected=await page.getByRole('combobox',{name:'Project',exact:true}).inputValue();
+      await page.evaluate(({body,assets})=>{
+        window.source=assets;
+        const dir={name:'Firefly',kind:'directory',async *values(){
+          for(const [name,content,mtime] of window.source){
+            yield {name,kind:'file',getFile:async()=>new File([name==='lantern.glb'?Uint8Array.from(atob(body),c=>c.charCodeAt(0)):content],name,{lastModified:mtime})};
+          }
+        }};
+        Object.defineProperty(window,'showDirectoryPicker',{value:async()=>dir,configurable:true});
+      },{body:bytes.toString('base64'),assets:['project.godot','lantern.glb','player.gd'].map(name=>[name,name.endsWith('.glb')?'':readFileSync(dir+'/'+name,'utf8'),require('node:fs').statSync(dir+'/'+name).mtime.getTime()])});
+      await button('Refresh folder').click();
+      await page.getByText('Watching while viewing models',{exact:false}).waitFor();
+      await button('Close panel').click();
+      await page.evaluate(async()=>{window.source[2][1]+='\n# change';window.source[2][2]+=5000;await window.rescan();});
+      await page.waitForFunction(()=>Object.values(localStorage).some(v=>v.includes('Movement')));
+      await page.evaluate(()=>window.rescan());
+      const select=page.getByRole('combobox',{name:'Project',exact:true});
+      await select.selectOption('browser');
+      await select.selectOption(selected);
+      await button('Project settings').click();
+      await page.getByText('Watching while viewing models',{exact:false}).waitFor();
+      await page.locator('pd-workbench summary').click();
+      await page.getByText('gd · Movement').waitFor();
+      await page.getByRole('button',{name:/Review Godot guidance/}).click();
+      await page.getByText(/Show players their current controls/).waitFor();
+      await page.getByText(/Support remappable controls/).waitFor();
+      assert.equal(ops.filter(op=>op==='organize').length,2);
+      assert.equal(ops.includes('model'),false);
+      assert.deepEqual(errors,[]);
+      console.log('Model edits, exported GLBs, history, non-destructive restore, reopen, profile, project settings, Godot folder, explicit batch, mobile and Checks passed.');
+    }finally{require('node:fs').rmSync(dir,{recursive:true,force:true});}
+  }catch(e){if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/failed.png'});console.error(ops,errors,await page.evaluate(()=>document.visibilityState),(await page.locator('pd-revisions').allInnerTexts()).join('').slice(0,330));throw e;}
+  finally{await browser.close();}
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});

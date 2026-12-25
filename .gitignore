@@ -22,3 +22,4 @@ desktop/out/
 *.app/
 *.dmg
 *.zip
+providers.env*

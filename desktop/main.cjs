@@ -5,9 +5,10 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {host, completed, parseReport, permits, sourceLink, previewHeaders} = require('./host.cjs');
 const {createRequire} = require('node:module');
-const {bindProfile, service} = require('./native.cjs');
-const {createAuth} = require('./auth.cjs');
-const {sessionStore} = require('./session-store.cjs');
+const {memberWorkspace, service} = require('./native.cjs');
+const {preference,savePreference}=require('./provider.cjs');
+const localOnly=require('./package.json').localOnly===true;
+const localActions=new Set(['resume','start','status','render','add','compare','export','recover','stop','provider']);
 
 const root = app.isPackaged ? path.join(process.resourcesPath,'studio') : path.dirname(__dirname);
 const homePage = pathToFileURL(path.join(__dirname,'index.html')).href;
@@ -15,13 +16,24 @@ const inbox = '/api/copper/library/activity/inbox';
 const state = path.join(app.getPath('userData'),'studio');
 const local = host(root,app.getPath('home'),app.getPath('temp'));
 const tools = ['Blender','Godot'];
-const partition = 'persist:studio-native';
+let partition = 'persist:studio-native';
 const url = 'http://127.0.0.1:19150';
 const preferences = {contextIsolation:true,sandbox:true,nodeIntegration:false,webSecurity:true,webviewTag:false};
 let win, busy = '', closing = false, auth, unlocked = false, locking;
-const profile = path.join(app.getPath('userData'),'native');
-const native = service(root,profile,app.getPath('home'),19150);
-const authenticated = () => unlocked && auth.valid();
+let profile = path.join(app.getPath('userData'),'native');
+let reportDirectory=state;
+let native = createService();
+function createService(home=app.getPath('home')){
+  return service(root,profile,home,19150,undefined,localOnly?undefined:dispatch);
+}
+async function dispatch(message){
+  const source=native;
+  if(!usable())throw Error('Sign in again.');
+  const result=await auth.agent(message);
+  if(source===native&&usable())win?.webContents.send('usage-changed');
+  return result;
+}
+const authenticated = () => unlocked && (localOnly||auth?.valid());
 const usable = () => authenticated() && native.online();
 async function getJSON(route){
   if(!usable())throw Error('Offline');
@@ -61,7 +73,7 @@ function configureSession(store) {
   store.webRequest.onBeforeSendHeaders((details,done)=>{
     const target=new URL(details.url);
     if(['blob:','data:'].includes(target.protocol)||startup.has(target.href))return done({});
-    if(!usable()||details.webContentsId!==win.webContents.id)return done({cancel:true});
+    if(!usable()||store!==win.webContents.session||details.webContentsId!==win.webContents.id)return done({cancel:true});
     if(target.origin!==url){
       // The native page's CSP and API both require operator approval for previews.
       const requestHeaders=win.webContents.getURL()===url+'/'&&previewHeaders(details);
@@ -71,14 +83,14 @@ function configureSession(store) {
     done({requestHeaders:details.requestHeaders});
   });
   store.setPermissionCheckHandler((_wc,permission,requester) =>
-    usable() && permission === 'media' && requester === url);
+    usable() && store===win.webContents.session && permission === 'media' && requester === url);
   store.setPermissionRequestHandler(async (wc, permission, done, details) => {
     if (wc!==win.webContents || !usable() || permission !== 'media' || !details.isMainFrame || wc.getURL() !== url + '/' ||
         !details.mediaTypes?.length || details.mediaTypes.some(t => !['audio','video'].includes(t))) return done(false);
     const devices = details.mediaTypes.map(t=>t==='audio'?'microphone':'camera').join(' and ');
     const result = await dialog.showMessageBox({message:'Allow this studio to use your '+devices+'?',
       buttons:['Cancel','Allow recording'],defaultId:0,cancelId:0});
-    done(result.response === 1 && usable());
+    done(result.response === 1 && usable() && wc===win.webContents);
   });
 }
 
@@ -89,7 +101,7 @@ function watchReviews() {
     reading = true;
     try {
       const items = await getJSON(inbox);
-      if (usable() && auth.notifyReviews() && completed(prior,items)) notify('Copper finished a review. Check your activity.',win);
+      if (usable() && (localOnly||auth.notifyReviews()) && completed(prior,items)) notify('Copper finished a review. Check your activity.',win);
       prior = new Set(items.filter(n=>n.review && n.working).map(n=>n.id));
     } catch { /* tolerate a restarting service */ }
     finally { reading = false; }
@@ -106,32 +118,49 @@ async function showStartup(message) {
 }
 
 async function openStudio(restore,remember) {
-  if(!auth)throw new Friendly('Account setup is missing. Reinstall Prop Dragon or contact support.');
+  if(!auth&&!localOnly)throw new Friendly('Account setup is missing. Reinstall Prop Dragon or contact support.');
   if(restore&&(locking||busy))return false;
   if(busy||closing||locking||unlocked)throw new Friendly('Another task is running. Please try again shortly.');
   busy='login';
   try {
-    let member;
+    if(localOnly){
+      busy='start';
+      // A local build must never open the connected app's bound catalog.
+      if(await stat(path.join(profile,'member-id')).then(()=>true,e=>{if(e.code==='ENOENT')return false;throw e;}))
+        throw new Friendly('Choose a separate profile for Prop Dragon Local.');
+      await native.start();
+      unlocked=true;
+      await win.loadURL(url+'/');
+      return true;
+    }
+    let member,workspace;
     try {
-      member=await auth.login({restore,remember,accept:verified=>{
+      member=await auth.login({restore,remember,accept:async verified=>{
         busy='start';
         win.webContents.send('opening');
         showWindow();
-        return bindProfile(profile,verified.id,()=>confirm('Link this Mac’s existing studio to '+verified.email+'?',
-          'This account will have access to your local projects, drafts and configured providers. Other accounts will need a separate macOS profile.',
+        workspace=await memberWorkspace(app.getPath('userData'),verified.id,()=>confirm('Link this Mac’s existing studio to '+verified.email+'?',
+          'This account will have access to your local projects, drafts and configured providers. Other accounts will open separate workspaces.',
           'Link studio'));
+        return !!workspace;
       }});
     }catch(err){throw new Friendly(err.message);}
     if(!member)return false;
     if(!auth.valid()||closing)throw new Friendly('Your sign-in expired. Try again.');
+    profile=workspace.profile;
+    reportDirectory=workspace.home||state;
+    native=createService(workspace.home);
+    lastReport='';nextAutomaticReport=0;
     unlocked=true;
     await native.start();
     if(!authenticated())throw new Friendly('Sign in again to continue.');
+    if(workspace.partition!==partition)openWindow(workspace.partition);
     await win.loadURL(url+'/');
+    showWindow();
     return true;
   } catch (err) {
     unlocked=false;
-    await Promise.all([auth.close(),native.stop()]);
+    await Promise.all([auth?.close(),native.stop()]);
     const message=err instanceof Friendly?err.message:'Could not start Studio. Check free disk space, profile permissions and port 19150.';
     if(!closing&&win.webContents.getURL()!==homePage)await showStartup(message);
     throw new Friendly(message);
@@ -142,7 +171,7 @@ async function openStudio(restore,remember) {
 function lockStudio(message) {
   if(locking||!unlocked)return locking;
   unlocked=false;
-  locking=Promise.all([auth.signOut().catch(()=>{
+  locking=Promise.all([syncing?.catch(()=>{}),auth.signOut().catch(()=>{
     win.webContents.send('startup','Could not remove the saved sign-in. Check this Mac’s file permissions.');
   }),native.stop(),showStartup(message)]).finally(()=>{locking=undefined;});
   return locking;
@@ -150,10 +179,33 @@ function lockStudio(message) {
 
 async function account(command,arg) {
   try {
+    if(command==='workspace'){
+      const source=native,home=profile;
+      if(arg.op==='editFolder'||arg.op==='editFiles'){
+        const local=require('./native.cjs');
+        try{
+          const data=await local[arg.op](home,arg.key);
+          if(source!==native||!usable())throw Error();
+          if(arg.op==='editFiles')return {files:data};
+          if(await shell.openPath(data))throw Error();
+          return {opened:true};
+        }catch{throw new Friendly('Check your edits folder. Use regular files up to 60 MiB total and finish saving before attaching.');}
+      }
+      const result=await auth.workspace(arg);
+      if(source!==native||!usable())throw new Friendly('Workspace closed.');
+      if(arg.op==='organize'||arg.op==='tune'||arg.op==='concept')win.webContents.send('usage-changed');
+      if(!['creation','revise','rollback'].includes(arg.op))return result;
+      try{return await require('./native.cjs').keepCreation(home,result);}
+      catch{throw new Friendly('Cloud version available. Could not update the local copy. Check disk space and local file changes, then reopen My Creations.');}
+    }
+    if(command==='cloud')return await auth.cloud(arg);
+    if(command==='testRefill')return await auth.testRefill(arg);
     if(command==='member')return await auth.check();
     if(command==='remembered')return auth.remembered();
     if(command==='remember')return await auth.remember(arg);
     if(command==='saveProfile')return await auth.saveProfile(arg);
+    if(command==='generation')return await auth.generation();
+    if(command==='saveGeneration')return await auth.saveGeneration(arg);
     if(command==='members')return await auth.members(arg);
     if(command==='consent')return await auth.consent(arg);
     if(command==='manage')return await auth.manage(arg);
@@ -163,12 +215,35 @@ async function account(command,arg) {
   }
 }
 
+// The session check runs every minute. Keep metering independent of both
+// prompt count and that heartbeat, including when the network is down.
+let lastReport='',syncing,nextAutomaticReport=0;
+async function syncUsage(automatic=false){
+  if(syncing)return syncing;
+  const action=async()=>{
+    try{
+      if(automatic&&Date.now()<nextAutomaticReport)return;
+      nextAutomaticReport=Date.now()+15*60_000;
+      const report=await getJSON('/api/metrics/usage');
+      const key=JSON.stringify(report);
+      if(automatic&&(!report.days.length||key===lastReport))return;
+      const result=await auth.usage(report);
+      lastReport=result.pending?'':key;
+      return result;
+    }catch{
+      if(!auth.valid()&&!closing&&!locking)void lockStudio('Sign in again to continue.');
+      throw new Friendly('Could not sync usage.');
+    }
+  };
+  syncing=action();
+  try{return await syncing;}finally{syncing=undefined;}
+}
 function watchAccount(){
   let checking=false;
   async function check(){
     if(!unlocked||closing||checking)return;
     checking=true;
-    try {await account('member');}
+    try {await account('member');if(usable())await syncUsage(true);}
     catch { /* A transient outage is bounded by token expiry. */ }
     finally {checking=false;}
   }
@@ -188,19 +263,20 @@ async function idle() {
 }
 
 async function addProject() {
-  const pick = await dialog.showOpenDialog(win,{title:'Choose a Godot project folder',properties:['openDirectory']});
+  const pick = await dialog.showOpenDialog(win,{title:'Choose the Godot game root containing project.godot',message:'Select the folder with project.godot. Copper scans assets and watches for changes without editing your game.',properties:['openDirectory']});
   if (pick.canceled) return;
   const dir = pick.filePaths[0];
   if (!await confirm('Register '+path.basename(dir)+' read-only?',
-    'Desktop will index the project locally. Automatic cloud tagging is off.','Add project')) return;
+    'Desktop will keep the catalog synced. Enable Copper organization in Project settings to add AI tags.','Add folder')) return;
   await idle();
-  try { await native.add(dir); }
+  let id;
+  try { id=await native.add(dir); }
   catch {throw new Friendly('Choose a separate game folder with a regular project.godot file.');}
   // Keep the current document and its unsaved takes while the catalog reconnects.
   await native.stop();
   if(!authenticated())throw new Friendly('Please sign in again.');
   await native.start();
-  return true;
+  return id;
 }
 
 async function render() {
@@ -211,14 +287,28 @@ async function render() {
     properties:['openDirectory','createDirectory']});
   if (target.canceled || !authenticated()) return;
   const result = await local.render(source.filePaths[0],target.filePaths[0]);
+  // Successful manual exports bypass Copper's stage meter. Use the same
+  // receipt on retry so a lost response cannot debit two renders.
+  const body=JSON.stringify({event:require('node:crypto').randomUUID()});
+  let recorded=false;
+  for(let n=0;n<2&&usable()&&!recorded;n++){
+    try{
+      const res=await fetch(url+'/api/metrics/render',{method:'POST',redirect:'error',body,
+        signal:AbortSignal.timeout(3500),headers:{'Content-Type':'application/json',
+          'X-Copper-Action':'studio','X-Desktop-Session':native.key}});
+      recorded=res.ok;
+      await res.body?.cancel();
+    }catch{/* The completed file is still available. */}
+  }
   shell.showItemInFolder(result.folder);
   notify('Native Blender render complete.',win);
-  return {seconds:result.seconds,triangles:result.triangles};
+  return {seconds:result.seconds,triangles:result.triangles,recorded};
 }
 
-const reportPath = name => path.join(state,name+'.json');
+const reportPath = name => path.join(reportDirectory,name+'.json');
 class Friendly extends Error {}
 const failures = {
+  provider:'Could not save the chat provider. Check your local settings.',
   recover:'Cannot reconnect. Check free disk space and port 19150.',
   stop:'Could not stop the Desktop service. Try again.',
   signOut:'Could not sign out. Try again.',
@@ -242,17 +332,27 @@ async function reports() {
 }
 
 async function action(name, arg) {
-  if(['member','members','consent','manage','saveProfile','remember','remembered'].includes(name))return account(name,arg);
-  if (name === 'status') return {...await local.status(), reports:await reports(),busy,native:native.online(),version:app.getVersion()};
+  if(['workspace','cloud','member','members','consent','manage','saveProfile','remember','remembered','generation','saveGeneration','testRefill'].includes(name))return account(name,arg);
+  if(name==='usage')return (await syncUsage())??await syncUsage();
+  if (name === 'status') return {...await local.status(), reports:await reports(),provider:await preference(profile,!localOnly),busy,native:native.online(),version:app.getVersion()};
   if (busy || closing || !Object.hasOwn(failures,name)) throw new Friendly('Another task is running.');
   busy = name;
   try {
     switch (name) {
+      case 'provider':
+        await savePreference(profile,arg);
+        return true;
       case 'recover':
         if(!native.online())await native.start();
         return true;
       case 'signOut':
       case 'stop':{
+        if(localOnly){
+          if(!await confirm('Quit your local studio?','Save any unfinished takes first.','Quit'))return false;
+          await idle();
+          setImmediate(()=>app.quit());
+          return true;
+        }
         const stop=name==='stop';
         if (!await confirm(stop?'Stop Studio and sign out?':'Sign out of Prop Dragon?',
           'This stops the local service. Export unsaved recordings and drafts first. Projects and review history will be preserved.',
@@ -286,27 +386,47 @@ async function action(name, arg) {
   } finally { busy = ''; }
 }
 
-async function start() {
-  await mkdir(state,{mode:0o700,recursive:true});
-  if ((await stat(state)).mode & 0o022) throw Error('Unsafe state permissions');
-  try {
-    const jose=createRequire(path.join(root,'package.json'))('jose');
-    const config=require('./identity.json');
-    auth=createAuth(config,{jose,store:sessionStore(state,config,safeStorage),openExternal:href=>shell.openExternal(href)});
-  } catch { /* Never start an anonymous studio with missing or invalid configuration. */ }
-  session.defaultSession.setPermissionRequestHandler((_wc,_p,done)=>done(false));
-  configureSession(session.fromPartition(partition));
-  win = new BrowserWindow({title:'Prop Dragon',width:1500,height:956,minWidth:1050,minHeight:710,
-    backgroundColor:'#131619',show:false,webPreferences:{...preferences,partition,preload:path.join(__dirname,'preload.cjs')}});
+// Browser storage is tied to a window's session at construction time.
+// Keep the replacement hidden until the previous window has been retired.
+function openWindow(next){
+  const previous=win;
+  const bounds=previous?.getBounds();
+  configureSession(session.fromPartition(next));
+  win = new BrowserWindow({title:'Prop Dragon',width:1500,height:956,...bounds,minWidth:1050,minHeight:710,
+    backgroundColor:'#131619',show:false,webPreferences:{...preferences,partition:next,additionalArguments:localOnly?['--pd-local']:[],preload:path.join(__dirname,'preload.cjs')}});
+  partition=next;
   lockWindow(win);
   win.webContents.on('did-start-navigation',()=>{
     if(busy==='login')auth.cancel();
   });
   win.on('close',e=>{if (!closing) {e.preventDefault();win.hide();}});
   watchReviews();
-  watchAccount();
+  if(!localOnly)watchAccount();
+  previous?.destroy();
+}
+
+async function start() {
+  await mkdir(state,{mode:0o700,recursive:true});
+  if ((await stat(state)).mode & 0o022) throw Error('Unsafe state permissions');
+  if(process.argv.includes('--prepare-installation')&&!localOnly){
+    if(!app.isPackaged)throw Error('Package required');
+    const pub=await require('./installation.cjs').prepare(state,safeStorage);
+    console.log('Desktop public key '+pub);
+    app.quit();
+    return;
+  }
+  if(!localOnly)try {
+    const {createAuth}=require('./auth.cjs');
+    const {sessionStore}=require('./session-store.cjs');
+    const {signer}=require('./installation.cjs');
+    const jose=createRequire(path.join(root,'package.json'))('jose');
+    const config=require('./identity.json');
+    auth=createAuth(config,{jose,signRequest:signer(state,safeStorage),store:sessionStore(state,config,safeStorage),openExternal:href=>shell.openExternal(href)});
+  } catch { /* Never start an anonymous studio with missing or invalid configuration. */ }
+  session.defaultSession.setPermissionRequestHandler((_wc,_p,done)=>done(false));
+  openWindow(partition);
   ipcMain.handle('desktop',async (event,command,arg)=>{
-    if (event.sender!==win.webContents || !event.senderFrame || event.senderFrame!==win.webContents.mainFrame ||
+    if ((localOnly&&!localActions.has(command))||event.sender!==win.webContents || !event.senderFrame || event.senderFrame!==win.webContents.mainFrame ||
         !permits(event.senderFrame.url,homePage,url+'/',native.online(),command,arg,authenticated()))return {error:'Unavailable.'};
     if(command==='cancel'){
       if(busy!=='login')return {error:'Finishing sign-in…'};
@@ -335,7 +455,7 @@ async function start() {
     {role:'windowMenu'}
   ]));
   app.on('activate',showWindow);
-  await showStartup(auth?undefined:'Account setup is missing. Reinstall Prop Dragon or contact support.');
+  await showStartup(auth||localOnly?undefined:'Account setup is missing. Reinstall Prop Dragon or contact support.');
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();

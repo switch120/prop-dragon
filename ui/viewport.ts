@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { frame, inspectModel, playback, rigOverlay, poseStrip } from './model-preview';
+import { flyCamera, frame, inspectModel, playback, rigOverlay, poseStrip } from './model-preview';
 import { reviewModel, type Review } from './model-review';
 import { animatedGlb, type GuidedTrack } from './perform-export';
 export type { ModelInfo } from './model-preview';
@@ -152,13 +152,6 @@ export async function renderAsset(host:HTMLElement, url:string, signal:AbortSign
       dirty=true;
     }
   });
-  function travel(dt:number){
-    const k=(code:string)=>Number(keys.has('Key'+code));
-    move.set(k('D')-k('A'),0,k('S')-k('W')).applyQuaternion(camera.quaternion);
-    move.y+=k('E')-k('Q');
-    camera.position.addScaledVector(move.normalize(),dt*(keys.has('ShiftLeft')||keys.has('ShiftRight')?1.9:.45));
-    dirty=true;
-  }
   let trial:{start:number;frames:number;finish:(n:number)=>void}|undefined;
   let last = performance.now();
   const draw = () => {
@@ -169,7 +162,10 @@ export async function renderAsset(host:HTMLElement, url:string, signal:AbortSign
   renderer.setAnimationLoop(now => {
     if (!alive) return;
     const advanced = pane === host && animation.advance(Math.min(0.1,(now-last)/1000));
-    if(flying&&pane===host&&keys.size)travel(Math.min(.08,(now-last)/1000));
+    if(flying&&pane===host&&keys.size){
+      flyCamera(camera,keys,(now-last)/1000,move);
+      dirty=true;
+    }
     if(trial){
       dirty=true;
       if(++trial.frames>=60||now-trial.start>=3000){
@@ -294,9 +290,25 @@ export async function renderAsset(host:HTMLElement, url:string, signal:AbortSign
     },
     reset() { angle('perspective'); },
     grid(value:boolean) { gridOn=value;grid.visible = value&&!flying; dirty = true; },
+    rigTextures(enabled:boolean) { model.rigTextures(enabled); dirty=true; },
     wire(value:boolean) {
+      model.shell.wireframe=value;
       parts.forEach(m => { if ('wireframe' in m) m.wireframe = value; });
       dirty = true;
+    },
+    editPart(index:number,part:import('./revisions').Part){
+      const mesh=gltf.scene.children[index];
+      if(!(mesh instanceof THREE.Mesh)||mesh.material!==parts[index])return;
+      const [,hex,x,y,z,width,height,depth]=part;
+      mesh.position.set(x,y,z);
+      mesh.scale.set(width,height,depth);
+      // Copper encodes its sRGB palette with a 2.2 exponent in the GLB.
+      const material=parts[index];
+      if('color' in material&&material.color instanceof THREE.Color){
+        const channel=(offset:number)=>(parseInt(hex.slice(offset,offset+2),16)/255)**2.2;
+        material.color.setRGB(channel(0),channel(2),channel(4));
+      }
+      dirty=true;
     },
     tint(index:number,color:string|null) { model.tint(index,color); dirty = true; },
     skeleton(visible:boolean) { rig.skeleton(visible); dirty = true; },

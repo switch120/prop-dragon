@@ -1,0 +1,86 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {buildSync}=require('esbuild');
+const {unzipSync}=require('three/examples/jsm/libs/fflate.module.js');
+const {join}=require('node:path');
+const fs=require('node:fs');
+const {spawnSync}=require('node:child_process');
+
+const bundle=buildSync({stdin:{contents:"export * from './ui/foundation';export * from './ui/foundation-godot'",resolveDir:process.cwd()},
+  target:'node22',loader:{'.wav':'binary'},bundle:true,platform:'node',write:false,format:'cjs'});
+const lib={};
+const Reader=class{readAsArrayBuffer(blob){blob.arrayBuffer().then(bytes=>{this.result=bytes;this.onloadend();});}};
+new Function('module','FileReader',bundle.outputFiles[0].text)(lib,Reader);
+const {archive,initial,valid,localEdit,modes,layout,catalog}=lib.exports;
+test('recipe changes are bounded, repeatable, and leave the original alone',()=>{
+  assert.deepEqual(localEdit(initial,'snow, faster with 7 crystals'),{...initial,theme:'snow',speed:6,count:7});
+  assert.deepEqual(localEdit(initial,'create a boss'),initial);
+  assert.equal(localEdit(initial,'Fit Rover and use Tower').fits,3);
+  const all=Object.keys(lib.exports.palettes).flatMap(lib.exports.starterAssets);
+  assert.equal(new Set(all.map(a=>a.id)).size,64);
+  const {validRecipe,tuned}=require('../infra/starter/workspace.cjs');
+  for(const slot of all)assert(validRecipe(slot.recipe));
+  assert.throws(()=>tuned({recipe:initial},JSON.stringify({...initial,script:'forbidden'})));
+  for(const patch of [{seed:0},{count:9},{mode:'__proto__'},{code:'unsafe'},{fits:8},{v:2},{speed:3.5}])
+    assert.equal(valid({...initial,...patch}),false);
+  assert.deepEqual(layout(initial),layout({...initial,theme:'snow'}));
+  assert.notDeepEqual(layout(initial),layout({...initial,seed:2}));
+});
+for(const mode of Object.keys(modes))test('playable export · '+mode,async t=>{
+  for(const fits of [0,7]){
+    const r={...initial,mode,fits,pixel:!!fits,count:fits?8:3,theme:fits?'snow':'forest'};
+    const files=unzipSync(await archive(r,'Moon "x"\n[test]\nrun/main_scene="oops"'));
+    const read=f=>new TextDecoder().decode(files[f]);
+    assert(!read('project.godot').includes('[test]'));
+    assert.deepEqual(JSON.parse(read('foundation.json')).recipe,r);
+    const manifest=JSON.parse(read('foundation.json'));
+    assert.equal(manifest.assets.length,mode==='platform'?7:8);
+    for(const a of manifest.assets){
+      assert.equal(require('node:crypto').createHash('sha256').update(files[a.path]).digest('hex'),a.sha256);
+      if(a.path.endsWith('wav'))assert.equal(read(a.path).slice(0,4),'RIFF');
+    }
+    for(const slot of catalog(r)){
+      assert(read('Main.tscn').includes('res://'+slot.path));
+      assert.equal(read(slot.path).slice(0,4),mode==='platform'?'<svg':'glTF');
+    }
+    if(!process.env.FOUNDATION_GODOT)continue;
+    const root=fs.mkdtempSync(join(require('node:os').tmpdir(),'pd-game-'));
+    t.after(()=>fs.rmSync(root,{force:true,recursive:true}));
+    for(const dir of ['assets','textures','sounds'])fs.mkdirSync(join(root,dir));
+    for(const [file,bytes] of Object.entries(files))fs.writeFileSync(join(root,file),bytes);
+    fs.writeFileSync(join(root,'verify.gd'),`extends SceneTree
+
+func _initialize():
+    run.call_deferred()
+
+func run():
+    var game = load("res://Main.tscn").instantiate()
+    root.add_child(game)
+    await physics_frame
+    if InputMap.action_get_events("turn_left")[0].physical_keycode != KEY_LEFT or InputMap.action_get_events("turn_right")[0].physical_keycode != KEY_RIGHT:
+        push_error("Wrong turn keys")
+    Input.action_press("right")
+    await physics_frame
+    await physics_frame
+    Input.action_release("right")
+    if game.pilot.position.x <= ${mode==='platform'?40:0}:
+        push_error("Movement failed")
+    ${mode==='shooter'?'Input.action_press("action")':mode==='platform'?'game.pilot.position = game.get_node("Goal0").position':'game.pilot.position = game.get_node("Goal0").position\n    Input.action_press("interact")'}
+    await physics_frame
+    await physics_frame
+    if game.score != 1:
+        push_error("Objective failed")
+    game.set_physics_process(false)
+    await create_timer(1.5).timeout
+    game.queue_free()
+    await process_frame
+    quit()
+`);
+    for(const args of [['--import'],['--quit-after','12'],['--script','verify.gd']]){
+      const p=spawnSync(process.env.FOUNDATION_GODOT,['--headless','--path',root,...args],{timeout:45000,encoding:'utf8'});
+      const log=p.stdout+' '+p.stderr;
+      assert.equal(p.status,0,log);
+      assert.doesNotMatch(log,/ERROR:|SCRIPT ERROR|Parse Error/,log);
+    }
+  }
+});

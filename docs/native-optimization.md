@@ -26,4 +26,4 @@ node desktop/bench/optimization.cjs create "$HOME/Copper comparison"
 Register the disposable project in Desktop. Start the studio and wait for indexing. The following steps send rendered views and summaries to the configured providers and may incur charges. No installation or game changes are needed.
 
 - In the project conversation, ask to optimize Copper Knot for close, medium and distant views, keeping the shape and material.
-- Wait for the written LOD recommendation. Inspect the task in Metrics for the step times, local time, provider usage and estimated cost. If any candidate fails or the benchmark is skipped, record the failure separately.
+- Wait for the written LOD recommendation. Inspect the saved benchmark report for the step times, local time, provider usage and estimated cost. If any candidate fails or the benchmark is skipped, record the failure separately.

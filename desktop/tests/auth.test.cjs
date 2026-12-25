@@ -18,6 +18,9 @@ const me={
   marketingUpdatedAt:null,createdAt:'2026-01-01T00:00:00Z',lastSeenAt:'2026-01-01T00:00:00Z'
 };
 const other={...me,id:'be98cb26-c7c0-4fb3-8cd9-144268389de0',email:'other@example.test'};
+const communityUrl='https://community.execute-api.us-east-1.amazonaws.com';
+const initialPrivacy={privateOnly:false,revision:'0',reuseEnabled:false};
+const privateOnly={privateOnly:true,revision:'784eead7-43a0-4ad9-867f-c9b27ef543ca',reuseEnabled:false};
 const keys=jose.generateKeyPair('RS256');
 const deferred=()=>Promise.withResolvers();
 const now=()=>Math.floor(Date.now()/1000);
@@ -64,7 +67,7 @@ async function setup(t,overrides={}){
     if(url.includes('/admin/members/'))return ok({member:{...other,...JSON.parse(options.body)}});
     return ok({members:[other],cursor:null});
   });
-  state.auth=createAuth(config,{
+  state.auth=createAuth({...config,communityUrl:state.communityUrl,starterUrl:state.starterUrl},{signRequest:state.signRequest,
     store:state.store,
     jose:{...jose,createRemoteJWKSet:url=>{state.jwks=url.href;return state.verificationKey||publicKey;}},
     openExternal:async url=>{
@@ -329,4 +332,157 @@ test('account profile changes cannot write role or consent and review notificati
   assert.deepEqual(await s.auth.saveProfile({...profile,displayName:' Alex '}),{...me,...profile});
   assert.equal(s.calls.filter(c=>c.options.method==='PATCH').length,1);
   assert.equal(s.auth.notifyReviews(),false);
+});
+
+test('missing and untrusted community endpoints never receive credentials or interfere with sign-in',async t=>{
+  for(const endpoint of [undefined,{},communityUrl+'/stage',communityUrl+'?extra',communityUrl+'.evil.test',
+      communityUrl.replace('https','http'),communityUrl.replace('us-east-1','us-west-2'),'https://user@'+communityUrl.slice(8)]){
+    const s=await setup(t,{communityUrl:endpoint});
+    assert.deepEqual(await s.auth.login(),me);
+    assert.equal(await s.auth.generation(),null);
+    await assert.rejects(s.auth.saveGeneration({privateOnly:true,revision:'0'}),/privacy/);
+    assert.deepEqual(s.calls.map(c=>c.url),[config.domain+'/oauth2/token',config.apiUrl+'/me']);
+    assert.ok(s.auth.valid());
+  }
+});
+
+test('generation privacy is fetched on demand and only the preference and revision can be sent',async t=>{
+  const s=await setup(t,{communityUrl:communityUrl+'/'});
+  await assert.rejects(s.auth.generation(),/ended/);
+  await s.auth.login();
+  assert.equal(s.calls.length,2);
+  const authorization=s.calls[1].options.headers.Authorization;
+  s.response=(_url,{method})=>ok(method==='GET'?{...initialPrivacy,extra:'private'}:privateOnly);
+  assert.deepEqual(await s.auth.generation(),initialPrivacy);
+  const change={privateOnly:true,revision:'0'};
+  for(const bad of [null,true,{},privateOnly,{...change,asset:'model.glb'},{...change,marketingOptIn:true},
+      {...change,privateOnly:'yes'},{...change,revision:0},{...change,revision:privateOnly.revision.toUpperCase()}])
+    await assert.rejects(s.auth.saveGeneration(bad),/Invalid/);
+  assert.deepEqual(await s.auth.saveGeneration(change),privateOnly);
+  assert.equal(s.calls.length,4);
+  for(const {url,options} of s.calls.slice(2)){
+    assert.equal(url,communityUrl+'/me/generation');
+    assert.equal(options.headers.Authorization,authorization);
+    assert.equal(options.redirect,'error');
+    assert.equal(options.cache,'no-store');
+  }
+  assert.equal(s.calls[2].options.method,'GET');
+  assert.equal(s.calls[2].options.body,undefined);
+  assert.equal(s.calls[3].options.method,'PATCH');
+  assert.deepEqual(JSON.parse(s.calls[3].options.body),change);
+  assert.equal(s.calls[3].options.headers['Content-Type'],'application/json');
+});
+
+test('a stale generation revision reloads the latest preference without overwriting it',async t=>{
+  const s=await setup(t,{communityUrl});
+  await s.auth.login();
+  s.response=(_url,{method})=>method==='PATCH'?new Response(null,{status:409}):ok(privateOnly);
+  assert.deepEqual(await s.auth.saveGeneration({privateOnly:false,revision:'0'}),{...privateOnly,conflict:true});
+  assert.deepEqual(s.calls.slice(2).map(c=>c.options.method),['PATCH','GET']);
+  assert.ok(s.auth.valid());
+});
+
+test('generation outages and invalid confirmations keep the signed-in account and saved grant intact',async t=>{
+  const store=memoryStore();
+  const s=await setup(t,{communityUrl,store});
+  await s.auth.login({remember:true});
+  for(const status of [401,403,409,500]){
+    s.response=()=>Response.json({error:'suspended'},{status});
+    await assert.rejects(s.auth.generation(),/privacy/);
+  }
+  for(const body of [{}, {...initialPrivacy,reuseEnabled:true},{...initialPrivacy,privateOnly:'yes'},
+      {...initialPrivacy,revision:'invalid'}]){
+    s.response=()=>ok(body);
+    await assert.rejects(s.auth.generation(),/privacy/);
+  }
+  for(const body of [initialPrivacy,privateOnly,{...initialPrivacy,revision:privateOnly.revision}]){
+    s.response=()=>ok(body);
+    await assert.rejects(s.auth.saveGeneration({privateOnly:false,revision:privateOnly.revision}),/privacy/);
+  }
+  s.response=()=>{throw Error('private server message');};
+  await assert.rejects(s.auth.generation(),/privacy/);
+  s.response=null;
+  assert.deepEqual(await s.auth.check(),me);
+  assert.ok(s.auth.remembered());
+  assert.deepEqual(store.saved,{id:me.id,refresh:'opaque-refresh'});
+});
+
+test('a slow generation request cannot block membership checks or finish after sign-out',async t=>{
+  const s=await setup(t,{communityUrl});
+  await s.auth.login();
+  const started=deferred(),result=deferred();
+  s.response=url=>{
+    if(url.endsWith('/me'))return ok({member:me});
+    started.resolve();
+    return result.promise;
+  };
+  const late=s.auth.saveGeneration({privateOnly:true,revision:'0'});
+  await started.promise;
+  assert.deepEqual(await s.auth.check(),me);
+  await s.auth.signOut();
+  result.resolve(new Response(null,{status:409}));
+  await assert.rejects(late,/cancelled/);
+  assert.equal(s.calls.filter(c=>c.url.startsWith(communityUrl)).length,1);
+});
+
+test('usage sends only profile counters, never accepts an invented allowance or locks sign-in on outage',async t=>{
+  const {allowance}=require('../../infra/community/allowance.cjs');
+  const s=await setup(t,{communityUrl});
+  await s.auth.login();
+  const summary=allowance('Creator',false,{},Date.now());
+  const device=other.id,days=[['2026-07-02',0,1,0,0,0,5,0]];
+  s.response=()=>ok(summary);
+  assert.deepEqual(await s.auth.usage({device,days:[]}),summary);
+  assert.equal(s.calls.at(-1).options.method,'GET');
+  await s.auth.usage({device,days,prompt:'private',role:'test'});
+  const sent=s.calls.at(-1);
+  assert.equal(sent.url,communityUrl+'/me/usage');
+  assert.equal(sent.options.method,'PATCH');
+  assert.deepEqual(JSON.parse(sent.options.body),{device,days});
+  await assert.rejects(s.auth.usage({device,days:[['secret string']]}),/sync usage/);
+  s.response=(_url,options)=>options.method==='PATCH'?new Response('',{status:409}):ok(summary);
+  assert.deepEqual(await s.auth.usage({device,days}),{...summary,pending:true});
+  assert.equal(s.calls.at(-1).options.method,'GET');
+  s.response=()=>ok({...summary,agent:{issued:5,spent:1,remaining:50}});
+  await assert.rejects(s.auth.usage({device,days}),/sync usage/);
+  s.response=()=>new Response('',{status:403});
+  await assert.rejects(s.auth.usage({device,days}),/sync usage/);
+  assert(s.auth.valid());
+});
+
+test('refills only send a pool, current quote and wallet revision to the signed-in pilot',async t=>{
+  const {allowance}=require('../../infra/community/allowance.cjs');
+  const {extras}=require('../../infra/community/packs.cjs');
+  const s=await setup(t,{communityUrl});
+  await s.auth.login();
+  const summary={...allowance('Creator',true,{},Date.now()),extra:extras('Creator',true)};
+  const order={pool:'render',cents:700,revision:'0'};
+  s.response=()=>ok(summary);
+  assert.deepEqual(await s.auth.testRefill(order),summary);
+  const sent=s.calls.at(-1);
+  assert.equal(sent.url,communityUrl+'/me/usage');
+  assert.equal(sent.options.method,'POST');
+  assert.deepEqual(JSON.parse(sent.options.body),order);
+  await assert.rejects(s.auth.testRefill({...order,member:other.id}),/Invalid refill/);
+  summary.extra.purchased.agent=-10;
+  await assert.rejects(s.auth.testRefill(order),/sync usage/);
+});
+
+test('only authenticated signed Desktop agent requests can use the configured service',async t=>{
+ const starterUrl='https://copper.execute-api.us-east-1.amazonaws.com';
+ const s=await setup(t,{starterUrl,signRequest:async()=> 'fixture-signature'});
+ await s.auth.login();
+ const request={op:'agent',task:'discuss',prompt:'A test'};
+ s.response=(url,options)=>{
+   assert.equal(url,starterUrl+'/desktop');
+   assert.equal(options.method,'POST');
+   assert.equal(options.headers['X-Prop-Installation'],'fixture-signature');
+   assert.deepEqual(JSON.parse(options.body),request);
+   return ok({output:{reply:'worked'},usageTokens:{input:20},private:'discard'});
+ };
+ assert.deepEqual(await s.auth.agent(request),{output:{reply:'worked'},usage:{input:20}});
+ s.response=()=>Response.json({error:'Insufficient credits'},{status:429});
+ await assert.rejects(s.auth.agent(request),/Insufficient Agent/);
+ s.auth.close();
+ await assert.rejects(s.auth.agent(request));
 });

@@ -1,5 +1,9 @@
 # Test Prop Dragon Desktop
 
+## Cloud uploads in Brave
+
+After building the pilot, run `PW_CHROMIUM="/Applications/Brave Browser.app/Contents/MacOS/Brave Browser" node preview/picker.smoke.cjs` with Playwright available. This uses a temporary browser profile and a simulated cloud API. It checks picker cancellation, multiple selection, disk files dropped on both targets, byte integrity and rejected drops. The browser automation supplies the files. Native macOS dialogs and extension permissions require separate verification.
+
 ## Automated checks
 
 Run from the repository root with Node 22.22.3 and Python 3.11 or later. The Linux CI job exercises the web client, API and desktop helpers. These checks use fixtures and require no account.
@@ -9,7 +13,7 @@ npm ci
 npm test
 npm run build:web
 npm --prefix desktop test
-node --test infra/members/members.test.cjs
+node --test infra/members/*.test.cjs infra/community/*.test.cjs
 python3 -B -m unittest discover -s infra/identity
 python3 -I -B desktop/tests/render_test.py
 PYTHONPATH="$PWD/scripts" python3 -B tests/lod_host_test.py
@@ -25,6 +29,7 @@ On an Apple silicon Mac with a desktop session, Blender 5.2 and Godot 4.7 in App
 ```sh
 npm --prefix desktop ci
 npm --prefix desktop run package
+node desktop/tests/scene.smoke.cjs
 python3 -I -B scripts/check-blender-edits.py
 python3 -I -B scripts/check-projects.py
 ```
@@ -36,3 +41,29 @@ Open the [built app](desktop.md). Verify sign-in appears first and that cancelli
 With Playwright available to Node and the installed app closed, run `node desktop/tests/window.smoke.cjs`. A temporary profile must stay locked through reload with no native database or listener on port 19150. Set `PD_LIVE_LOGIN=1` to authenticate in the browser, quit completely, reopen automatically from encrypted storage, check Account and the admin directory when authorized, toggle saved sign-in off and on, register a generated fixture and sign out. The test checks that sign-out deletes the saved grant. This writes the signed-in account’s real member record. Adding `PD_LIVE_RELOGIN=1` exercises Stop and a second sign-in.
 
 Keep provider-enabled [full review measurements](native-optimization.md) separate. They can incur charges. Inspect visual quality and frame time in the intended game on its target hardware before adopting an LOD change.
+
+## Models and Studio navigation
+
+With Playwright and Chromium available, run `node desktop/tests/models.smoke.cjs` after `npm run build:web` and desktop packaging. Set `WEB` to the packaged `Contents/Resources/studio/dist/web/browser` directory to test that copy. Set `PW_CHROMIUM` for a custom Chromium executable. The test serves only fixture reads, uses two isolated window sizes and prints a temporary screenshot directory. It sends individual keyboard events to Copper, checks separate drafts, switches layouts, opens recording controls and saves a local rig and credit draft. It also inspects the local ZIP contents, credit line and model digest. It checks collapsed findings, open Critical and High counts, selection scrolling and free fly. A simulated desktop account exercises the privacy switch, stale revisions, the Usage tooltip, both balances, reload and service failure. It never logs in or starts hardware capture. See [Community verification](../infra/community/README.md) for the separate live deployment checks.
+
+## Personal compute and installation access
+
+Run `node --test infra/members/*.test.cjs infra/community/*.test.cjs desktop/tests/*.test.cjs` with local sockets available. The fixtures exercise both Lambda templates, authorization, signed request replay, privacy boundaries, mixed funding, simulated purchases and month rollover. Enrolled-account checks should read existing history before submitting any paid operation.
+
+With Playwright resolvable and both apps closed, build Local and run `node desktop/tests/local.smoke.cjs` with a temporary profile. The test checks the archive, IPC, Workshop, two Godot mounts grouped under a project, selection on reload, a provider folder, the Rigging texture switch and saving the chat selection. Run `npm run build:preview` after packaging. Set SAMPLES to the packaged Contents/Resources/studio/samples path and run `node preview/smoke.cjs` to check the shared app from a file and a simulated HTTPS origin. It uses two provider fixtures, project switching, reconnect, rig controls, PNG export, mocked browser AI, Studio and Checks. Unexpected network requests fail the test.
+
+## Cloud metrics and approved art
+
+Build the browser preview with a disposable web pilot configuration as described in the [pilot guide](../infra/pilot/README.md). The following Playwright checks intercept the identity, account and provider endpoints. Use the workshop GLB for the Meshy transfer fixture.
+
+```sh
+node preview/pilot.smoke.cjs
+node preview/starter.smoke.cjs
+MESHY_FIXTURE="$SAMPLES/rig.glb" node preview/starter.smoke.cjs
+node preview/workspace.smoke.cjs
+node preview/assets.smoke.cjs
+node preview/picker.smoke.cjs
+node preview/foundations.smoke.cjs
+```
+
+The pilot fixture checks on-demand owner access and clears data on a denied refresh. The starter fixture checks ordinary member navigation and the unbilled path to the optional Meshy panel. The [DynamoDB integration suite](../infra/starter/README.md#verify-and-release) separately tests authorization in the actual bundled handler. Use an existing temporary directory for SHOTS to capture workspace screenshots. Leave it unset to keep the checkout clean.

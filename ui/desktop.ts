@@ -1,27 +1,51 @@
+import {workshop} from './browser-library';
 import {computed, DestroyRef, inject, Injectable, signal} from '@angular/core';
 
 export type Tool = 'Blender'|'Godot';
-export type Page = 'General'|'Performance'|'Account'|'Members';
+export type Page = 'General'|'Performance'|'Usage'|'Account'|'Members';
 export const plans=['Community','Creator','Workshop','Studio'] as const;
 export type Profile = {displayName:string;studioName:string;notifyReviews:boolean};
+type GenerationChange = {privateOnly:boolean;revision:string};
+export type GenerationPreference = GenerationChange & {reuseEnabled:false;conflict?:true};
 export type Member = Partial<Profile> & {
   id:string;email:string;role:'member'|'global-admin';plan:typeof plans[number];
   status:'active'|'suspended';marketingOptIn:boolean;marketingUpdatedAt:string|null;
   createdAt:string;lastSeenAt:string;
 };
 export type MemberChange={id:string;plan:Member['plan']}|{id:string;status:Member['status']};
+type Pool = {issued:number;spent:number;remaining:number};
+export type CreditPool='agent'|'render';
+type Order={pool:CreditPool;cents:number;revision:string};
+type Credits=Record<CreditPool,number>;
+export type Usage = {
+  extra?:{discount:number;size:number;prices:Credits;revision:string;test:Credits;purchased:Credits};
+  pilot:true;pending?:true;owner:boolean;plan:Member['plan'];asOf:string;monthlyReset:string;weeklyReset:string;
+  privateGeneration:boolean;communityModels:boolean;agent:Pool;render:Pool;bonus:Pool;applied:number;
+  equivalent:{agent:number;render:number;breakdown:Record<'discuss'|'labels'|'plan'|'review'|'baseline'|'edit'|'render',number>};
+  breakdown:Record<'discuss'|'labels'|'plan'|'review'|'baseline'|'edit'|'render',number>;
+};
 export type Report = {
   tool:Tool; measuredAt:string; unit:string; runs:number; metalSkipped?:boolean;
   results:{backend:string;median:number;samples:number[];adapter?:string;gpu?:string}[];
 };
+export type ChatProvider='default'|'codex'|'openai';
 type Status = {
+  provider?:ChatProvider;
   version:string; python:boolean; blender:boolean; godot:boolean; native:boolean;
   reports:Partial<Record<Tool,Report>>;
 };
 type Reply<T> = Promise<{value?:T; error?:string}>;
 interface DesktopBridge {
+  workspace?(request:Record<string,unknown>):Reply<any>;
+  cloud?(request:Record<string,unknown>):Reply<any>;
   member():Reply<Member>;
+  provider?(choice:ChatProvider):Reply<boolean>;
+  usage?():Reply<Usage>;
+  usageChanged?(callback:()=>void):()=>void;
+  testRefill?(order:Order):Reply<Usage>;
   saveProfile(profile:Profile):Reply<Member>;
+  generation():Reply<GenerationPreference|null>;
+  saveGeneration(change:GenerationChange):Reply<GenerationPreference>;
   remembered():Reply<boolean>;
   remember(enabled:boolean):Reply<boolean>;
   consent(enabled:boolean):Reply<Member>;
@@ -29,10 +53,10 @@ interface DesktopBridge {
   manage(change:MemberChange):Reply<Member>;
   signOut():Reply<boolean>;
   status():Reply<Status>;
-  add():Reply<boolean>;
+  add():Reply<string>;
   stop():Reply<void>;
   recover():Reply<boolean>;
-  render():Reply<{seconds:number;triangles:number}>;
+  render():Reply<{seconds:number;triangles:number;recorded?:boolean}>;
   compare(tool:Tool):Reply<Report>;
   save():Reply<boolean>;
   progress(callback:(message:string)=>void):()=>void;
@@ -63,9 +87,47 @@ export class Preferences {
 
 @Injectable({providedIn:'root'})
 export class Desktop {
-  readonly api=window.dragon;
+  readonly browser=!!workshop;
+  readonly api=this.browser?undefined:window.dragon;
+  readonly sampleThumb=workshop?.thumb??'/api/projects/workshop/assets/rig/preview';
   readonly hasAccount=typeof this.api?.member==='function';
+  readonly edition=this.browser?'browser':this.hasAccount?'desktop':'self-hosted';
   member=signal<Member|null>(null);
+  private readonly watchUsage=this.api?.usageChanged?.(()=>void this.syncUsage(true));
+  readonly hasUsage=typeof this.api?.usage==='function';
+  usage=signal<Usage|null>(null);
+  usageBusy=signal(false);
+  usageError=signal('');
+  refillNotice=signal('');
+  async testRefill(order:Order){
+    if(!this.api?.testRefill||this.usageBusy()||this.usageError()||!this.usage()?.owner)return;
+    this.usageBusy.set(true);
+    this.refillNotice.set('');
+    try{
+      const {value}=await this.api.testRefill(order);
+      if(!value?.extra)throw Error();
+      this.usage.set(value);
+      this.refillNotice.set('Added '+value.extra.size+' test '+(order.pool==='agent'?'Agent':'Render')+' credits. No charge.');
+    }catch{this.usageError.set('Refill unconfirmed. Refresh before trying again.');}
+    finally{this.usageBusy.set(false);}
+  }
+  private lastUsage=0;
+  async syncUsage(force=false){
+    const read=this.api?.usage;
+    if(!read||this.usageBusy()||(!force&&Date.now()-this.lastUsage<2500))return;
+    this.usageBusy.set(true);
+    this.usageError.set('');
+    try{
+      const {value,error}=await read();
+      if(!value)this.usageError.set(error||'Could not sync usage.');
+      else{
+        this.usage.set(value);
+        if(value.pending)this.usageError.set('Local activity is waiting to sync.');
+        this.lastUsage=Date.now();
+      }
+    }catch{this.usageError.set('Could not sync usage.');}
+    finally{this.usageBusy.set(false);}
+  }
   accountName=computed(()=>this.member()?.displayName||this.member()?.email||'');
   initial=computed(()=>Array.from(this.accountName())[0]?.toUpperCase());
   admin=computed(()=>this.member()?.role==='global-admin' && this.member()?.status==='active');
@@ -174,7 +236,7 @@ export class Desktop {
   async run(action:'stop'|'recover'|'add'|'render'|'save'|Tool){
     const api=this.api;
     if(!api||this.busy())return;
-    const labels={stop:'Stopping Studio…',recover:'Reconnecting…',add:'Adding project…',render:'Rendering previews…',
+    const labels={stop:'Stopping Studio…',recover:'Reconnecting…',add:'Adding folder…',render:'Rendering previews…',
       save:'Saving benchmark results…',Blender:'Starting Blender…',Godot:'Starting Godot…'};
     this.busy.set(action);
     clearTimeout(this.timer);
@@ -184,7 +246,7 @@ export class Desktop {
       if(action==='render'){
         const {value,error}=await api.render();
         if(error)this.notice(error,true);
-        else this.notice(value?'Rendered '+value.triangles.toLocaleString()+' triangles in '+value.seconds+' s. Saved in Finder.':'');
+        else this.notice(value?'Rendered '+value.triangles.toLocaleString()+' triangles in '+value.seconds+' s. Saved in Finder.'+(value.recorded===false?' Usage could not be recorded.':''):'');
       }else if(action==='Godot'||action==='Blender'){
         const {value,error}=await api.compare(action);
         if(error)this.notice(error,true);
@@ -195,9 +257,9 @@ export class Desktop {
       }else{
         const {value,error}=await api[action]();
         if(error)this.notice(error,true);
-        else this.notice(!value?'':action==='add'?'Project registered. Select it in the project menu.':
+        else this.notice(!value?'':action==='add'?'Folder registered.':
           action==='save'?'Benchmark results saved.':'Studio reconnected.');
-        return !!value;
+        return value;
       }
     }catch{this.notice('Desktop could not finish this action. Try again.',true);}
     finally{this.busy.set('');void this.refresh();}

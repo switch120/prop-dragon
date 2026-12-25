@@ -1,17 +1,10 @@
-# Copper usage and costs
+# Cloud metrics and personal spending
 
-Open **Metrics** and choose **All projects** or a registered project in the top bar. Changing this filter leaves your asset selection intact. Reports use UTC months. The current month refreshes every 30 seconds. Use the month picker to inspect earlier work.
+In Web Studio, the verified service owner can open **Account menu → Cloud metrics**. The service checks the active member, global administrator role and designated owner record on every request. Desktop, Local and offline preview have no dashboard. The desktop endpoint does not accept the report operation.
 
-## Read the report
+The report covers the lifetime of the current Copper Cloud pilot across accounts on web and connected Desktop. Committed USD includes holds. The pilot limit is nonrenewing. Attempts count reservations. Unsettled attempts have no corresponding task settlement yet. Task rows include failed attempts, reported input and output tokens, completions and estimated cost. Unknown charges can retain the full reserve. Refresh to update. This view reads the hosted aggregate counters only. It excludes member identities, files, project names, prompts, infrastructure charges, local processing, personal API bills and Meshy.
 
-Select a daily bar to inspect cost, tokens or processing time. Expand a row in **Tasks** to trace the original render, planning call, edits and visual reviews, including failed steps and retries. Catalog tagging and asset discussions each count as separate tasks. Use **Stages** to distinguish those costs from Blender reviews. Use **Projects**, **Assets**, **Models** and **Stages** to compare totals. Use **Providers** to inspect task routes, reasoning, availability and provider-specific totals.
-
-- Estimated cost uses reported tokens and the rates saved with each call. Cached tokens are part of input. Reasoning tokens are part of output. Cost per completion includes unsuccessful work in the numerator and counts only completed tasks with metered steps in the denominator.
-- Local time covers Blender work including queue time. Cloud time covers OpenAI requests. The times can overlap. File sizes measure recorded artifacts. Electricity, total disk use and hosting charges are excluded.
-- Earlier reviews without recorded steps remain in task history. Spend without a current project attribution, including charges for removed projects, still counts against the shared allowance. It appears once in the installation total and stays out of individual project costs and daily bars.
-- **Export page** saves JSON with the selected scope’s monthly totals and current page of up to 25 tasks. The report includes asset and project names. Keep it private. Prompts, render paths and raw jobs are excluded.
-
-This installation assumes one trusted operator. Project filters do not isolate customers. Keep separate customers on separate installations with their own storage, database, workers and credentials.
+For your own balance, use **Copper Cloud** in Web Studio or [Usage](usage.md) on connected Desktop. For native performance use **App settings → Performance**. Local does not require an account. Its operator can still limit personal provider spending. The native loopback report used by benchmarks and spending tests stays on the installation. Its project filters assume one trusted operator.
 
 ## Control spending
 
@@ -25,12 +18,12 @@ COPPER_TASK_USD=1
 
 Before each planning or review call, Copper checks all three limits and reserves the estimated cost of 32,000 input tokens plus 8,192 output tokens for GPT-6.3 Astra or 2,400 for other models. A blocked step makes no paid call. Reported usage replaces the reservation. Unknown charges, including interrupted calls, can remain on hold. The allowance shows current settings even when inspecting an earlier month.
 
-These controls apply only to this installation. The meter cannot see account credits, unrelated usage or price changes. Compare the saved rates with [OpenAI pricing](https://developers.openai.com/api/docs/pricing) and check provider usage before raising limits.
+These controls apply only to this installation. See [Usage](usage.md) for pilot credits across installations. The local meter cannot see unrelated usage or price changes. Compare the saved rates with [OpenAI pricing](https://developers.openai.com/api/docs/pricing) and check provider usage before raising limits.
 
 ## Interpret predictions
 
 The [Copper](copper.md) composer estimates one planning call plus one review per requested candidate. It uses recent median costs per stage for the project and configured models, sampling up to 120 successful paid calls over 60 days. Missing history uses example token counts. Revisions can cost extra. The maximum allows three passes and any independent council reviews.
 
-The month-end forecast extends the average daily tracked spend since the first charge, including idle days and today. The installation projection adds unattributed spend once. Confidence reflects the number of days with spend. Fewer than four gives low confidence, four through thirteen gives medium, and fourteen or more gives high. A month without tracked charges has no projection.
+The local benchmark report’s month-end forecast extends the average daily tracked spend since the first charge, including idle days and today. The installation projection adds unattributed spend once. Confidence reflects the number of days with spend. Fewer than four gives low confidence, four through thirteen gives medium, and fourteen or more gives high. A month without tracked charges has no projection.
 
 For native Blender and Godot benchmarks, open **App settings → Performance** (⇧⌘D). You can export the benchmark results as JSON. See the [desktop guide](desktop.md#workspace-and-settings).

@@ -1,6 +1,7 @@
 import {spawn} from 'node:child_process';
 import {constants} from 'node:fs';
-import {copyFile, lstat, mkdtemp, readFile, realpath, rm, mkdir} from 'node:fs/promises';
+import {copyFile, lstat, mkdtemp, readFile, realpath, rm, mkdir,writeFile} from 'node:fs/promises';
+import type {Shape} from './scene-layout';
 import {join} from 'node:path';
 import {CopperError} from './usage';
 
@@ -74,6 +75,24 @@ export async function nativeBlender(folder:string,pass:number,signal:AbortSignal
       return await copy(join(out,'failure'),join(folder,'failure'));
     }
     for(const name of outputs)await copy(join(out,name),join(folder,name));
+  }finally{await rm(job,{recursive:true,force:true});}
+}
+
+export async function nativeScene(shapes:Shape[], buffers:Buffer[], studies:boolean, signal:AbortSignal){
+  const job=await mkdtemp('/private/tmp/pd-scene-');
+  try{
+    for(const name of ['project.godot','scene-preview.gd'])await copy(join(process.cwd(),'workers/godot',name),join(job,name));
+    await writeFile(join(job,'layout.json'),JSON.stringify({shapes,studies}),{flag:'wx'});
+    for(const [i,buffer] of buffers.entries())await writeFile(join(job,i+'.bin'),buffer,{flag:'wx'});
+    await launch(job,godot,['--path',job,'--audio-driver','Dummy','--log-file',join(job,'godot.log'),
+      '--position','-10000,-10000','--resolution','1280x720','--rendering-method','gl_compatibility',
+      '--rendering-driver','opengl3','--disable-vsync','--script','res://scene-preview.gd'],signal,25000);
+    const output=join(job,'frame.png'),stat=await lstat(output);
+    if(!stat.isFile()||stat.size>5*1024*1024||await realpath(output)!==output)throw Error('Invalid frame');
+    const png=await readFile(output);
+    if(png.readUInt32BE(0)!==0x89504e47||png.readUInt32BE(16)!==1280||png.readUInt32BE(20)!==720)
+      throw Error('Invalid frame size');
+    return png;
   }finally{await rm(job,{recursive:true,force:true});}
 }
 

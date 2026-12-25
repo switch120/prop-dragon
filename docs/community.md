@@ -1,0 +1,80 @@
+# Community library decision
+
+**Deployed foundation, December 2026.** The [Community stack](../infra/community/README.md) in Northern Virginia holds a private object bucket, a catalog table and authenticated routes for an account privacy setting and [pilot credit usage](usage.md). The desktop still prepares drafts locally. There is no hosted search, asset upload, download or automatic collection. The internal registration function is disabled.
+
+**Product decision.** A member who chooses standard hosted generation and accepts the contributor agreement once can have future eligible originals reused by default. Another member may receive those editable files without seeing a public listing or the original prompt. A private project, private request or account privacy setting takes priority. Public credit and listing require a separate decision for each version. See the [eligibility rules, proposed copy and launch checks](generated-assets.md).
+
+## Local package preview
+
+Under **Community → Prepare to share**, select an asset, optional attachments and a creator or studio byline. **Save private draft** stores a credit record on this device. **Export credits** in Private drafts downloads that record for review. It contains no asset files. A typed signature is a byline, with no identity verification.
+
+Use **Export local ZIP** in the preparation form to inspect a package after confirming permission. This separate action includes the selected original GLB or sounds, opted-in trigger text, joint plans, rotation keys, credits and a per-file SHA-256 manifest. A GLB carries its embedded meshes, rig, clips, materials, textures and any author metadata. External dependencies remain outside the ZIP. Audio can contain speech or metadata. Review the actual files and list each source and license in the credit notes. Raw performance footage, rig reference images, private directions and chats stay out. An unfitted video needs saved rotation keys before it can join a package. The local preview supports 128 MiB of assets per package and does not publish or import third-party archives.
+
+## What other members could receive after launch
+
+| Creator choice | Service behavior |
+| --- | --- |
+| Bring a file, record a performance or derive work from either | Private by default, even after AI editing. If a cloud task requires a file, disclose the destination, purpose and deletion deadline before upload. Restrict temporary results and cache hits to the same owner and project. A contribution requires a separate rights review. |
+| Generate a new original using a cleared hosted plan | With the member’s current agreement in place, default to unlisted member reuse after review. A new text brief must stand on its own, with no project context or private references. Without clearance, keep the result private. |
+| Generate privately | Keep the output private even under a standing contributor agreement. Turning off **Always keep generated assets private** cannot restore an earlier grant. |
+| List on Community | After reuse approval, also show the chosen byline, description, previews and license in the member catalog. Provide a pseudonym option where the license permits it. Keep email and account identifiers private. |
+
+Never infer a grant from a login, membership plan, local scan, generated output, marketing preference or acceptance of revised general terms. A cache hit across owners can distribute a copy. Review [US copyright law §106](https://www.copyright.gov/title17/92chap1.html#106) with counsel before enabling it.
+
+**Proposed confirmation for legal review**
+
+> I have permission to share each selected file. Prop Dragon may store it, make previews and deliver this version to other members under the license shown here. Members can download the selected files and use them in commercial games as that license allows. Removing the listing stops future downloads after outstanding links expire. It cannot recall existing copies.
+
+Show a component checklist, total bytes, attribution preview and full license before confirmation. Explain modification, standalone redistribution, commercial use, downstream game distribution, removal, existing grants and any hosting or sublicensing rights. Record the exact disclosure and license versions. Exclude training, private prompts, chat history, project paths, raw performances, voice tracks, reference photos and source footage by default. Require separate review for identifiable people, minors, commissioned work, purchased packs and confidential projects.
+
+## Reuse has to survive a change of project
+
+- Build a versioned manifest for the model, textures, embedded clips, rig, linked sounds and their trigger context. Require a rights record for each component. If one is missing, omit the component where separable or block the package. A game-use license may prohibit giving out a raw file.
+- Record title, creator, public credit, rights holder, source URL and ID, retrieval date, license URL and version, changes, parent versions and evidence. For original or generated work add the tool, provider terms version, human contributions and clearance status. Keep receipts and releases private. Treat the byline as a contributor claim and verify authorship separately. The [US Copyright Office](https://www.copyright.gov/newsnet/2025/1060.html) distinguishes creative human contributions from prompting alone.
+- Keep [Openverse discovery](sound-studio.md#optional-openverse-discovery) available. Its [terms](https://docs.openverse.org/terms_of_service) prohibit scraping and require independent verification. Check the source and [Freesound portal terms](https://freesound.org/help/tos_web/) before commercial access or mirroring. [CC0](https://creativecommons.org/publicdomain/zero/1.0/) leaves privacy, publicity and trademark questions open. For [CC BY](https://creativecommons.org/licenses/by/4.0/), preserve attribution, license and modification notices. Only accept licenses compatible with the actual distribution terms.
+- On **Add to project**, pin the approved version and include machine-readable provenance and a human-readable credits file. Use the same local application controls as Studio. Offer updates explicitly. Never silently replace an asset in a game.
+
+## AWS design
+
+The existing [Google and Cognito sign-in](../infra/identity/README.md) and [member API](../infra/members/README.md) remain in `us-east-1`. DynamoDB holds membership, plan, profile and marketing consent keyed by Cognito `sub`. The Community service has its own HTTP API, Lambda roles and throughput limits. It reads the existing member row in a transaction. Layout, device paths and private projects stay local. Desktop PostgreSQL still serves local projects.
+
+### Why DynamoDB fits the pilot
+
+The predictable operations are “get my privacy setting”, “is this exact version cleared?” and “list this owner’s work or recent approved items of this type”. They have known keys. A [transaction across both tables](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html) can prevent registration when a member is suspended or a permission changes mid-request. Privacy and pilot usage are exposed now. Keep expensive searches off this path. Do not put entire dependency trees or histories into one item.
+
+**Where it gets awkward.** “Which games imported any of these 200 sounds under a superseded license?” is a join across versions, permissions and receipts. If these questions become regular moderation work, add a PostgreSQL reporting and search database. If queries about arbitrary combinations of tags, licenses and dependencies become the main workload before launch, put those catalog queries in PostgreSQL from the start. [DynamoDB filters run after a read](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Query.FilterExpression.html). Treat repeated scans, proliferating indexes and large reads that return few items as signals to change the design.
+
+**Migration path.** Keep object keys, asset IDs, digests, grant revisions and manifests independent of physical table keys. Hide storage behind the API. Use [full and incremental exports to private S3](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/S3DataExport.HowItWorks.html) to populate SQL tables, reconcile counts and version digests, then compare results during a period of parallel reads. Keep one writer for permissions. A derived search result must always pass live authorization. An export still needs transformation, testing and a cutover plan. No SQL service or export job runs today.
+
+### Catalog design as delivery comes online
+
+| Record | Storage and lookup |
+| --- | --- |
+| Asset and immutable version | Separate on-demand DynamoDB catalog table keyed by asset ID and version. Include kind, owner, review state, approved manifest digest and private object references. Keep binaries and large manifests in private S3. [DynamoDB limits items to 400 KB](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Constraints.html). |
+| Browse and import | Index approved listings by kind, tag and date, and drafts by owner. Page results. Maintain dependency and reverse dependency links for withdrawal. Bind imports to version, member and license receipt. |
+| Rights and moderation | Private, append-only events for grants, revocations, decisions and download receipts. Record actor, timestamp, version, evidence reference and disclosure digest. Keep public credits separate from member data. |
+
+Start with exact filters and a searchable local copy of approved metadata. If the pilot needs full-text search or frequent joins across dependencies, licenses and moderation decisions, choose [RDS PostgreSQL](https://aws.amazon.com/rds/postgresql/pricing/) for the catalog. Keep the existing membership service independent. For a small test instance, 730 hours on a Single-AZ `db.t4g.micro` at $0.016/hour plus [20 GiB of gp3 storage](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/CHAP_Storage.html) at $0.115 per unit-month comes to **$13.98/month** before extras. Budget separately for redundancy and production sizing. See the [Northern Virginia RDS rate file](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/us-east-1/index.json).
+
+Compare [Aurora Serverless](https://aws.amazon.com/rds/aurora/pricing/) against measured peaks and idle periods. At $0.12 per ACU-hour, a writer averaging 0.5 ACU for 730 hours costs **$43.80** in compute alone. [Auto-pause](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-serverless-v2-auto-pause.html) can reduce idle compute on supported versions if connections clear. Keep large files in S3 in every case.
+
+## Access from the official build
+
+1. The connected pilot now checks an [operator-enrolled installation key](../infra/members/README.md) on every membership, usage and privacy call. This limits access to approved installations and is separate from release attestation. The [local Mac build](desktop.md) supports a pinned Apple Development identity. This preserves local Keychain continuity without establishing remote build proof. For distribution use [Developer ID and notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution/). Have CI sign a release manifest covering the app, web bundle, native tools and workers. Keep the production allowlist and revocations on the server. A public client ID, embedded [shared secret](https://www.rfc-editor.org/rfc/rfc8252#section-8.5) or self-reported digest provides no reliable build proof.
+2. Prototype [App Attest on macOS 27 and later](https://developer.apple.com/videos/play/wwdc2026/201/) in the [full app running in the user session](https://developer.apple.com/forums/thread/836329). Check runtime support. Validate Apple evidence, app identity, environment and available release claims on the server. Bind the installation key to the member. Require fresh challenges bound to the action and version, and check assertion counters. Test the packaged Electron app and its mutable resources separately. An attested app identity alone cannot establish every loaded byte. If exact build proof is required, **keep hosted access closed** wherever that requirement has yet to be demonstrated.
+3. Add scoped Cognito access tokens for catalog routes. The current desktop requests an ID token for membership. Update the client and [API Gateway authorizer](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html) together. Verify issuer, client, token purpose, expiry, scope, active membership, release policy, quota and per-object authorization on the server. Use [strong reads](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html) for grant and status checks before every transfer. An old search result grants no access.
+4. Reserve bytes, issue a short upload grant for one fresh quarantine key and verify size, checksum and actual format. Scan in isolation, reject executable or external dependencies, strip private metadata and moderate before promotion. Deduplicate only within the same rights boundary. Keep each version’s grants independent. Deliver approved files via [CloudFront private origins](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html) with [short signed URLs](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-signed-urls.html). URLs can be forwarded while valid. If every byte request must prove possession, require a validating gateway per request instead. Treat [presigned S3 URLs](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html) as reusable credentials until expiry. Keep tokens, signed links and filenames out of logs.
+
+## Pilot economics and launch gates
+
+Illustrative monthly USD for Northern Virginia at December 2026 rates, assuming unused account allowances. Confirm current rates and actual shared usage before launch.
+
+| Driver | Example |
+| --- | --- |
+| Storage | 10,000 packages averaging 0.05 GB including previews consume 500 GB. At [S3 Standard’s $0.023 per GB-month](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/us-east-1/index.json), that is **$11.50**. |
+| Catalog requests | 100,000 write units and 1 million read units at [DynamoDB Standard on-demand rates](https://aws.amazon.com/dynamodb/pricing/) cost about **$0.19**. Count index writes, transactions and item sizes. |
+| Delivery | 10,000 full downloads add 500 GB. [CloudFront pay-as-you-go](https://aws.amazon.com/cloudfront/faqs/) includes 1 TB and 10 million requests monthly across the account. Direct regional delivery at an [illustrative $0.09/GB](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSDataTransfer/current/us-east-1/index.json) after the [shared 100 GB allowance](https://aws.amazon.com/about-aws/global-infrastructure/global-network/faqs/) would cost **$36**. |
+
+These estimates exclude API and worker compute, signing, scans, object requests, metadata storage, backups, logs, moderation and taxes. Budget separately for each. Load thumbnails first, reuse verified local copies, limit bytes per member and organization, expire abandoned uploads, and set cost alerts plus a server-side transfer stop.
+
+Before enabling uploads, test suspension, expired grants, cross-account denial, tampered releases, quota races, duplicate imports, restore and takedown. Provide reporting on each version. On withdrawal, block new grants immediately, suppress dependent listings, invalidate caches, notify affected importers and expire unreferenced bytes under a published retention schedule. Preserve required evidence separately. Have US counsel review privacy and contributor terms, [§512 notice and counter-notice procedures](https://www.copyright.gov/512/), [designated agent registration](https://www.copyright.gov/dmca-directory/) and a [repeat-infringer policy](https://www.copyright.gov/title17/92chap5.html#512) before accepting public contributions.

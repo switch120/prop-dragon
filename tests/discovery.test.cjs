@@ -31,3 +31,18 @@ test('possible procedural overlaps need both a similar name and shared use',()=>
   assert.ok(!logic.findings([a,gen],{}).some(f=>f.key==='a-paths'));
   assert.ok(logic.findings([{...a,uses:['world.gd']},gen],{}).some(f=>f.key==='a-paths'));
 });
+test('the Checks badge counts open Critical and High findings including manual changes and reopened files',()=>{
+  const empty={...a,id:'empty',bytes:0,facts:undefined};
+  const items=logic.findings([a,empty],{});
+  assert.deepEqual(items.map(i=>i.priority),['Critical','High','Medium']);
+  assert.equal(logic.urgentCount(items),2);
+  const choices={
+    [items[0].key]:{ack:items[0].stamp},
+    [items[1].key]:{priority:'Low'},
+    [items[2].key]:{priority:'Critical'}
+  };
+  assert.equal(logic.urgentCount(logic.findings([a,empty],choices)),1);
+  assert.equal(logic.urgentCount(logic.findings([a,{...empty,version:'2'}],choices)),2);
+  assert.equal(logic.urgentCount(logic.findings([a,empty],{},true)),0);
+  for(const kind of ['sound','scene'])assert.equal(logic.findings([{...empty,kind}],{})[0].priority,'Critical');
+});

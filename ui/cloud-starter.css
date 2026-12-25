@@ -1,0 +1,24 @@
+:host{display:inline-flex;flex:none}
+dialog{width:min(94vw,540px);max-height:92dvh;margin:auto;border-radius:18px;background:#191d22;border:1px solid #3a414a;color:var(--ink);padding:26px;white-space:normal;text-align:left;overflow:auto;font:15px/1.5 'DM Sans Variable',sans-serif}
+dialog::backdrop{background:#080b11cc;backdrop-filter:blur(6px)}
+.top,.links,.modes,.examples,label{display:flex;align-items:center;gap:10px}
+.top b{font-size:16px}.dismiss{font-size:27px;margin-left:auto;width:35px}
+.modes{margin:22px 0;gap:18px;border-bottom:1px solid #353b43}
+.modes button{padding-bottom:10px;font-size:14px;color:#c5ccd6}
+.modes button[aria-pressed=true]{border-bottom:2px solid var(--copper);color:var(--copper)}
+h2{font-size:28px;letter-spacing:-1px}
+p{margin:9px 0 16px;font-size:15px;color:#c7ced8}
+.examples{gap:7px;flex-wrap:wrap}
+.examples button{border-radius:20px;padding:5px 12px;font-size:14px;border:1px solid #454e59}
+.examples button[aria-pressed=true]{background:#382d27;color:var(--copper);border-color:var(--copper)}
+textarea{background:#101419;color:var(--ink);width:100%;resize:vertical;border:1px solid #46505a;padding:13px;border-radius:12px;margin:14px 0 8px;font:inherit;min-height:84px}
+.go+.go{margin-top:9px}.go{width:100%;justify-content:center;min-height:44px;font-size:15px}
+.balance{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-weight:660;color:#95e2c7;margin:16px 0 5px}
+.balance button{font-size:13px}
+small{color:#b3bdca;font-size:13px;display:block}
+.links{justify-content:space-between;margin-top:18px}
+.plain{color:var(--copper);font-weight:600}
+label{font-size:14px;cursor:pointer;border-top:1px solid #353b43;padding-top:16px;margin-top:20px}
+input[type=checkbox]{appearance:auto;accent-color:var(--copper);width:17px;height:17px;flex-shrink:0}
+[role=alert]{color:#ffbea5}[role=status]{color:var(--mint)}.answer{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:600px){dialog{padding:17px}.modes{gap:12px}.modes button{font-size:13px}.examples button{padding:6px 9px}button span{display:none}}

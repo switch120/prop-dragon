@@ -7,6 +7,7 @@ export class ProjectQueue {
   private readonly foreground = new Set<string>();
   private readonly background = new Set<string>();
   private readonly running = new Map<string, Promise<void>>();
+  private readonly changedDuringScan = new Set<string>();
   private stopped = false;
 
   constructor(
@@ -31,6 +32,15 @@ export class ProjectQueue {
     for (const id of this.pins) this.enqueue(id);
   }
 
+  // A disk event can arrive after the scanner has already visited that file.
+  // Preserve a single follow-up at the back of the queue. Timer polls alone
+  // must never keep a slow project perpetually queued.
+  changed(id: string) {
+    if (this.stopped) return;
+    if (this.running.has(id)) this.changedDuringScan.add(id);
+    else this.enqueue(id);
+  }
+
   enqueue(id: string, opened = false) {
     if (this.stopped || this.running.has(id) || this.foreground.has(id)) return;
     // Promote newly opened projects over the initial backlog. Subsequent
@@ -50,6 +60,7 @@ export class ProjectQueue {
       queue.delete(id);
       const task = Promise.resolve().then(() => this.refresh(id)).finally(() => {
         this.running.delete(id);
+        if (this.changedDuringScan.delete(id)) this.background.add(id);
         this.pump();
       });
       this.running.set(id, task);
@@ -64,6 +75,7 @@ export class ProjectQueue {
     this.stopped = true;
     this.foreground.clear();
     this.background.clear();
+    this.changedDuringScan.clear();
     await this.idle();
   }
 }

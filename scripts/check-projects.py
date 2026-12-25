@@ -51,11 +51,24 @@ def exercise(roots, keys):
     # Simulate a generator creating assets in all games outside the web app.
     for root in roots:
         (root / 'new.tscn').write_text('[gd_scene format=3]\n[node name="Item" type="Node"]\n')
-    expected = {key: 2 if i < 3 else 1 for i, key in enumerate(keys)}
+    expected = dict.fromkeys(keys, 2)
     expect(expected, keys[:2])
-    expected[keys[5]] = 2
-    expect(expected, [keys[5]])
-    print('PASS · Ten projects, isolated same-name files, two open, one pinned, inactive catch-up')
+
+    def activity():
+        with client.open(f'http://127.0.0.1:{port}/api/copper/library/activity/inbox') as response:
+            return {n['project']: n for n in json.load(response) if n.get('monitor')}
+
+    changes = activity()
+    assert changes.keys() == set(keys)
+    assert all(n['message'] == '1 added' and n['name'] == 'New' for n in changes.values())
+    # Never open this game. Its file change must still refresh the catalog.
+    (roots[5] / 'new.tscn').unlink()
+    expected[keys[5]] = 1
+    expect(expected)
+    removed = activity()[keys[5]]
+    assert removed['message'] == '1 removed' and removed['key'] != changes[keys[5]]['key']
+    assert not removed['asset']
+    print('PASS · Ten isolated projects, two open, one pinned, seven inactive, automatic catalog notices')
 
 
 def check_lod(app, root, key, env, gam):

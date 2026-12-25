@@ -133,6 +133,17 @@ test('a same-size replacement preserving mtime changes the opaque version only',
   assert.deepEqual({ ...after, version:before.version }, before);
 });
 
+test('an interrupted mount cannot appear as a successful empty scan', async t => {
+  const { root } = await fixture(t, { 'cabin.glb':'cabin' });
+  const original=fs.readdir;
+  t.mock.method(fs,'readdir',async(path,...args)=>{
+    if (path!==root) return original(path,...args);
+    await unlink(join(root,'project.godot'));
+    throw Object.assign(Error('Unmounted'),{code:'ENOENT'});
+  });
+  await assert.rejects(scan(root),{code:'ENOENT'});
+});
+
 test('directory permission loss fails the scan instead of returning a partial catalog', async t => {
   const { root } = await fixture(t, { 'assets/cabin.glb': 'cabin', 'menu.ogg': 'music' });
   const original = fs.readdir;
@@ -185,4 +196,22 @@ test('GLB header discovery leaves duplicate grouping intact and counts instanced
   const [a]=(await scan(root)).assets;
   assert.deepEqual(a.facts,{triangles:66,instances:2,textures:1,bones:2,clips:['Walk']});
   assert.deepEqual(a.aliases,['other.glb']);
+});
+
+test('Godot guidance uses project inputs, updates from source and keeps script contents local',async t=>{
+  const {gameAdvice}=require('../dist/api/game-details');
+  const fs=require('node:fs/promises'),os=require('node:os');
+  const dir=await fs.realpath(await fs.mkdtemp(join(os.tmpdir(),'pd-help-')));
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  await fs.writeFile(join(dir,'project.godot'),'[application]\nconfig/name="Grove"\nconfig/description="Find a key"\n[input]\njump={\n}\n');
+  await fs.writeFile(join(dir,'player.gd'),'# SECRET_SOURCE_FIXTURE\nfunc move():\n    if Input.is_key_pressed(KEY_A): pass');
+  await fs.writeFile(join(dir,'grass.png'),'texture');
+  const first=await scan(dir);
+  assert.deepEqual(first.game.actions,['jump']);
+  assert.equal(first.game.description,'Find a key');
+  assert.equal(first.catalog.length,2);
+  assert.ok(!JSON.stringify(first).includes('SECRET_SOURCE_FIXTURE'));
+  assert.equal(gameAdvice(first.game).length,2);
+  await fs.writeFile(join(dir,'player.gd'),'func help():\n    return InputMap.action_get_events("jump")');
+  assert.equal(gameAdvice((await scan(dir)).game).length,0);
 });

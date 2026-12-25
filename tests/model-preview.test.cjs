@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const ts = require('typescript');
-let THREE, inspectModel, frame, playback, rigOverlay, poseStrip;
+let THREE, flyCamera, inspectModel, frame, playback, rigOverlay, poseStrip;
 
 // Exercise the same Three.js scene, mixer and camera math without WebGL.
 const source = readFileSync(join(__dirname, '../ui/model-preview.ts'), 'utf8');
@@ -17,11 +17,24 @@ before(async () => {
     assert.equal(name, 'three');
     return THREE;
   });
-  ({inspectModel, frame, playback, rigOverlay, poseStrip} = preview);
+  ({flyCamera, inspectModel, frame, playback, rigOverlay, poseStrip} = preview);
 });
 function near(actual, expected) {
   assert.ok(Math.abs(actual - expected) < 1e-6, actual + ' vs ' + expected);
 }
+
+test('free fly covers 2.25 preview units per second and 9.5 boosted with bounded, normalized steps',()=>{
+  function flight(keys,hz){
+    const camera=new THREE.PerspectiveCamera(),move=new THREE.Vector3();
+    for(let i=0;i<hz;i++)flyCamera(camera,new Set(keys),1/hz,move);
+    return camera.position;
+  }
+  near(flight(['KeyW'],60).z,-2.25);
+  near(flight(['KeyD','KeyQ'],30).length(),2.25);
+  near(flight(['KeyW','KeyA','ShiftLeft'],120).length(),9.5);
+  near(flight(['KeyE','ShiftRight'],60).y,9.5);
+  near(flight(['KeyS'],1).z,2.25*.08);
+});
 
 function fixture() {
   const root = new THREE.Group();
@@ -240,4 +253,28 @@ test('every preset frames all corners of an offset model in portrait and landsca
       }
     }
   }
+});
+
+test('rig inspection preserves shared materials, groups, textures and preview tints',()=>{
+  const map=new THREE.Texture(), part=new THREE.MeshStandardMaterial({map});
+  const group=[part,new THREE.MeshStandardMaterial()];
+  const a=new THREE.Mesh(new THREE.BoxGeometry(),part),b=new THREE.Mesh(a.geometry,group);
+  const model=inspectModel(new THREE.Group().add(a,b),[]);
+  model.tint(0,'#123456');
+  model.rigTextures(false);
+  assert.equal(a.material.map,null);
+  assert.ok(a.material.transparent&&a.material.opacity<1);
+  assert.deepEqual(b.material,[a.material,a.material]);
+  model.rigTextures(false);
+  model.rigTextures(true);
+  assert.equal(a.material,part);
+  assert.equal(b.material,group);
+  assert.equal(part.map,map);
+  assert.equal(part.color.getHexString(),'123456');
+  let disposed=0;
+  model.shell.addEventListener('dispose',()=>disposed++);
+  model.rigTextures(false);
+  model.dispose();
+  assert.equal(a.material,part);
+  assert.equal(disposed,1);
 });

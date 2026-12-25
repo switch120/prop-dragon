@@ -1,0 +1,235 @@
+import {formats,validateFile,supported} from './asset-transfer';
+import {signal} from '@angular/core';
+import type {Desktop} from './desktop';
+import {workshop} from './browser-library';
+
+type Request=Record<string,unknown>;
+export type RemoteFile={id:string;name:string;size:number;sha:string;done:boolean;created:number};
+type Project={id:string;name:string;files:RemoteFile[]};
+type Catalog={version?:string;projects:Project[];limits:{storage:number;download:number};usage:{stored:number;download:number}};
+type GoogleFile={id:string;name:string;size:string;mimeType:string;modifiedTime:string};
+const size=3*1024*1024;
+const config=workshop?.pilot;
+function base64(value:Uint8Array){
+  let bytes='';
+  for(let i=0;i<value.length;i+=8192)bytes+=String.fromCharCode(...value.subarray(i,i+8192));
+  return btoa(bytes);
+}
+const encode=(bytes:Uint8Array)=>base64(bytes).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+const random=()=>encode(crypto.getRandomValues(new Uint8Array(32)));
+async function sha(bytes:ArrayBuffer){return encode(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)));}
+const challenge=(verifier:string)=>sha(new TextEncoder().encode(verifier).buffer);
+let bearer='',refresh='',until=0,initial:Catalog|undefined;
+async function credentials(values:Record<string,string>){
+  const result=await fetch(config!.domain+'/oauth2/token',{method:'POST',cache:'no-store',redirect:'error',
+    body:new URLSearchParams({...values,client_id:config!.client})});
+  if(!result.ok)throw Error('Session expired. Save your local work and sign in again.');
+  const tokens=await result.json();
+  if(!tokens.id_token)throw Error('Sign in again.');
+  bearer=tokens.id_token;refresh=tokens.refresh_token??refresh;until=Date.now()+(tokens.expires_in-90)*1000;
+}
+type Balance={issued:number;remaining:number};
+export type Account={memberId:string;plan:string;folders:boolean;optedIn:boolean;hasModel:boolean;
+  usage:{owner?:boolean;monthlyReset:string;agent:Balance;render:Balance;bonus:Balance}};
+export const account=signal<Account|undefined>(undefined);
+export let updatesOnly=false;
+export const browserScope=()=>account()&&!account()!.folders?account()!.memberId:'';
+let refreshing:Promise<void>|undefined;
+// Returning from Desktop is a read only operation. A delayed refresh cannot
+// overwrite a newer model, chat or consent response.
+export function refreshAccount(){
+  const before=account();
+  if(!before||!config?.starter)return;
+  return refreshing??=web({op:'account'},config.starter+'/starter').then(profile=>{
+    if(account()===before&&profile.memberId===before.memberId)account.set(profile);
+  }).finally(()=>{refreshing=undefined;});
+}
+export async function starter(request:Request):Promise<Account & {answer?:string;bytes?:string;name?:string;key?:string;revision?:import('./revisions').Revision}>{
+  if(!config?.starter)throw Error('Cloud service unavailable.');
+  const data=['model','chat'].includes(String(request.op))?{...request,provider:'propdragon-v1'}:request;
+  const result=await web(data,config.starter+'/starter');
+  const {bytes,answer,name,key,revision,workspace,originalHash,...profile}=result;
+  account.set(profile);
+  return result;
+}
+async function web(request:Request,endpoint=config!.api+'/sync'){
+  if(!config||!bearer)throw Error('Please sign in.');
+  if(Date.now()>=until&&refresh)await credentials({grant_type:'refresh_token',refresh_token:refresh});
+  const response=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+bearer,'Content-Type':'application/json'},
+    cache:'no-store',redirect:'error',body:JSON.stringify(request),signal:AbortSignal.timeout(35000)});
+  if(response.status===401)throw Error('Save your local work and sign in again.');
+  const result=await response.json();
+  if(!response.ok)throw Error(result.error||'Pilot unavailable.');
+  return result;
+}
+export async function enter(){
+  if(!config)return true;
+  if(location.origin!==config.origin)return false;
+  const redirect_uri=config.origin+'/studio';
+  const params=new URLSearchParams(location.search);
+  const updates=params.get('updates')==='1';
+  history.replaceState({},'', '/studio');
+  const status=document.querySelector<HTMLElement>('#login-status')!;
+  const button=document.querySelector<HTMLButtonElement>('#google')!;
+  if(updates)status.textContent='Sign in to choose whether to receive Prop Dragon news. Email updates are optional.';
+  button.onclick=async()=>{
+    const state=random(),verifier=random();
+    sessionStorage.setItem('pilot',JSON.stringify({state,verifier,updates,studio:true}));
+    const query=new URLSearchParams({client_id:config.client,identity_provider:'Google',response_type:'code',
+      scope:'openid email profile',state,redirect_uri,code_challenge_method:'S256',code_challenge:await challenge(verifier)});
+    location.assign(config.domain+'/oauth2/authorize?'+query);
+  };
+  button.disabled=false;
+  if(!params.has('code')){
+    if(params.has('error'))status.textContent='Sign-in cancelled. Try again when ready.';
+    return false;
+  }
+  try{
+    button.disabled=true;status.textContent='Opening your private workspace…';
+    const saved=JSON.parse(sessionStorage.getItem('pilot')||'null');
+    sessionStorage.removeItem('pilot');
+    if(!saved||saved.state!==params.get('state'))throw Error();
+    await credentials({grant_type:'authorization_code',code:params.get('code')!,code_verifier:saved.verifier,redirect_uri:!saved.studio?config.origin+'/':redirect_uri});
+    if(config.starter){
+      const member=await starter({op:'join'});
+      updatesOnly=saved.updates===true;
+      if(!member.folders)return true;
+    }
+    initial=await web({op:'list'});
+    return true;
+  }catch{
+    bearer='';refresh='';account.set(undefined);button.disabled=false;
+    status.textContent='Could not open your account. Sign in again or contact support@aethercode.com.';
+    return false;
+  }
+}
+export class Pilot {
+  hosted=!!config;
+  readonly active:boolean;
+  catalog=signal<Catalog|undefined>(initial);
+  private token='';
+  private until=0;
+  private expiry?:number;
+  driveReady=signal(false);
+  constructor(private desktop:Desktop){this.active=(this.hosted&&(!config?.starter||!!account()?.folders))||!!desktop.api?.cloud;}
+  signOut(){
+    if(!config)return;
+    bearer='';refresh='';this.token='';initial=undefined;
+    location.replace(config.domain+'/logout?'+new URLSearchParams({client_id:config.client,logout_uri:config.origin+'/studio'}));
+  }
+  async request(body:Request){
+    if(this.hosted)return web(body);
+    const reply=await this.desktop.api?.cloud?.(body);
+    if(!reply?.value)throw Error(reply?.error||'Service unavailable.');
+    return reply.value;
+  }
+  async refresh(){
+    const before=this.catalog();
+    const result=await this.request({op:'list',version:before?.version});
+    if(!result.unchanged&&this.catalog()===before)this.catalog.set(result);
+  }
+  async create(name:string){
+    const result:Catalog=await this.request({op:'create',name});
+    this.catalog.set(result);
+    return result.projects.at(-1)!;
+  }
+  async upload(project:string,file:File,progress:(msg:string)=>void){
+    const raw=await validateFile(file);
+    if(file.name.length>100||file.name.trim()!==file.name||/[\\/]/.test(file.name))throw Error('Use a simple file name up to 100 characters.');
+    const {id}=await this.request({op:'begin',project,name:file.name,size:file.size,sha:await sha(raw)});
+    for(let start=0;start<file.size;start+=size){
+      progress('Saving '+Math.floor(100*start/file.size)+'%');
+      const result=await this.request({op:'write',project,file:id,n:start/size,bytes:base64(new Uint8Array(raw.slice(start,start+size)))});
+      if(result.projects)this.catalog.set(result);
+    }
+  }
+  async read(project:string,file:RemoteFile,progress:(msg:string)=>void){
+    const raw=new Uint8Array(file.size);
+    for(let start=0;start<file.size;start+=size){
+      progress('Opening '+Math.floor(100*start/file.size)+'%');
+      const {bytes}=await this.request({op:'read',project,file:file.id,n:start/size});
+      raw.set(Uint8Array.from(atob(bytes),x=>x.charCodeAt(0)),start);
+    }
+    if(await sha(raw.buffer)!==file.sha)throw Error('File integrity check failed.');
+    return new File([raw],file.name,{type:formats.mime(file.name),lastModified:file.created});
+  }
+  async remove(project:string,file:string){this.catalog.set(await this.request({op:'remove',project,file}));}
+  private attempt=0;
+  cancel(){this.attempt++;}
+  async connect(){
+    const attempt=++this.attempt;
+    const popup=this.hosted?window.open('about:blank','_blank'):null;
+    if(this.hosted&&!popup)throw Error('Allow the Google sign-in popup and try again.');
+    try{
+      const verifier=random();
+      const {url,state}=await this.request({op:'driveStart',challenge:await challenge(verifier)});
+      if(popup){
+        if(new URL(url).origin!=='https://accounts.google.com')throw Error('Invalid Google destination.');
+        popup.opener=null;popup.location.replace(url);
+      }
+      for(let i=0;i<98;i++){
+        await new Promise(resolve=>setTimeout(resolve,3000));
+        if(this.attempt!==attempt)throw Error('Cancelled');
+        const r=await this.request({op:'driveFinish',state,verifier});
+        if(this.attempt!==attempt){await this.disconnect();throw Error('Cancelled');}
+        if(r.waiting)continue;
+        this.token=r.access||'';
+        const lifetime=1000*Math.min(3600,r.seconds??3500);
+        this.until=Date.now()+lifetime;
+        window.clearTimeout(this.expiry);
+        this.expiry=window.setTimeout(()=>{this.driveReady.set(false);this.token='';},lifetime);
+        this.driveReady.set(true);return;
+      }
+      throw Error('Drive connection timed out.');
+    }finally{popup?.close();}
+  }
+  async disconnect(){
+    window.clearTimeout(this.expiry);this.driveReady.set(false);this.token='';this.until=0;
+    if(!this.hosted)await this.request({op:'driveClose'});
+  }
+  private async google(path:string,params:Record<string,string>){
+    if(!this.driveReady()||Date.now()>=this.until){this.driveReady.set(false);throw Error('Reconnect Google Drive.');}
+    const url='https://www.googleapis.com/drive/v3/files'+path+'?'+new URLSearchParams(params);
+    if(!this.hosted)return this.request({op:'driveGet',url});
+    const response=await fetch(url,{method:'GET',headers:{Authorization:'Bearer '+this.token},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(60000)});
+    if(!response.ok){if(response.status===401)this.driveReady.set(false);throw Error('Drive unavailable. Check your access or reconnect.');}
+    if(params['alt']!=='media')return response.json();
+    const length=Number(response.headers.get('content-length'));
+    if(length>64*1024*1024)throw Error('File too large.');
+    return {bytes:new Uint8Array(await response.arrayBuffer())};
+  }
+  async driveList(id:string){
+    if(!/^[\w-]{1,160}$/.test(id))throw Error('Invalid Google folder.');
+    const files:GoogleFile[]=[];
+    let pageToken='';
+    do{
+      const result=await this.google('',{q:"'"+id+"' in parents and trashed=false and (mimeType='application/vnd.google-apps.folder' or mimeType='model/gltf-binary' or mimeType='application/octet-stream' or mimeType='application/json' or mimeType contains 'audio/' or mimeType contains 'video/' or mimeType contains 'image/' or name contains '.glb')",
+        fields:'nextPageToken,files(id,name,size,mimeType,modifiedTime)',pageSize:'200',orderBy:'folder,name_natural',
+        supportsAllDrives:'true',includeItemsFromAllDrives:'true',...pageToken?{pageToken}:{}});
+      files.push(...result.files);pageToken=result.nextPageToken;
+    }while(pageToken&&files.length<500);
+    return files.filter(f=>f.mimeType==='application/vnd.google-apps.folder'||supported(f.name));
+  }
+  async driveRead(file:GoogleFile){
+    if(!/^[\w-]+$/.test(file.id)||!(Number(file.size)>0&&Number(file.size)<=64*1024*1024))throw Error('Choose an asset up to 64 MiB.');
+    const {bytes}=await this.google('/'+file.id,{alt:'media',supportsAllDrives:'true'});
+    if(bytes.length!==Number(file.size))throw Error('Drive file changed. Refresh this folder.');
+    return new File([bytes],file.name,{type:formats.mime(file.name),lastModified:Date.parse(file.modifiedTime)});
+  }
+}
+
+// Only the signed Desktop bridge can access the connected desktop endpoint.
+export async function memberRequest(request:Request){
+  if(config?.starter){
+    const result=await web(request,config.starter+'/starter');
+    if(!result.workspace)throw Error('Workspace unavailable.');
+    if((request.op==='organize'||request.op==='tune'||request.op==='concept')&&result.usage)account.update(p=>p&&({...p,usage:result.usage,hasModel:result.hasModel??p.hasModel}));
+    return result;
+  }
+  if(!workshop&&window.dragon?.workspace){
+    const {value,error}=await window.dragon.workspace(request);
+    if(!value)throw Error(error||'Workspace unavailable.');
+    return value;
+  }
+  throw Error('Sign in to use your shared workspace.');
+}

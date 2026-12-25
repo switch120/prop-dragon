@@ -13,6 +13,8 @@ export class Thread{
   project=input.required<string>();name=input.required<string>();models=input.required<Asset[]>();last=input<Asset>();
   visit=output<{model:Asset;run?:string}>();
   @ViewChild('log',{static:true}) log!:ElementRef<HTMLElement>;
+  @ViewChild('message',{static:true}) message!:ElementRef<HTMLTextAreaElement>;
+  focusComposer(){this.message.nativeElement.focus({preventScroll:true});}
   history=signal<History|null>(null);text=signal('');selected=signal('');
   error=signal('');sending=signal(false);loading=signal(false);
   modelsById=computed(()=>new Map(this.models().map(a=>[a.id,a])));
@@ -69,7 +71,12 @@ export class Thread{
       }
     }
   }
-  submit(event:Event){event.preventDefault();void this.send();}
+  // Angular cancels the default key action when a template listener returns false.
+  composerKey(event:KeyboardEvent):void {
+    if(event.key!=='Enter'||event.shiftKey||event.isComposing||event.keyCode===229)return;
+    event.preventDefault();
+    if(!event.repeat)void this.send();
+  }
   async send(action:'chat'|'edit'|'optimize'|'ask'='chat'){
     const a=this.focus(),question=this.text().trim(),task=action==='edit'||action==='optimize',auto=action==='chat'&&!!this.command();
     if(auto&&(!a||!this.history()?.reviews))return;

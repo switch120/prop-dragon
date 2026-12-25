@@ -38,7 +38,8 @@ test('desktop actions are bound to exact pages, service state and allowed argume
   const allow=(page,action,arg,online=true)=>permits(page,boot,studio,online,action,arg,true);
   const id='7cc5cc64-a7ff-46fe-b2e3-295eab81d738';
   for(const [action,arg] of [['status'],['signOut'],['member'],['consent',true],['manage',{id,status:'active'}],
-    ['members'],['members','page_03'],['manage',{id,plan:'Community'}],['compare','Godot'],['stop'],['add']]){
+    ['members'],['members','page_03'],['manage',{id,plan:'Community'}],['compare','Godot'],['stop'],['add'],
+    ['usage'],['testRefill',{pool:'agent',revision:'0',cents:350}],['generation'],['saveGeneration',{privateOnly:false,revision:id}]]){
     assert.ok(allow(studio,action,arg));
     assert.ok(!permits(studio,boot,studio,true,action,arg,false));
     assert.ok(!permits(studio,boot,studio,true,action,arg));
@@ -61,6 +62,18 @@ test('desktop actions are bound to exact pages, service state and allowed argume
   assert.ok(allow(studio,'saveProfile',profile));
   assert.ok(!allow(studio,'saveProfile',{...profile,role:'global-admin'}));
   assert.ok(!allow(boot,'saveProfile',profile));
+  const setting={privateOnly:true,revision:'0'};
+  assert.ok(allow(studio,'saveGeneration',setting,false));
+  assert.ok(allow(studio,'generation',undefined,false));
+  assert.ok(!allow(studio,'generation',setting));
+  assert.ok(!allow(studio,'testRefill',{pool:'agent',revision:'0',cents:1,id}));
+  assert.ok(!allow(studio,'usage',{id,plan:'Studio'}));
+  assert.ok(!allow(studio,'usage',undefined,false));
+  assert.ok(!allow(studio+'other','saveGeneration',setting));
+  for(const bad of [undefined,null,[],false,{...setting,privateOnly:'true'},{...setting,revision:0},
+      {...setting,revision:id.toUpperCase()},{...setting,revision:'../me'},{...setting,reuseEnabled:true},
+      {...setting,asset:'file'},{...setting,marketingOptIn:true},Object.create(setting)])
+    assert.ok(!allow(studio,'saveGeneration',bad));
   assert.ok(!allow(boot,'render'));
   assert.ok(!allow(studio,'start'));
   for(const action of ['status','render','export','stop','add']){
@@ -88,4 +101,15 @@ test('sound references are allowlisted and approved media never forwards local c
   assert.deepEqual(previewHeaders(d),{Range:'bytes=0-'});
   for(const x of [{url:d.url+'?test'},{url:d.url.replace('/1/','/2/')},{method:'POST'},{resourceType:'script'}])
     assert.equal(previewHeaders({...d,...x}),undefined);
+});
+
+test('only allow the fixed Meshy public client with PKCE in the system browser',()=>{
+  const {sourceLink}=require('../host.cjs');
+  const {client_id,redirect_uris:[redirect_uri]}=require('../../preview/meshy-client.json');
+  const url=new URL('https://www.meshy.ai/oauth/authorize');
+  url.search=new URLSearchParams({client_id,redirect_uri,resource:'https://mcp.meshy.ai/mcp',state:'a'.repeat(43),code_challenge:'b'.repeat(43),code_challenge_method:'S256',response_type:'code'}).toString();
+  assert.equal(sourceLink(url.href),true);
+  assert.equal(sourceLink(url.href+'&state=x'),false);
+  url.searchParams.set('redirect_uri','https://example.com');
+  assert.equal(sourceLink(url.href),false);
 });

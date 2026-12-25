@@ -1,0 +1,120 @@
+<pd-concepts [bench]="self" (inspect)="sheet.close();sculpted.emit($event)"/>
+<dialog #review aria-labelledby="ref-title">
+  <div class="work-head"><div><small>ORIGINAL FORM STUDY</small><h2 id="ref-title">{{concept()?.title||'Opening sheet…'}}</h2></div>
+    <button class="close" aria-label="Close reference" (click)="review.close()"><gam-icon name="x"/></button>
+  </div>
+  <div class="body scroll">
+    <canvas #drawing width="1200" height="720" [hidden]="!concept()" style="width:100%;border-radius:10px"></canvas>
+    @if(concept();as c){<div class="actions"><button (click)="exportReference()">Save PNG</button>
+      <button class="primary" (click)="open(c)">Open latest model · Free</button></div>}
+    @if(error()){<p role="alert">{{error()}}</p>}
+  </div>
+</dialog>
+<dialog #sheet aria-labelledby="tools-title" (cancel)="busy()?$event.preventDefault():null">
+  <div class="work-head">
+    <div class="crest"><gam-icon [name]="mode()==='My Creations'?'boxes':mode()==='Project settings'?'folder':'user-round'"/></div>
+    <div><small>{{mode()==='My Creations'?'PRIVATE LIBRARY':mode()==='Project settings'?'WORKSPACE':'YOUR ACCOUNT'}}</small><h2 id="tools-title">{{mode()}}</h2></div>
+    <button class="close" aria-label="Close panel" [disabled]="busy()" (click)="sheet.close()"><gam-icon name="x"/></button>
+  </div>
+  <div class="body scroll">
+  @if(mode()==='My Creations'){
+    <p>Models you make with Copper are here on Web and Desktop. Opening one uses no credits.</p>
+    <div class="actions"><input type="search" aria-label="Search creations" placeholder="Search your models" [value]="query()" (input)="query.set($any($event.target).value)">
+      <button title="Refresh creations" aria-label="Refresh creations" [disabled]="busy()" (click)="list()"><gam-icon name="refresh-cw"/></button>
+      @if(connected()){<button [disabled]="busy()" (click)="startReference()">Start with reference art</button>}
+      @if(desktop.browser){<button class="primary" [disabled]="busy()" (click)="sheet.close();create.emit()"><gam-icon name="plus"/>New model</button>}
+    </div>
+    @for(item of filtered();track item.key){
+      <button class="creation" [attr.aria-label]="'Open '+item.title" [disabled]="busy()" (click)="open(item)">
+        <span class="tile"><gam-icon name="box"/></span>
+        <span class="name"><strong>{{item.title}}</strong><span>GLB · Latest version · {{date(item)?(date(item)|date:'MMM d, y · h:mm a'):'Original creation'}}</span></span>
+        <b>{{desktop.browser?'Open':'Open in Desktop'}}</b><gam-icon name="chevron-right"/>
+      </button>
+      @if(item.kind==='concept'){<button class="quiet" [disabled]="busy()" (click)="startReference(undefined,item)">View original reference · {{item.title}}</button>}
+    }@empty{ @if(!busy()&&!error()){<p class="empty">{{query()?'No matching models on this page.':'Create your first model in Web Studio with Copper Cloud.'}}</p>} }
+    @if(cursor){<button class="quiet" [disabled]="busy()" (click)="list(true)">Load more models</button>}
+    <p class="hint"><gam-icon name="lock-keyhole"/>Open the latest saved version on either device. Use Version history to restore earlier work. Studio drafts and review history stay on this device.</p>
+  }@else if(!ready()){
+    @if(!busy()){<button (click)="show(mode())">Retry</button>}
+  }@else if(mode()==='Creator profile'){
+    <p>Choose how you appear in Studio. These details are optional and private to your account.</p>
+    <fieldset [disabled]="busy()">
+      <div class="avatars">
+        @for(option of avatarOptions;track option){
+          <button [attr.aria-label]="'Avatar '+option" [title]="option" [attr.aria-pressed]="edit.avatar===option" (click)="edit.avatar=option">{{symbol(option,edit.displayName)}}</button>
+        }
+      </div>
+      <div class="pair">
+        <label>Display name<input maxlength="60" placeholder="Your name or handle" [value]="edit.displayName" (input)="edit.displayName=$any($event.target).value"></label>
+        <label>Studio<input maxlength="80" placeholder="Independent" [value]="edit.studioName" (input)="edit.studioName=$any($event.target).value"></label>
+        <label>Creative role<input maxlength="40" placeholder="e.g. Solo developer" [value]="edit.role" (input)="edit.role=$any($event.target).value"></label>
+        <label>Game development experience<input maxlength="40" placeholder="e.g. Making my first game" [value]="edit.experience" (input)="edit.experience=$any($event.target).value"></label>
+      </div>
+      <label>About you<textarea rows="3" maxlength="240" placeholder="What are you building? What would you like to learn?" [value]="edit.bio" (input)="edit.bio=$any($event.target).value"></textarea></label>
+      <button class="primary" (click)="saveCreator()">Save creator profile</button>
+    </fieldset>
+  }@else{
+    <div class="actions"><strong>{{capacity()}}</strong>
+      @if(connected()&&target()){<button (click)="startReference()">Concept art</button>}
+    </div>
+    @let ai=organizer();
+    <div class="root">
+      <div><strong>{{game()?.name||'Connect a Godot game'}}</strong>
+        @if(game();as g){
+          <p>Godot {{g.version}} · {{g.renderer||'Default renderer'}} · {{g.scripts}} {{g.scripts===1?'script':'scripts'}} · {{g.actions.length}} {{g.actions.length===1?'action':'actions'}}</p>
+          <p>{{syncMode()}} · Read-only</p>
+        }@else{<p>Choose the root folder containing <code>project.godot</code>. Game files stay on your device.</p>}
+      </div>
+      @if(desktop.browser||desktop.api){<button [disabled]="busy()" (click)="sheet.close();add.emit()"><gam-icon name="folder-plus"/>{{game()&&desktop.browser?'Refresh folder':'Add Godot root'}}</button>}
+    </div>
+    @if(game();as g){
+      @if(connected()){
+        <div class="copper"><strong>Copper organization</strong>
+          <p>Send game name, engine settings, input action names and asset names to OpenAI. Luna suggests details and labels changed items while this project is open. Each batch of up to 24 costs 1 Agent. No source code or media is sent.</p>
+          <div class="actions">
+            <button class="quiet" [disabled]="busy()" (click)="ai.set(!ai.enabled())">{{ai.enabled()?'Pause automatic labels':'Enable auto-labeling · '+ai.cost()+' Agent now'}}</button>
+            @if(ai.draft()){<button (click)="fill()">Fill blank fields</button>}
+            <span role="status">{{ai.message()}}</span>
+          </div>
+          @if(ai.failure()){<p role="alert">{{ai.failure()}}</p>}
+        </div>
+      }
+      <details><summary>Catalog · {{ai.entries().length}} items</summary>
+        <input type="search" placeholder="Find by name, type or tag" aria-label="Search project catalog" [value]="query()" (input)="query.set($any($event.target).value)">
+        @for(a of results().slice(0,100);track a.id){
+          <div class="file"><span>{{a.name}}</span><small>{{a.kind}} · {{ai.labels(a).join(' · ')}}</small></div>
+        }
+        @if(results().length>100){<p>Showing the first 100 matches. Narrow your search to see more.</p>}
+      </details>
+      <button class="quiet" (click)="sheet.close();checks.emit()">Review Godot guidance in Checks <gam-icon name="chevron-right"/></button>
+    }
+    <fieldset [disabled]="busy()">
+      <label>Project name<input maxlength="80" [value]="form.name" (input)="form.name=$any($event.target).value"></label>
+      <div class="pair">
+        <label>Genre<input maxlength="60" placeholder="e.g. Exploration" [value]="form.genre" (input)="form.genre=$any($event.target).value"></label>
+        <label>Target platforms<input maxlength="60" placeholder="e.g. PC and iPad" [value]="form.platform" (input)="form.platform=$any($event.target).value"></label>
+      </div>
+      <label>About the game<textarea rows="2" maxlength="400" [value]="form.description" (input)="form.description=$any($event.target).value"></textarea></label>
+      <label>Player instructions<textarea rows="3" maxlength="500" placeholder="Controls, goals and first steps" [value]="form.directions" (input)="form.directions=$any($event.target).value"></textarea></label>
+      <p>{{connected()?'Save these details to your private account on both devices. Folder links and tags stay local.':'Details are saved on this device.'}}</p>
+      <button class="primary" (click)="saveProject()">Save project details</button>
+      @if(target();as project){
+        <div class="danger">
+          @if(!deleting()){
+            <button type="button" (click)="deleting.set(true)">Delete project…</button>
+          }@else{
+            <strong>Permanently delete {{project.name}}?</strong>
+            <p>This removes the project, its concept art, models in this gallery, reviews, saved kits and project drafts. Your separate library, cloud storage folders, downloads and linked Godot files stay intact. Used credits stay spent.</p>
+            <label>Type {{project.name}} to confirm<input autocomplete="off" [value]="confirmation()" (input)="confirmation.set($any($event.target).value)"></label>
+            <div class="actions">
+              <button type="button" (click)="deleting.set(false);confirmation.set('')">Cancel</button>
+              <button class="erase" type="button" [disabled]="confirmation()!==project.name" (click)="removeProject()">Delete permanently</button>
+            </div>
+          }
+        </div>
+      }
+    </fieldset>
+  }
+  </div>
+  @if(busy()||notice()||error()){<div class="status" aria-live="polite" [class.failed]="error()">{{busy()?'Working…':error()||notice()}}</div>}
+</dialog>

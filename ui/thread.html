@@ -1,8 +1,3 @@
-<div class="barline">
-  <img src="dragon.svg" width="34" alt=""><div><h2>Copper</h2><small>{{name()}} · Project conversation</small></div>
-  <span class="space"></span>
-  @if(last();as a){<button (click)="visit.emit({model:a})">Back to {{a.name}} →</button>}
-</div>
 <div class="scroll" #log>
   @if(history();as h){
     @if(h.more){<button [disabled]="loading()" (click)="load(true)">Load earlier messages</button>}
@@ -27,7 +22,7 @@
     }@empty{
       <div class="welcome">
         <img src="dragon.svg" width="74" alt="">
-        <h1>What are we working on?</h1>
+        <h2>What are we working on?</h2>
         <p>Ask about {{name()}} or name a model to start a Blender task.<br>I'll keep the project conversation here while you review the results.</p>
         <div class="links">
           <button (click)="text.set('Which models should we check for performance first?');message.focus()">Find expensive models</button>
@@ -40,7 +35,7 @@
 </div>
 <div class="composer">
   <div class="box">
-    <textarea #message rows="3" aria-label="Message Copper" placeholder="Ask Copper about this project or describe a model change…" maxlength="1200" [value]="text()" [disabled]="busy()" (input)="text.set(message.value)" (keydown)="$event.key==='Enter'&&!$event.shiftKey&&!$event.isComposing&&submit($event)"></textarea>
+    <textarea #message rows="2" aria-label="Message Copper" placeholder="Ask Copper about this project or describe a model change…" maxlength="1200" [value]="text()" [disabled]="busy()" (input)="text.set(message.value)" (keydown)="composerKey($event)"></textarea>
     <div class="links">
       <select aria-label="Target model" (change)="selected.set($any($event.target).value)">
         <option value="" [selected]="!selected()">Detect model by name</option>
@@ -56,8 +51,8 @@
     </div>
   </div>
   @if(focus();as a){<small>Task for <b [title]="a.path">{{a.name}}</b> · {{command()?'Enter starts a metered optimization, Godot benchmark and LOD recommendation.':'Choose Start optimization to include Godot and an LOD recommendation.'}} Approval required for downloads.</small>}
-  @else{<small>Select a model to enable edit and optimization tasks.</small>}
-  <small>{{history()?.provider==='codex'?'Codex':'OpenAI API'}} receives your message, recent turns and relevant catalog details. Visual review uses the OpenAI API.</small>
+
+  <small>@if(history()?.provider==='propdragon'){Prop Dragon AI · 2 Agent per chat, 4 per plan or performance analysis, 3 per review. OpenAI receives your message, recent turns, relevant catalog details and any rendered review views.}@else{ {{history()?.provider==='codex'?'Codex':'OpenAI API'}} receives your message, recent turns and relevant catalog details. Visual review uses the OpenAI API. Personal providers use 0 Prop Dragon credits.}</small>
   @if(history()&&!history()?.enabled){<small>Chat provider unavailable. Check provider settings.</small>}
   @if(error()){<small role="alert">{{error()}}</small>}
 </div>

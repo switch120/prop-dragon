@@ -9,7 +9,6 @@ import { assetVersion, type Asset } from './scan';
 
 type Image = Buffer | null;
 type Job = {result: Promise<Image>, wanted: Set<() => boolean>};
-const maxOutput = 128 * 1024;
 
 /** Coalesce multiple tabs and drop abandoned rows before opening large GLBs. */
 export class ThumbnailQueue {
@@ -18,7 +17,7 @@ export class ThumbnailQueue {
   private readonly waiting: (() => void)[] = [];
   private active = 0;
 
-  constructor(private readonly capacity = 256, private readonly now = Date.now) {}
+  constructor(private readonly capacity = 256, private readonly now = Date.now, private readonly retryMs=30_000) {}
 
   get(key: string, render: () => Promise<Image>, wanted: () => boolean): Promise<Image> {
     const cached = this.cache.get(key);
@@ -44,7 +43,7 @@ export class ThumbnailQueue {
           if (![...listeners].some(check => check())) return;
           image = await render().catch(() => null);
           if (this.cache.size >= this.capacity) this.cache.delete(this.cache.keys().next().value!);
-          this.cache.set(key, {image, expires: image ? Infinity : this.now() + 30_000});
+          this.cache.set(key, {image, expires: image ? Infinity : this.now() + this.retryMs});
         } finally {
           this.pending.delete(key);
           resolve(image);
@@ -68,10 +67,11 @@ export class ThumbnailQueue {
 
 // Keep GLB reads, decoding and rasterization off the API event loop. Pass
 // only the opened descriptor and length, never project paths or API keys.
-function render(fd: number, size: number): Promise<Image> {
+function render(fd: number, size: number, mode='thumbnail'): Promise<Image> {
+  const maxOutput=mode==='triangles'?150_000*36:128*1024;
   return new Promise(resolve => {
     const child = spawn(process.execPath, [
-      '--max-old-space-size=192', join(__dirname, 'thumbnail-worker.js'), String(size)
+      '--max-old-space-size=192', join(__dirname, 'thumbnail-worker.js'), String(size), mode
     ], {
       stdio: [fd, 'pipe', 'ignore'], env: {VIPS_CONCURRENCY: '1',ELECTRON_RUN_AS_NODE:'1'},
       timeout: 15_000, killSignal: 'SIGKILL'
@@ -89,6 +89,15 @@ function render(fd: number, size: number): Promise<Image> {
       code === 0 && total && total <= maxOutput ? Buffer.concat(chunks) : null
     ));
   });
+}
+
+export async function readSceneTriangles(root:string,item:Asset){
+  if(item.kind!=='model'||item.bytes>64*1024*1024)return null;
+  const fd=await openVersion(root,item);
+  try{
+    const data=await render(fd.fd,item.bytes,'triangles');
+    return assetVersion(await fd.stat())===item.version?data:null;
+  }finally{await fd.close();}
 }
 
 const thumbnails = new ThumbnailQueue();

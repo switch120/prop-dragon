@@ -70,6 +70,19 @@ try {
   const retry = {...one.scope,pass:2,retry:true};
   await (await meter.begin(retry,'edit'))('success',{bytes:1234});
   await (await meter.begin(retry,'review',model))('success',{usage});
+  const pilot=await get('metrics/usage');
+  assert.equal(pilot.days.length,1);
+  assert.deepEqual(pilot.days[0].slice(1),[0,0,4,3,0,5,0],'only successful, unique stages debit a pool');
+  const receipt=randomUUID();
+  for(let i=0;i<2;i++){
+    const resp=await fetch(base+'/api/metrics/render',{method:'POST',headers:{
+      'X-Copper-Action':'studio','Content-Type':'application/json'},body:JSON.stringify({event:receipt})});
+    assert.equal(resp.status,201);
+  }
+  const updated=await get('metrics/usage');
+  assert.equal(updated.days[0].at(-1),5);
+  assert.equal(updated.device,pilot.device);
+  console.log('PASS · Usage reports successful stages and deduplicates native render receipts');
   const estimate = await meter.estimate(a);
   assert.equal(estimate.estimate.samples,1);
   assert.equal(estimate.estimate.review,.00262);

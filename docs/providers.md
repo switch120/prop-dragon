@@ -2,9 +2,19 @@
 
 Copper owns the brief, artifact checks and approval. The registry in `api/providers.ts` declares billing, supported tasks, image support and availability for each adapter. Only built-in adapters run. No arbitrary packages are loaded from a game.
 
-## Routing
+## Prop Dragon AI
 
-Set options in the installation’s private `providers.env` in the [native profile](desktop.md) and restart the studio. Check **Metrics → Providers** for the active routes and month totals. A configured API key is not a connectivity or quota test.
+Connected Desktop 0.12.0 and Web Studio default to Prop Dragon AI on every plan, including Community. Sol handles everyday chat. Choose Astra for an in-depth web question. Astra also handles web prop design, Desktop plans, performance analysis and visual reviews. Luna handles explicit label batches. Automatic labels remain disabled. The server selects the models and settles [Agent credits](usage.md). A failure does not switch to a personal provider.
+
+Connected Desktop uses the native process to sign each request. The renderer receives neither a bearer token nor a provider key. OpenAI receives bounded context and rendered views for visual tasks. Hosting does not upload the game folder. The browser sends the prompt and any visible summary. Web Studio's prop builder uses constrained shapes and returns a GLB.
+
+## Personal compute on every plan
+
+Select **App settings → General → Copper provider** and restart. A personal OpenAI API key supports all existing Desktop stages. The Codex option uses the signed-in CLI for conversation and performance analysis, with a personal API key required for visual review. An explicit personal choice is preserved. Local editions continue to follow local settings. BYO and local work use zero Prop Dragon credits. Personal billing and provider limits still apply.
+
+## Personal routing
+
+Set options in the installation’s private `providers.env` in the [native profile](desktop.md) and restart the studio. Check **App settings → General → Copper provider** and your provider account for monthly charges. A configured API key is not a connectivity or quota test.
 
 | COPPER_MODE | Discussion | Labels | Planning and review |
 | --- | --- | --- | --- |
@@ -23,7 +33,7 @@ Council reviewers independently see the same evidence. The art director, technic
 
 ## Optional Codex worker
 
-Sign into the [Codex CLI](https://developers.openai.com/codex/noninteractive/) with ChatGPT on this Mac. Set the `codex` field in the native profile’s `settings.json` to a supported model such as `gpt-6.2-sol`. Restart the studio and check Metrics. Remove that field to return to the configured provider defaults.
+Sign into the [Codex CLI](https://developers.openai.com/codex/noninteractive/) with ChatGPT on this Mac. Set the `codex` field in the native profile’s `settings.json` to a supported model such as `gpt-6.2-sol`. Restart the studio and check the provider in General. Remove that field to return to the configured provider defaults.
 
 The local worker checks the CLI login, receives a text summary through a private temporary directory and runs a fixed ephemeral read-only task with shell, plugins, web search and subagents disabled. It uses the Mac account's CLI login. Its environment excludes the OpenAI API key. The prompt can include asset facts, recent turns, visual critiques and benchmark summaries. The CLI sends this text to the provider. A stopped worker or exhausted allowance does not fall back to API billing. Cancelled requests can consume plan usage. Visual reviews always use the OpenAI API.
 
@@ -41,4 +51,4 @@ A trusted deployment controller must set all of these variables before first sta
 - `COPPER_RENDER_CREDITS` per successful Blender pass, including the original, and `COPPER_BENCHMARK_CREDITS` per successful Godot benchmark. Both are positive integers. The operator sets all prices.
 - `COPPER_DISCUSS_PROVIDER=openai`. Personal subscription inference is excluded from hosted accounts.
 
-The database tracks microcredits. A transaction holds the maximum for each individual step before dispatch. Insufficient funds block that step. Completed calls replace holds with metered usage capped at the reservation. Any overage remains an operator cost. Failed local steps release reservations. Unknown provider usage or an interrupted worker retains its hold for manual reconciliation. Refunds, entitlement changes and payment events require a future audited billing service. Metrics show the installation balance and each task's credit usage alongside the independent API dollar ledger.
+The database tracks microcredits. A transaction holds the maximum for each individual step before dispatch. Insufficient funds block that step. Completed calls replace holds with metered usage capped at the reservation. Any overage remains an operator cost. Failed local steps release reservations. Unknown provider usage or an interrupted worker retains its hold for manual reconciliation. Refunds, entitlement changes and payment events require a future audited billing service. The local benchmark report records the installation balance and each task's credit usage alongside the independent API dollar ledger.

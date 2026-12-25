@@ -129,3 +129,25 @@ for (const kind of ['asset','project']) test(kind+' replies claim a conversation
   controller.metered=async()=>({reply:'recovered'});
   assert.equal((await send()).reply,'recovered');
 });
+
+test('external lantern import does not prime Copper with Workshop samples or past asset turns',async t=>{
+  const {LibraryController}=require('../dist/api/library');
+  const controller=new LibraryController({}, {});
+  t.after(()=>controller.onApplicationShutdown());
+  const beacon={id:'a',name:'Beacon',kind:'model',version:'v1',path:'rig.glb',uses:[]};
+  controller.project=()=>({assets:[beacon],name:'Workshop'});
+  controller.thread=async()=>({turns:[{question:'What is Beacon?',reply:'A robot'}]});
+  controller.benchmark=async()=>undefined;
+  controller.metered=async(_project,_asset,_label,_type,work)=>work('test');
+  let context;
+  controller.artist={ask:async(_schema,data)=>{context=data;return {reply:'Import the GLB.'};}};
+  const ask=question=>controller.talk('workshop',{question,intent:'ask'});
+  const reply=await ask('How can I bring a lantern GLB into Godot 4 and add a warm light?');
+  assert.deepEqual(reply.links,[]);
+  assert.match(context.source,/External/);
+  assert.doesNotMatch(JSON.stringify(context),/Beacon|rig.glb/);
+  await ask('How do I import Beacon.glb?');
+  assert.equal(context.selectedAndLargestModels[0].name,'Beacon');
+  await ask('Which models should we check for performance first?');
+  assert.equal(context.selectedAndLargestModels[0].name,'Beacon');
+});

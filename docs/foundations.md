@@ -1,0 +1,79 @@
+# Godot foundations
+
+A foundation gives a creator a running project and three concrete assets to fit. The first visit to an empty member workspace offers a foundation, an existing Godot root, a blank project, a prop or a way to skip setup. Return with **+ → Start a Godot foundation**. The standalone preview and Local also have the **+** entry.
+
+## First five minutes
+
+1. Name the game and choose a starting point. Try a palette and shuffle the layout. Click the preview to play with a keyboard. Focus another field to pause. R restarts.
+2. Choose **Create foundation**. Reopen it from the project selector and **Play & edit foundation** in the library. A connected account saves the recipe and project details privately. Connected Desktop can rebuild the same starter after sign-in and project selection. Offline builds store settings on this device. The project dialog is skipped for updates-only sign-in.
+3. Try “snow, faster and 6 objectives” with **Local commands**. The local parser supports palette keywords, faster/slower, 3–8 objectives, shuffle, shooter seconds and named swaps such as “fit Rover”. **Copper AI** is optional on connected clients. It sends the request and recipe to OpenAI via the metered service for 2 Agent credits. Review the preview, undo the last change or save. Changing game type resets the fitted slots.
+4. Choose **Download Godot ZIP**. Extract into a new folder, import `project.godot` in Godot 4.8 (also tested on 4.7.2) and press F5. Each download reflects the current preview, including unsaved adjustments. It contains the editable scene, controller, local art, input map, slot manifest and instructions. No runtime service, add-on, API key or account is required.
+5. Edit your copy in Godot. To inspect it in Studio, choose **Project → Add Godot root**. An attached root stays read-only. New downloads never merge changes from that folder. Keep the original if you have edited it.
+
+| Starting point | First interaction |
+|---|---|
+| Third-person adventure | Move with WASD, turn with arrow keys, jump with Space and collect pickups. |
+| Top-down RPG | Walk to a pickup and press E to gather it. |
+| Countdown shooter | Move with WASD, turn with arrow keys and fire with Space before the timer expires. |
+| 2D platformer | Move with A and D and jump with Space to reach raised collectibles. |
+| 3D simulation | Move to a construction pad and press E to place a landmark. |
+
+## Art direction and sound
+
+**Modern** is the default. The 3D scenes have textured ground, directional shadows, atmospheric depth and a landscape. The platformer has a layered illustrated background. Choose **8-bit** or ask for pixel art to use lower resolution rendering. This changes the visual treatment of the same starter assets. Use **Mute** to silence preview effects. Pickups, jumps and firing use separate WAV files. Each kit includes all three so you can reuse them even in modes that play only one.
+
+## From concept art to a GLB
+
+1. Open **Concepts** in connected Web Studio or Desktop. Select a saved project or create one. Describe a single prop, its silhouette and materials. Use **Include project description** if Copper should see that context.
+2. Choose **Generate art**. Open an image and describe changes for a **New version**, or use **Compare** on a second thumbnail and describe how to blend the two. Each request sends the brief and selected images to OpenAI and saves a separate version in this project. You can close the gallery while Copper works.
+3. Choose **Approve this concept** on the image you want, then **Build 3D**. Copper reads the approved image and designs cross sections for each surface. Studio joins them into an editable, unrigged mesh. Copper can give organic parts a smooth contour, paint bands and patches onto them, and add a brushed fur texture. Studio embeds the color and fur normal maps in the GLB. Fur combines tapered strokes and normal maps with small raised tips built into the surface. Studio automatically uses fewer triangles for small parts and shallow curves on smooth and furry models. The preview and GLB use the same geometry. The saved design stays editable.
+4. For mechanical props, try **Weathered metal**. This local option adds procedural enamel chips, scuffs, relief and reflections. Copper uses part names and cross sections to fit mechanical details such as fasteners and trim. The finish interprets the saved design and does not sample the concept pixels. Check the back and joints, especially when surfaces overlap. This adds geometry and embedded textures. Turn it off to restore the original materials and contours. The choice resets when you change models or close the gallery.
+5. Drag to orbit. **Compare with Copper** sends four fixed views and the approved art for feedback. **Back to approved art** lets you revise and rebuild. **Download GLB** saves a file. **Inspect in Models** opens it for a closer look. Neither writes into an attached game.
+
+### Geometry
+
+With **Weathered metal** off, choose **Geometry** on a saved mesh. **Optimize and join** is the default. Studio reduces triangles and blends overlapping body parts where it can preserve a closed surface. Eyes, fine features and accessories stay separate. If a join fails the geometry checks, the parts stay separate.
+
+Choose **Optimize only** to keep the parts separate, or **Original detail** to recover the finer raised fur and original triangle count. Orbit the model to check the joints and silhouette. The choice applies to preview, visual review and GLB export. Switching modes is local and leaves the saved design intact.
+
+### Visual review
+
+Select **Maximum reasoning** above the 3D actions to give Astra more reasoning time and room to describe geometry. This option is off by default. Each submitted step can take up to an hour. The panel shows the current step, provider status and elapsed time. OpenAI stores the response for background polling. Copper requests deletion after retrieval. Closing the gallery leaves the submitted step running. Reopen the project to see its saved status. Future rounds require the gallery to render the model and send the next request.
+
+Open **Build with visual review** under an approved concept, or choose **Review & refine** on an existing mesh. **Up to 2** is the default. Copper runs the second pass only if the first candidate wins. Select **1 round** to stop after the first check. Enable **Weathered metal** before starting to use that finish throughout. The original materials are the default.
+
+Studio captures a three-quarter view above front, side and rear views, regardless of your camera position. Copper compares it with the approved art and revises the saved part geometry and materials. An independent model sees the approved art and matched renders of both versions. It chooses the closer version or calls a tie. The next round can use this feedback. A tie or regression keeps the previous mesh selected. Use the numbered mesh buttons to inspect alternatives. Orbit to inspect seams and contact points the smaller views may miss before exporting.
+
+Keep the gallery open for automatic follow-up steps. **Stop and close** cancels future steps. A submitted step can still complete and use credits. If interrupted, reopen the saved mesh and use **Check saved revision** for the missing comparison. Refreshing never starts another paid step. Downloads and game writes remain manual.
+
+Each round uses up to 6 Agent and 10 Render credits. Starting with a new build adds 4 Agent and 10 Render. Completed steps count even when a later step fails. See [usage](usage.md) for charges. Approval, opening saved results and downloading are free. The pilot keeps the gallery separate from Community. Older form studies remain available under **My Creations**.
+
+## Project limits and deletion
+
+Community includes two active projects, Creator ten and Workshop thirty. Studio and the verified owner have no plan limit. All five foundations are available on Community. Existing projects remain accessible above a lower plan limit.
+
+In **Project settings**, choose **Delete project…**, type its saved name and choose **Delete permanently**. This frees a slot and deletes the project, its gallery, reviews and associated saved kits. Other devices clear project drafts when they refresh. Already used credits stay spent. Independent library items, downloads, storage folders and attached Godot files stay intact. Older kit snapshots without a project identifier remain if their revision cannot establish ownership.
+
+## Asset fitting and reuse
+
+**Saved kits** lists saved recipe changes. Open a kit to try it in the current preview. Choose **Save changes** to keep that version in the current project. A preview by itself creates no cloud record.
+
+**Browse all saved assets** lists individual downloads and previews for images and sounds. A 3D kit contains four GLBs, one terrain PNG and three WAVs. A 2D kit contains four SVGs and three WAVs. Each export records paths, byte counts and SHA-256 digests in `foundation.json`. Studio stores asset bytes by account and digest in local IndexedDB. A connected account synchronizes the recipe history so another device can rebuild those assets. Keep a ZIP for an exact archived copy, especially before clearing browser data.
+
+Each recipe specifies a player, a landmark or ledge, and an objective. **Unfitted** means the original placeholder is in use. **Fit** swaps it for a compatible starter across the scene. **Restore** brings back the original. Fitting here does not validate an arbitrary replacement mesh, retarget a rig or install a member's file. For custom art, export from Studio and replace the corresponding file in the extracted project. Match the slot path, size and pivot in `foundation.json`. The 2D recipe uses SVG textures. Its artwork is available in the panel and catalog, outside the GLB viewer.
+
+**Community → Library → Foundation assets** exposes every first-party variant across projects and accounts. The same part ID always selects the same role geometry and palette in this recipe version. There are 16 starter designs in four palettes. Generation reuses the same catalog entry when choices match. No global write is necessary. Project settings, prompts, linked content, member edits and names do not populate the catalog. See [generated asset decisions](generated-assets.md) before adding any reuse of member creations.
+
+## Product boundary
+
+Core Copper support covers choosing a scaffold, inspecting the scene, fitting artwork, playing the starter and tuning the exposed settings. The provider can return only bounded data. Scripts are assembled from local code. The browser preview uses Three.js and Canvas with the same layout, controls and assets. It never executes a project's scripts. Validate rendering and physics in Godot.
+
+**Proposed optional skill after launch — Gameplay Mechanics.** Consider an explicitly installed skill for deeper mechanic design only after there is demand. Keep quest logic, enemy AI, inventory, progression and open-ended script editing outside the core product. [Environment authoring](fresh-projects.md) remains the flagship post-launch release.
+
+## Verification and engine updates
+
+Keep generation offline and reproducible. The target is the [tested stable release](https://godotengine.org/download/archive/4.8-stable/). CI compares it with the current official release and exercises both sets of parts in all five projects against a checksum-pinned engine. On an update, verify the new digest, update the CI pin and generator target, run the native and browser checks, and review any breaking changes before shipping. A new engine release does not silently rewrite older projects.
+
+- `node --test tests/foundations.test.cjs` checks recipes, files and asset IDs. Set `FOUNDATION_GODOT` to an absolute executable path to test actual import, startup, turning keys, movement and first objective in disposable folders.
+- After `npm run build:preview`, run `node preview/foundations.smoke.cjs` with Playwright available. Set `PW_CHROMIUM` to select a browser. The smoke test checks playable modes, a hit, local changes, reload, export, the narrow layout and matching catalog bytes.
+- The pilot starter and Desktop model smoke tests use simulated accounts and fixture network responses. The local DynamoDB tests cover workspace revisions, cross-account isolation and the AI charge with a mocked model. Shipping connected support requires the matching starter service and clients.

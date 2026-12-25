@@ -1,5 +1,6 @@
 import {Component, computed, effect, input, output, signal} from '@angular/core';
 import {DecimalPipe} from '@angular/common';
+import {Revisions,type CreationRef} from './revisions';
 import {Icon} from './icon';
 import type {renderAsset, Review} from './viewport';
 
@@ -8,7 +9,7 @@ type Shot={image:string;label:string};
 type Source={id:string;path:string;uses:string[];aliases:string[];version?:string;mtime:number};
 
 @Component({
-  selector:'art-tools',imports:[Icon,DecimalPipe],templateUrl:'./art-tools.html'
+  selector:'art-tools',imports:[Icon,DecimalPipe,Revisions],templateUrl:'./art-tools.html'
 })
 export class ArtTools {
   viewer=input.required<Viewer>();
@@ -19,12 +20,14 @@ export class ArtTools {
   posed=input.required<boolean>();
   playing=input.required<boolean>();
   rest=output<void>();
+  creation=input<CreationRef>();
   meta=computed(()=>this.viewer().stats);
   material=signal(0);
   colors=signal<Record<number,string>>({});
   palette=['#e58b52','#e0c969','#61c9b8','#79acf8','#b395ef'];
   joint=signal(-1);
   mesh=signal(true);
+  textures=signal(true);
   skeleton=signal(true);
   motion=signal<ReturnType<Viewer['motion']>|undefined>(undefined);
   report=signal<Review|null>(null);
@@ -37,6 +40,7 @@ export class ArtTools {
       const v=this.viewer(),rig=this.mode()==='Rigging',animation=this.mode()==='Animation';
       v.skeleton(rig && this.skeleton());
       v.mesh(!rig || this.mesh());
+      v.rigTextures(!rig || this.textures());
       v.highlightBone(rig||animation?this.joint():-1);
     });
     effect(()=>{this.clip();this.joint();this.motion.set(undefined);});

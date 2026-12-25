@@ -17,6 +17,8 @@ async function smoke() {
     assert(await app.evaluate(({app})=>app.isPackaged));
     assert.equal(await app.evaluate(({app})=>app.getPath('userData')),profile);
     let page=await app.firstWindow();
+    // Keep the temporary signed-out fixture from taking the user's keystrokes.
+    if(process.env.PD_LIVE_LOGIN!=='1')await app.evaluate(({app})=>app.hide());
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     const url='http://127.0.0.1:19150/';
@@ -109,13 +111,29 @@ async function smoke() {
     // Only approve registration of the synthetic game and ending the session.
     await app.evaluate(({dialog},folder)=>{
       dialog.showOpenDialog=async()=>({canceled:false,filePaths:[folder]});
-      dialog.showMessageBox=async(_win,options)=>({response:['Add project','Stop','Sign out'].includes(options.buttons?.[1])?1:0});
+      dialog.showMessageBox=async(_win,options)=>({response:['Add folder','Stop','Sign out'].includes(options.buttons?.[1])?1:0});
     },game);
-    await button('Copper').click();
+    const chat=button('Copper project chat');
+    await chat.waitFor();
+    assert.equal(await button('Copper').count(),0);
+    await chat.click();
+    await page.locator('.library .project-chat[aria-current="location"]').waitFor();
+    assert((await chat.boundingBox()).y < (await page.locator('.library .search').boundingBox()).y);
+    assert.equal(await page.locator('.library .asset.chosen').count(),1);
     const draft=page.locator('gam-thread textarea');
-    await draft.fill('Unsent test draft');
+    await draft.pressSequentially('Unsent test draft');
+    await draft.press('Shift+Enter');
+    await draft.pressSequentially('x');
+    await draft.press('Backspace');
+    await draft.press('Backspace');
+    assert.equal(await draft.inputValue(),'Unsent test draft');
+    await page.locator('.library .model-row .row-choice').first().click();
+    await page.locator('.library .asset.chosen').waitFor();
+    await chat.click();
+    await page.waitForFunction(()=>document.activeElement?.matches('gam-thread textarea'));
+    assert.equal(await draft.inputValue(),'Unsent test draft');
     await button('Register project folder').click();
-    await page.waitForFunction(id=>[...document.querySelectorAll('header option')].some(option=>option.value===id),project,{timeout:120000});
+    await page.locator('.source-row').filter({hasText:'Fixture'}).waitFor({timeout:120000});
     await button('Account menu').click();
     await button('Manage account').click();
     await page.getByRole('switch',{name:'Product news and offers'}).waitFor();
@@ -155,11 +173,12 @@ async function smoke() {
     assert.equal(await draft.inputValue(),'Unsent test draft');
     await single();
 
-    await page.getByLabel('Project',{exact:true}).selectOption(project);
+    await page.locator('.source-row').filter({hasText:'Fixture'}).click();
     await page.waitForFunction(id=>localStorage.getItem('project')===id,project);
     await page.reload();
     await page.locator('.workspace.compact').waitFor();
-    await page.waitForFunction(id=>document.querySelector('header select')?.value===id,project);
+    await page.waitForFunction(()=>document.querySelector('header select')?.value==='workshop');
+    await page.locator('.source-row[aria-pressed=true]').filter({hasText:'Fixture'}).waitFor();
     await page.keyboard.press('Meta+,');
     await compact.uncheck();
     await page.getByRole('switch',{name:'Reopen last project'}).uncheck();
@@ -167,8 +186,9 @@ async function smoke() {
     assert.equal(await page.locator('.workspace.compact').count(),0);
 
     await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1050,710));
-    for(const space of ['Assets','Sound Studio','Project checks','Metrics','Copper']){
-      await button(space).click();
+    assert.equal(await page.getByRole('button',{name:/metrics/i,includeHidden:true}).count(),0);
+    for(const space of ['Studio','Community','Project checks','Models']){
+      await page.locator('.rail').getByRole('button',{name:space,exact:true}).click();
       await page.locator('.rail button[aria-current="page"][aria-label="'+space+'"]').waitFor();
       assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
     }

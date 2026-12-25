@@ -1,0 +1,62 @@
+<button class="web-action primary" aria-label="Copper Cloud" (click)="open()">Copper <span>Cloud</span></button>
+<dialog #sheet aria-labelledby="cloud-title" (cancel)="pending()?$event.preventDefault():null">
+  @if(member();as m){
+    <div class="top">
+      <img [src]="logo()" width="36" alt="">
+      <b>Copper · Prop Dragon AI · {{m.plan}}</b>
+      <button class="dismiss" aria-label="Close Copper Cloud" [disabled]="pending()" (click)="sheet.close()">×</button>
+    </div>
+    <div class="modes">
+      @for(tab of ['model','chat','updates'];track tab){
+        <button [disabled]="pending()" [attr.aria-pressed]="mode()===tab" (click)="mode.set($any(tab));error.set('');notice.set('')">
+          {{tab==='model'?'Make a prop':tab==='chat'?'Ask Copper':'Email updates'}}
+        </button>
+      }
+    </div>
+    @if(mode()==='model'){
+      <h2 id="cloud-title">{{m.hasModel?'Make another prop':'Make your first prop'}}</h2>
+      <p>Choose a starting shape and describe its colors, size and details.</p>
+      <div class="examples">
+        @for(item of examples;track item.id){
+          <button [attr.aria-pressed]="kind()===item.id" [disabled]="pending()" (click)="select(item)">{{item.label}}</button>
+        }
+      </div>
+      <textarea aria-label="Describe your prop" rows="4" maxlength="1100" placeholder="A wooden crate with dark iron corner braces" [value]="prompt()" (input)="prompt.set($any($event.target).value)"></textarea>
+      <p>For a close match, review an image before building in 3D. For a quick prototype, create a model from simple shapes.</p>
+      <button class="web-action primary go" [disabled]="pending()" (click)="sheet.close();reference.emit({kind:kind(),prompt:prompt()})">Start with reference art</button>
+      <button class="web-action go" [disabled]="pending()||prompt().trim().length<3||m.usage.render.remaining<5||m.usage.agent.remaining+m.usage.bonus.remaining<4" (click)="run('model')">
+        {{pending()?'Working…':'Create model · 4 Agent + 5 Render'}}
+      </button>
+      <p>Find quick models in <b>Creations</b> or save a GLB for Godot.</p>
+      @if(m.hasModel){<button class="plain" [disabled]="pending()" (click)="run('restore')">Reopen last model · Free</button>}
+    }@else if(mode()==='chat'){
+      <h2 id="cloud-title">Ask Copper</h2>
+      <p>Ask one question about Godot or a game asset. Your files and previous conversations stay out of this request.</p>
+      <div class="examples">
+        <button [disabled]="pending()" [attr.aria-pressed]="!deep()" (click)="deep.set(false)">Sol · Everyday</button>
+        <button [disabled]="pending()" [attr.aria-pressed]="deep()" (click)="deep.set(true)">Astra · In depth</button>
+      </div>
+      <textarea aria-label="Question for Copper" rows="4" maxlength="1100" placeholder="How do I import a GLB into Godot?" [value]="question()" (input)="question.set($any($event.target).value)"></textarea>
+      <button class="web-action primary go" [disabled]="pending()||question().trim().length<3||m.usage.agent.remaining+m.usage.bonus.remaining<(deep()?4:2)" (click)="run('chat')">{{pending()?'Thinking…':deep()?'Ask Astra · 4 Agent':'Ask Copper · 2 Agent'}}</button>
+      @if(answer()){<p class="answer">{{answer()}}</p>}
+    }@else{
+      <h2 id="cloud-title">Prop Dragon updates</h2>
+      <p>Occasional release notes, new tools and opportunities to test features. Use your verified Google email. You can change your mind here anytime.</p>
+    }
+    @if(mode()!=='updates'){
+      <div class="balance">
+        <span aria-live="polite">{{m.usage.agent.remaining + m.usage.bonus.remaining}} Agent · {{m.usage.render.remaining}} Render remaining</span>
+        <button class="plain" [disabled]="refreshing()||pending()" (click)="refresh()">{{refreshing()?'Checking…':'Refresh balance'}}</button>
+      </div>
+      @if(stale()){<small role="alert">Showing your last known balance. Try refreshing again.</small>}
+      <small>Monthly reset {{m.usage.monthlyReset}} UTC. Pilot limits apply. Prop Dragon AI sends your prompt to OpenAI. Leave out sensitive information.</small>
+    }
+    @if(mode()==='updates'){<label><input type="checkbox" [disabled]="pending()" [checked]="m.optedIn" (change)="$any($event.target).checked=m.optedIn;run('updates',!m.optedIn)">Email me Prop Dragon news and release notes (optional)</label>}
+    @if(error()){<p role="alert">{{error()}}</p>}
+    @if(notice()){<p role="status">{{notice()}}</p>}
+    <div class="links">
+      <button class="plain" [disabled]="pending()" (click)="sheet.close()">Explore Studio</button>
+      <button [disabled]="pending()" (click)="logout.emit()">Sign out</button>
+    </div>
+  }
+</dialog>

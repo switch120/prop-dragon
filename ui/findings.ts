@@ -1,21 +1,37 @@
 export interface Asset {
+  creation?:import('./revisions').CreationRef;
   id:string;name:string;path:string;kind:'model'|'sound'|'scene'|'procedural';
   bytes:number;mtime:number;version?:string;uses:string[];aliases:string[];runtime?:string[];
   facts?:{triangles:number;instances:number;textures:number;clips:string[];bones:number};
   tags?:string[];
 }
-export type Priority='High'|'Medium'|'Low';
+export const priorities=['Critical','High','Medium','Low'] as const;
+export type Priority=typeof priorities[number];
 export type Choice={priority?:Priority;ack?:string};
-export function findings(assets:Asset[],choices:Record<string,Choice>,demo=false){
+export function urgentCount(items:ReturnType<typeof findings>){
+  return items.reduce((n,f)=>n+Number(!f.ack&&(f.priority==='Critical'||f.priority==='High')),0);
+}
+export function findings(assets:Asset[],choices:Record<string,Choice>,demo=false,checkLinks=true){
   const list:{a:Asset;key:string;title:string;evidence:string;tip:string;automatic:Priority;priority:Priority;hits:number;ack:boolean;stamp:string}[]=[];
   if(demo)return list;
-  const generators=assets.filter(a=>a.kind==='procedural');
+  // The badge is live even when the checks page is closed. Index scripts by
+  // caller once instead of comparing every model with every script.
+  const generators=new Map<string,Asset[]>();
+  for(const script of assets)if(script.kind==='procedural')for(const ref of script.uses){
+    const group=generators.get(ref);
+    if(group)group.push(script);else generators.set(ref,[script]);
+  }
   for(const a of assets){
     const add=(id:string,title:string,evidence:string,tip:string,automatic:Priority,hits=1)=>{
       const key=a.id+'-'+id,c=choices[key],stamp=JSON.stringify([a.version??a.mtime,evidence,hits]);
-      list.push({a,key,title,evidence,tip,automatic,priority:c?.priority??automatic,hits,ack:c?.ack===stamp,stamp});
+      const priority=c?.priority&&priorities.includes(c.priority)?c.priority:automatic;
+      list.push({a,key,title,evidence,tip,automatic,priority,hits,ack:c?.ack===stamp,stamp});
     };
-    if(!a.uses.length){
+    if(a.bytes===0&&a.kind!=='procedural'){
+      add('empty','Empty file','The file contains zero bytes.','Check the source export or restore a complete copy.','Critical');
+      continue;
+    }
+    if(checkLinks&&!a.uses.length){
       const possible=a.runtime?.length;
       add('link',possible?'Check runtime link':'No direct link',possible?'Name matches '+a.runtime!.join(', '):'No literal reference or cue sheet entry.',
         'Check dynamic loads, UIDs and intentional library sources before removing anything.',possible?'Low':'Medium',possible||1);
@@ -31,10 +47,11 @@ export function findings(assets:Asset[],choices:Record<string,Choice>,demo=false
       'Check visible instances and LODs. Benchmark before simplifying.',f.triangles>400000?'High':'Medium',f.instances);
     if(f&&f.instances>=250)add('nodes','Many mesh instances',f.instances+' mesh nodes','Check instancing, culling and baking static regions.',f.instances>2000?'High':'Medium',f.instances);
     const tokens=a.name.toLowerCase().split(/\W+/).filter(w=>w.length>=4&&!['model','mesh','main','base','test','scene'].includes(w));
-    const related=generators.filter(g=>g.uses.some(ref=>a.uses.includes(ref))&&tokens.some(word=>g.name.toLowerCase().split(/\W+/).includes(word)));
+    if(!tokens.length||!generators.size||!a.uses.length)continue;
+    const candidates=new Set(a.uses.flatMap(ref=>generators.get(ref)??[]));
+    const related=[...candidates].filter(g=>tokens.some(word=>g.name.toLowerCase().split(/\W+/).includes(word)));
     if(related.length)add('paths','Possible parallel geometry',related.map(g=>g.name).join(', ')+' shares a caller and name.',
       'Compare procedural and authored versions. Check whether both actually run. Consider baking static geometry.','Medium',related.length);
   }
-  const weight={High:0,Medium:1,Low:2};
-  return list.sort((a,b)=>weight[a.priority]-weight[b.priority]||b.hits-a.hits||b.a.bytes-a.a.bytes);
+  return list.sort((a,b)=>priorities.indexOf(a.priority)-priorities.indexOf(b.priority)||b.hits-a.hits||b.a.bytes-a.a.bytes);
 }

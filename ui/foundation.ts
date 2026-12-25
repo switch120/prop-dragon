@@ -1,0 +1,85 @@
+// Only data crosses the workspace boundary. Scene scripts and asset paths are
+// produced from the local, versioned recipe, never from provider output.
+export const modes={
+  adventure:['Third-person adventure','Collect the crystals. Move with WASD, turn with ← → and jump with Space.'],
+  rpg:['Top-down RPG','Walk with WASD. Press E beside a crystal to gather it.'],
+  shooter:['Countdown shooter','Move with WASD. Turn with ← →. Line up the reticle and press Space to fire.'],
+  platform:['2D platformer','Move with A and D. Jump with Space and collect every star.'],
+  sim:['3D simulation','Move with WASD. Press E beside each pad to place a landmark.']
+};
+export const palettes={
+  forest:['Pine valley','#8cc9cf','#479580','#155658','#ffc15e','#ff7154','#fff0cc'],
+  dusk:['Violet dusk','#bba4e3','#635786','#343359','#6ff5d2','#eb799d','#ffe9cc'],
+  desert:['Copper canyon','#78bbdd','#de985e','#924638','#70f4df','#264563','#fff1bd'],
+  snow:['Frost peak','#91b4dd','#d0e6f1','#386790','#ffd250','#cb454c','#ffffff']
+};
+export type Mode=keyof typeof modes;
+export type Theme=keyof typeof palettes;
+export const roles=['pilot','landmark','objective'] as const;
+export type Role=typeof roles[number];
+export type Recipe={v:1;pixel?:boolean;mode:Mode;theme:Theme;speed:number;count:number;seconds:number;seed:number;fits:number};
+export const initial:Recipe={v:1,mode:'adventure',theme:'forest',speed:5,count:5,seconds:45,seed:1,fits:0};
+export const keys=<T extends object>(o:T)=>Object.keys(o) as (keyof T)[];
+export const valid=(r:Recipe)=>!!r&&r.v===1&&(Object.keys(r).length===8&&r.pixel===undefined||Object.keys(r).length===9&&typeof r.pixel==='boolean')&&typeof r.mode==='string'&&typeof r.theme==='string'&&Object.hasOwn(modes,r.mode)&&Object.hasOwn(palettes,r.theme)&&
+  [[r.speed,3,9],[r.count,3,8],[r.seconds,15,120],[r.seed,1,99999],[r.fits,0,7]].every(([n,a,b])=>Number.isInteger(n)&&n>=a&&n<=b);
+export const fitted=(r:Recipe,i:number)=>!!(r.fits&(1<<i));
+export function layout(r:Recipe){
+  let n=r.seed;
+  const rnd=()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296);
+  const decor=Array.from({length:36},(_,i)=>{
+    const a=i*Math.PI/18, d=16+rnd()*4;
+    return [Math.round(Math.cos(a)*d),Math.round(Math.sin(a)*d),+(1+rnd()*1.8).toFixed(2)];
+  });
+  const pads=Array.from({length:r.count},(_,i)=>{
+    if(r.mode==='platform')return [112+i*740/(r.count-1),405-Math.round(rnd()*2)*46];
+    const a=i*2*Math.PI/r.count,d=7+rnd()*4;
+    return [Math.round(Math.sin(a)*d),-Math.round(Math.cos(a)*d)];
+  });
+  return {pads,decor};
+}
+export function catalog(r:Recipe){
+  const flat=r.mode==='platform';
+  return roles.map((role,i)=>{
+    const alt=fitted(r,i);
+    const names=flat?[['Runner','Fox'],['Stone','Moss'],['Star','Gem']]:
+      [['Scout','Rover'],['Pine','Tower'],r.mode==='sim'?['Pad','Dock']:r.mode==='shooter'?['Target','Drone']:['Crystal','Relic']];
+    const model=names[i][+alt];
+    return {role,model,id:'pd-v1-'+r.theme+'-'+model.toLowerCase(),path:'assets/'+role+(flat?'.svg':'.glb'),
+      fitted:alt,fit:flat?['36 × 44','108 × 20','32 × 32'][i]+' px · centered':
+        ['1.8 m · base pivot','3 m · base pivot','1 m · base pivot'][i]};
+  });
+}
+// Globally reproducible starter assets, independent of member projects.
+export function starterAssets(theme:Theme){
+  const unique=new Map<string,ReturnType<typeof catalog>[number]&{recipe:Recipe}>();
+  for(const mode of keys(modes))for(const fits of [0,7]){
+    const recipe={...initial,mode,theme,fits};
+    for(const slot of catalog(recipe))unique.set(slot.id,{...slot,recipe});
+  }
+  return [...unique.values()];
+}
+export function localEdit(r:Recipe,words:string){
+  const text=words.toLowerCase();
+  const next={...r};
+  if(/8[- ]?bit|pixel art/.test(text))next.pixel=true;
+  if(/modern|high fidelity/.test(text))next.pixel=false;
+  if(/\b(desert|canyon|sand|sandy)\b/.test(text))next.theme='desert';
+  if(/\b(dusk|violet|night|purple)\b/.test(text))next.theme='dusk';
+  if(/\b(snow|snowy|frost|winter|ice)\b/.test(text))next.theme='snow';
+  if(/\b(forest|pine|valley|green)\b/.test(text))next.theme='forest';
+  if(/\b(faster|quicker)\b/.test(text))next.speed=Math.min(9,r.speed+1);
+  if(/\b(slower|slow)\b/.test(text))next.speed=Math.max(3,r.speed-1);
+  const count=/\b([3-8]) (?:pads|crystals|targets|stars|objectives|platforms)\b/.exec(text);
+  if(count)next.count=+count[1];
+  const seconds=/\b(\d{2,3})\s*(?:s|seconds?)\b/.exec(text);
+  if(seconds&&r.mode==='shooter')next.seconds=+seconds[1];
+  if(/\b(remix|shuffle)\b/.test(text))next.seed=1+r.seed%99999;
+  const defaults=catalog({...r,fits:0}),alternates=catalog({...r,fits:7});
+  for(let i=0;i<3;i++){
+    const requested=(model:string)=>new RegExp('\\b(?:fit|use|restore|swap to) (?:a )?'+model+'\\b','i').test(text);
+    if(requested(alternates[i].model))next.fits|=1<<i;
+    if(requested(defaults[i].model))next.fits&=~(1<<i);
+  }
+  return next;
+}
+export const brief=(r:Recipe)=>[...(r.pixel?['8-bit']:[]),palettes[r.theme][0],r.speed+' speed',r.count+' objectives',...(r.mode==='shooter'?[r.seconds+' seconds']:[]),'layout '+r.seed].join(' · ');

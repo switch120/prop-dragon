@@ -76,3 +76,15 @@ input[type=range] {flex:1;min-width:0;accent-color:var(--mint);margin:14px 0}
 }
 
 :host(.folded){grid-template-columns:45px minmax(0,1fr) clamp(260px,24vw,402px)}
+.assign{padding:14px 0}
+.assign h3{margin:0}
+.assign .return{font-size:12px;color:var(--copper);gap:1px}
+.assign select,.assign input{margin-top:8px;max-width:100%;text-overflow:ellipsis}
+.assign input{border-radius:6px;padding:8px 10px;border:1px solid var(--line);width:100%;font-size:12px;background:var(--base)}
+.assign small{display:block;margin-top:8px}
+.assign .add{width:100%;margin-top:9px}
+.recipes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:7px;padding:8px 9px 15px}
+.recipes button{font-weight:560;font-size:13px;text-align:left;gap:8px;border:1px solid var(--line);border-radius:7px;background:var(--raised);padding:11px}
+.recipes button gam-icon:first-child{color:var(--mint)}
+.recipes button gam-icon:last-child{color:var(--muted)}
+.recipes button:hover{border-color:var(--mint)}

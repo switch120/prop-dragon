@@ -1,7 +1,9 @@
-import {Component, computed, ElementRef, input, output, OnDestroy, signal, ViewChild} from '@angular/core';
+import {Component, computed, ElementRef, inject, input, output, OnDestroy, signal, ViewChild} from '@angular/core';
 import {DecimalPipe} from '@angular/common';
 import type {Viewer} from './art-tools';
 import {Icon} from './icon';
+import {StudioLibrary,type StudioItem} from './studio-library';
+import {matchBones,readTracks} from './motion-library';
 import {insertPose, rotationAt, rotationKeys, trackPoint, type GrayFrame, type Point, type Pose, type Track} from './performance-motion';
 
 type Note = {time:number; phase:'Before'|'During'|'After'; text:string};
@@ -11,6 +13,14 @@ type Note = {time:number; phase:'Before'|'During'|'After'; text:string};
 })
 export class Perform implements OnDestroy {
   viewer = input.required<Viewer>();
+  project=input('');
+  modelId=input('');
+  library=inject(StudioLibrary);
+  saved=signal<StudioItem|null>(null);
+  saving=signal(false);
+  virtual=signal(false);
+  pending=signal<Track[]>([]);
+  private data?:Blob;
   compact=input(false);
   referenceNotes=output<string>();
   name = input.required<string>();
@@ -34,7 +44,7 @@ export class Perform implements OnDestroy {
   pose = computed(() => this.current()?.poses.find(p => Math.abs(p.time-this.time())<0.006));
   aspect = signal(16/9);
   keys = computed(() => this.tracks().map(t => ({...t, keys:rotationKeys(t,this.aspect())})));
-  canAnimate = computed(() => !this.reference() && this.status()==='ready' && this.keys().some(t=>t.keys.length>=2));
+  canAnimate = computed(() => !this.reference() && this.status()==='ready' && !this.pending().length && this.keys().some(t=>t.keys.length>=2));
   axes = ['x','y','z'] as const;
   private preview?:ReturnType<Viewer['beginPerformance']>;
   private recorder?:MediaRecorder;
@@ -53,6 +63,55 @@ export class Perform implements OnDestroy {
     this.dialog.nativeElement.showModal();
     this.preview = this.viewer().beginPerformance(this.slot.nativeElement);
   }
+  openSaved(item:StudioItem){
+    if(item.kind!=='animation'||item.project!==this.project()||item.modelId!==this.modelId()||
+      this.dialog.nativeElement.open)return;
+    this.open();
+    this.saved.set(item);
+    const meta=item.meta??{};
+    const aspect=Number(meta['aspect']);
+    this.aspect.set(aspect>0&&Number.isFinite(aspect)?aspect:1);
+    this.duration.set(Number(meta['duration'])||0);
+    const cues=Array.isArray(meta['cues'])?meta['cues'].filter((n:Note)=>
+      n&&typeof n.text==='string'&&['During','After'].includes(n.phase)&&Number.isFinite(n.time)):[];
+    this.notes.set(item.notes?[{phase:'Before',time:0,text:item.notes},...cues]:cues);
+    const {matched,unbound}=matchBones(readTracks(meta['tracks'],this.duration()),this.bones());
+    this.tracks.set(matched);this.pending.set(unbound);
+    if(matched.length)this.choose(matched[0].index);
+    if(item.blob)this.load(item.blob,item.filename??item.title);
+    else{
+      this.virtual.set(true);this.label.set(item.title);this.status.set('ready');this.poseAt(0);
+    }
+  }
+  bind(){
+    const [track,...rest]=this.pending(),index=this.selected();
+    if(!track||this.current()||!this.bones()[index])return;
+    this.change({...track,index,bone:this.bones()[index]});this.pending.set(rest);
+  }
+  moveClip(){
+    const [track]=this.tracks(),index=this.selected();
+    if(!this.virtual()||this.tracks().length!==1||this.current()||!this.bones()[index])return;
+    this.tracks.set([{...track,index,bone:this.bones()[index]}]);
+    this.poseAt(this.time());
+  }
+  async save(){
+    const project=this.project(),modelId=this.modelId(),source=this.saved();
+    if(!project||!modelId||this.saving()||this.status()!=='ready'||this.pending().length||!this.duration())return;
+    const epoch=this.epoch;
+    this.saving.set(true);this.message.set('');
+    try{
+      const item=await this.library.save({kind:'animation',modelId,id:source?.id,
+        title:source?.title??this.label().replace(/\.[^.]+$/,'')+' · '+this.name(),
+        notes:this.notes().filter(n=>n.phase==='Before').map(n=>n.text).join('\n'),
+        filename:this.data?this.label():undefined,blob:this.data,
+        meta:{...source?.meta,aspect:this.aspect(),duration:this.duration(),tracks:this.tracks(),
+          cues:this.notes().filter(n=>n.phase!=='Before')}});
+      if(epoch===this.epoch&&project===item.project){
+        this.saved.set(item);this.message.set('Saved to Studio with directions and motion tracks.');
+      }
+    }catch{if(epoch===this.epoch)this.message.set('Could not save the take. Check the local library and available space.');}
+    finally{if(epoch===this.epoch)this.saving.set(false);}
+  }
   mode(reference:boolean) {
     this.reference.set(reference);
     this.pivot.set(null);
@@ -67,6 +126,11 @@ export class Perform implements OnDestroy {
   }
   private clock = () => {
     if(this.status()==='recording') this.time.set((performance.now()-this.started)/1000);
+    else if(this.virtual()&&this.playing()){
+      const time=Math.min(this.duration(),(performance.now()-this.started)/1000);
+      this.poseAt(time);
+      if(time>=this.duration()){this.playing.set(false);return;}
+    }
     else if(this.playing()) this.poseAt(this.player.nativeElement.currentTime);
     else return;
     this.raf=requestAnimationFrame(this.clock);
@@ -136,6 +200,7 @@ export class Perform implements OnDestroy {
     this.load(file,file.name);
   }
   private load(data:Blob,name:string) {
+    this.data=data;
     this.label.set(name);
     this.message.set('');
     const video=this.player.nativeElement;
@@ -153,14 +218,31 @@ export class Perform implements OnDestroy {
     if(this.status()==='ready')this.message.set('Video could not be decoded. Clear the take and try MP4 or WebM.');
   }
   playChanged(on:boolean) {
-    if(this.status()!=='ready')return;
+    if(this.status()!=='ready'||this.virtual())return;
     this.playing.set(on);
     cancelAnimationFrame(this.raf);
     if(on){this.pivot.set(null);this.clock();}
     else this.poseAt(this.player.nativeElement.currentTime);
   }
+  play(){
+    if(!this.virtual()){
+      const video=this.player.nativeElement;
+      if(video.paused)void video.play();else video.pause();
+      return;
+    }
+    cancelAnimationFrame(this.raf);
+    this.playing.update(v=>!v);
+    if(!this.playing())return;
+    if(this.time()>=this.duration())this.poseAt(0);
+    this.started=performance.now()-this.time()*1000;
+    this.clock();
+  }
   seek(time:number) {
     if(this.status()!=='ready'||!this.duration())return;
+    if(this.virtual()){
+      this.playing.set(false);cancelAnimationFrame(this.raf);
+      this.poseAt(Math.max(0,Math.min(this.duration(),time)));return;
+    }
     const video=this.player.nativeElement;
     video.pause();
     this.pivot.set(null);
@@ -184,7 +266,7 @@ export class Perform implements OnDestroy {
   }
   dropPose(pose:Pose){this.change({poses:this.current()?.poses.filter(p=>p!==pose)??[]});}
   mark(event:MouseEvent) {
-    if(this.reference()||this.status()!=='ready'||!this.duration()||this.tracking)return;
+    if(this.reference()||this.status()!=='ready'||!this.duration()||this.tracking||this.pending().length)return;
     const video=this.player.nativeElement;
     if(video.seeking)return;
     video.pause();
@@ -273,6 +355,7 @@ export class Perform implements OnDestroy {
     const video=this.player.nativeElement;
     video.pause();video.removeAttribute('src');video.load();
     URL.revokeObjectURL(this.url);this.url='';
+    this.data=undefined;this.saved.set(null);this.saving.set(false);this.virtual.set(false);this.pending.set([]);
     this.tracking=undefined;
     this.tracks.set([]);this.pivot.set(null);this.playing.set(false);
     this.duration.set(0);this.label.set('');this.message.set('');

@@ -58,7 +58,25 @@ test('the native database stops on sign-out, restart and loss of the desktop par
     assert.equal(fs.existsSync(socket),false);
   }
   await cycle();
+  const providerFile=join(home,'providers.env');
+  fs.writeFileSync(providerFile,'COPPER_AUTO_LABELS=off\n',{mode:0o600});
   await cycle();
+  async function expectRefusal(){
+    child=fork(join(repo,'desktop/service.cjs'),[],{
+      cwd:root,env:{...env,PD_SESSION:randomBytes(32).toString('hex')},execArgv:[],stdio:['ignore','ignore','ignore','ipc']
+    });
+    const signal=AbortSignal.timeout(15000);
+    const [result]=await Promise.race([once(child,'message',{signal}),once(child,'exit',{signal})]);
+    assert.equal(result,1);
+    assert.equal(fs.existsSync(join(db,'postmaster.pid')),false);
+  }
+  fs.chmodSync(providerFile,0o644);
+  await expectRefusal();
+  fs.chmodSync(providerFile,0o600);
+  fs.renameSync(providerFile,providerFile+'.source');
+  fs.symlinkSync(providerFile+'.source',providerFile);
+  await expectRefusal();
+  fs.unlinkSync(providerFile);
   // Pause at a deterministic point after PostgreSQL starts, before Nest takes over.
   fs.writeFileSync(join(api,'main.js'),"exports.bootstrap=async()=>{process.send('starting');await new Promise(()=>{});};");
   await cycle(true);

@@ -1,0 +1,110 @@
+<div class="community-bar">
+  <h1>Community</h1>
+  @for(tab of (desktop.browser||project().startsWith('drive-')||project().startsWith('cloud-'))?pages.slice(0,1):pages;track tab){
+    <button [attr.aria-pressed]="tab===page()" (click)="page.set(tab);message.set('');confirm.set('')">{{tab}} @if(tab==='Private drafts'){<small>{{library.drafts().length}}</small>}</button>
+  }
+  <span class="space"></span><small><gam-icon name="lock-keyhole"/> Local preview</small>
+</div>
+<div class="scroll">
+  <div class="content">
+    @if(message()&&page()!=='Prepare to share'){<p role="status">{{message()}}</p>}
+    @if(page()==='Library'){
+      <h2>Prop Dragon starters</h2>
+      <p>Try a template in Studio or explore the Workshop model. These local examples are free. Community model downloads will require Creator or higher when sharing opens.</p>
+      <div class="filter">
+        @for(k of kinds;track k){<button [attr.aria-pressed]="k===kind()" (click)="kind.set(k)">{{label[k]}}</button>}
+        <span class="space"></span>
+        <label class="search"><gam-icon name="search"/><input type="search" aria-label="Search starters" placeholder="Search starters" [value]="query()" (input)="query.set($any($event.target).value)"></label>
+      </div>
+      <div class="cards">
+        @for(e of matches();track e.id){
+          <button class="card" (mouseenter)="animate(e)" (mouseleave)="stop()" (focus)="animate(e)" (blur)="stop()" (click)="browse.emit(e)">
+            <div class="art">
+              @if(e.kind==='model'){<img alt="" [src]="desktop.sampleThumb">}
+              @else if(e.points){
+                <pd-motion-drawing [joints]="preview()?.id===e.id?preview()!.points:e.points"/>
+                @if(e.motion){<gam-icon class="play-badge" name="play"/>}
+              }@else{<gam-icon [name]="e.kind==='rig'?'waypoints':'audio-lines'"/>}
+            </div>
+            <span><small>{{label[e.kind]}}</small><b>{{e.title}}</b>{{e.detail}}</span>
+            <gam-icon name="chevron-right"/>
+          </button>
+        }@empty{@if(!starterParts().length||(kind()!=='All'&&kind()!=='model')){<p>No starters match. Try another filter.</p>}}
+      </div>
+      @if(kind()==='All'||kind()==='model'){
+        <div class="kits">
+          <h2>Foundation assets</h2>
+          <p>Download a reusable starter from the shared catalog. Each palette is generated locally from Prop Dragon parts.</p>
+          <div class="kit-colors">
+            @for(t of themes;track t){<button [attr.aria-pressed]="theme()===t" (click)="theme.set(t)">{{palettes[t][0]}}</button>}
+          </div>
+          <div class="cards">
+            @for(part of starterParts();track part.id){
+              <button class="card" (click)="downloadStarter(part)">
+                <span><small>{{part.role}} · {{part.path.slice(-3)}}</small><b>{{part.model}}</b>{{part.fit}}</span>
+                <gam-icon name="download"/>
+              </button>
+            }
+          </div>
+        </div>
+      }
+    }@else if(page()==='Prepare to share'){
+      <h2>Prepare a contribution</h2>
+      <p>Save credits for {{name()}} privately. The draft includes metadata only. No files, reference footage or chats leave this device.</p>
+      @if(primary();as part){
+        <form (submit)="save($event)">
+          <div class="fields">
+            <label>Project asset<select (change)="chosen.set($any($event.target).value);extra.set([]);reuse.checked=false" [value]="part.id">
+              @for(p of parts();track p.id){<option [value]="p.id" [selected]="p.id===part.id">{{label[p.kind]}} · {{p.title}}</option>}
+            </select></label>
+            @for(v of [part.id];track v){
+              <label>Listing title<input name="title" required maxlength="100" [value]="part.title"></label>
+              <label>Sign your work<input name="signature" required maxlength="80" [value]="signature()" placeholder="Creator or studio byline"></label>
+              <label>Source and rights holder<input name="rights" required maxlength="500" placeholder="Original work, creator or license URL"></label>
+              <label>Proposed license<select name="license"><option>Undecided · keep private</option><option>CC BY 4.0</option><option>CC0 1.0</option><option>Custom terms for review</option></select></label>
+              <label>Credits and changes<textarea name="notes" maxlength="2000" rows="3" placeholder="Sources, licenses, tools and contributions for each component"></textarea></label>
+            }
+          </div>
+          <div class="summary">
+            <h3>Included in draft</h3>
+            <b>{{part.title}}</b><p>{{part.detail}}</p>
+            @if(attached().length){<h3>Optional components</h3>}
+            @for(i of attached();track i.id){
+              <label><input type="checkbox" [checked]="extra().includes(i.id)" (change)="check(i.id)"> {{label[i.kind]}} · {{i.title}}</label>
+              @if(i.triggers?.length){<p>{{i.triggers?.join(' · ')}}</p>}
+            }
+            <hr>
+            <label><input #reuse name="reuse" type="checkbox"> I would consider letting other members reuse these files in games.</label>
+            <p>Saving this preference grants no rights. Check each component’s redistribution terms before publishing.</p>
+            <button type="submit" class="save" [disabled]="saving()||!library.ready()"><gam-icon name="pen-line"/>Save private draft</button>
+            <hr>
+            <h3>Local ZIP</h3>
+            <p>Includes selected original GLBs and sounds with embedded metadata, trigger text, joint plans, motion keys and credits. Check files for private details. Reference photos, videos and private direction notes stay out.</p>
+            @for(key of [approvalKey()];track key){
+              <label><input name="cleared" type="checkbox"> I have permission to include all selected files and their contents.</label>
+            }
+            <button type="submit" value="zip" [disabled]="saving()||!library.ready()"><gam-icon name="download"/>Export local ZIP</button>
+            @if(message()){<p role="status">{{message()}}</p>}
+          </div>
+        </form>
+      }@else{<p>Choose a project with models or sounds, or save an item in Studio.</p>}
+    }@else{
+      <h2>Private drafts</h2>
+      <p>Bylines and proposed rights for {{name()}}. Export a credit record for review before sharing.</p>
+      @for(d of library.drafts();track d.id){
+        <article>
+          <div><b>{{d.title}}</b><p>By {{d.signature}} · {{d.updated|date:'mediumDate'}} · {{d.license}}</p>
+            <small>{{d.rights}} · {{d.components.length}} components</small>
+            <details><summary>Review credits</summary>
+              @for(c of d.components;track $index){<p>{{label[c.kind]}} · {{c.title}}</p>}
+              <p>{{d.notes}}</p><p>{{d.allowReuse?'Open to member reuse':'Private use only'}} · No rights granted</p>
+            </details>
+          </div>
+          <span class="space"></span>
+          <button (click)="exportCredit(d)"><gam-icon name="download"/>Export credits</button>
+          <button (click)="remove(d.id)">{{confirm()===d.id?'Confirm removal':'Remove'}}</button>
+        </article>
+      }@empty{<button class="save" (click)="page.set('Prepare to share')">Prepare your first draft</button>}
+    }
+  </div>
+</div>

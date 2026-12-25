@@ -1,6 +1,9 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: Prop Dragon member directory for one Cognito social client
 Parameters:
+  DesktopKeys:
+    Type: String
+    AllowedPattern: '[A-Za-z0-9_-]{59}(,[A-Za-z0-9_-]{59}){0,15}'
   UserPoolId:
     Type: String
     AllowedPattern: '[a-z0-9-]+_[a-zA-Z0-9]+'
@@ -8,6 +11,14 @@ Parameters:
     Type: String
     AllowedPattern: '[a-zA-Z0-9]+'
 Resources:
+  Proofs:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      OnDemandThroughput: {MaxReadRequestUnits: 50, MaxWriteRequestUnits: 50}
+      AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+      TimeToLiveSpecification: {AttributeName: expiresAt, Enabled: true}
   Directory:
     Type: AWS::DynamoDB::Table
     DeletionPolicy: Retain
@@ -72,6 +83,9 @@ Resources:
                   - dynamodb:Scan
                   - dynamodb:ConditionCheckItem
                 Resource: !GetAtt Directory.Arn
+              - Effect: Allow
+                Action: ['dynamodb:UpdateItem']
+                Resource: !GetAtt Proofs.Arn
               - Effect: Allow
                 Action: ['logs:CreateLogStream', 'logs:PutLogEvents']
                 Resource: !GetAtt Logs.Arn
@@ -276,7 +290,8 @@ Resources:
               return fail(503, 'unavailable');
             }
           };
-      Handler: index.handler
+          // INSTALLATION_GATE
+      Handler: index.protectedHandler
       Runtime: nodejs22.x
       MemorySize: 128
       Timeout: 8
@@ -284,6 +299,8 @@ Resources:
       Environment:
         Variables:
           TABLE: !Ref Directory
+          PROOFS: !Ref Proofs
+          DESKTOP_KEYS: !Ref DesktopKeys
           OAUTH_CLIENT: !Ref ClientId
           ISSUER: !Sub 'https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${UserPoolId}'
   MemberIntegration:
@@ -335,6 +352,8 @@ Resources:
       AuthorizationType: JWT
       AuthorizerId: !Ref MemberAuth
 Outputs:
+  ProofTable:
+    Value: !Ref Proofs
   ApiUrl:
     Value: !Sub 'https://${MemberApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
   TableName:

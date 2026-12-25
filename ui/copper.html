@@ -11,7 +11,7 @@
     <div class="billing" [class.expiring]="expiryWarning()">
       <b>{{s.usage.configured?s.usage.engines.plan:'No API key'}}</b>
       @if(s.usage.wallet;as w){<small>{{w.remaining|number:'1.0-4'}} credits left</small>}
-      <small>${{s.usage.spent|number:'1.2-4'}} / ${{s.usage.limit}} used or held</small>
+      @if(s.usage.managed){<small>Prop Dragon AI · Agent credits</small>}@else{<small>${{s.usage.spent|number:'1.2-4'}} / ${{s.usage.limit}} used or held</small>}
     </div>
   }
 </div>
@@ -186,7 +186,11 @@
             @else if(d.decision==='approved'){
               <div class="actions"><b>Approved</b>
                 <a [href]="base()+'/'+r.id+'/take-'+d.index+'/model.glb'" download>GLB ↓</a>
-                @if(d.nativeDigest){<a [href]="base()+'/'+r.id+'/take-'+d.index+'/model.blend'" download>Blender ↓</a>}</div>
+                @if(d.nativeDigest){<a [href]="base()+'/'+r.id+'/take-'+d.index+'/model.blend'" download>Blender ↓</a>}
+                @if(asset().creation){
+                  <button [disabled]="sending()" (click)="attach(r.id,d.index,!!d.nativeDigest)">Attach to model version</button>
+                  @if(attached()===r.id+'/'+d.index){<small>Attached. Syncing to My Creations.</small>}
+                }</div>
             }@else if(d.decision){<div class="step">Rejected</div>}
             @else if(r.version!==current()){<p>The source changed. Request a new review.</p>}
             @else{
@@ -233,10 +237,11 @@
     <small>Up to 3 passes {{state()?.usage?.reviewers===3?'· Council':''}}</small>}@else{<small>Up to {{3*(state()?.usage?.reviewers||1)}} visual reviews</small>}<div class="space"></div>
     @if(quote();as q){
       @if(state()?.usage?.wallet;as w){<small>Up to {{q.max*w.perUSD+4*w.render|number:'1.0-4'}} credits for all passes</small>}
+      @if(state()?.usage?.managed){<small class="quote">{{optimize()?'':'4 Agent to plan · '}}3 per visual review · Local renders free</small>}@else{
       <small class="quote" [title]="optimize()?'Includes each reviewer per candidate. Local geometry processing has no API cost.':q.history?'Based on median measured call costs in this project. Includes planning and selected reviewers. Revisions cost extra.':'Starting estimate from example token counts for planning and one review per candidate. Revisions cost extra.'">
         @if(q.blocked){Insufficient allowance}
         @else{~${{q.price|number:'1.2-4'}} {{q.history?'recent rates':'initial estimate'}} · ${{q.max|number:'1.2-4'}} if all {{3*(state()?.usage?.reviewers||1)+(optimize()?0:1)}} calls reserve in full}
-      </small>
+      </small>}
     }
     <button class="primary" [disabled]="pending()||quote()?.blocked||(!text().trim()&&!optimize())||!state()?.usage?.configured" (click)="submit()">{{optimize()?'Generate reductions':'Ask Copper'}} <gam-icon name="play"/></button></div>
   </div>

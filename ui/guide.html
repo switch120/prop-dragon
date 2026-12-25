@@ -19,8 +19,8 @@
       @else if(asset().kind==='model'&&topic()!=='Add sound'){<button [disabled]="busy()||(!text()&&!turns().length)" (click)="brief()">Open in Blender review →</button>}
     </div>
     @if(error()){<small role="alert">{{error()}}</small>}
-    <textarea rows="3" aria-label="Message Copper" [disabled]="busy()" maxlength="1200" placeholder="Message Copper…" [value]="text()" (input)="text.set($any($event.target).value)" (keydown.control.enter)="send()" (keydown.meta.enter)="send()"></textarea>
-    <div class="actions"><small>{{provider()==='codex'?'Codex · ChatGPT plan':'OpenAI API'}} receives your message, asset context and relevant measurements. Local recordings stay here. Save takes before closing.</small>
-      <button class="send" [disabled]="busy()||!enabled()||!text().trim()" (click)="send()">{{busy()?'Working…':'Send'}}</button></div>
+    <textarea #message rows="2" aria-label="Message Copper" [disabled]="busy()" maxlength="1200" placeholder="Message Copper…" [value]="text()" (input)="text.set($any($event.target).value)" (keydown.control.enter)="send()" (keydown.meta.enter)="send()"></textarea>
+    <div class="actions"><small>{{provider()==='codex'?'Codex · ChatGPT plan':'OpenAI API'}} receives your message, asset context and relevant measurements. @if(asset().creation){Recent replies are included. This conversation syncs to My Creations.}@else{Local recordings stay here. Save takes before closing.}</small>
+      <button class="send" [disabled]="blocked()||!enabled()||!text().trim()" (click)="send()">{{busy()?'Working…':'Send'}}</button></div>
   </div>
 </dialog>

@@ -29,10 +29,22 @@ jobs:
           npm test
           npm run build:web
 
+      - name: Import and exercise every foundation in Godot
+        run: |
+          zip=Godot_v4.8-stable_linux.x86_64.zip
+          curl -fsSL --retry 3 "https://github.com/godotengine/godot/releases/download/4.8-stable/$zip" -o "$RUNNER_TEMP/$zip"
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  $RUNNER_TEMP/$zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/$zip" -d "$RUNNER_TEMP/godot"
+          FOUNDATION_GODOT="$RUNNER_TEMP/godot/${zip%.zip}" node --test tests/foundations.test.cjs
+          latest=$(curl -fsSL --retry 2 https://api.github.com/repos/godotengine/godot/releases/latest | jq -r .tag_name)
+          if [ "$latest" != "4.8-stable" ]; then
+            echo "::warning::New Godot release $latest. Verify the export recipes and refresh the engine pin before shipping."
+          fi
+
       - name: Test desktop commands and profile tools
         run: |
           npm --prefix desktop test
-          node --test infra/members/members.test.cjs
+          node --test infra/members/*.test.cjs infra/community/*.test.cjs infra/pilot/*.test.cjs
           python3 -B -m unittest discover -s infra/identity
           node --check desktop/main.cjs
           node --check desktop/desktop.js
@@ -41,3 +53,12 @@ jobs:
           PYTHONPATH="$PWD/scripts" python3 -B tests/lod_host_test.py
           python3 -I -B tests/rotation_test.py
           (cd tools/snapshots && python3 -B -m unittest discover)
+
+      - name: Verify hosted credit settlement without provider credentials
+        run: |
+          docker run --rm -d --name pd-ledger -p 127.0.0.1:48181:8000 amazon/dynamodb-local@sha256:6ada631ec7aa5fc83446855eb17233e3dad184fec47477e8140c6c569cfe0c86 -jar DynamoDBLocal.jar -inMemory -sharedDb
+          trap 'docker stop pd-ledger' EXIT
+          npm install --prefix "$RUNNER_TEMP/ledger" --ignore-scripts --no-audit --no-fund --no-save @aws-sdk/client-dynamodb@3.1197.0
+          curl --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 --max-time 4 http://127.0.0.1:48181/ -o /dev/null
+          PD_LOCAL_DYNAMO=1 NODE_PATH="$RUNNER_TEMP/ledger/node_modules" node --test infra/starter/*.test.cjs
+          node infra/starter/template.cjs > "$RUNNER_TEMP/prop-dragon-starter.json"

@@ -1,5 +1,5 @@
 import { fstatSync, readSync } from 'node:fs';
-import { renderThumbnail } from './thumbnail-image';
+import { renderThumbnail, sceneTriangles } from './thumbnail-image';
 
 // stdin is the validated, read-only model descriptor. Bound reads to the
 // checked size even if a writer keeps appending while we read.
@@ -13,7 +13,7 @@ async function run() {
     if (!count) throw new Error();
     offset += count;
   }
-  process.stdout.write(await renderThumbnail(bytes));
+  process.stdout.write(process.argv[3]==='triangles'?sceneTriangles(bytes):await renderThumbnail(bytes));
 }
 
 void run().catch(() => { process.exitCode = 1; });

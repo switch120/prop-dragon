@@ -5,7 +5,7 @@ const {readFileSync}=require('node:fs');
 const {join}=require('node:path');
 const {bootstrap}=require('./bootstrap.cjs');
 
-const template=readFileSync(join(__dirname,'template.yaml'),'utf8');
+const template=require('./template.cjs');
 const js=template.split('        ZipFile: |\n')[1].split('\n      Handler:')[0].replace(/^ {10}/gm,'');
 const env={TABLE:'pilot',ISSUER:'https://issuer.test/pool',OAUTH_CLIENT:'client'};
 const subject='11111111-1111-4111-8111-111111111111';

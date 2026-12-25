@@ -8,13 +8,36 @@ import {maxTokens,tokens,engines,CopperError} from './usage';
 
 export type Task=keyof typeof engines|'performance';
 type Effort='low'|'medium'|'high';
-type Request={prompt:string;instructions:string;model:string;effort:Effort;schema:z.ZodObject;
+type Request={task:Task;prompt:string;instructions:string;model:string;effort:Effort;schema:z.ZodObject;
   images:{type:'input_image';image:string;detail:'low'}[];signal:AbortSignal};
 type Result={output:unknown;usage?:ReturnType<typeof tokens>};
 interface Provider {
-  billing:'api'|'subscription';images:boolean;tasks:Task[];available:()=>Promise<boolean>;
+  billing:'api'|'subscription'|'agent';images:boolean;tasks:Task[];available:()=>Promise<boolean>;
   ask:(req:Request)=>Promise<Result>;
 }
+const propDragon:Provider={
+  billing:'agent',images:true,tasks:['discuss','performance','labels','plan','review'],
+  available:async()=>process.connected===true&&process.env.PD_AI==='1',
+  async ask({task,instructions,prompt,images,signal}){
+    signal.throwIfAborted();
+    const id=randomUUID();
+    return new Promise<Result>((resolve,reject)=>{
+      const clear=()=>{clearTimeout(timer);process.off('message',receive);signal.removeEventListener('abort',cancel);};
+      const cancel=()=>{clear();reject(new CopperError('Prop Dragon AI interrupted. Check your balance before retrying.'));};
+      const receive=(message:any)=>{
+        if(message?.op!=='agentResult'||message.id!==id)return;
+        clear();
+        if(message.result)resolve(message.result);
+        else reject(new CopperError(message.error||'Prop Dragon AI is unavailable.'));
+      };
+      const timer=setTimeout(cancel,45000);
+      signal.addEventListener('abort',cancel,{once:true});
+      process.on('message',receive);
+      if(!process.send||!process.connected)return cancel();
+      process.send({op:'agent',task,id,instructions,prompt,images:images.map(img=>img.image)},e=>{if(e)cancel();});
+    });
+  }
+};
 const openai:Provider={
   billing:'api',images:true,tasks:['discuss','performance','labels','plan','review'],
   available:async()=>Boolean(process.env.OPENAI_API_KEY),
@@ -72,6 +95,10 @@ const codex:Provider={
 export const providers={openai,codex};
 export const roles=['Art director','Technical artist','Performance engineer'] as const;
 export function route(task:Task,env:NodeJS.ProcessEnv=process.env){
+  if(env.PD_AI==='1'){
+    const model=task==='labels'?'gpt-6-luna':task==='discuss'?'gpt-6.2-sol':'gpt-6.3-astra';
+    return {name:'propdragon',model,provider:propDragon,mode:'Prop Dragon AI',effort:'low' as Effort,council:false};
+  }
   const mode=env.COPPER_MODE||'balanced';
   if(!['quality','economy','balanced','council'].includes(mode))throw new CopperError('Unknown Copper mode.');
   const name=(task==='discuss'||task==='performance')?env.COPPER_DISCUSS_PROVIDER||(mode==='economy'?'codex':'openai'):'openai';

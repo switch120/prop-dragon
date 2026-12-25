@@ -1,5 +1,15 @@
 import * as THREE from 'three';
 
+// Every preview is normalized to 3.3 units across its longest side.
+// A normal flight crosses that distance in about 1.5 seconds.
+export function flyCamera(camera:THREE.Camera,keys:ReadonlySet<string>,elapsed:number,move:THREE.Vector3){
+  const k=(code:string)=>Number(keys.has('Key'+code));
+  move.set(k('D')-k('A'),0,k('S')-k('W')).applyQuaternion(camera.quaternion);
+  move.y+=k('E')-k('Q');
+  const speed=keys.has('ShiftLeft')||keys.has('ShiftRight')?9.5:2.25;
+  camera.position.addScaledVector(move.normalize(),speed*Math.min(.08,Math.max(0,elapsed)));
+}
+
 export interface ModelInfo {
   triangles: number;
   meshes: number;
@@ -16,6 +26,7 @@ export interface ModelInfo {
 }
 
 export function inspectModel(root: THREE.Object3D, clips: THREE.AnimationClip[]) {
+  const surfaces = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
   const materials = new Set<THREE.Material>();
   const geometry = new Set<THREE.BufferGeometry>();
   const textures = new Set<THREE.Texture>();
@@ -24,6 +35,7 @@ export function inspectModel(root: THREE.Object3D, clips: THREE.AnimationClip[])
   let meshes = 0, triangles = 0, uvMeshes = 0, skinned = 0;
   root.traverse(obj => {
     if (obj instanceof THREE.Mesh) {
+      surfaces.set(obj,obj.material);
       geometry.add(obj.geometry);
       const parts = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const part of parts) materials.add(part);
@@ -74,13 +86,27 @@ export function inspectModel(root: THREE.Object3D, clips: THREE.AnimationClip[])
     if (color === null) part.color.copy(original);
     else part.color.setStyle(color);
   }
+  // Swap the whole surface so normal, emissive and vertex colors disappear too.
+  // Keep material arrays intact for grouped geometry and restore exact references.
+  const shell=new THREE.MeshStandardMaterial({color:0x758799,roughness:.92,transparent:true,opacity:.45});
+  let textured=true;
+  function rigTextures(enabled:boolean){
+    if(textured===enabled)return;
+    textured=enabled;
+    surfaces.forEach((original,mesh)=>{
+      mesh.material=enabled?original:Array.isArray(original)?original.map(()=>shell):shell;
+    });
+  }
   function dispose() {
+    rigTextures(true);
+    surfaces.clear();
+    shell.dispose();
     geometry.forEach(g => g.dispose());
     skins.forEach(s => s.dispose());
     textures.forEach(t => t.dispose());
     materials.forEach(m => m.dispose());
   }
-  return { stats, parts, joints, bounds, tint, dispose };
+  return { stats, parts, joints, bounds, tint, shell, rigTextures, dispose };
 }
 
 /** Keep the mixer's local clip time as the sole timeline, including during scrubs. */

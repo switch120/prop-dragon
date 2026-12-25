@@ -1,284 +1,32 @@
-<div class="canvas scroll" role="main" aria-label="Copper metrics">
-  <div class="sheet">
-    <div class="toolbar">
-      <h1>Metrics</h1><span class="crumb">/</span>
-      <strong [title]="label()">{{label()}}</strong>
-      @if(scope()){<button class="link" (click)="selectProject.emit('')">All projects</button>}
-      <div class="space"></div>
-      @if(data();as d){<small class="sync">Updated {{d.asOf|date:'HH:mm:ss':'UTC'}} UTC</small>}
-      <button class="icon" title="Refresh" aria-label="Refresh metrics" [disabled]="loading()" (click)="refresh()"><gam-icon name="refresh-cw"/></button>
-      <div class="period">
-        <button aria-label="Previous month" [disabled]="month()==='2000-01'" (click)="step(-1)"><gam-icon name="chevron-left"/></button>
-        <input type="month" aria-label="Reporting month" min="2000-01" [max]="currentMonth()" [value]="month()"
-          (change)="setMonth($any($event.target).value);$any($event.target).value=month()">
-        <button aria-label="Next month" [disabled]="month()>=currentMonth()" (click)="step(1)"><gam-icon name="chevron-right"/></button>
-      </div>
-      @if(month()!==currentMonth()){<button class="link" (click)="setMonth(currentMonth())">This month</button>}
-      <button class="export" [disabled]="!data()||loading()" (click)="exportPage()" title="Save all totals and the current page of task details as JSON">
-        <gam-icon name="download"/>Export page
-      </button>
-    </div>
-    @if(error()){
-      <div class="error" role="alert">Couldn’t refresh usage. {{data()?'Showing the last report.':''}}
-        <button class="link" (click)="refresh()">Retry</button></div>
-    }
-    @if(data();as d){
-      @let s=d.summary;
-      @let budget=d.budget;
-      @let prediction=d.forecast;
-      @if(d.wallet;as w){
-        <p><strong>{{w.remaining|number:'1.0-6'}} hosted credits left</strong> · {{w.used|number:'1.0-6'}} used · {{w.held|number:'1.0-6'}} held · {{w.issued|number}} issued across all projects</p>
-      }
-      <div class="strip-stats">
-        <div>
-          <small>{{scope()?'Project cost':'Total cost'}} · estimated</small>
-          <strong class="cost">{{money(scope()?s.cost:budget.spent)}}</strong>
-          <small>{{money(scope()?s.held:budget.held)}} on hold</small>
-        </div>
-        <div>
-          <small>Month-end forecast</small>
-          <strong>{{money(prediction.monthEnd)}}</strong>
-          @if(prediction.monthEnd!==null){
-            <small>{{prediction.confidence|titlecase}} confidence · {{prediction.sampleDays}} active {{prediction.sampleDays===1?'day':'days'}}</small>
-          }@else{<small>{{month()===currentMonth()?'Awaiting usage':'Closed period'}}</small>}
-        </div>
-        <div>
-          <small>Cost per completed task</small>
-          <strong>{{money(s.average)}}</strong>
-          <small>{{s.completed|number}} of {{s.tasks|number}} completed</small>
-        </div>
-        <div>
-          <small>AI calls</small>
-          <strong>{{s.calls|number}}</strong>
-          <small>{{s.input+s.output|number}} tokens</small>
-        </div>
-        <div>
-          <small>Local processing</small>
-          <strong>{{duration(s.localMs)}}</strong>
-          <small>{{s.renders|number}} renders · {{bytes(s.bytes)}}</small>
-        </div>
-        <div>
-          <small>Cloud processing</small>
-          <strong>{{duration(s.cloudMs)}}</strong>
-          <small>{{s.retries|number}} {{s.retries===1?'revision':'revisions'}} · {{s.failures|number}} failed steps</small>
-        </div>
-      </div>
-
-      <div class="overview">
-        @if(chart();as graph){
-          <div class="chart">
-            <div class="row">
-              <h2>Daily usage</h2>
-              <div class="space"></div>
-              <div class="picker" role="group" aria-label="Daily usage measure">
-                @for(metric of plots;track metric){
-                  <button [attr.aria-pressed]="plot()===metric" (click)="plot.set(metric)">{{metric}}</button>
-                }
-              </div>
-            </div>
-            <div class="readout">
-              @if(graph.selected;as point){
-                <span>{{point.date+'T00:00:00Z'|date:'MMM d':'UTC'}}</span>
-                @if(point.future&&!point.forecast){<small>No activity yet</small>}
-                @else{
-                  <b>{{formatValue(point.value)}}</b>
-                  @if(point.forecast){<small>Projected daily average</small>}
-                  @else{<small>{{point.day.calls|number}} calls · {{point.day.renders|number}} renders</small>}
-                }
-              }
-            </div>
-            <div class="plot">
-              <div class="axis" aria-hidden="true">
-                <span>{{graph.peak?formatValue(graph.peak):''}}</span>
-                <span>{{graph.peak?formatValue(graph.peak/2):''}}</span>
-                <span>0</span>
-              </div>
-              <div class="bars" role="group" aria-label="Select a day for details">
-                @for(bar of graph.bars;track bar.date;let i=$index){
-                  <button class="column" [class.projected]="bar.forecast" [class.selected]="bar.date===graph.selected?.date"
-                    [attr.aria-label]="(bar.date+'T00:00:00Z'|date:'MMMM d':'UTC')+' · '+(bar.forecast?'Projected ':'')+(bar.future&&!bar.forecast?'Future':formatValue(bar.value))"
-                    [attr.aria-pressed]="bar.date===graph.selected?.date"
-                    [attr.tabindex]="bar.date===graph.selected?.date?0:-1" (keydown)="navigateDates($event)"
-                    (mouseenter)="selectedDate.set(bar.date)" (focus)="selectedDate.set(bar.date)" (click)="selectedDate.set(bar.date)">
-                    @if(bar.value>0){<span class="amount" [style.height.%]="portion(bar.value,graph.peak)"></span>}
-                    @if(i%5===0 && !$last && i<graph.bars.length-2 || $last){<span class="day">{{i+1}}</span>}
-                  </button>
-                }
-                @if(!graph.peak){<span class="no-chart">No daily {{plot()==='Cost'?'costs':plot()==='Tokens'?'tokens':'processing'}} recorded</span>}
-              </div>
-            </div>
-            <div class="legend">
-              <span class="swatch"></span>{{plot()==='Cost'?'Tracked spend':plot()==='Tokens'?'Input + output tokens':'Local + cloud time'}}
-              @if(plot()==='Cost' && prediction.dailyRate!==null && d.asOf.slice(0,10)<(graph.bars.at(-1)?.date||'')){
-                <span class="swatch hatch"></span>Forecast · {{money(prediction.dailyRate)}} / day
-              }
-            </div>
-          </div>
-        }
-        <div class="budget">
-          <div class="row"><h2>Shared allowance</h2><div class="space"></div><small>All projects</small></div>
-          <div class="balance">
-            <b [class.flag]="budget.remaining<=0">{{money(budget.remaining)}}</b>
-            <small>left of {{money(budget.limit)}}</small>
-          </div>
-          <div class="gauge" role="img" [attr.aria-label]="money(budget.spent)+' spent, '+money(budget.held)+' held, '+money(budget.remaining)+' left'">
-            <span [style.width.%]="portion(budget.spent,budget.limit)"></span>
-            <span class="hold" [style.width.%]="portion(budget.held,budget.limit)"></span>
-          </div>
-          <dl>
-            <dt><span class="swatch"></span>Spent</dt><dd>{{money(budget.spent)}}</dd>
-            <dt><span class="swatch hold"></span>On hold</dt><dd>{{money(budget.held)}}</dd>
-            @if(budget.prior){<dt class="prior">Unattributed · included in spent</dt><dd>{{money(budget.prior)}}</dd>}
-            @if(d.taskLimit!=null && d.taskLimit<budget.limit){<dt>Per-task cap</dt><dd>{{money(d.taskLimit)}}</dd>}
-            @if(d.projectLimit!=null && d.projectLimit<budget.limit){
-              <dt>Project cap</dt><dd>{{money(d.projectLimit)}}</dd>
-              <dt>Available to this project</dt><dd [class.flag]="!projectAvailable(d)">{{money(projectAvailable(d))}}</dd>
-            }
-          </dl>
-          @if(!budget.limit||d.taskLimit===0){<p class="flag">Paid requests are disabled for this installation.</p>}
-          @else if(scope() && d.projectLimit===0){<p class="flag">Paid requests are disabled for this project.</p>}
-          @else if(scope() && prediction.monthEnd!==null && prediction.monthEnd>s.cost+projectAvailable(d)){
-            <p class="flag">Projected demand for {{label()}} exceeds the available allowance by {{money(prediction.monthEnd-s.cost-projectAvailable(d))}}.</p>
-          }
-          @else if(scope()){<p>Project usage draws from this shared allowance. {{prediction.monthEnd===null?'':'The forecast covers '+label()+' only.'}}</p>}
-          @else if(prediction.monthEnd!==null && prediction.monthEnd>budget.limit){<p class="flag">Projected demand exceeds the allowance by {{money(prediction.monthEnd-budget.limit)}}.</p>}
-          @else if(budget.prior){<p>Earlier or unassigned costs count toward the allowance. Only attributed activity appears in daily bars and details.</p>}
-          @else{<p>Holds cover work in progress and unconfirmed charges. Credits and usage outside this installation are excluded.</p>}
-        </div>
-      </div>
-
-      <div class="breakdown">
-        <div class="row tabline">
-          <div class="choices" role="group" aria-label="Usage breakdown">
-            @for(option of tabs;track option){
-              <button [attr.aria-pressed]="tab()===option" (click)="tab.set(option)">
-                {{option}} @if(option==='Tasks'){<span class="count">{{s.tasks|number}}</span>}
-              </button>
-            }
-          </div>
-          <div class="space"></div>
-          @if(tab()==='Tasks' && s.tasks>pageSize){
-            <small>{{d.offset+1}}–{{d.offset+d.tasks.length}} of {{s.tasks|number}}</small>
-            <button class="icon" aria-label="Previous tasks" [disabled]="!d.offset||loading()" (click)="page(-1)"><gam-icon name="chevron-left"/></button>
-            <button class="icon" aria-label="Next tasks" [disabled]="d.offset+d.tasks.length>=s.tasks||loading()" (click)="page(1)"><gam-icon name="chevron-right"/></button>
-          }
-        </div>
-        <div class="rollup">
-          @if(tab()==='Tasks'){
-            <span><b>{{s.running}}</b> running</span><span><b [class.flag]="s.failed>0">{{s.failed}}</b> failed</span>
-            <span><b>{{s.cancelled}}</b> cancelled</span>
-            <span><b>{{s.candidates}}</b> {{s.candidates===1?'candidate':'candidates'}}</span><span><b class="positive">{{s.approved}}</b> approved</span>
-            <span><b>{{s.rejected}}</b> rejected</span>
-          }@else{
-            <span><b>{{s.input|number}}</b> input · {{s.cached|number}} cached</span>
-            <span><b>{{s.output|number}}</b> output · {{s.reasoning|number}} reasoning</span>
-            <span><b>{{money(s.cost)}}</b> tracked cost</span>
-          }
-        </div>
-        <div class="table-wrap scroll">
-          @if(tab()==='Tasks'){
-            <table aria-label="Recent tasks">
-              <thead><tr><th>Asset / Project</th><th>Started · UTC</th><th>State</th><th>Passes</th><th>Calls</th><th>Tokens</th><th>Local</th><th>Cloud</th><th>Held</th><th>Cost</th></tr></thead>
-              <tbody>
-                @for(task of d.tasks;track task.id){
-                  <tr class="task" [class.open]="expanded()===task.id" (click)="toggleTask(task.id)">
-                    <td><button class="disclose" [attr.aria-expanded]="expanded()===task.id" [attr.aria-label]="'Details for '+task.assetName+' '+(task.at|date:'MMM d HH:mm:ss':'UTC')">
-                      <gam-icon [name]="expanded()===task.id?'chevron-down':'chevron-right'"/>
-                      <span>{{task.assetName}}<small>{{task.projectName}}</small></span></button></td>
-                    <td>{{task.at|date:'MMM d, HH:mm:ss':'UTC'}}</td>
-                    <td><span class="state" [class.positive]="task.phase==='done'" [class.flag]="task.phase==='failed'">{{task.phase}}</span></td>
-                    <td>{{task.passes}}</td>
-                    @if(task.events.length){
-                      <td>{{task.calls}}</td><td>{{task.input+task.output|number}}</td>
-                      <td>{{duration(task.localMs)}}</td><td>{{duration(task.cloudMs)}}</td>
-                      <td>{{money(task.held)}}</td><td>{{money(task.cost)}}</td>
-                    }@else{
-                      <td colspan="6"><small>No metered steps</small></td>
-                    }
-                  </tr>
-                  @if(expanded()===task.id){
-                    <tr><td class="details" colspan="10">
-                      <div class="task-meta">Task {{task.id}} · {{task.candidates}} {{task.candidates===1?'candidate':'candidates'}} · {{task.approved}} approved · {{task.rejected}} rejected
-                        @if(task.events.length){ · {{task.retries}} revisions · {{bytes(task.bytes)}}}
-                      </div>
-                      @if(task.events.length){
-                      <table aria-label="Processing steps">
-                        <thead><tr><th>Step</th><th>Location / Engine</th><th>State</th><th>Time</th><th>Input / Cached</th><th>Output / Reasoning</th><th>Reserved</th><th>Held</th><th>Cost</th></tr></thead>
-                        <tbody>
-                          @for(e of task.events;track $index){
-                            <tr>
-                              <td>{{names[e.stage]}} @if(e.pass){· {{e.pass}}}
-                                <small>{{e.at|date:'HH:mm:ss':'UTC'}} {{e.retry?' · Revision':''}}</small>
-                              </td>
-                              <td>{{e.model||e.location}}<small>{{e.provider||e.location}} {{e.effort}} {{e.role}}
-                                @if(e.billing==='subscription'){ · ChatGPT plan }@else if(e.location==='cloud'){ · {{money(e.inputRate)}} / {{money(e.cachedRate)}} / {{money(e.outputRate)}}}
-                                @else{ · {{bytes(e.bytes)}}}
-                              </small></td>
-                              <td [class.flag]="e.status!=='success'&&e.status!=='running'">{{e.status}}</td>
-                              <td>{{duration(e.durationMs)}}</td>
-                              <td>{{e.input|number}} / {{e.cached|number}}</td><td>{{e.output|number}} / {{e.reasoning|number}}</td>
-                              <td>{{money(e.reserved)}}</td><td>{{money(e.held)}}</td><td>{{money(e.cost)}} @if(e.credits!==undefined){<small>{{e.credits|number:'1.0-6'}} credits · {{e.creditsHeld|number:'1.0-6'}} held</small>}</td>
-                            </tr>
-                          }
-                        </tbody>
-                      </table>
-                      <small>Cloud rates show input, cached input and output per million tokens. Cached and reasoning tokens are included in their respective totals.</small>
-                      }@else{
-                        <small>This task has no recorded steps in the selected month. Older costs may appear in the shared unattributed balance.</small>
-                      }
-                    </td></tr>
-                  }
-                }@empty{
-                  <tr><td colspan="10" class="blank">No tracked tasks for {{label()}} in this month. Ask Copper about a model to record a task.</td></tr>
-                }
-              </tbody>
-            </table>
-          }@else{
-            @let grouped=tab()==='Assets'||tab()==='Projects';
-            @if(tab()==='Providers'){
-              <table aria-label="Copper routing"><thead><tr><th>Task</th><th>Route</th><th>Model</th><th>Reasoning</th><th>Billing</th><th>Connection</th></tr></thead>
-              <tbody>@for(r of d.routing;track r.task){
-                <tr><td>{{r.task|titlecase}}</td><td>{{r.provider}} · {{r.mode}}</td><td>{{r.model}}</td><td>{{r.effort}}{{r.council?' · 3 roles':''}}</td>
-                <td>{{r.billing==='subscription'?'ChatGPT plan':'API'}}</td><td>{{r.available?'Configured':'Unavailable'}}</td></tr>
-              }</tbody></table>
-              <p>Subscription tokens are reported separately from API charges. Plan quota remaining is unknown. An unavailable route stops without switching providers.</p>
-            }
-            <table aria-label="Usage totals">
-              <thead><tr><th>{{tab()}}</th>
-                @if(grouped){<th>Tasks / Done</th>}<th>Calls</th>
-                @if(tab()!=='Models'){<th>Renders</th>}
-                <th>Input / Cached</th><th>Output / Reasoning</th>
-                @if(tab()!=='Models'){<th>Local</th>}<th>Cloud</th><th>Failed steps</th><th>Held</th><th>Cost</th>
-                @if(grouped){<th>Per completion</th>}</tr></thead>
-              <tbody>
-                @for(group of buckets();track $index){
-                  @let v=group.values;
-                  <tr class="group">
-                    <td>
-                      @if(group.project && !scope()){
-                        <button class="link" (click)="selectProject.emit(group.project)">{{group.title}}<gam-icon name="chevron-right"/></button>
-                      }@else{ {{group.title}} }
-                      @if(group.note){<small>{{group.note}}</small>}
-                    </td>
-                    @if(grouped){<td>{{group.stats?.tasks|number}} / {{group.stats?.completed|number}}</td>}
-                    <td>{{v.calls|number}}</td>
-                    @if(tab()!=='Models'){<td>{{v.renders|number}}<small>{{bytes(v.bytes)}}</small></td>}
-                    <td>{{v.input|number}} / {{v.cached|number}}</td><td>{{v.output|number}} / {{v.reasoning|number}}</td>
-                    @if(tab()!=='Models'){<td>{{duration(v.localMs)}}</td>}<td>{{duration(v.cloudMs)}}</td><td [class.flag]="v.failures>0">{{v.failures}}</td>
-                    <td>{{money(v.held)}}</td><td>{{money(v.cost)}}</td>
-                    @if(grouped){<td>{{money(group.stats?.average??null)}}</td>}
-                  </tr>
-                }@empty{<tr><td colspan="12" class="blank">No {{tab().toLowerCase()}} with tracked usage this month.</td></tr>}
-              </tbody>
-            </table>
-          }
-        </div>
-      </div>
-      <details class="method">
-        <summary>How these estimates work</summary>
-        <p>Tracked cost uses recorded token counts and the rates saved with each call. It excludes holds. Cost per completion divides all tracked costs, including unsuccessful work, by completed tasks with metered steps. Task counts also include older reviews without usage records. Times measure individual processing steps and may overlap. Local time carries no provider charge.</p>
-        <p>For the current month, the projection extends average daily cost since the first charge through the remaining days, including idle days in the average. Only the all-projects projection includes unattributed costs, added once. Confidence is based on the number of days with recorded spend. The allowance uses the current installation limit. Export includes this month’s totals and the selected page of tasks.</p>
-      </details>
-    }@else if(loading()){<div role="status" class="placeholder-state">Loading usage…</div>}
+<dialog #sheet aria-labelledby="report-title" (close)="clear()">
+  <div class="row">
+    <h2 id="report-title">Cloud metrics</h2>
+    <span class="space"></span>
+    <button (click)="refresh()" [disabled]="loading()">Refresh</button>
+    <button (click)="sheet.close()">Close</button>
   </div>
-</div>
+  <p>Owner only · Copper Cloud pilot to date · Web and connected Desktop</p>
+  @if(loading()){<p role="status">Reading hosted totals…</p>}
+  @if(failed()){<p role="alert">Report unavailable. Check your owner sign-in and try again.</p>}
+  @if(data();as report){
+    <div class="totals">
+      <div>Committed with holds<b>${{report.committed/1000000|number:'1.2-6'}}</b></div>
+      <div>Pilot limit<b>${{report.limit/1000000|number:'1.2-2'}}</b></div>
+      <div>Attempts<b>{{report.attempts|number}}</b></div>
+      <div>Unsettled<b>{{unsettled(report)|number}}</b></div>
+    </div>
+    <div class="table" tabindex="0" role="region" aria-label="Hosted tasks">
+      <table aria-label="Settled attempts by task">
+        <thead><tr><th>Task</th><th>Attempts</th><th>Completed</th><th>Input tokens</th><th>Output tokens</th><th>Est. USD</th></tr></thead>
+        <tbody>
+          @for(t of report.tasks;track t.task){
+            <tr><th scope="row">{{t.task}}</th><td>{{t.attempts|number}}</td><td>{{t.completed|number}}</td>
+              <td>{{t.input|number}}</td><td>{{t.output|number}}</td><td>{{t.committed/1000000|number:'1.2-6'}}</td></tr>
+          }@empty{<tr><td colspan="6">No settled attempts yet.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+    <p>Task totals include failed attempts and exclude unsettled holds. Estimates cover hosted inference only. Personal providers, local work, infrastructure and Meshy are excluded.</p>
+    <small>Updated {{report.asOf|date:'medium':'UTC'}} UTC</small>
+  }
+</dialog>

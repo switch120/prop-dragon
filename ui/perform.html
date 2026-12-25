@@ -12,10 +12,10 @@
         <div class="modes">
           <button [disabled]="!bones().length" [attr.aria-pressed]="!reference()" (click)="mode(false)">Motion Capture</button>
           <button [attr.aria-pressed]="reference()" (click)="mode(true)">Creative Reference</button>
-          <small>{{reference()?'Direction only · no pose transfer':'Guided 2D tracking · manual key poses'}}</small>
+          <small>{{reference()?'Direction only · no pose transfer':virtual()?saved()?.title:'Guided 2D tracking · manual key poses'}}</small>
         </div>
-        <div class="pair">
-          <div class="feed">
+        <div class="pair" [class.single]="virtual()">
+          <div class="feed" [hidden]="virtual()">
             <video #video playsinline [class.cross]="!reference() && status()==='ready'" (click)="mark($event)"
               (loadedmetadata)="metadata()" (durationchange)="metadata()" (seeked)="seeked()" (play)="playChanged(true)" (pause)="playChanged(false)" (error)="videoError()"></video>
             @if(status()==='empty' || status()==='asking'){
@@ -47,7 +47,7 @@
         </div>
         @if(status()==='ready'){
           <div class="timeline">
-            <button aria-label="Play or pause take" (click)="video.paused?video.play():video.pause()"><gam-icon [name]="playing()?'pause':'play'"/></button>
+            <button aria-label="Play or pause take" [disabled]="virtual()&&!tracks().length" (click)="play()"><gam-icon [name]="playing()?'pause':'play'"/></button>
             <span>{{time()|number:'1.2-2'}} s</span>
             <input type="range" aria-label="Take time" min="0" [max]="duration()" step=".01" [value]="time()" (input)="seek(+$any($event.target).value)">
             <span>{{duration()|number:'1.2-2'}} s</span>
@@ -59,19 +59,28 @@
           <div class="rig">
             <label>Target bone
               <select aria-label="Target bone" [value]="selected()" (change)="choose(+$any($event.target).value)">
-                @for(bone of bones();track $index){<option [value]="$index">{{bone}}</option>}
+                @for(bone of bones();track $index){<option [value]="$index" [selected]="selected()===$index">{{bone}}</option>}
               </select>
             </label>
-            <label>Local axis<select aria-label="Local axis" [value]="current()?.axis??'z'" (change)="change({axis:$any($event.target).value})">
-              @for(axis of axes;track axis){<option [value]="axis">{{axis.toUpperCase()}}</option>}
+            <label>Local axis<select aria-label="Local axis" [disabled]="(virtual()||!!pending().length)&&!current()" [value]="current()?.axis??'z'" (change)="change({axis:$any($event.target).value})">
+              @for(axis of axes;track axis){<option [value]="axis" [selected]="(current()?.axis??'z')===axis">{{axis.toUpperCase()}}</option>}
             </select></label>
-            <label>Gain {{current()?.gain??1}}×<input type="range" min="-2" max="2" step=".1" aria-label="Rotation gain" [value]="current()?.gain??1" (input)="change({gain:+$any($event.target).value})"></label>
-            <button [disabled]="!pose()||playing()||duration()-time()<.01" (click)="trackNext()"><gam-icon name="activity"/>Track +0.1 s</button>
+            <label>Gain {{current()?.gain??1}}×<input type="range" min="-2" max="2" step=".1" aria-label="Rotation gain" [disabled]="(virtual()||!!pending().length)&&!current()" [value]="current()?.gain??1" (input)="change({gain:+$any($event.target).value})"></label>
+            @if(!virtual()){<button [disabled]="!pose()||playing()||duration()-time()<.01" (click)="trackNext()"><gam-icon name="activity"/>Track +0.1 s</button>}
           </div>
-          <p>{{pivot()?'Click the limb tip in the video.':'Pause the video. Click a joint, then its limb tip. The first pair sets neutral. Repeat later or track one step.'}}</p>
+          @if(pending()[0];as track){
+            <p>Choose a free target bone for {{track.bone}}. {{pending().length}} remaining.</p>
+            <button class="primary" [disabled]="!!current()" (click)="bind()">Apply to selected bone</button>
+          }@else if(virtual()){
+            @if(!current()&&tracks().length===1){
+              <button class="primary" (click)="moveClip()">Move motion from {{tracks()[0].bone}} to selected bone</button>
+            }@else{<p>Play the motion and adjust the local axis and gain to suit the target bone.</p>}
+          }@else{
+            <p>{{pivot()?'Click the limb tip in the video.':'Pause the video. Click a joint, then its limb tip. The first pair sets neutral. Repeat later or track one step.'}}</p>
+          }
           <div class="poses">
             @for(key of current()?.poses;track key){
-              <span><button (click)="seek(key.time)">{{key.time|number:'1.2-2'}} s</button><button aria-label="Delete key pose" (click)="dropPose(key)">×</button></span>
+              <span><button (click)="seek(key.time)">{{key.time|number:'1.2-2'}} s</button>@if(!virtual()){<button aria-label="Delete key pose" (click)="dropPose(key)">×</button>}</span>
             }
           </div>
         } @else {
@@ -93,8 +102,11 @@
       </div>
     </div>
     <div class="actions">
-      <p>Closing discards this take. Save video and notes separately.</p>
-      <button [disabled]="status()!=='ready'" (click)="download(true)">Save video</button>
+      <p>Closing discards unsaved changes.</p>
+      @if(project()&&modelId()){
+        <button [disabled]="!library.ready()||saving()||status()!=='ready'||!duration()||!!pending().length" (click)="save()">{{saving()?'Saving…':'Save to Studio'}}</button>
+      }
+      @if(!virtual()){<button [disabled]="status()!=='ready'" (click)="download(true)">Save video</button>}
       <button [class.primary]="reference()" [disabled]="!notes().length && !keys().length && !duration()" (click)="download(false)">Export JSON</button>
       @if(!reference()){
         <button class="primary" title="Mark at least two poses on one bone" [disabled]="!canAnimate()" (click)="downloadModel()">Download animated GLB</button>

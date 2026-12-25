@@ -1,0 +1,139 @@
+import {supported,formats} from './asset-transfer';
+import type {Asset} from './findings';
+
+// Only the static build embeds the sample. Never probe localhost for a bridge.
+export const workshop: {model:string;thumb:string;logo:string;download:string;pilot?:{starter?:string;client:string;api:string;origin:string;domain:string}}|null=
+  JSON.parse(document.getElementById('pd-workshop')?.textContent||'null');
+
+const maxBytes=64*1024*1024;
+type Item={asset:Asset;blob:Blob;url?:string};
+function item(id:string,path:string,blob:Blob):Item{
+  return {blob,asset:{id,path,name:id==='rig'?'Beacon':path.split('/').pop()!,kind:'model',
+    bytes:blob.size,mtime:blob instanceof File?blob.lastModified:0,aliases:[],uses:[]}};
+}
+function release(entry:Item){if(entry.url)URL.revokeObjectURL(entry.url);}
+async function digest(bytes:ArrayBuffer){
+  const hash=await crypto.subtle.digest('SHA-256',bytes);
+  return Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('');
+}
+
+// A read-only, user-selected folder. The provider manages sync.
+// Keep lightweight File handles. Opening a model can hydrate an online-only file.
+export class BrowserLibrary {
+  private temporary=new Map<string,Item>();
+  private folder=new Map<string,Item>();
+  name='';
+  files:File[]=[];
+  assets(){return [...this.folder.values(),...this.temporary.values()].map(i=>i.asset);}
+  sample(){
+    if(!this.temporary.has('rig')){
+      const data=Uint8Array.from(atob(workshop!.model),s=>s.charCodeAt(0));
+      this.temporary.set('rig',item('rig','Beacon.glb',new Blob([data],{type:'model/gltf-binary'})));
+    }
+    return this.temporary.get('rig')!.asset;
+  }
+  async import(file:import('./revisions').CloudFile){
+    if(!/\.glb$/i.test(file.name)||file.size>maxBytes||file.size<20)
+      throw Error('Choose a self-contained GLB up to 64 MiB.');
+    const bytes=await file.arrayBuffer(),view=new DataView(bytes);
+    if(view.getUint32(0)!==0x676c5446||view.getUint32(4,true)!==2||view.getUint32(8,true)!==bytes.byteLength)
+      throw Error('Choose a valid GLB 2.0 file.');
+    const id=file.creation?'creation:'+file.creation.key:await digest(bytes);
+    if(file.creation){
+      const prior=this.temporary.get(id);
+      if((prior?.asset.creation?.revision.version||0)>file.creation.revision.version)throw Error('Refresh My Creations.');
+      const entry=item(id,file.name,file);
+      entry.asset.creation=file.creation;
+      entry.asset.version=String(file.creation.revision.version);
+      if(!prior&&this.temporary.size>=50)throw Error('Temporary list full. Reload to clear it.');
+      if(prior)release(prior);
+      this.temporary.set(id,entry);
+    }
+    if(!this.temporary.has(id)){
+      const used=[...this.temporary.values()].reduce((n,i)=>n+i.asset.bytes,0);
+      if(used+file.size>128*1024*1024||this.temporary.size>=50)throw Error('Temporary list full. Reload to clear it.');
+      this.temporary.set(id,item(id,file.name,file));
+    }
+    return this.temporary.get(id)!.asset;
+  }
+  async link(files:File[],game=false){
+    const assets=files.filter(f=>supported(f.name)&&f.size>0&&f.size<=(formats.limit(f.name)||2**21)&&
+      f.webkitRelativePath&&!f.webkitRelativePath.split('/').some(part=>part.startsWith('.')));
+    if(!game&&(!assets.length||assets.length>500))throw Error('Choose a folder with 1–500 supported assets.');
+    const models=assets.filter(f=>formats.kind(f.name)==='model');
+    const entries=await Promise.all(models.map(async file=>{
+      const path=file.webkitRelativePath;
+      const id=game?'file:'+path.split('/').slice(1).join('/'):'drive-'+await digest(new TextEncoder().encode(JSON.stringify([path,file.size,file.lastModified])).buffer);
+      const result=item(id,path,file);
+      if(game)result.asset.version=file.size+'-'+file.lastModified;
+      return result;
+    }));
+    this.unlink();
+    this.files=assets;
+    this.name=assets[0]?.webkitRelativePath.split('/')[0]??'';
+    for(const entry of entries)this.folder.set(entry.asset.id,entry);
+    return entries[0]?.asset;
+  }
+  retainImports(old:BrowserLibrary){
+    for(const [id,entry] of old.temporary)this.temporary.set(id,entry);
+    old.temporary.clear();
+    for(const [id,entry] of this.folder){
+      const previous=old.folder.get(id);
+      if(previous&&previous.asset.version===entry.asset.version&&previous.asset.path===entry.asset.path){
+        entry.url=previous.url;
+        previous.url=undefined;
+      }
+    }
+  }
+  url(id:string){
+    const entry=this.folder.get(id)??this.temporary.get(id);
+    if(!entry)throw Error('Model no longer available');
+    return entry.url??=URL.createObjectURL(entry.blob);
+  }
+  unlink(){this.folder.forEach(release);this.folder.clear();this.files=[];this.name='';}
+  dispose(){this.unlink();this.temporary.forEach(release);this.temporary.clear();}
+}
+
+import {controls,gameDetails,type GameInfo} from '../api/game-details';
+import type {Indexed} from './game-organizer';
+
+export async function inspectGame(files:File[]){
+  const path=(f:File)=>f.webkitRelativePath.split('/').slice(1).join('/');
+  const config=files.find(f=>path(f)==='project.godot');
+  if(!config||!config.size||config.size>2097152)throw Error('Choose the Godot root with project.godot directly inside it.');
+  const nested=files.filter(f=>path(f).endsWith('/project.godot')).map(f=>path(f).slice(0,-13));
+  const safe=files.filter(f=>!path(f).split('/').some(p=>p.startsWith('.')||/^(?:builds?|out|dist|node_modules|exports?|vendor|cache|tmp|backups?)$/i.test(p)||/secret|password|credential|token|api[_-]?key/i.test(p))&&!nested.some(dir=>path(f).startsWith(dir)));
+  const game:GameInfo={...gameDetails(await config.text(),config.webkitRelativePath.split('/')[0]),scripts:0,inputHelp:false,rawKeys:[]};
+  const catalog:Indexed[]=[];
+  for(const f of safe){
+    const ext=f.name.toLowerCase().split('.').pop()!;
+    if(!['glb','gd','tscn','tres','wav','ogg','mp3','png','jpg','webp','svg','cs','gdshader'].includes(ext))continue;
+    if(ext==='gd'&&f.size<=2097152){
+      const info=controls((await f.text()).replace(/#[^\n]*/g,''));
+      game.scripts++;game.inputHelp||=info.help;
+      if(info.raw&&game.rawKeys.length<12)game.rawKeys.push(path(f));
+    }
+    catalog.push({id:'file:'+path(f),name:f.name,kind:ext,mtime:f.lastModified,version:f.size+'-'+f.lastModified});
+  }
+  return {game,catalog,models:safe.filter(f=>/\.glb$/i.test(f.name)&&f.size<=maxBytes&&f.size>=20)};
+}
+export type Directory=FileSystemDirectoryHandle&{values():AsyncIterableIterator<Directory|FileSystemFileHandle>};
+export async function gameFiles(root:Directory){
+  const files:File[]=[];
+  async function walk(dir:Directory,prefix:string){
+    const entries=[];
+    for await(const entry of dir.values())if(!entry.name.startsWith('.'))entries.push(entry);
+    if(dir!==root&&entries.some(e=>e.name==='project.godot'))return;
+    for(const e of entries){
+      if(e.kind==='directory'){
+        if(!/^(?:builds?|out|dist|node_modules|exports?|vendor|cache|tmp|backups?)$/i.test(e.name))await walk(e,prefix+e.name+'/');
+      }else if(/\.(?:godot|glb|gd|tscn|tres|wav|ogg|mp3|png|jpg|webp|svg|cs|gdshader)$/i.test(e.name)){
+        const file=await e.getFile();
+        Object.defineProperty(file,'webkitRelativePath',{value:prefix+file.name});
+        files.push(file);
+      }
+    }
+  }
+  await walk(root,root.name+'/');
+  return files;
+}

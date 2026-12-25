@@ -1,6 +1,16 @@
 # Fresh Project
 
-Product direction. The current launcher still expects a Godot folder.
+## Public launch
+
+**[Godot foundations](foundations.md)** give new creators a playable starting point. Generate one of five small projects from a recipe, fit starter assets and tune the exposed settings. Keep a blank workspace and a read-only Godot connection equally accessible. Deeper gameplay direction is a candidate for an optional Gameplay Mechanics skill after launch.
+
+**Environments** is a dedicated view of existing GLBs. Browse the project, add or remove models from the collection, explore with Free fly and discuss a selection with Copper. Godot scene inspection stays in Models. Launch requires no layout editor or new export format.
+
+## Flagship release after launch — Environment authoring
+
+The first authoring milestone is a small reusable set. Place two instances of one prop, change one independently, then export the layout and its dependencies for use in a game. Use the train platform below as the acceptance example. Terrain tools, procedural generation and gameplay systems are outside this milestone.
+
+### Longer-term project direction
 
 A project should be a durable collection of assets, references, decisions and delivery targets. A game can consume several collections. A collection should survive a change of engine.
 
@@ -27,7 +37,7 @@ Pick one piece to establish the direction. Approve the look or sound before comm
 - Handoff starts with a portable, versioned folder of approved outputs plus a machine-readable manifest of IDs, dependencies, hashes, scale, axes, sockets, provenance and attribution. Show the delta on the next delivery. Never overwrite edits downstream without resolving conflicts.
 - Engine adapters can propose import settings, materials, LOD switches and bindings. Show the affected uses, file changes, measurements and undo path before applying. Keep the authoring project usable without a live game connection.
 
-## First slice to ship
+## Post-launch authoring acceptance plan
 
 1. Separate the studio project ID from its mounted source paths. Give existing mounts persistent project IDs without losing review history.
 2. Create a blank project, add a brief and import a model and sound. Restart the studio and recover both assets and the conversation without a game checkout.

@@ -1,4 +1,6 @@
-import {BadRequestException, Controller, Get, NotFoundException, OnApplicationShutdown, Query} from '@nestjs/common';
+import {pilotReport,recordPilot} from './pilot';
+import {policy} from './hosted-credits';
+import {BadRequestException, Body, Post, Controller, Get, NotFoundException, OnApplicationShutdown, Query} from '@nestjs/common';
 import {Pool} from 'pg';
 import {z} from 'zod';
 import {Catalog} from './catalog';
@@ -16,6 +18,21 @@ export class MetricsController implements OnApplicationShutdown {
   private db=new Pool({max:2,connectionTimeoutMillis:5000});
   constructor(private catalog:Catalog){this.db.on('error',()=>console.error('Usage database unavailable.'));}
   async onApplicationShutdown(){await this.db.end();}
+
+  @Get('usage')
+  usage(){
+    if(policy)throw new NotFoundException();
+    return pilotReport(this.db);
+  }
+
+  @Post('render')
+  async render(@Body() input:unknown){
+    if(policy)throw new NotFoundException();
+    const parsed=z.object({event:z.string().uuid()}).strict().safeParse(input);
+    if(!parsed.success)throw new BadRequestException('Invalid render receipt.');
+    await recordPilot(this.db,parsed.data.event,'render');
+    return {recorded:true};
+  }
 
   @Get()
   async read(@Query() query:unknown){

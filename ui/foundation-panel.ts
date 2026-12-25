@@ -1,0 +1,136 @@
+import {Component,ElementRef,computed,signal,viewChild,input,output,afterRenderEffect,untracked} from '@angular/core';
+import {Icon} from './icon';
+import {brief,catalog,initial,keys,localEdit,modes,palettes,valid,type Mode,type Recipe} from './foundation';
+import type {ProjectBrief,Workbench} from './workbench';
+import {downloadFile,remember,history,getAsset,kitTitle,type Kit} from './foundation-vault';
+import {account,memberRequest} from './pilot';
+
+@Component({selector:'pd-foundation',imports:[Icon],templateUrl:'./foundation-panel.html',styleUrl:'./foundation-panel.css'})
+export class FoundationPanel {
+  bench=input.required<Workbench>();
+  names=input.required<string[]>();
+  saved=output<ProjectBrief>();
+  dialog=viewChild.required<ElementRef<HTMLDialogElement>>('sheet');
+  canvas=viewChild<ElementRef<HTMLCanvasElement>>('canvas');
+  open=signal(false);
+  recipe=signal<Recipe>(initial);
+  record=signal<ProjectBrief|undefined>(undefined);
+  name=signal('');
+  modes=modes;types=keys(modes);themes=keys(palettes);palettes=palettes;
+  slots=computed(()=>catalog(this.recipe()));
+  dirty=computed(()=>JSON.stringify(this.record()?.foundation)!==JSON.stringify(this.recipe()));
+  previous=signal<Recipe|null>(null);
+  muted=signal(false);
+  status=signal('');error=signal('');note=signal('');busy=signal(false);
+  prompt=signal('');
+  kitTitle=kitTitle;
+  owner(){return account()?.memberId||this.bench().desktop.member()?.id||'local';}
+  kits=signal<Kit[]>([]);cursor='';library=signal(false);
+  material=signal<{path:string;sha256:string;bytes:number;url?:string}[]>([]);
+  private releaseFiles(){
+    this.material().forEach(a=>{if(a.url)URL.revokeObjectURL(a.url);});
+    this.material.set([]);
+  }
+  close(){this.open.set(false);this.releaseFiles();this.library.set(false);}
+  async inventory(kit:Kit){
+    const files=await (await import('./foundation-godot')).generate(kit.recipe,kit.name);
+    await remember(this.owner(),kit,files);
+    const entries=JSON.parse(new TextDecoder().decode(files['foundation.json'])).assets;
+    this.releaseFiles();
+    this.material.set(entries.map((a:{path:string})=>{
+      const type=a.path.endsWith('.wav')?'audio/wav':a.path.endsWith('.svg')?'image/svg+xml':a.path.endsWith('.png')?'image/png':'';
+      return {...a,url:type?URL.createObjectURL(new Blob([new Uint8Array(files[a.path])],{type})):undefined};
+    }));
+  }
+  libraryView(more=false){
+    void this.run(async()=>{
+      this.library.set(true);
+      const data=this.bench().connected()?await memberRequest(more?{op:'kits',cursor:this.cursor}:{op:'kits'}):
+        {kits:await history(this.owner())};
+      this.cursor=data.cursor||'';
+      this.kits.set([...(more?this.kits():[]),...data.kits.filter((k:Kit)=>valid(k.recipe))]);
+    });
+  }
+  reuse(k:Kit){
+    this.update(k.recipe);this.library.set(false);
+    void this.run(async()=>{await this.inventory(k);this.note.set('Loaded '+k.name+' as a preview. Save to keep these settings here.');});
+  }
+  extract(path:string,hash:string){
+    void this.run(async()=>downloadFile(await getAsset(this.owner(),hash),path.split('/').pop()!));
+  }
+  constructor(){
+    afterRenderEffect(cleanup=>{
+      const canvas=this.canvas()?.nativeElement,r=this.recipe();
+      if(!canvas)return;
+      let disposed=false,stop:(()=>void)|undefined;
+      cleanup(()=>{disposed=true;stop?.();});
+      untracked(()=>void import('./foundation-play').then(({play})=>{
+        if(!disposed)stop=play(canvas,r,s=>this.status.set(s),()=>this.muted());
+      }).catch(()=>{if(!disposed)this.error.set('Preview unavailable. You can still download the Godot project.');}));
+    });
+  }
+  show(name:string,row?:ProjectBrief){
+    this.error.set('');this.note.set('');this.prompt.set('');this.previous.set(null);
+    this.record.set(row);this.name.set(name);this.status.set('');
+    const r=row?.foundation??{...initial,seed:1+Math.floor(Math.random()*99999)};
+    if(!valid(r)){this.error.set('This recipe needs a newer version of Studio.');}
+    else{this.recipe.set(r);this.open.set(true);}
+    this.dialog().nativeElement.showModal();
+    if(row&&valid(r))void this.run(()=>this.inventory({project:row.key,id:row.rev,recipe:r,name:row.name,updated:Date.now()}));
+  }
+  update(change:Partial<Recipe>){
+    const next={...this.recipe(),...change};
+    if(!valid(next))return;
+    this.releaseFiles();this.previous.set(this.recipe());this.recipe.set(next);this.error.set('');this.note.set('');
+  }
+  changeMode(mode:Mode){if(mode!==this.recipe().mode)this.update({mode,fits:0});}
+  swap(i:number){this.update({fits:this.recipe().fits^(1<<i)});}
+  alternate(i:number){const r=this.recipe();return catalog({...r,fits:r.fits^(1<<i)})[i].model;}
+  private async run(job:()=>Promise<void>){
+    if(this.busy())return;
+    this.busy.set(true);this.error.set('');this.note.set('');
+    try{await job();}catch(e){this.error.set(e instanceof Error?e.message:'Please retry.');}
+    finally{this.busy.set(false);}
+  }
+  ask(cloud:boolean){
+    void this.run(async()=>{
+      const recipe=this.recipe(),request=this.prompt().trim();
+      const next:Recipe=cloud?(await memberRequest({op:'tune',id:crypto.randomUUID(),request,recipe})).recipe:localEdit(recipe,request);
+      if(!valid(next)||next.mode!==recipe.mode)throw Error('Copper returned unsupported settings.');
+      if(brief(next)===brief(recipe)&&next.fits===recipe.fits)throw Error('No change. Try a palette, faster or slower movement, shuffle, or 3–8 objectives.');
+      this.update(next);
+      this.note.set('Copper preview · '+brief(next)+' · '+catalog(next).map(a=>a.model).join(', '));
+    });
+  }
+  save(){
+    void this.run(async()=>{
+      const row=this.record(),name=this.name().trim(),foundation=this.recipe();
+      if(!name||(!row&&this.names().some(n=>n.toLowerCase()===name.toLowerCase())))throw Error('Choose a unique project name.');
+      const [genre,directions]=modes[foundation.mode];
+      const data={name,foundation,genre,platform:row?.platform??'Desktop',directions,description:brief(foundation)};
+      if(row?.foundation){
+        const [oldGenre,oldDirections]=modes[row.foundation.mode];
+        if(row.genre!==oldGenre)data.genre=row.genre;
+        if(row.directions!==oldDirections)data.directions=row.directions;
+        if(row.description!==brief(row.foundation))data.description=row.description;
+      }
+      const saved=await this.bench().saveBrief(row?.key??'pd-'+crypto.randomUUID(),row?.rev??'',data);
+      this.record.set(saved);this.saved.emit(saved);
+      await this.inventory({project:saved.key,id:saved.rev,name,recipe:foundation,updated:Date.now()});
+      this.note.set('Foundation saved. Play here or download and open project.godot in Godot.');
+      this.canvas()?.nativeElement.focus({preventScroll:true});
+    });
+  }
+  download(index?:number){
+    void this.run(async()=>{
+      const r=this.recipe(),title=this.name().trim()||'Foundation';
+      const slot=index===undefined?undefined:this.slots()[index];
+      const bytes=slot?(await (await import('./foundation-art')).parts(r))[slot.path]:
+        await (await import('./foundation-godot')).archive(r,title);
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(new Blob([new Uint8Array(bytes)]));
+      link.download=slot?slot.id+slot.path.slice(-4):title.replace(/[^a-z0-9_-]/gi,'_')+'-Godot.zip';
+      link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    });
+  }
+}
