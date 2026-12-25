@@ -2,7 +2,7 @@ import {supported,formats} from './asset-transfer';
 import type {Asset} from './findings';
 
 // Only the static build embeds the sample. Never probe localhost for a bridge.
-export const workshop: {model:string;thumb:string;logo:string;download:string;pilot?:{starter?:string;client:string;api:string;origin:string;domain:string}}|null=
+export const workshop: {model:string;thumb:string;logo:string;download:string;pilot?:{starter?:string;eventHost?:string;client:string;api:string;origin:string;domain:string}}|null=
   JSON.parse(document.getElementById('pd-workshop')?.textContent||'null');
 
 const maxBytes=64*1024*1024;

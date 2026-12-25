@@ -14,6 +14,13 @@ const fail=(code,error)=>respond(code,{error});
 const catalog=(pk,sk)=>({TableName:CATALOG,Key:{pk:S(pk),sk:S(sk)}});
 async function read(key){return (await db.send(new GetItemCommand({...key,ConsistentRead:true}))).Item;}
 const transaction=TransactItems=>db.send(new TransactWriteItemsCommand({TransactItems}));
+const live=require('./live.cjs');
+const meterTraffic=require('./traffic.cjs')({db,UpdateItemCommand,catalog,N});
+async function progress(owner,key){
+  if(!process.env.EVENT_HOST)return;
+  const sent=await live.publish(owner,{kind:'gallery',key});
+  await meterTraffic(owner,{events:sent,eventFailures:1-sent});
+}
 const active='#s=:active AND email=:email AND userName=:u';
 async function membership(actor,r){
   const key={TableName:MEMBERS,Key:{id:S(actor.id)}};
@@ -170,7 +177,7 @@ async function projectsRoute(r,actor,member,desktop,ok){
   const markers=await rows(pk,'DELETED#','sk,cleaned');
   const deleted=markers.map(x=>x.sk.S.slice(8));
   for(const marker of markers)if(!marker.cleaned)await purge(pk,marker.sk.S.slice(8),member);
-  return ok({projects,creator:member.creator,limit,deleted,projectSync:1});
+  return ok({projects,creator:member.creator,limit,deleted,projectSync:1,eventHost:process.env.EVENT_HOST});
  }
  if(r.op==='deleteProject'){
   const marker=grave(pk,r.key);
@@ -309,6 +316,7 @@ async function worker(event){
    ExpressionAttributeValues:{':p':S('working'),':old':row.phase,':s':S(JSON.stringify(job)),':now':N(now),':until':N(now+90000)}}));
  }else await db.send(new UpdateItemCommand({...addr,UpdateExpression:'SET phase=:p,study=:s',ConditionExpression:'phase=:q',
   ExpressionAttributeValues:{':p':S('working'),':q':S('queued'),':s':S(JSON.stringify(job))}}));
+ if(!resume)await progress(owner,key);
  let responseId=row.responseId?.S;
  const checkpoint=async (response,progress)=>{
   responseId=response.id;
@@ -425,6 +433,7 @@ function decode(r,text,desktop,meter){
 const output=result=>result.model?{name:result.model.title+'.glb',bytes:glb(result.model).toString('base64')}:result;
 async function handle(event){
   if(ENABLED!=='yes')return fail(503,'Registration is paused.');
+  const started=Date.now();
   const desktop=event.routeKey==='POST /desktop';
   if(!desktop&&(event.routeKey!=='POST /starter'||event.headers?.origin!==ORIGIN))return fail(403,'Access denied.');
   const actor=identity(event,desktop?process.env.DESKTOP_CLIENT:process.env.OAUTH_CLIENT);
@@ -443,6 +452,17 @@ async function handle(event){
   if(!valid(r,desktop))return fail(400,r?.op==='community'?'Check the model or profile fields. Use plain text without links or email addresses.':'Use a short prompt of at least three characters.');
   const member=await membership(actor,r);
   if(!member)return fail(403,'Account unavailable.');
+  const result=await execute(r,actor,member,desktop);
+  if(process.env.EVENT_HOST){
+    const notice=live.change(r,result);
+    const events=await live.publish(actor.id,notice);
+    await meterTraffic(actor.id,{calls:1,desktop:+desktop,httpUnits:Math.ceil(Buffer.byteLength(event.body)/524288),
+      elapsed:Date.now()-started,events,eventFailures:notice?1-events:0,
+      checks:+(r.op==='projectSync'&&r.action==='list'),commits:+(notice?.kind==='assets')});
+  }
+  return result;
+}
+async function execute(r,actor,member,desktop){
   if(r.op==='cloudMetrics')return member.owner?cloudMetrics():fail(403,'Owner access required.');
   if(r.op==='projectChat'){
     const {projects}=await loadProjects('HOSTED#'+actor.id);
@@ -606,7 +626,12 @@ exports.handler=async e=>{
   try{
     if(e.routeKey==='POST /meshy-return'&&ENABLED==='yes')return await plugin.callback(e);
     if(e.studioTick===true&&!e.routeKey)return await tick();
-    if(e.studioWorker===true&&!e.routeKey)return await worker(e);return await (e.routeKey==='POST /desktop'?dispatch(e):handle(e));}
+    if(e.studioWorker===true&&!e.routeKey){
+      const result=await worker(e);
+      if(uuid(e.owner)&&projectId(e.key))await progress(e.owner,e.key);
+      return result;
+    }
+    return await (e.routeKey==='POST /desktop'?dispatch(e):handle(e));}
   catch(error){
     if(error.name==='TransactionCanceledException')return fail(409,'Project changed or a job is active. Refresh and try again.');
     if(error.name==='ConditionalCheckFailedException')return fail(403,'Account unavailable.');

@@ -1,3 +1,4 @@
+import {listen,type Notice} from '../desktop/live.cjs';
 import {formats,validateFile,supported} from './asset-transfer';
 import {signal} from '@angular/core';
 import type {Desktop} from './desktop';
@@ -32,6 +33,19 @@ type Balance={issued:number;remaining:number};
 export type Account={memberId:string;plan:string;folders:boolean;optedIn:boolean;hasModel:boolean;
   usage:{owner?:boolean;monthlyReset:string;agent:Balance;render:Balance;bonus:Balance}};
 export const account=signal<Account|undefined>(undefined);
+export const liveConnected=signal(false);
+export function liveUpdates(id:string,notify:(notice:Notice)=>void){
+  const receive=(notice:Notice)=>{
+    if(notice.kind==='offline'||notice.kind==='online')liveConnected.set(notice.kind==='online');
+    notify(notice);
+  };
+  const stop=config?.eventHost?listen(config.eventHost,id,async()=>{
+    if(Date.now()>=until&&refresh)await credentials({grant_type:'refresh_token',refresh_token:refresh});
+    if(!bearer||account()?.memberId!==id)throw Error('Signed out');
+    return bearer;
+  },receive):window.dragon?.live?.(receive);
+  return ()=>{stop?.();liveConnected.set(false);};
+}
 export let updatesOnly=false;
 export const browserScope=()=>account()&&!account()!.folders?account()!.memberId:'';
 let refreshing:Promise<void>|undefined;

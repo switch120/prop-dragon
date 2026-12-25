@@ -10,15 +10,29 @@ async function run(){
   const model=fitted('lantern','{"body":"CA773A","trim":"005354","accent":"FCE598","height":1.1}');
   const bytes=glb(model);
   const chunks=new Map();
-  let hold;
+  let hold,holdHistory,failProbe=false;
   const versions=[{version:1,surface:'Copper',parts:model.parts,note:'Original model'}];
   const browser=await chromium.launch({executablePath:process.env.PW_CHROMIUM||undefined,args:['--enable-unsafe-swiftshader']});
   const page=await browser.newPage({viewport:{width:1400,height:920}});
   page.setDefaultTimeout(8500);
   page.on('pageerror',e=>errors.push(e.message));
-  const member={memberId:'sample',folders:false,plan:'Community',hasModel:false,optedIn:false,
+  const member={memberId:require('node:crypto').randomUUID(),folders:false,plan:'Community',hasModel:false,optedIn:false,
     usage:{agent:{remaining:60},bonus:{remaining:0},render:{remaining:50},monthlyReset:'2027-01-01'}};
   const button=name=>page.getByRole('button',{name,exact:true});
+  const mockEvents=()=>{
+    window.WebSocket=class {
+      constructor(){queueMicrotask(()=>this.onopen());}
+      close(){}
+      send(raw){
+        const msg=JSON.parse(raw),frame=data=>this.onmessage({data:JSON.stringify(data)});
+        if(msg.type==='connection_init')frame({type:'connection_ack'});
+        if(msg.type==='subscribe'){
+          window.creationChanged=()=>frame({type:'data',id:msg.id,event:'{"kind":"creations"}'});
+          frame({type:'subscribe_success',id:msg.id});
+        }
+      }
+    };
+  };
   const headers={'access-control-allow-origin':p.origin,'access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'};
   try{
     let creator={displayName:'',studioName:'',avatar:'initials',bio:'',experience:'',role:''},projects=[];
@@ -51,7 +65,17 @@ async function run(){
           return send({workspace:true,hashes});
         }
         if(data.op==='getPieces')return send({workspace:true,pieces:data.pieces.map(h=>chunks.get(h))});
-        if(data.op==='history'&&data.after)return send({workspace:true,rows:data.after<versions.length?[versions.at(-1)]:[]});
+        if(data.op==='history'&&data.after){
+          if(failProbe&&r.frame().page()===page){
+            failProbe=false;
+            return route.fulfill({headers,status:429,json:{error:'Retry later'}});
+          }
+          const rows=data.after<versions.length?[versions.at(-1)]:[];
+          if(holdHistory&&r.frame().page()===page){
+            const wait=holdHistory;holdHistory=undefined;await wait();
+          }
+          return send({workspace:true,rows});
+        }
         if(data.op==='history')return send({workspace:true,rows:[...versions].reverse()});
         if(['creation','revise','rollback'].includes(data.op)){
           if(data.op!=='creation'){
@@ -86,6 +110,7 @@ async function run(){
       errors.push(url.pathname);return route.abort();
     };
     await page.route('**/*',handle);
+    await page.addInitScript(mockEvents);
     await page.addInitScript(()=>{
       const interval=window.setInterval;
       window.setInterval=(fn,ms,...rest)=>{
@@ -192,6 +217,7 @@ async function run(){
     other.on('pageerror',e=>errors.push(e.message));
     const second=name=>other.getByRole('button',{name,exact:true});
     await other.route('**/*',handle);
+    await other.addInitScript(mockEvents);
     await other.goto(studio);
     await second('Continue with Google').click();
     await second('My Creations').click();
@@ -206,13 +232,31 @@ async function run(){
     assert.equal(versions.length,8);
     assert.equal(versions[7].parts[0][1],'61c9b8');
     if(process.env.SHOTS)await other.screenshot({path:process.env.SHOTS+'/conflict.png'});
+    // Hold the v8 snapshot until a second forced check arrives. Focus and
+    // creation notifications both request a forced history probe.
+    let releaseHistory;
+    const blocked=new Promise(resolve=>releaseHistory=resolve);
+    const started=new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(Error('Missing initial history check')),8500);
+      holdHistory=()=>{clearTimeout(timer);resolve();return blocked;};
+    });
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await started;
     await second('Keep my edits').click();
     await other.getByText('Synced · v9',{exact:true}).waitFor();
     assert.equal(versions[8].parts[0][1],'79acf8');
     // Resume without manually opening history. A width edit and finish can merge.
     await page.bringToFront();
     await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
-    await page.getByText('Synced · v9',{exact:true}).waitFor({timeout:17000});
+    releaseHistory();
+    await page.getByText('Synced · v9',{exact:true}).waitFor({timeout:4500});
+    if(p.eventHost){
+      // No second notification, focus or reconnect to rescue this failed read.
+      failProbe=true;
+      await page.evaluate(()=>window.creationChanged());
+      await page.getByText(/Cannot check for updates/).waitFor();
+      await page.getByText('Synced · v9',{exact:true}).waitFor({timeout:17000});
+    }
     await other.context().setOffline(true);
     await second('Position & size').click();
     const otherWidth=other.locator('pd-revisions').getByLabel('Width',{exact:true});

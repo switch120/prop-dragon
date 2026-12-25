@@ -6,7 +6,7 @@ import {downloadFile} from './foundation-vault';
 import {ConceptGallery} from './concept-gallery';
 import {Icon} from './icon';
 import {Desktop} from './desktop';
-import {account,memberRequest} from './pilot';
+import {account,memberRequest,liveConnected} from './pilot';
 import type {GameInfo} from '../api/game-details';
 import {cloudFile} from './revisions';
 import {GameOrganizer} from './game-organizer';
@@ -70,6 +70,7 @@ export class Workbench {
   results=computed(()=>this.organizer().entries().filter(a=>[a.name,a.kind,...this.organizer().labels(a)].join(' ').toLowerCase().includes(this.query().toLowerCase().trim())));
   form:Brief={name:'',genre:'',description:'',directions:'',platform:''};
   private key='';private rev='';private sequence=0;
+  private pendingSave?:Promise<unknown>;
   date(item:Creation){return Number(item.key.split('#')[0]);}
   constructor(){
     effect(()=>{
@@ -113,6 +114,9 @@ export class Workbench {
     if(!this.busy())await this.load();
   }
   private async load(){
+    // A save can publish its own notification before its HTTP response.
+    // Wait to advance the sequence until the writer has applied that response.
+    while(this.pendingSave)await this.pendingSave.catch(()=>{});
     const seq=++this.sequence;
     if(!this.connected()){this.update(this.localRows());return;}
     this.lastRead=Date.now();
@@ -124,6 +128,7 @@ export class Workbench {
     }
     if(seq!==this.sequence)return;
     this.known=true;this.syncAvailable.set(info.projectSync===1);
+    if(info.live===true)liveConnected.set(true);
     this.limit.set(info.limit??null);
     if(info.deleted?.length)this.cleanup.emit(info.deleted);
     if(Array.isArray(info.projects))this.update(this.combine(info.projects));
@@ -226,8 +231,10 @@ export class Workbench {
       localStorage.setItem('pd.local.projects',JSON.stringify(updated));
       rows=[...this.projects().filter(p=>!p.local),...updated];
     }else{
-      const result=await memberRequest({op:'saveProject',key,rev,data});
-      rows=this.combine(result.projects);
+      const request=memberRequest({op:'saveProject',key,rev,data});
+      this.pendingSave=request;
+      try{rows=this.combine((await request).projects);}
+      finally{if(this.pendingSave===request)this.pendingSave=undefined;}
     }
     const row=rows.find(r=>r.key===key);
     if(!row||seq!==this.sequence)throw Error('Reopen the project to refresh its settings.');

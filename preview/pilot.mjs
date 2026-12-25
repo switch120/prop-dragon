@@ -7,6 +7,9 @@ export function hosted(value,logo){
     !/^https:\/\/[a-z0-9-]+\.auth\.us-east-1\.amazoncognito\.com$/.test(domain)||
     origin!=='https://propdragon.aethercode.com'||!/^[a-z0-9]+$/.test(client))throw Error('Invalid web configuration');
   if(value.starter!==undefined&&!/^https:\/\/[a-z0-9]+\.execute-api\.us-east-1\.amazonaws\.com$/.test(value.starter))throw Error('Invalid starter API');
+  const events=value.eventHost;
+  if(events!==undefined&&!/^[a-z0-9]+\.appsync-api\.us-east-1\.amazonaws\.com$/.test(events))throw Error('Invalid event API');
+  const live=events?' wss://'+events.replace('.appsync-api.','.appsync-realtime-api.'):'';
   const styles=`body{min-width:0;margin:0;background:#111417;color:#f5f1e9;font:15px/1.6 system-ui,sans-serif}
 .pilot-login{display:grid;min-height:100dvh;place-items:center;background:radial-gradient(ellipse at 51% 0%,#36302b 0%,transparent 60%),#111417}
 .pilot-login article{max-width:475px;padding:34px;text-align:center}
@@ -31,5 +34,5 @@ finish().catch(()=>statusText.textContent='This connection has expired. Reconnec
   const callback=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${hash}'; connect-src ${api}; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Google Drive · Prop Dragon</title><style>${styles}</style><div class="pilot-login"><article><img width="64" alt="" src="${logo}"><h1>Google Drive</h1><p>Finishing your connection…</p></article></div><script>${script}</script></html>`;
-  return {config:{api,client,domain,origin,starter:value.starter},callback,login,styles,connect:' '+api+' '+(value.starter||'')+' '+domain+' https://www.googleapis.com'};
+  return {config:{api,client,domain,origin,starter:value.starter,eventHost:events},callback,login,styles,connect:' '+api+' '+(value.starter||'')+' '+domain+' https://www.googleapis.com'+live};
 }

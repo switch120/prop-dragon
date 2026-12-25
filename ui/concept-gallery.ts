@@ -4,7 +4,7 @@ import {MeshyPlugin} from './meshy-plugin';
 import {DatePipe} from '@angular/common';
 import {Desktop} from './desktop';
 import {Icon} from './icon';
-import {memberRequest,refreshAccount} from './pilot';
+import {memberRequest,refreshAccount,liveConnected} from './pilot';
 import type {Workbench} from './workbench';
 import type {MeshMode,Sculpture} from './sculpture';
 import {downloadFile} from './foundation-vault';
@@ -125,7 +125,7 @@ export class ConceptGallery {
       if(finished?.status==='failed')this.error.set(finished.error||'Generation stopped.');
       void this.loadVisible();
     }catch{if(current())this.error.set('Could not check saved work. Refresh the gallery before submitting again.');}
-    if(current()&&this.waiting())this.timer=window.setTimeout(()=>this.refresh(),4000);
+    if(current()&&this.waiting())this.timer=window.setTimeout(()=>this.refresh(),liveConnected()?30000:4000);
   }
   private loading=new Set<string>();
   private async loadVisible(){

@@ -1,5 +1,5 @@
 
-@if(webMember()?.usage?.owner){<gam-metrics/>}
+@if(webMember()||!desktop.browser){<gam-metrics/>}
 
 <pd-foundation #foundry [bench]="bench" [names]="groupNames()" (saved)="foundationSaved($event)" (created)="attachFoundation($event)"/>
 <input #gameFilesInput type="file" webkitdirectory multiple hidden (change)="importRoot(gameFilesInput)">
@@ -58,8 +58,8 @@
           <span><b>{{bench.identity()}}</b><small>Creator profile</small></span>
         </button>
       }
-      @if(webMember()?.usage?.owner){
-        <button (click)="profile.hidePopover();cloudReport?.open()"><gam-icon name="chart-column"/>Cloud metrics</button>
+      @if(webMember()||!desktop.browser){
+        <button (click)="profile.hidePopover();cloudReport?.open()"><gam-icon name="chart-column"/>{{webMember()?.usage?.owner?'Cloud metrics':'AI metrics'}}</button>
       }
       @if(desktop.hasAccount){
         <button class="identity" (click)="profile.hidePopover();settings.open('Account')" aria-label="Manage account">

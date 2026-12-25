@@ -8,7 +8,7 @@ import {CreationSync} from './model-sync';
 import {cloudFile} from './revisions';
 import {FoundationPanel} from './foundation-panel';
 import {valid as validFoundation} from './foundation';
-import {memberRequest,updatesOnly} from './pilot';
+import {liveUpdates,memberRequest,updatesOnly} from './pilot';
 import {Workbench,type ProjectBrief} from './workbench';
 import {GameOrganizer,type Indexed} from './game-organizer';
 import {gameFiles,inspectGame,type Directory} from './browser-library';
@@ -1352,6 +1352,38 @@ class Workspace implements OnDestroy {
       afterNextRender(()=>this.showBrowserModel());
     }else{void this.sync();void this.poll();}
     const member=computed(()=>account()?.memberId||this.desktop.member()?.id||'');
+    effect(cleanup=>{
+      const owner=member();
+      if(!owner||updatesOnly)return;
+      // Coalesce repeated hints. A subscription acknowledgement also reconciles
+      // writes made while the connection was starting or asleep.
+      const queue=new Set<string>();
+      let clock=0;
+      const drain=()=>{
+        const bench=this.bench;
+        if(!bench||bench.busy()){
+          clock=window.setTimeout(drain,350);
+          return;
+        }
+        if(queue.delete('assets'))this.files()?.changed();
+        if(queue.delete('projects'))void bench.reloadProjects().catch(()=>{});
+        if(queue.delete('creations')){
+          this.modelSync.changed();
+          if(bench.mode()==='My Creations'&&bench.sheet().nativeElement.open)bench.list();
+        }
+        if(queue.delete('gallery')){
+          const gallery=bench.gallery();
+          if(gallery.key()&&gallery.dialog().nativeElement.open)void gallery.refresh();
+        }
+      };
+      const stop=liveUpdates(owner,({kind,key})=>{
+        if(member()!==owner||kind==='offline')return;
+        if(kind==='online')for(const k of ['assets','projects','creations','gallery'])queue.add(k);
+        else if(!key||key===(kind==='gallery'?this.bench?.gallery().key():this.files()?.key))queue.add(kind);
+        clearTimeout(clock);clock=window.setTimeout(drain,150);
+      });
+      cleanup(()=>{stop();clearTimeout(clock);});
+    });
     effect(()=>{
       const owner=member(),project=this.project(),creations=this.desktop.browser?'cloud-browser':'creations';
       const local=browserScope()||(this.desktop.hasAccount?owner:'local');

@@ -156,7 +156,7 @@ async function run(){
     await button('Make a prop with Copper').click();
     await page.getByText('Make your first prop').waitFor();
     assert.equal(page.url(),studio);
-    assert.equal(await page.locator('gam-metrics').count(),0);
+    assert.equal(await page.locator('gam-metrics').count(),1);
     assert.equal(await page.locator('#profile-menu').getByText('Cloud metrics').count(),0);
     await button('Email updates').click();
     const consent=page.getByLabel(/Email me Prop Dragon/);
