@@ -49,6 +49,7 @@ async function setup(t,overrides={}){
   });
   t.mock.method(globalThis,'fetch',async(url,options)=>{
     state.calls.push({url,options});
+    if(url instanceof URL&&state.driveResponse)return state.driveResponse(url,options);
     if(url.endsWith('/oauth2/token')){
       if(state.grantFailure)return state.grantFailure();
       const renewing=options.body.get('grant_type')==='refresh_token';
@@ -67,7 +68,7 @@ async function setup(t,overrides={}){
     if(url.includes('/admin/members/'))return ok({member:{...other,...JSON.parse(options.body)}});
     return ok({members:[other],cursor:null});
   });
-  state.auth=createAuth({...config,communityUrl:state.communityUrl,starterUrl:state.starterUrl},{signRequest:state.signRequest,
+  state.auth=createAuth({...config,communityUrl:state.communityUrl,starterUrl:state.starterUrl,pilotUrl:state.pilotUrl},{signRequest:state.signRequest,
     store:state.store,
     jose:{...jose,createRemoteJWKSet:url=>{state.jwks=url.href;return state.verificationKey||publicKey;}},
     openExternal:async url=>{
@@ -81,6 +82,30 @@ async function setup(t,overrides={}){
   t.after(()=>state.auth.cancel());
   return state;
 }
+
+test('Drive media accepts chunked downloads and caps the actual bytes even with a misleading length',async t=>{
+  const s=await setup(t,{pilotUrl:config.apiUrl,signRequest:async()=> 'proof'});
+  await s.auth.login();
+  s.response=()=>ok({access:'test-drive-token',seconds:300});
+  assert.deepEqual(await s.auth.cloud({op:'driveFinish'}),{connected:true,seconds:300});
+  const get=()=>s.auth.cloud({op:'driveGet',url:'https://www.googleapis.com/drive/v3/files/sample?alt=media'});
+  s.driveResponse=()=>new Response(new ReadableStream({start(controller){
+    controller.enqueue(Uint8Array.of(1,2));controller.enqueue(Uint8Array.of(3));controller.close();
+  }}));
+  assert.deepEqual(await get(),{bytes:Uint8Array.of(1,2,3)});
+  const block=new Uint8Array(1024*1024);
+  let cancelled=false;
+  s.driveResponse=()=>new Response(new ReadableStream({
+    pull(controller){controller.enqueue(block);},
+    cancel(){cancelled=true;}
+  }),{headers:{'content-length':'1'}});
+  await assert.rejects(get(),/64 MiB/);
+  assert.equal(cancelled,true);
+  s.driveResponse=()=>new Response(null);
+  await assert.rejects(get(),/empty/i);
+  await s.auth.cloud({op:'driveClose'});
+  await assert.rejects(get(),/Connect Google Drive/);
+});
 
 test('login only accepts the one-time loopback callback and sends PKCE with the code',async t=>{
   const s=await setup(t,{manual:true});
