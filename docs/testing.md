@@ -61,6 +61,7 @@ node preview/pilot.smoke.cjs
 node preview/starter.smoke.cjs
 MESHY_FIXTURE="$SAMPLES/rig.glb" node preview/starter.smoke.cjs
 node preview/workspace.smoke.cjs
+node preview/session.smoke.cjs
 node preview/assets.smoke.cjs
 node preview/picker.smoke.cjs
 node preview/foundations.smoke.cjs

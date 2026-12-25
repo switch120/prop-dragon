@@ -4,7 +4,7 @@ import {Icon} from './icon';
 import {Drawing} from './motion-drawing';
 import {bodies,motions,motionPose,skeleton,type Joint} from './motion-library';
 import {StudioLibrary,type CreditDraft,type StudioKind} from './studio-library';
-import {bundle,type ComponentRef as Part} from './contribution';
+import {bundle,type AssetResolver,type ComponentRef as Part} from './contribution';
 import {starterAssets,palettes,keys,type Theme} from './foundation';
 import {Desktop} from './desktop';
 import type {Asset} from './findings';
@@ -40,7 +40,7 @@ export class Community implements OnDestroy{
   stop(){cancelAnimationFrame(this.frame);this.preview.set(null);}
   private session=new AbortController();
   ngOnDestroy(){this.stop();this.session.abort();}
-  project=input.required<string>();
+  resolveAsset=input.required<AssetResolver>();
   library=inject(StudioLibrary);
   desktop=inject(Desktop);
   initial=input('');
@@ -135,7 +135,7 @@ export class Community implements OnDestroy{
         allowReuse:field('reuse')==='on',
         components:parts.map(({title,kind,version})=>({title,kind,version}))};
       if(exporting){
-        const blob=await bundle(this.project(),draft,parts,this.assets(),this.library.items(),this.session.signal);
+        const blob=await bundle(this.resolveAsset(),draft,parts,this.assets(),this.library.items(),this.session.signal);
         if(this.session.signal.aborted)return;
         if(approval!==this.approvalKey())throw Error('Selection changed. Check the files again.');
         this.download(blob,'prop-dragon-'+draft.id+'.zip');

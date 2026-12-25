@@ -68,7 +68,7 @@ function mcp(token,signal){
   return result.structuredContent??JSON.parse(result.content.find(x=>x.type==='text').text);
  };
 }
-function price(balance,account){
+function price(balance,account,recovering=false){
  const g=balance.prices?.geometry?.[geometry],t=balance.prices?.texture?.[texture]?.['2k'];
  const d=balance.downloads,e=account.entitlements;
  check(Number.isSafeInteger(g)&&g>0&&Number.isSafeInteger(t)&&t>0&&Number.isFinite(balance.balance),'Meshy could not verify the price. No model requested.');
@@ -77,7 +77,7 @@ function price(balance,account){
  const downloads=d?.unlimited?'Unlimited':d?d.period_left+d.extra_left:null;
  const reason=!allowed?'This plan does not offer the selected model or download.':
   downloads!=='Unlimited'&&!(downloads>0)?'No verified downloads remaining.':
-  balance.balance<g+t?'Insufficient Meshy credits.':'';
+  !recovering&&balance.balance<g+t?'Insufficient Meshy credits.':'';
  return {balance:balance.balance,credits:g+t,downloads,reason,tier:account.tier||'',email:account.email||''};
 }
 function assetUrl(value){
@@ -202,7 +202,7 @@ function plugin({catalog,read,transaction,S,N,fail,respond,getStudy,picture,load
    await transaction([member.check,store(data,connection)]);
   }
   const call=mcp(data.access,signal);
-  const info=async()=>price(await call('get_balance'),await call('get_account'));
+  const info=async()=>price(await call('get_balance'),await call('get_account'),!!job&&!job.task);
   const summary=j=>j&&({request:j.request,task:j.task,status:j.status,progress:j.progress||0,created:j.created});
   // OAuth grants rotate on reconnect. Bind a pending upload to the provider's
   // account response, never an address or identity supplied by the renderer.

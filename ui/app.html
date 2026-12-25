@@ -156,7 +156,7 @@
     </div>
   }@else if(space()==='Community'){
     @for(id of [project()];track id){
-      <pd-community [project]="id" [assets]="assets()" [initial]="contribution()" [name]="doc()?.name||'Project'" (browse)="browse($event)"/>
+      <pd-community [resolveAsset]="resolveAsset" [assets]="assets()" [initial]="contribution()" [name]="doc()?.name||'Project'" (browse)="browse($event)"/>
     }
   }
   @if(!separate()&&!full()&&collapsed()){<button class="unfold" title="Show library" aria-label="Show library" (click)="collapse()"><gam-icon name="search"/></button>}

@@ -1,7 +1,7 @@
 import {checkEdit,download,empty,linked,upload,type Extras,type Turn} from './continuity';
 import {unpackStudio} from './asset-transfer';
 import type {CreationRef,Revision} from './revisions';
-type Session={revision?:Revision;key:string;base:number;stamp:string;changed:boolean;extras:Extras;managed:string[]};
+type Session={writeId?:string;revision?:Revision;key:string;base:number;stamp:string;changed:boolean;extras:Extras;managed:string[]};
 const stamp=(items:StudioItem[])=>items.map(i=>i.id+':'+i.updated).sort().join('|');
 import {Injectable, signal} from '@angular/core';
 
@@ -49,22 +49,50 @@ export class StudioLibrary {
     };
     verify();return verify;
   }
-  private async write(id:string,session:Session,add:StudioItem[],remove:StudioItem[],guard:()=>void){
-    const db=await this.database(),scope=this.scope!;
-    guard();
-    const gone=new Set(remove.map(i=>i.id));
-    await new Promise<void>((resolve,reject)=>{
-      const tx=db.transaction('items','readwrite'),store=tx.objectStore('items');
-      tx.oncomplete=()=>resolve();tx.onabort=()=>reject(Error('Could not save locally. Check available disk space.'));
-      try{
-        for(const key of gone)store.delete([scope.owner,scope.project,key]);
-        for(const value of add)store.put({...scope,id:value.id,value});
-        store.put({...scope,id:'@work:'+id,value:{...session,id:'@work:'+id}});
-      }catch(e){tx.abort();reject(e);}
+  // Check and derive each replacement after earlier writes for this model
+  // have committed to IndexedDB and updated the in-memory session.
+  private writes=new Map<string,Promise<void>>();
+  private async write(id:string,next:Session|(()=>Session),add:StudioItem[],remove:StudioItem[],guard:()=>void){
+    const previous=this.writes.get(id)??Promise.resolve();
+    const pending=previous.catch(()=>{}).then(async()=>{
+      const db=await this.database(),scope=this.scope!;
+      guard();
+      const prior=this.session(id),key='@work:'+id;
+      const session={...(typeof next==='function'?next():next),writeId:crypto.randomUUID()};
+      const gone=new Set(remove.map(i=>i.id));
+      await new Promise<void>((resolve,reject)=>{
+        const tx=db.transaction('items','readwrite'),store=tx.objectStore('items');
+        tx.oncomplete=()=>resolve();tx.onabort=()=>reject(Error('Could not save locally. Check available disk space.'));
+        // Another tab can write the same scope. Compare inside the transaction
+        // before changing either the attachments or the session record.
+        const read=store.get([scope.owner,scope.project,key]);
+        read.onsuccess=()=>{
+          try{
+            const stored=read.result?.value;
+            if(!!stored!==!!prior||stored?.writeId!==prior?.writeId)
+              throw Error('This model changed in another window. Reload before editing.');
+            guard();
+            for(const id of gone)store.delete([scope.owner,scope.project,id]);
+            for(const value of add)store.put({...scope,id:value.id,value});
+            store.put({...scope,id:key,value:{...session,id:key}});
+          }catch(e){tx.abort();reject(e);}
+        };
+      });
+      if(scope!==this.scope)return;
+      this.items.update(all=>[...add,...all.filter(i=>!gone.has(i.id))]);
+      this.sessions.update(map=>new Map(map).set(id,session));
     });
-    if(scope!==this.scope)return;
-    this.items.update(all=>[...add,...all.filter(i=>!gone.has(i.id))]);
-    this.sessions.update(map=>new Map(map).set(id,session));
+    this.writes.set(id,pending);
+    try{await pending;}
+    finally{if(this.writes.get(id)===pending)this.writes.delete(id);}
+  }
+  private edit(id:string,update:(s:Session)=>Session,add:StudioItem[]=[]){
+    const scope=this.scope,prior=this.session(id);
+    return this.write(id,()=>update(this.session(id)!),add,[],()=>{
+      this.check(id);
+      if(this.scope!==scope||!prior||this.session(id)?.key!==prior.key||this.session(id)?.base!==prior.base)
+        throw Error('Workspace changed. Reopen My Creations.');
+    });
   }
   async hydrate(id:string,c:CreationRef,force=false){
     const scope=this.scope,prior=this.session(id),base=c.revision.version;
@@ -126,24 +154,22 @@ export class StudioLibrary {
       // A take or reply may arrive while a large file is in transit.
       // Only acknowledge the exact items and extras in this upload.
       verify();
-      const now=this.session(id)!;
-      await this.write(id,{...now,stamp:before,base:revision.version,revision,changed:now.extras!==s.extras},[],[],()=>{
-        verify();
-        if(this.session(id)!==now)throw Error('Local work changed during sync.');
-      });
+      await this.write(id,()=>{
+        const now=this.session(id)!;
+        return {...now,stamp:before,base:revision.version,revision,changed:now.extras!==s.extras};
+      },[],[],verify);
     }};
   }
   async append(id:string,turn:Turn){
-    const verify=this.check(id),s=this.session(id)!;
-    await this.write(id,{...s,changed:true,extras:{...s.extras,turns:[...s.extras.turns,turn]}},[],[],verify);
+    await this.edit(id,s=>({...s,changed:true,extras:{...s.extras,turns:[...s.extras.turns,turn]}}));
   }
   async attach(id:string,files:File[]){
-    const verify=this.check(id),s=this.session(id)!,project=this.scope!.project;
-    const extras={...s.extras},add:StudioItem[]=[],managed=[...s.managed];
+    const scope=this.scope,prior=this.session(id);
+    this.check(id);
+    const project=scope!.project,extras:Partial<Extras>={},add:StudioItem[]=[],managed:string[]=[];
     if(files.reduce((n,f)=>n+f.size,0)>60*1024*1024)throw Error('Choose up to 60 MiB.');
     const edits=files.filter(f=>/\.(blend|glb)$/i.test(f.name));
     if(edits.length){
-      delete extras.blend;delete extras.glb;
       for(const file of edits){
         await checkEdit(file);
         const ext=/\.blend$/i.test(file.name)?'blend':'glb';
@@ -159,11 +185,13 @@ export class StudioLibrary {
           kind:'sound',meta:{soundId:uuid},title:item.title,notes:item.notes});
       }else add.push({...item,id:uuid,project,updated,modelId:id});
     }
-    await this.write(id,{...s,managed,changed:true,extras},add,[],verify);
+    if(scope!==this.scope||prior?.key!==this.session(id)?.key||prior?.base!==this.session(id)?.base)
+      throw Error('Workspace changed. Reopen My Creations.');
+    await this.edit(id,s=>({...s,managed:[...s.managed,...managed],changed:true,
+      extras:edits.length?{...extras,turns:s.extras.turns}:s.extras}),add);
   }
   async clearEdit(id:string){
-    const verify=this.check(id),s=this.session(id)!;
-    await this.write(id,{...s,changed:true,extras:{turns:s.extras.turns}},[],[],verify);
+    await this.edit(id,s=>({...s,changed:true,extras:{turns:s.extras.turns}}));
   }
   private database(){
     return this.db??=new Promise<IDBDatabase>((resolve,reject)=>{

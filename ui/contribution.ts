@@ -27,7 +27,8 @@ export function planData(i:StudioItem){
   throw Error('This item has no exportable joint plan.');
 }
 
-export async function bundle(project:string,credit:CreditDraft,parts:ComponentRef[],assets:Asset[],items:StudioItem[],signal:AbortSignal){
+export type AssetResolver=(id:string,version:string)=>string;
+export async function bundle(resolve:AssetResolver,credit:CreditDraft,parts:ComponentRef[],assets:Asset[],items:StudioItem[],signal:AbortSignal){
   const {zipSync}=await import('three/examples/jsm/libs/fflate.module.js');
   const files:Record<string,Uint8Array>={};
   const components=[];
@@ -42,7 +43,7 @@ export async function bundle(project:string,credit:CreditDraft,parts:ComponentRe
     let bytes:Uint8Array<ArrayBuffer>,ext:string;
     if(asset&&(asset.kind==='sound'||asset.kind==='model')){
       limit(asset.bytes);
-      const response=await fetch('/api/projects/'+encodeURIComponent(project)+'/assets/'+encodeURIComponent(asset.id)+'/file?v='+encodeURIComponent(part.version),{cache:'no-store',signal});
+      const response=await fetch(resolve(asset.id,part.version),{cache:'no-store',signal});
       if(!response.ok||Number(response.headers.get('content-length'))!==asset.bytes)throw Error('Project file changed or unavailable. Refresh the catalog and review your selection.');
       bytes=new Uint8Array(await response.arrayBuffer());
       if(bytes.length!==asset.bytes)throw Error('Incomplete project file.');

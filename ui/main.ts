@@ -988,12 +988,12 @@ class Workspace implements OnDestroy {
   });
   selected=computed(()=> this.assets().find(a=>a.id===this.key()));
   demo=computed(()=>this.project()==='workshop');
+  resolveAsset=(id:string,version:string)=>this.portable()?this.folder(this.project()).url(id):
+    '/api/projects/'+encodeURIComponent(this.project())+'/assets/'+encodeURIComponent(id)+'/file?v='+encodeURIComponent(version);
   source=computed(()=>{
-    // Replacing a version invalidates the previous object URL, even when
-    // the current selection and project have not changed.
+    // Read the selection so replacing the same model invalidates its previous object URL.
     const asset=this.selected();
-    return this.portable()?this.folder(this.project()).url(this.key()):
-      '/api/projects/'+this.project()+'/assets/'+this.key()+'/file?v='+(asset?.version??asset?.mtime);
+    return this.resolveAsset(this.key(),String(asset?.version??asset?.mtime));
   });
   @ViewChild('surface',{static:true}) surface!:ElementRef<HTMLElement>;
   @ViewChild('search',{static:true}) search!:ElementRef<HTMLInputElement>;

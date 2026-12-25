@@ -1,6 +1,6 @@
 <div class="community-bar">
   <h1>Community</h1>
-  @for(tab of (desktop.browser||project().startsWith('drive-')||project().startsWith('cloud-'))?pages.slice(0,1):pages;track tab){
+  @for(tab of pages;track tab){
     <button [attr.aria-pressed]="tab===page()" (click)="page.set(tab);message.set('');confirm.set('')">{{tab}} @if(tab==='Private drafts'){<small>{{library.drafts().length}}</small>}</button>
   }
   <span class="space"></span><small><gam-icon name="lock-keyhole"/> Local preview</small>

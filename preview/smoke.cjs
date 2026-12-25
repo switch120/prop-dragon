@@ -132,6 +132,17 @@ async function run(){
         await button('Play animation').waitFor();
       }
       await page.screenshot({path:dir+'/providers.png'});
+      await button('Community').click();
+      await button('Prepare to share').click();
+      await page.getByLabel('Sign your work').fill('Fixture');
+      await page.getByLabel('Source and rights holder').fill('Workshop sample');
+      await page.getByRole('checkbox',{name:/I have permission/}).check();
+      const [archive]=await Promise.all([page.waitForEvent('download'),button('Export local ZIP').click()]);
+      const {unzipSync}=await import('three/examples/jsm/libs/fflate.module.js');
+      const files=unzipSync(readFileSync(await archive.path()));
+      assert.deepEqual(Buffer.from(files['model-1.glb']),readFileSync(resolve(dir,'Team Drive','Team Drive.glb')));
+      assert.equal(JSON.parse(Buffer.from(files['manifest.json'])).components[0].title,'Team Drive.glb');
+      await button('Models').click();
       await project.selectOption('browser');
       await page.getByRole('heading',{name:'rig.glb'}).waitFor();
       assert.equal(await button('Unlink My Drive').count(),0);
