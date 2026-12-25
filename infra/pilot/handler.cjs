@@ -139,10 +139,11 @@ async function sync(member,r){
 exports.handler=async event=>{
   const {sub}=event.requestContext.authorizer.jwt.claims;
   const m=await get(MEMBERS,sub);
-  if(m?.status?.S!=='active'||m.role?.S!=='global-admin')return fail(403);
+  if(m?.status?.S!=='active')return fail(403);
   const req=parse(event);
   if(!req||typeof req.op!=='string')return fail();
   if(['driveStart','driveFinish'].includes(req.op))return drive(sub,req);
+  if(sub!==OWNER||m.role?.S!=='global-admin')return fail(403);
   return sync({id:sub,plan:m.plan.S,status:'active'},req);
 };
 exports.entry=async event=>{
@@ -155,7 +156,7 @@ exports.entry=async event=>{
       return await drive(null,{state:r.state,code:r.code,error:r.error});
     }
     const c=event.requestContext?.authorizer?.jwt?.claims;
-    if(event.routeKey!=='POST /sync'||!c||c.iss!==ISSUER||c.sub!==OWNER||c.token_use!=='id'||
+    if(event.routeKey!=='POST /sync'||!c||c.iss!==ISSUER||!c.sub||c.token_use!=='id'||
       ![true,'true'].includes(c.email_verified)||!/^google_/i.test(c['cognito:username']))return fail(403);
     if(c.aud===DESKTOP)return await exports.protectedHandler(event);
     if(c.aud===WEB&&event.headers?.origin===ORIGIN)return await exports.handler(event);

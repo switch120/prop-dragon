@@ -21,6 +21,7 @@ export type Topic=keyof typeof prompts;
 
 @Component({selector:'gam-guide',imports:[Answer,Perform,AddSound],templateUrl:'./guide.html',styleUrl:'./guide.css'})
 export class Guide{
+  context=input('');
   embedded=input(false);
   evidence=input('');
   private poll?:ReturnType<typeof setTimeout>;
@@ -69,7 +70,7 @@ export class Guide{
     if(this.blocked()||!this.enabled()||!question)return;
     this.busy.set(true);this.error.set('');
     const verify=a.creation?this.library.check(a.id):undefined;
-    const body=conversationBody(question,this.topic(),String(a.version??a.mtime),a.creation?this.turns():undefined);
+    const body=conversationBody(question,this.topic(),String(a.version??a.mtime),a.creation?this.turns():undefined,this.context()||undefined);
     const key=this.draftKey();drafts.delete(key);
     try{
       const r=await fetch(this.base(),{method:'POST',headers:{'Content-Type':'application/json','X-Copper-Action':'studio'},

@@ -1,0 +1,93 @@
+@if(current();as r){
+ <div class="trail"><button (click)="select()" [disabled]="!!pending()"><gam-icon name="chevron-left"/>Game assets</button>
+ <span class="space"></span><small>{{r.game}} · {{r.group}}</small></div>
+ <h2>{{r.name}}</h2>
+ <p>{{r.original}} · {{(r.bytes/1000000).toFixed(2)}} MB
+  @if(r.kind==='model'){ · {{r.tri?.toLocaleString()}} triangles · {{r.joints}} joints}
+  @if(r.kind==='sound'){ · {{r.rate}} Hz · {{r.channels===1?'Mono':'Stereo'}} · {{r.duration}}s}
+  @if(r.kind==='texture'){ · {{r.dimensions}}}
+ </p>
+ <div class="model">
+  <div>
+   @if(r.kind==='sound'){
+    <div class="track">
+     <div class="wave" aria-hidden="true">@for(bar of r.peaks;track $index){<i [style.height.%]="bar" [class.played]="position()*60>$index"></i>}</div>
+     <button (click)="play(r)" [disabled]="blocked()">{{playing()?'Stop':'Play original'}} · {{r.duration}}s</button>
+    </div>
+   }@else if(r.kind==='model'&&preview()){<pd-feedback-model [url]="preview()"/>}
+   @else{<div class="still"><img [alt]="r.name" [src]="preview()||pictures[r.id]"></div>}
+   <p>{{r.description}}</p>
+   @if(r.clips?.length){<ul>@for(c of r.clips;track c){<li>{{c}}</li>}</ul>}
+  </div>
+  <aside>
+   @if(!online()){<p>Sign in to access originals in the community pilot.</p>}
+   @else if(r.kind==='model'){
+     @if(model();as file){
+       <button class="primary" [disabled]="blocked()" (click)="save([r])">Download GLB + credits</button>
+       <button (click)="openCopy.emit(file)">Open in Models</button>
+     }@else{<button class="primary" [disabled]="blocked(r)" (click)="get(r)">{{owned(r)?'Reopen my copy':'Get a copy'}}</button>}
+     @if(sceneFor(r);as scene){<button [disabled]="blocked(r)" (click)="save(scene.assets,scene)">Get Godot project</button>}
+     <small>{{allowance(r)}}</small>
+   }@else{
+     <button class="primary" [disabled]="blocked()" (click)="save([r])">Download original + credits</button>
+     @if(r.kind==='texture'&&!preview()){<button [disabled]="blocked()" (click)="get(r)">Load original PNG</button>}
+   }
+   <h3>Credit & use</h3><b>{{r.byline}}</b><p>{{r.license}}</p>
+   <details open><summary>Provenance</summary><p>{{r.origin}} · {{r.proof}}</p>
+    <small>Original</small><code>{{r.file}}</code><small>Source record</small><code>{{r.ref}}</code>
+    <small>SHA-256</small><code>{{r.version}}</code></details>
+  </aside>
+ </div>
+}@else{
+ <section class="fieldhead">
+  <div><h3>Gumleaf Grove & Broadcast Zed</h3><h2>{{kind()==='scene'?'Working Godot scenes':'Game assets'}}</h2>
+  <p>{{kind()==='scene'?'Open project.godot in Godot 4.7, run with F5 and press Space to interact.':'103 originals with source records. Preview sounds, inspect rigs or start from a playable scene.'}}</p>
+  </div>
+  <img [src]="pictures[kind()==='scene'?'radio':'field-crimson-rosella']" alt="">
+ </section>
+ <div class="filters">
+  @for(item of kinds;track item[0]){<button [attr.aria-pressed]="kind()===item[0]" [disabled]="!!pending()" (click)="filter(item[0])">{{item[1]}}</button>}
+  <span class="space"></span>
+  <input type="search" placeholder="Search game assets" aria-label="Search game assets" [value]="query()" (input)="stop();query.set($any($event.target).value)">
+  <select aria-label="Source game" [value]="game()" (change)="stop();game.set($any($event.target).value)"><option value="">Both games</option><option>Gumleaf Grove</option><option>Broadcast Zed</option></select>
+ </div>
+ @if(!online()){<p>Sign in to play sounds and get originals or projects.</p>}
+ @else{<p class="policy">Community pilot · Use and adapt in games with credit. No standalone redistribution. Sounds and textures use no model slots.</p>}
+}
+@if(pending()||notice()){<div class="delivery" role="status">{{pending()?'Verifying '+pending()+'…':notice()}}</div>}
+@if(!current()){
+ @if(kind()==='scene'){
+  <div class="grid projects">
+   @for(scene of projects();track scene.key){
+    <article>
+     @if(art(scene)){<img [src]="art(scene)" alt="">}@else{<div class="radar" aria-hidden="true"></div>}
+     <small>{{scene.origin}}</small><b>{{scene.title}}</b><p>{{scene.summary}}</p>
+     @let glb=sceneModel(scene);
+     <small>{{glb?allowance(glb):scene.assets.length+(scene.assets.length===1?' source file':' source files')+' · No model slots'}}</small>
+     <button (click)="save(scene.assets,scene)" [disabled]="blocked(glb)"><gam-icon name="download"/>Get Godot project</button>
+    </article>
+   }@empty{<p>No scenes match these filters.</p>}
+  </div>
+ }@else{
+  <div class="grid">
+   @for(row of rows();track row.id){
+    <article>
+     @if(row.kind==='sound'){
+      <button class="track" [attr.aria-label]="(playing()===row.id?'Stop ':'Play ')+row.name" [disabled]="blocked()" (click)="play(row)">
+       <gam-icon [name]="playing()===row.id?'pause':'play'"/>
+       <div class="wave" aria-hidden="true">@for(bar of row.peaks;track $index){<i [style.height.%]="bar" [class.played]="playing()===row.id&&position()*60>$index"></i>}</div>
+       <small>{{row.duration?.toFixed(2)}}s</small>
+      </button>
+     }@else{
+      <button class="image" (click)="select(row)" [disabled]="!!pending()" [attr.aria-label]="'Inspect '+row.name"><img loading="lazy" [src]="pictures[row.id]" alt=""></button>
+     }
+     <small>{{row.game}} · {{row.group}}</small>
+     <button class="name" (click)="select(row)" [disabled]="!!pending()">{{row.name}}</button>
+     @if(row.kind==='sound'){<button (click)="save([row])" [disabled]="blocked()"><gam-icon name="download"/>WAV + credits</button>}
+     @else if(row.kind==='texture'){<small>{{row.dimensions}} · PNG</small>}
+     @else{<small>{{row.clips?.length?row.clips?.length+' clips · '+row.joints+' joints':'Static model'}} · GLB</small>}
+    </article>
+   }@empty{<p>No assets match these filters.</p>}
+  </div>
+ }
+}

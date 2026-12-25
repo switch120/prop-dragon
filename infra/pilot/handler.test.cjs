@@ -1,12 +1,12 @@
 const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const template=require('./template.cjs')(),code=template.Resources.Backend.Properties.Code.ZipFile;
 const OWNER=crypto.randomUUID(),ORIGIN='https://pilot.test',ISSUER='test';
-function fixture(){
+function fixture(role='global-admin',status='active'){
  const state=new Map(),files=new Map();
  class Command{constructor(input){this.input=input}}
  class DynamoDBClient{
   async send({input:r}){
-   if(r.TableName==='members')return {Item:{status:{S:'active'},role:{S:'global-admin'},plan:{S:'Community'}}};
+   if(r.TableName==='members')return {Item:{status:{S:status},role:{S:role},plan:{S:'Community'}}};
    if(r.Item){state.set(r.Item.id.S,r.Item);return {};}
    const Item=state.get(r.Key.id.S);
    if(r.UpdateExpression){if(!Item)throw Error();Item.grantCode=r.ExpressionAttributeValues[':code'];}
@@ -53,6 +53,20 @@ test('private catalog isolates projects, reserves once and meters each read',asy
  assert.equal((await api({op:'list'})).usage.download,160);
  assert.equal((await api({...read,op:'remove'})).usage.stored,0);
  assert.equal((await api(read)).status,404);
+});
+test('Drive consent belongs to one active member and grants no legacy storage access',async()=>{
+ const api=fixture('member'),user={sub:crypto.randomUUID()};
+ const verifier=crypto.randomBytes(32).toString('base64url');
+ const challenge=crypto.createHash('sha256').update(verifier).digest('base64url');
+ assert.equal((await fixture('member','disabled')({op:'driveStart',challenge},user)).status,403);
+ assert.equal((await api({op:'list'},user)).status,403);
+ const {state,status}=await api({op:'driveStart',challenge},user);
+ assert.equal(status,200);
+ await api({state,code:'sample'}, {}, 'POST /callback');
+ const finish={op:'driveFinish',state,verifier};
+ assert.equal((await api(finish,{sub:crypto.randomUUID()})).status,403);
+ assert.equal((await api(finish,user)).access,'fake');
+ assert.equal((await api({op:'create',name:'test'},user)).status,403);
 });
 test('Drive callback is code only, verifier required for exchange',async()=>{
  const api=fixture(),verifier=crypto.randomBytes(32).toString('base64url');

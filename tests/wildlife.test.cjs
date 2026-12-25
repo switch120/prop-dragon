@@ -27,7 +27,10 @@ test('wildlife has one preview per original and portable credits for all clips',
 test('Starter can only read private originals within the pilot prefix',()=>{
   const {Resources}=require('../infra/starter/template.cjs');
   const policies=Resources.Role.Properties.Policies.flatMap(p=>p.PolicyDocument.Statement);
+  assert.equal(Resources.ProjectFiles.DeletionPolicy,'Retain');
+  assert.deepEqual(Object.values(Resources.ProjectFiles.Properties.PublicAccessBlockConfiguration),[true,true,true,true]);
   assert.deepEqual(policies.filter(p=>JSON.stringify(p.Action).includes('s3:')),[
+    {Effect:'Allow',Action:['s3:GetObject','s3:PutObject','s3:DeleteObject'],Resource:{'Fn::Sub':'arn:aws:s3:::${ProjectFiles}/*'}},
     {Effect:'Allow',Action:'s3:GetObject',Resource:{'Fn::Sub':'arn:aws:s3:::${CommunityBucket}/pilot/wildlife/v1/*'}}
   ]);
 });

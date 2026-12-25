@@ -289,9 +289,8 @@ dl+.art-actions,.clip-info {margin-top:12px}
 .unfold:hover{background:var(--raised)}
 .tagbar,.chips,.model-tabs,.quick{display:flex;align-items:center;gap:6px}
 .tagbar{padding:12px 0;color:var(--muted);font-size:12px;border-bottom:1px solid var(--line)}
-.tagbar select{font-size:12px;max-width:62%}
-.tagbar small,.tagbar button{margin-left:auto;font-size:11px}
-.tagbar button{color:var(--copper)}
+.tagbar select{font-size:12px;min-width:0;max-width:62%}
+
 .explain{display:block;margin:10px 0 2px}
 .asset-label{min-width:0;flex:1}
 .asset-label .name{width:100%;gap:1px}
@@ -546,7 +545,7 @@ body:has(.workspace.browser){min-width:0}
 .foundation-open gam-icon:last-child{margin-left:auto}
 
 .review-action,.review-filter{color:var(--copper);font-size:12px;font-weight:620;padding:6px 9px;border-radius:7px;gap:6px;white-space:nowrap}
-.review-filter{margin-top:7px;color:var(--muted)}
+.review-filter{margin-left:auto;color:var(--muted);padding-inline:5px}
 .review-filter[aria-pressed=true],.review-action:hover,.review-filter:hover{background:#382b23;color:var(--copper)}
 .queued{color:var(--mint)}
 @container(max-width:420px){.review-action span{display:none}}
@@ -554,7 +553,7 @@ body:has(.workspace.browser){min-width:0}
 
 /* Keep the rail and project header in place while a tool owns the work area. */
 pd-settings{display:contents}
-.shell.framed>:not(header,footer,pd-workbench,pd-feedback,pd-settings,dialog,.import-error){display:none!important}
+.shell.framed>:not(header,footer,pd-project-assets,pd-workbench,pd-feedback,pd-settings,dialog,.import-error){display:none!important}
 .shell.framed>header{grid-row:1}
 .shell.framed>footer{grid-row:3}
 .shell.framed dialog.workspace-page[open]{
@@ -566,3 +565,29 @@ pd-settings{display:contents}
 }
 .shell button.feedback-link{flex:none;font-size:13px;color:var(--copper);font-weight:600;gap:3px;padding:5px 0}
 .shell button.feedback-link:hover{text-decoration:underline}
+.location-choice button[aria-pressed=true]{border-color:var(--copper);color:var(--copper);background:#382b23}
+.project-files-action{gap:6px;background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:13px}
+.project-files-action gam-icon{color:var(--copper)}
+.project-files-action small{color:var(--mint);max-width:145px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media(max-width:1230px){.project-files-action small{display:none}}
+dialog.drive-browser[open]{width:100dvw;max-width:100dvw;height:100dvh;max-height:100dvh;inset:0;margin:0;border-radius:0;border:none;padding:clamp(16px,3vw,40px);background:var(--surface);overflow:auto}
+.drive-browser>p{max-width:760px}
+.drive-browser .drive-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,1fr);gap:28px;align-items:start}
+.drive-browser .drive-tools{gap:12px;margin:10px 0;flex-wrap:wrap}
+.drive-browser .drive-tools input{width:auto;flex:1;min-width:135px;margin:0}
+.drive-browser .drive-tools select{width:auto;margin:0;max-width:100%}
+.drive-browser .drive-tools.drive-target select{min-width:120px;flex:1}
+.drive-browser .drive-actions h3{font-size:16px;color:var(--ink);letter-spacing:0;text-transform:none;overflow-wrap:anywhere;margin:0}
+.drive-browser .drive-actions{margin-top:0;gap:6px}
+.drive-browser .drive-actions button{font-size:12px;padding:8px}
+.drive-browser .drive-detail .source-view{height:clamp(210px,33dvh,450px);margin:12px 0}
+.drive-browser .drive-detail select{margin-bottom:0}
+.drive-browser .drive-target button{white-space:nowrap}
+.drive-browser select{background:var(--base);border:1px solid var(--line);font-size:14px;padding:10px;max-width:100%;border-radius:8px}
+.drive-browser .cloud-rows{max-height:54dvh}
+.drive-browser .cloud-entry{width:100%;border-bottom:1px solid var(--line)}
+.drive-browser .cloud-entry small{display:block}
+.drive-detail{margin:0;padding:20px;background:var(--panel);border:1px solid var(--line);border-radius:12px;min-height:38dvh;max-height:73dvh;overflow:auto}
+.drive-detail :is(img,video,audio){max-width:100%;max-height:35dvh}
+.drive-detail label{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0}
+@media(max-width:840px){.drive-browser .drive-grid{grid-template-columns:minmax(0,1fr);gap:12px}.drive-browser .cloud-rows{max-height:29dvh}.drive-detail{min-height:0;max-height:none}}

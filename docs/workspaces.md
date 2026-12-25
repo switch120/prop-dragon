@@ -9,6 +9,8 @@ Start in the browser with one GLB, move to Desktop when the game folder matters,
 | Personal Codex chat and personal API key for supported tasks | No | No | All plans | Yes |
 | Local Studio, sounds, animation and rigging | Yes, browser storage | Yes, browser storage | Yes | Yes |
 | [Provider folders](cloud-folders.md) via the system file picker | Models and Studio imports | Models and Studio imports | Models and Studio imports | Models and Studio imports |
+| [Cloud projects](cloud-folders.md) and direct Drive imports | Yes | No | Yes | No |
+| Create local game from a Foundation | ZIP | ZIP | Direct or ZIP | Direct or ZIP |
 | Membership, usage sync and account privacy | Yes | No | Enrolled pilot | No |
 | Prop Dragon AI | Included with membership | Standalone preview unavailable | Included with membership | Unavailable |
 | [Meshy](meshy-roadmap.md) from approved art | Personal Meshy account | Import GLB | Personal Meshy account | Import GLB |
@@ -48,7 +50,7 @@ A [Godot Web export](https://docs.godotengine.org/en/stable/tutorials/export/exp
 
 ## Connected pilot
 
-[Web Studio](https://propdragon.aethercode.com/studio) adds [Copper Cloud](../infra/starter/README.md) to the standalone browser preview. Sign in with Google to make a prop, ask a question or choose email updates. Only the invited owner can use [private asset folders and read-only Google Drive imports](cloud-folders.md).
+[Web Studio](https://propdragon.aethercode.com/studio) adds [Copper Cloud](../infra/starter/README.md) to the standalone browser preview. Sign in with Google to make a prop, ask a question or choose email updates. See [Local and Cloud projects](cloud-folders.md) for shared private assets and read-only Drive imports. The previous storage pilot stays owner-only.
 
 The connected Desktop membership, privacy and usage endpoints require both a verified user and [operator-enrolled installation](../infra/members/README.md). Installation credentials are separate from login and survive sign-out. Keep the private profile and its Keychain protected. A copied endpoint, public OAuth ID, app version or source build alone cannot supply the signing key. The member service, privacy service and usage service reject absent, stale, modified or replayed signed requests. The underlying Google and Cognito public login endpoints still exist. A login token alone grants no access to these application services.
 

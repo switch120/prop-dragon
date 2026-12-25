@@ -25,7 +25,7 @@ if (process.isMainFrame && location.protocol==='file:') {
     }),
     provider:choice=>run('provider',choice),
     status:()=>run('status'), stop:()=>run('stop'), recover:()=>run('recover'),
-    add:()=>run('add'), render:()=>run('render'),
+    foundation:request=>run('foundation',request),add:()=>run('add'), render:()=>run('render'),
     compare:tool=>run('compare',tool), save:()=>run('export'),
     progress:callback=>listen('progress',callback), settings:callback=>listen('settings',callback)
   });

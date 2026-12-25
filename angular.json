@@ -13,7 +13,7 @@
           "builder": "@angular/build:application",
           "options": {
             "browser": "ui/main.ts",
-            "loader": {".wav":"binary",".gz":"binary"},
+            "loader": {".wav":"binary",".gz":"binary",".gd":"text"},
             "tsConfig": "ui/tsconfig.json",
             "outputPath": "dist/web",
             "index": "ui/index.html",

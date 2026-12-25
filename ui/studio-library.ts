@@ -256,11 +256,15 @@ export class StudioLibrary {
     }
     return scope===this.scope;
   }
-  async save(input:StudioInput):Promise<StudioItem>{
+  onSave?:(item:StudioItem)=>void;
+  async save(input:StudioInput,notify=true):Promise<StudioItem>{
     const project=this.scope?.project;
     if(!project||('project' in input&&input.project!==project))throw Error('Reopen this item in its original project.');
     const item={...input,id:input.id||crypto.randomUUID(),project,updated:Date.now()};
-    if(await this.change('items',item.id,item))this.items.update(list=>[item,...list.filter(i=>i.id!==item.id)]);
+    if(await this.change('items',item.id,item)){
+      this.items.update(list=>[item,...list.filter(i=>i.id!==item.id)]);
+      if(notify)this.onSave?.(item);
+    }
     return item;
   }
   async remove(id:string){

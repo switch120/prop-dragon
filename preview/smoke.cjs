@@ -111,6 +111,7 @@ async function run(){
       await button('Sound').click();
       assert.equal(await button('Openverse').count(),0);
       await button('Community').click();
+      await button('Library').click();
       await page.getByText('Prop Dragon starters').waitFor();
       await button('Project checks').click();
       await button('Models').click();
@@ -119,7 +120,8 @@ async function run(){
       await page.getByLabel('Project name',{exact:true}).fill('Harbor');
       await button('Create project').click();
       await page.getByText('No supported assets yet').waitFor();
-      assert.equal(await page.locator('.sources .source-row').filter({hasText:'Prop Dragon'}).count(),1);
+      await button('Project assets').waitFor();
+      await button('Sources').waitFor();
       const project=page.getByLabel('Project',{exact:true});
       const harbor=await project.inputValue();
       for(const name of ['My Drive','Team Drive']){

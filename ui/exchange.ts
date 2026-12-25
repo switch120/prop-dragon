@@ -1,3 +1,4 @@
+import {FieldLibrary,matchesField} from './field-library';
 import {Component,computed,input,output,signal,OnDestroy} from '@angular/core';
 import {Wildlife,wildlifeMatches,type Downloads} from './wildlife';
 import {wildlifePictures} from './wildlife-pictures';
@@ -12,7 +13,7 @@ type Profile={id:string;name:string;bio:string;avatar:string;followers:number;fo
 type Post={id:string;title:string;creator:string;mode:'reuse'|'showcase';version:string;pending:boolean;custom:boolean;
   credits:Credit[];liked:boolean;saved:boolean;reported:boolean;likes:number;uses:number;design?:Design;preview?:string;image:string};
 type Feed={downloads?:Downloads;profiles:Profile[];items:Post[];me:string;moderator:boolean;paid:boolean;more:boolean};
-type Page='Discover'|'Wildlife'|'Following'|'Saved'|'Creators'|'Profile'|'Edit'|'Share'|'Model';
+type Page='Discover'|'Game assets'|'Wildlife'|'Following'|'Saved'|'Creators'|'Profile'|'Edit'|'Share'|'Model';
 const consent='community-beta-1';
 const request=(action:string,params:object={})=>memberRequest({op:'community',action,...params});
 
@@ -24,14 +25,15 @@ function image(p:Post){
  for(let i=0;i<b.length/3;i++)pixels.data.set([b[3*i],b[3*i+1],b[3*i+2],255],i*4);
  ctx.putImageData(pixels,0,0);return canvas.toDataURL();
 }
-@Component({selector:'pd-exchange',imports:[Icon,Wildlife],templateUrl:'./exchange.html',styleUrl:'./exchange.css'})
+@Component({selector:'pd-exchange',imports:[Icon,Wildlife,FieldLibrary],templateUrl:'./exchange.html',styleUrl:'./exchange.css'})
 export class Exchange implements OnDestroy{
  online=input(false);project=input('');recipe=input<Recipe>();openCopy=output<File>();
  top=output<void>();
  wildlifeImage=wildlifePictures['grove-azure-kingfisher'];
  wildlifeSearch='';
  matchesWildlife=computed(()=>this.query().trim()?wildlifeMatches(this.query()).length:0);
- pages=['Discover','Wildlife','Following','Saved','Creators'] as const;
+ fieldMatches=computed(()=>this.query().trim()?matchesField(this.query()):0);
+ pages=['Discover','Game assets','Wildlife','Following','Saved','Creators'] as const;
  page=signal<Page>('Discover');last:Page='Discover';busy=signal(false);message=signal('');
  feed=signal<Feed>({profiles:[],items:[],me:'',moderator:false,paid:false,more:false});
  people=computed(()=>new Map(this.feed().profiles.map(p=>[p.id,p])));

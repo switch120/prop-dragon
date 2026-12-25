@@ -214,7 +214,7 @@ export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
   files['project.godot']=text(settings(r,name));
   files['Main.tscn']=text(scene(r));
   files['controller.gd']=text(controller(r));
-  files['foundation.json']=text(JSON.stringify({godot:stable,format:'pd-foundation/1',recipe:r,slots,assets},null,2));
+  files['foundation.json']=text(JSON.stringify({godot:stable,format:'pd-foundation/1',generator:'pd-foundation/1',recipe:r,slots,assets},null,2));
   files['CREDITS.txt']=text(['Prop Dragon · Foundation assets',...assets.map(a=>a.path+' · '+
     (a.source.origin==='private-render'?'Private Copper render · fitted copy · no sharing rights granted':
       'Prop Dragon · '+(a.source.id??'Local scenery')))].join('\n'));

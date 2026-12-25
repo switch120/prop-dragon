@@ -11,6 +11,7 @@ const drafts=new Map<string,{text:string;target:string}>();
 @Component({selector:'gam-thread',imports:[Answer,DatePipe],templateUrl:'./thread.html',styleUrl:'./thread.css'})
 export class Thread{
   project=input.required<string>();name=input.required<string>();models=input.required<Asset[]>();last=input<Asset>();
+  context=input('');
   visit=output<{model:Asset;run?:string}>();
   @ViewChild('log',{static:true}) log!:ElementRef<HTMLElement>;
   @ViewChild('message',{static:true}) message!:ElementRef<HTMLTextAreaElement>;
@@ -87,7 +88,7 @@ export class Thread{
     try{
       const res=await fetch(task?'/api/copper/'+project+'/'+a!.id:this.base(),{method:'POST',
         headers:{'Content-Type':'application/json','X-Copper-Action':'studio'},
-        body:JSON.stringify(task?{prompt:question,fromThread:true,slots:1,optimization:action==='optimize',version:String(a!.version??a!.mtime)}:{question,target:a?.id,intent:auto?'optimize':'ask',version:auto?String(a!.version??a!.mtime):undefined}),
+        body:JSON.stringify(task?{prompt:question,fromThread:true,slots:1,optimization:action==='optimize',version:String(a!.version??a!.mtime)}:{question,context:this.context()||undefined,target:a?.id,intent:auto?'optimize':'ask',version:auto?String(a!.version??a!.mtime):undefined}),
         signal:AbortSignal.timeout(240000)});
       if(!res.ok)throw Error((await res.json()).message||'Could not send request.');
       this.text.set('');

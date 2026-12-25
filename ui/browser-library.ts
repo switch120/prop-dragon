@@ -32,13 +32,16 @@ export class BrowserLibrary {
     }
     return this.temporary.get('rig')!.asset;
   }
-  async import(file:import('./revisions').CloudFile){
+  async import(file:import('./revisions').CloudFile,projectId?:string){
     if(!/\.glb$/i.test(file.name)||file.size>maxBytes||file.size<20)
       throw Error('Choose a self-contained GLB up to 64 MiB.');
     const bytes=await file.arrayBuffer(),view=new DataView(bytes);
     if(view.getUint32(0)!==0x676c5446||view.getUint32(4,true)!==2||view.getUint32(8,true)!==bytes.byteLength)
       throw Error('Choose a valid GLB 2.0 file.');
-    const id=file.creation?'creation:'+file.creation.key:await digest(bytes);
+    const id=projectId?'project:'+projectId:file.creation?'creation:'+file.creation.key:await digest(bytes);
+    if(projectId&&this.temporary.has(id)){
+      release(this.temporary.get(id)!);this.temporary.delete(id);
+    }
     if(file.creation){
       const prior=this.temporary.get(id);
       if((prior?.asset.creation?.revision.version||0)>file.creation.revision.version)throw Error('Refresh My Creations.');

@@ -17,6 +17,29 @@ class AccountError extends Error {
   constructor(message,lock=false){super(message);this.lock=lock;}
 }
 
+// Drive can stream media without a Content-Length. Enforce the cap on the
+// decoded bytes too. Leaving the loop early cancels the response stream.
+async function driveMedia(response){
+  const limit=64*1024*1024;
+  const tooLarge='Choose a Drive file up to 64 MiB.';
+  if(Number(response.headers.get('content-length'))>limit){
+    await response.body?.cancel();
+    throw new AccountError(tooLarge);
+  }
+  const chunks=[];
+  let size=0;
+  if(response.body)for await(const chunk of response.body){
+    size+=chunk.byteLength;
+    if(size>limit)throw new AccountError(tooLarge);
+    chunks.push(chunk);
+  }
+  if(!size)throw new AccountError('This Drive file is empty.');
+  const bytes=new Uint8Array(size);
+  let offset=0;
+  for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+  return {bytes};
+}
+
 function cleanMember(data){
   if(!data||typeof data.id!=='string'||!uuid.test(data.id)||
       typeof data.email!=='string'||data.email.length>320||!/^[^\s@]+@[^\s@]+$/.test(data.email)||
@@ -75,7 +98,7 @@ function createAuth(config,{jose,openExternal,store,signRequest}){
     if(response.status===403&&body?.error==='installation_required')throw new AccountError('This installation needs approval. Contact support or use Prop Dragon Local.');
     if(url===agentUrl){
       if(response.status===401)throw new AccountError(expired,true);
-      if(!response.ok&&JSON.parse(options.body||'{}').op==='community'&&typeof body?.error==='string')
+      if(!response.ok&&['community','projectSync'].includes(JSON.parse(options.body||'{}').op)&&typeof body?.error==='string')
         throw new AccountError(body.error.slice(0,200));
       if(response.status===429)throw new AccountError(body?.error?.includes('budget')?'Shared AI pilot budget reserved. Try later or choose a personal provider.':
         body?.error?.includes('credits')?'Insufficient Agent credits.':'Prop Dragon AI is busy or at its daily limit.');
@@ -265,7 +288,7 @@ function createAuth(config,{jose,openExternal,store,signRequest}){
     return apiRequest(auth,agentUrl,signal,arg,'POST');
   });
   const workspace=arg=>run(async(auth,signal)=>{
-    if(!agentUrl||!signRequest||!['library','creation','history','rollback','revise','getPieces','putPieces','workspace','saveCreator','saveProject','organize','tune','kits','concept','reference','generateArt','gallery','artwork','approveArt','deleteProject','meshy','community'].includes(arg?.op))
+    if(!agentUrl||!signRequest||!['library','creation','history','rollback','revise','getPieces','projectChat','projectSync','putPieces','workspace','saveCreator','saveProject','organize','tune','kits','concept','reference','generateArt','gallery','artwork','approveArt','deleteProject','meshy','community'].includes(arg?.op))
       throw new AccountError('Workspace unavailable.');
     const result=await apiRequest(auth,agentUrl,signal,arg,'POST');
     if(result.workspace!==true)throw new AccountError('Workspace unavailable.');
@@ -283,9 +306,7 @@ function createAuth(config,{jose,openExternal,store,signRequest}){
         signal:AbortSignal.any([signal,AbortSignal.timeout(60000)])});
       if(!res.ok)throw new AccountError('Drive file unavailable. Check permission and reconnect.');
       if(target.searchParams.get('alt')!=='media')return res.json();
-      const bytes=Number(res.headers.get('content-length'));
-      if(!bytes||bytes>64*1024*1024)throw new AccountError('Drive file must be under 64 MiB.');
-      return {bytes:new Uint8Array(await res.arrayBuffer())};
+      return driveMedia(res);
     }
     const url=config.pilotUrl+'/sync',body=JSON.stringify(arg);
     const Authorization='Bearer '+auth.token;

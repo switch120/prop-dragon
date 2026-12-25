@@ -36,6 +36,7 @@ type Status = {
 };
 type Reply<T> = Promise<{value?:T; error?:string}>;
 interface DesktopBridge {
+  foundation?(request:{name:string;recipe:import('./foundation').Recipe}):Reply<string>;
   workspace?(request:Record<string,unknown>):Reply<any>;
   cloud?(request:Record<string,unknown>):Reply<any>;
   member():Reply<Member>;

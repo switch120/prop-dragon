@@ -130,16 +130,31 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
     fixtureBundle=fixtureBundle.replace(animal.version,version).replace('bytes:'+animal.bytes,'bytes:'+data.length);
     return {id:animal.id,version,consent:'community-beta-1'};
   });
+  const field=require('../../shared/field.json');
+  const part=field.find(x=>x.kind==='sound').parts[0],sample=Buffer.alloc(part.bytes,14);
+  const sampleVersion=require('node:crypto').createHash('sha256').update(sample).digest('hex');
+  fixtureBundle=fixtureBundle.replace(part.version,sampleVersion);
+  objects.set('pilot/wildlife/v1/'+sampleVersion+'.bin',sample);
   env.WILDLIFE_BUCKET='private-test';
+  env.PROJECT_BUCKET='private-projects';
+  const privateObjects=new Map();
   const s3={S3Client:class{
    async send(cmd){
+    if(cmd.input.Bucket===env.PROJECT_BUCKET){
+      const {Key,Body}=cmd.input;
+      if(cmd instanceof s3.PutObjectCommand)privateObjects.set(Key,Body);
+      else if(cmd instanceof s3.DeleteObjectCommand)privateObjects.delete(Key);
+      else return {Body:{transformToByteArray:()=>privateObjects.get(Key)}};
+      return {};
+    }
     assert.equal(cmd.input.Bucket,env.WILDLIFE_BUCKET);
     const bytes=objects.get(cmd.input.Key);
     assert.equal(cmd.input.Range,'bytes=0-'+bytes.length);
     return {ContentLength:bytes.length,Body:{transformToByteArray:()=>brokenFile?Buffer.alloc(bytes.length):bytes}};
    }
    destroy(){}
-  },GetObjectCommand:class{constructor(input){this.input=input;}}};
+  },PutObjectCommand:class{constructor(input){this.input=input;}},DeleteObjectCommand:class{constructor(input){this.input=input;}},
+    GetObjectCommand:class{constructor(input){this.input=input;}}};
   const local=name=>name.endsWith('client-s3')?s3:name.endsWith('client-lambda')?{LambdaClient:class{async send(v){queue.push(JSON.parse(v.input.Payload.toString()));}},InvokeCommand:class{constructor(input){this.input=input;}}}:name==='node:crypto'?require(name):name.endsWith('dynamodb')?{...sdk,DynamoDBClient:class{constructor(){return db;}}}:
     {SSMClient:class{async send(){return {Parameter:{Value:Buffer.alloc(32,7).toString('base64')}};}},GetParameterCommand:class{}};
   let now=Date.now();
@@ -234,6 +249,16 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal((await desktopCall('hide')).code,200);
   assert.equal((await webCall('hide')).code,200);
   assert.deepEqual((await view()).profiles,[]);
+  const audio={version:sampleVersion,consent:'community-beta-1'};
+  const sent=await desktopCall('resource',audio);
+  assert.equal(sent.code,200,sent.error);
+  assert.ok(sent.bytes===sample.toString('base64'));
+  assert.equal((await webCall('resource',audio)).code,200);
+  assert.equal((await webCall('resource',{...audio,id:'unsafe'})).code,400);
+  assert.equal((await webCall('resource',{...audio,version:field[0].version})).code,404);
+  brokenFile=true;
+  assert.equal((await desktopCall('resource',audio)).code,503);
+  brokenFile=false;
   const getAnimal=n=>desktopCall('wildlife',animals[n]);
   const remaining=async()=>(await view()).downloads.remaining;
   assert.equal(await remaining(),4); // member download counted once
@@ -444,8 +469,43 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.ok((await call({...review,op:'creation'},second)).bytes);
   const pk=make.key,secondProject=(await call(make,second)).projects[0];
   const another={...make,key:'pd-'+randomUUID()};
+  assert.equal((await call(another,second)).code,409);
+  const switchPlan=plan=>db.send(new sdk.UpdateItemCommand({TableName:env.MEMBERS,Key:{id:{S:second.sub}},UpdateExpression:'SET #p=:p',ExpressionAttributeNames:{'#p':'plan'},ExpressionAttributeValues:{':p':{S:plan}}}));
+  await switchPlan('Creator');
   assert.equal((await call(another,second)).code,200);
+  await switchPlan('Community');
+  assert.equal((await call({op:'workspace'},second)).projects.length,2);
   assert.equal((await call({...another,key:'pd-'+randomUUID()},second)).code,409);
+  const sync=(action,payload={},desktop=false)=>call({op:'projectSync',key:pk,action,...payload},
+    desktop?{...second,aud:'desktop'}:second,desktop);
+  const link={op:'projectSync',action:'linkFolder',key:pk,id:randomUUID()};
+  assert.equal((await call(link,second)).code,403);
+  const discussion={...model(),op:'projectChat',kind:'custom',key:pk};
+  assert.equal((await call(discussion,second)).code,400);
+  assert.equal((await call({...discussion,key:'pd-'+randomUUID()},{aud:'desktop'},true)).code,404);
+  assert.equal((await call({...discussion,instructions:'untrusted'},{...second,aud:'desktop'},true)).code,400);
+  now+=4000;
+  const answer=await call(discussion,{...second,aud:'desktop'},true);
+  assert.ok(answer.workspace&&answer.answer,JSON.stringify(answer));
+  const hash=require('node:crypto').createHash('sha256').update(file).digest('hex');
+  const entry={id:randomUUID(),kind:'model',source:'game',name:'Test',tags:['Tool'],uses:2,review:'keep',note:'',size:file.length};
+  const v1={entry,base:0,nonce:randomUUID()};
+  assert.equal((await sync('commit',{changes:[{...v1,entry:{...entry,path:'local'}}]})).code,400);
+  assert.equal((await sync('commit',{changes:[v1]},true)).entries[0].version,1);
+  const firstPage=await sync('list',{since:'',after:''});
+  assert.equal(firstPage.entries[0].file,undefined);
+  assert.equal((await sync('list',{since:firstPage.revision,after:''})).unchanged,true);
+  const v2sync={entry:{...entry,file:{size:file.length,name:'test.glb',parts:[hash]}},base:1,nonce:randomUUID()};
+  assert.equal((await sync('commit',{changes:[v2sync]})).code,409);
+  assert.equal((await sync('put',{hash,bytes:'AAAA'})).code,400);
+  assert.ok((await sync('put',{hash,bytes:file.toString('base64')},true)).stored);
+  assert.equal((await sync('commit',{changes:[v2sync]})).entries[0].version,2);
+  assert.equal((await sync('commit',{changes:[v2sync]})).entries[0].version,2);
+  assert.equal((await sync('commit',{changes:[v1]})).conflict.version,2);
+  assert.equal((await sync('get',{hash})).bytes,file.toString('base64'));
+  assert.equal((await call({op:'projectSync',action:'get',key:pk,hash})).code,404);
+  assert.deepEqual((await sync('history',{id:entry.id,before:0},true)).entries.map(x=>x.version),[2,1]);
+  assert.equal(privateObjects.size,1);
   const generate=(type,sources,fields)=>({op:'generateArt',key:pk,id:randomUUID(),type,sources,...fields});
   const run=async request=>{
    const queued=await call(request,second);
@@ -597,16 +657,18 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   const credits=(await call(join,second)).usage.render.remaining;
   assert.equal(credits,5);
   assert.equal((await call(del,second)).projects.length,1);
+  assert.equal(privateObjects.size,0);
+  assert.equal((await sync('commit',{changes:[v1]})).code,404);
   assert.equal((await call({op:'gallery',key:pk},second)).code,404);
   assert.equal((await call(make,second)).code,409);
   assert.ok((await call({op:'workspace'},second)).deleted.includes(pk));
   const data=await db.send(new sdk.QueryCommand({TableName:env.CATALOG,KeyConditionExpression:'pk=:p',ExpressionAttributeValues:{':p':{S:'HOSTED#'+second.sub}},ProjectionExpression:'sk'}));
   assert.ok(!data.Items.some(x=>x.sk.S.includes(pk)&&!x.sk.S.startsWith('DELETED#')));
-  for(const [plan,cap] of [['Creator',10],['Workshop',30],['Studio',null],['Community',2]]){
+  for(const [plan,cap] of [['Creator',10],['Workshop',30],['Studio',null],['Community',1]]){
     await db.send(new sdk.UpdateItemCommand({TableName:env.MEMBERS,Key:{id:{S:second.sub}},UpdateExpression:'SET #p=:p',ExpressionAttributeNames:{'#p':'plan'},ExpressionAttributeValues:{':p':{S:plan}}}));
     assert.equal((await call({op:'workspace'},second)).limit,cap);
   }
-  assert.equal((await call({...make,key:'pd-'+randomUUID()},second)).code,200);
+  assert.equal((await call({...make,key:'pd-'+randomUUID()},second)).code,409);
   assert.equal((await call(join,second)).usage.render.remaining,credits);
   assert.ok((await call({op:'kits'},second)).kits.every(k=>k.project!==pk));
   assert.equal((await call({...review,op:'creation'},second)).code,200);
@@ -615,6 +677,11 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal((await call(metrics)).code,403);
   await db.send(new sdk.PutItemCommand({TableName:env.MEMBERS,Item:{id:{S:'!owner'},memberId:{S:sub}}}));
   assert.equal((await call({op:'account'})).usage.owner,true);
+  assert.equal((await call(link)).linked,true);
+  const linked=(await call({op:'workspace'},auth,true)).projects.find(p=>p.key===pk);
+  assert.equal(linked.folder,link.id);
+  assert.equal((await call({...link,id:randomUUID()})).code,409);
+  assert.equal((await call({...make,rev:linked.rev})).projects[0].folder,link.id);
   const report=await call(metrics);
   assert.equal(report.code,200);
   assert.equal(report.committed,await spent());
@@ -624,7 +691,7 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal((await call(metrics,{aud:'desktop'},true)).code,400);
   await db.send(new sdk.PutItemCommand({TableName:env.CATALOG,Item:{...Key,committedMicros:{N:'9700000'}}}));
   assert.equal((await call({...model(),op:'chat',kind:'custom'})).code,429);
-  assert.equal(calls,26);
+  assert.equal(calls,27);
   await db.send(new sdk.UpdateItemCommand({TableName:env.MEMBERS,Key:{id:{S:sub}},UpdateExpression:'SET #s=:v',
     ExpressionAttributeNames:{'#s':'status'},ExpressionAttributeValues:{':v':{S:'suspended'}}}));
   assert.equal((await call(join)).code,403);

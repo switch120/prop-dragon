@@ -1,7 +1,8 @@
 import {brief,catalog,modes,type Recipe} from './foundation';
 import {StudioLibrary} from './studio-library';
 import {Component,inject,computed,input,OnDestroy,output,signal} from '@angular/core';
-import {account,starter} from './pilot';
+import {account,memberRequest,starter} from './pilot';
+import {Desktop} from './desktop';
 import type {ModelInfo} from './model-preview';
 
 type Session={prompt(text:string):Promise<string>;destroy():void};
@@ -67,7 +68,12 @@ export class BrowserCopper implements OnDestroy {
       }catch{if(!this.closed){this.answer.set(reply);this.notice.set('Copy this reply before closing. It could not be saved.');}}
     }else if(!this.closed)this.answer.set(reply);
   }
-  member=account;
+  cloudProject=input('');
+  desktop=inject(Desktop);
+  member=computed(()=>{
+    const usage=this.desktop.usage();
+    return account()||(this.cloudProject()&&this.desktop.member()&&usage?{usage}:null);
+  });
   personal=signal(false);
   deep=signal(false);
   async cloud(){
@@ -75,7 +81,10 @@ export class BrowserCopper implements OnDestroy {
     const id=this.linked(),question=this.question().trim(),verify=id?this.library.check(id):undefined;
     this.busy.set(true);this.answer.set('');this.notice.set('');
     try{
-      const result=await starter({op:'chat',id:crypto.randomUUID(),kind:this.deep()?'deep':'custom',prompt:this.prompt()});
+      const request={id:crypto.randomUUID(),kind:this.deep()?'deep':'custom',prompt:this.prompt()};
+      const result=account()?await starter({op:'chat',...request}):
+        await memberRequest({op:'projectChat',key:this.cloudProject(),provider:'propdragon-v1',...request});
+      if(!account())void this.desktop.syncUsage(true);
       await this.record(id,question,result.answer||'',verify);
     }catch(error){if(!this.closed)this.notice.set(error instanceof Error?error.message:'Check your balance and try again.');}
     finally{this.busy.set(false);}
@@ -86,14 +95,19 @@ export class BrowserCopper implements OnDestroy {
   question=signal('');notice=signal('');answer=signal('');busy=signal(false);manual=signal(false);
   ready=signal(false);
   foundation=input<Recipe>();
+  context=input('');
   summary=computed(()=>{
     const m=this.info();
     const r=this.foundation();
     const context=r?'Godot foundation · '+modes[r.mode][0]+' · '+brief(r)+' · '+catalog(r).map(a=>a.role+' '+a.model+' ('+a.fit+')').join(', ')+' · ':'';
-    return context+this.topic()+' · '+(m?m.triangles+' triangles, '+m.bones+' bones, '+m.clips.length+' clips':this.count()+' models');
+    return (this.context()?this.context()+' · ':'')+context+this.topic()+' · '+(m?m.triangles+' triangles, '+m.bones+' bones, '+m.clips.length+' clips':this.count()+' models');
   });
   prompt=computed(()=>{
-    const question='Help me with a game asset. '+this.summary()+'\n'+this.question().trim();
+    const prompt=this.question().trim(),intro='Help me with a game asset. ';
+    const remaining=5000-new TextEncoder().encode(intro+'\n'+prompt).length;
+    const contextBytes=new TextEncoder().encode(this.summary());
+    const summary=contextBytes.length>remaining?new TextDecoder().decode(contextBytes.subarray(0,Math.max(0,remaining-3))):this.summary();
+    const question=intro+summary+'\n'+prompt;
     let context='';
     for(const t of this.turns().slice(-4).reverse()){
       const next='Previous question: '+t.question.slice(0,300)+'\nCopper: '+t.reply.slice(0,600)+'\n'+context;
@@ -105,7 +119,7 @@ export class BrowserCopper implements OnDestroy {
   private ai=(window as Window & {LanguageModel?:DeviceAI}).LanguageModel;
   private session?:Session;
   private closed=false;
-  constructor(){void this.available().then(value=>this.ready.set(value));}
+  constructor(){if(!account())void this.desktop.syncUsage();void this.available().then(value=>this.ready.set(value));}
   private async available(){
     try{return await this.ai?.availability()==='available';}catch{return false;}
   }

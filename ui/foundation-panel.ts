@@ -9,8 +9,22 @@ import {account,memberRequest} from './pilot';
 @Component({selector:'pd-foundation',imports:[Icon],templateUrl:'./foundation-panel.html',styleUrl:'./foundation-panel.css'})
 export class FoundationPanel {
   bench=input.required<Workbench>();
+  local=signal(false);
   names=input.required<string[]>();
   saved=output<ProjectBrief>();
+  created=output<{project:ProjectBrief;folder:string}>();
+  createGame(){
+    void this.run(async()=>{
+      const project=this.record(),create=this.bench().desktop.api?.foundation;
+      if(!create||!project?.foundation||this.dirty())return;
+      const {value,error}=await create({name:project.name,recipe:project.foundation});
+      if(error)throw Error(error);
+      if(value){
+        this.created.emit({project,folder:value});
+        this.dialog().nativeElement.close();
+      }
+    });
+  }
   dialog=viewChild.required<ElementRef<HTMLDialogElement>>('sheet');
   canvas=viewChild<ElementRef<HTMLCanvasElement>>('canvas');
   open=signal(false);
@@ -47,7 +61,7 @@ export class FoundationPanel {
   libraryView(more=false){
     void this.run(async()=>{
       this.library.set(true);
-      const data=this.bench().connected()?await memberRequest(more?{op:'kits',cursor:this.cursor}:{op:'kits'}):
+      const data=!this.local()?await memberRequest(more?{op:'kits',cursor:this.cursor}:{op:'kits'}):
         {kits:await history(this.owner())};
       this.cursor=data.cursor||'';
       this.kits.set([...(more?this.kits():[]),...data.kits.filter((k:Kit)=>valid(k.recipe))]);
@@ -88,7 +102,8 @@ export class FoundationPanel {
     const compatible=base&&base.mode!=='platform'&&base.mode!=='shooter';
     this.show('Private pilot',undefined,compatible?{...base}:{...initial},model);
   }
-  show(name:string,row?:ProjectBrief,preview?:Recipe,pilot?:PrivateModel){
+  show(name:string,row?:ProjectBrief,preview?:Recipe,pilot?:PrivateModel,local=!this.bench().connected()||!!row?.local){
+    this.local.set(local);
     this.pilot.set(pilot);this.releaseFiles();this.library.set(false);
     this.error.set('');this.note.set('');this.prompt.set('');this.previous.set(null);
     this.record.set(row);this.name.set(name);this.status.set('');
@@ -135,7 +150,7 @@ export class FoundationPanel {
         if(row.directions!==oldDirections)data.directions=row.directions;
         if(row.description!==brief(row.foundation))data.description=row.description;
       }
-      const saved=await this.bench().saveBrief(row?.key??'pd-'+crypto.randomUUID(),row?.rev??'',data);
+      const saved=await this.bench().saveBrief(row?.key??'pd-'+crypto.randomUUID(),row?.rev??'',data,this.local());
       this.record.set(saved);this.saved.emit(saved);
       await this.inventory({project:saved.key,id:saved.rev,name,recipe:foundation,updated:Date.now()});
       this.note.set('Foundation saved. Play here or download and open project.godot in Godot.');

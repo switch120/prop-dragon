@@ -1,6 +1,6 @@
 import {Injectable,signal} from '@angular/core';
 
-export type Destination='Concepts'|'Creations'|'Feedback'|'Project'|'Usage';
+export type Destination='Drive'|'Assets'|'Concepts'|'Creations'|'Feedback'|'Project'|'Usage';
 
 // Keep the underlying Studio mounted so returning preserves editor state.
 // Only contextual actions use showModal and take over focus.

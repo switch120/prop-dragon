@@ -51,6 +51,16 @@ async function run(){
         assert.equal(r.headers().authorization,'Bearer sample');
         const data=r.postDataJSON();
         if(data.op==='community'&&data.action==='browse')return send({workspace:true,items:[],profiles:[],me:'',downloads});
+        if(data.op==='community'&&process.env.PD_FIELD_ROOT&&['resource','wildlife'].includes(data.action)){
+          const row=require('../shared/field.json').find(r=>r.id===data.id||r.parts.some(p=>p.version===data.version));
+          if(row){
+            const game=row.game==='Broadcast Zed'?'broadcast-zed':'koala-game';
+            const bytes=readFileSync(require('node:path').join(process.env.PD_FIELD_ROOT,game,row.file));
+            const offset=row.parts.findIndex(x=>x.version===data.version)*3800000;
+            return send({workspace:true,id:row.id,version:data.version,terms:data.consent,bytes:
+              (offset<0?bytes:bytes.subarray(offset,offset+3800000)).toString('base64')});
+          }
+        }
         if(data.op==='community'&&data.action==='wildlife'){
           assert.deepEqual(data,{op:'community',action:'wildlife',id:bird.id,version:bird.version,consent:'community-beta-1'});
           if(!original)return send({workspace:true,id:bird.id,version:bird.version,terms:data.consent,bytes:'AAAA'});
@@ -330,6 +340,51 @@ async function run(){
     await exchange.getByText(/Foundation collection · 60 models/).waitFor();
     assert.equal(await exchange.locator('article').count(),60);
     assert.equal(await button('Share a model').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 175, 120)');
+    if(process.env.PD_REVIEW_FIXTURE){
+      await button('Feedback queue').click();
+      const queue=page.locator('pd-optimization-queue');
+      await queue.locator('input[type=file]').setInputFiles(process.env.PD_REVIEW_FIXTURE);
+      await queue.getByRole('button',{name:'Compare A/B'}).first().click();
+      await queue.getByRole('button',{name:'Prefer B'}).click({timeout:30000});
+      await queue.getByText(/Saved on this device/).waitFor();
+      await queue.getByRole('button',{name:'Keep flagged'}).click();
+      await page.keyboard.press('Escape');
+      await queue.getByRole('button',{name:'Compare A/B'}).first().waitFor();
+      await button('Community').click();
+    }
+    await button('Game assets').click();
+    const field=page.locator('pd-field-library');
+    await field.locator('article').first().waitFor();
+    assert.equal(await field.locator('article').count(),103);
+    if(process.env.PD_FIELD_ROOT){
+      const grab=async control=>{
+        const file=page.waitForEvent('download');
+        await control.click();
+        return require('three/examples/jsm/libs/fflate.module.js').unzipSync(readFileSync(await (await file).path()));
+      };
+      await button('Sounds · 85').click();
+      await button('Play Ambience fan').click();
+      await button('Stop Ambience fan').waitFor();
+      await page.waitForFunction(()=>document.querySelector('pd-field-library .wave .played'));
+      await button('Stop Ambience fan').click();
+      await button('Textures · 10').click();
+      await button('Inspect Slab relief').click();
+      const archive=await grab(button('Download original + credits'));
+      assert.equal(archive['slab_relief.png'].length,4986556);
+      assert.equal(JSON.parse(Buffer.from(archive['PROVENANCE.json'])).assets[0].original,'slab_relief.png');
+      await field.getByRole('button',{name:'Game assets',exact:true}).click();
+      await button('Models · 8').click();
+      await button('Inspect Short-beaked echidna').click();
+      await button('Get a copy').click();
+      await field.getByLabel('Animation clip').selectOption({label:'walk'});
+      const rig=await grab(button('Get Godot project'));
+      assert.ok(rig['assets/echidna.glb']&&rig['CREDITS.txt']&&rig['project.godot']);
+      await field.getByRole('button',{name:'Game assets',exact:true}).click();
+      await button('Godot scenes · 18').click();
+      const project=await grab(field.getByRole('button',{name:'Get Godot project'}).first());
+      assert.ok(project['radio.tscn']&&project['stage.gd']&&project['radio.gd']&&project['assets/mix-cable.wav']);
+      if(process.env.WILDLIFE_SHOT)await page.screenshot({path:process.env.WILDLIFE_SHOT+'-scenes.png'});
+    }
     await button('Wildlife').click();
     const nature=page.locator('pd-wildlife');
     await nature.getByText(/40 models · Aethercode/i).waitFor();

@@ -1,0 +1,343 @@
+import {computed,signal} from '@angular/core';
+import {memberRequest} from './pilot';
+import {category,uploadFile,validateFile} from './asset-transfer';
+import {checkEdit} from './continuity';
+import {fingerprint} from './reuse';
+import type {Asset} from './findings';
+
+type Content={name:string;size:number;parts:string[]};
+export type Entry={
+  id:string;name:string;kind:'model'|'sound'|'animation'|'rig'|'image'|'source';
+  tags:string[];collections?:string[];note:string;review:''|'review'|'keep'|'replace';source:'studio'|'game'|'foundation'|'import';
+  uses:number;size:number;facts?:Asset['facts'];preview?:string;file?:Content;model?:string;stamp?:string;
+};
+export type Saved=Entry&{version:number;updated:number;nonce:string};
+type Change={base:number;nonce:string;entry:Entry};
+export type Cached={deviceFile?:File;paused?:boolean;entry:Entry;version:number;pending?:Change;send?:boolean;conflict?:Saved;binding?:string;studio?:string;file?:File;token:string};
+type Totals={stored:number;capacity:number;upload:number;download:number;transfer:number};
+const block=2097152;
+function base64(data:Uint8Array){
+  let raw='';
+  for(let i=0;i<data.length;i+=8192)raw+=String.fromCharCode(...data.subarray(i,i+8192));
+  return btoa(raw);
+}
+export async function content(file:File):Promise<Content>{
+  const parts=[];
+  for(let i=0;i<file.size;i+=block){
+    parts.push(await fingerprint(new Uint8Array(await file.slice(i,i+block).arrayBuffer())));
+  }
+  return {name:file.name,size:file.size,parts};
+}
+export const identifier=(value:string)=>fingerprint(new TextEncoder().encode(value));
+export const clean=(name:string,max=160)=>name.replace(/[\p{Cc}\p{Cs}]/gu,' ').trim().slice(0,max);
+export async function prepare(file:File){
+  file=await uploadFileOrSource(file);
+  if(!file.size||file.size>32*block||file.name.length>160||/[\\/\p{Cc}\p{Cs}]/u.test(file.name))
+    throw Error('Choose an asset up to 64 MiB with a short filename.');
+  // A file picker may give us a mutable disk-backed file. Freeze the
+  // selected bytes before persisting, validating or retrying an upload.
+  file=new File([await file.arrayBuffer()],file.name,{type:file.type,lastModified:file.lastModified});
+  if(/\.blend$/i.test(file.name))await checkEdit(file);
+  else await validateFile(file);
+  return file;
+}
+const uploadFileOrSource=(file:File)=>/\.blend$/i.test(file.name)?file:uploadFile(file);
+export function fromFile(file:File,id=crypto.randomUUID() as string):Entry{
+  const kind=category(file.name);
+  return {id,name:file.name,kind:/\.blend$/i.test(file.name)?'source':/\.(png|jpe?g|webp)$/i.test(file.name)?'image':
+    kind==='plan'?'rig':kind,tags:[],note:'',review:'',source:'import',uses:0,size:file.size};
+}
+function unpack(saved:Saved){
+  const {version,nonce,updated,...entry}=saved;
+  return entry;
+}
+const equalFile=(a?:Content,b?:Content)=>!!a&&!!b&&a.size===b.size&&a.name===b.name&&a.parts.join()===b.parts.join();
+function result<T>(req:IDBRequest<T>){
+  return new Promise<T>((ok,no)=>{req.onsuccess=()=>ok(req.result);req.onerror=()=>no(req.error);});
+}
+let database:Promise<IDBDatabase>|undefined;
+function db(){
+  if(!database){
+    const request=indexedDB.open('pd-project-files-v1',1);
+    request.onupgradeneeded=()=>request.result.createObjectStore('assets');
+    database=result(request).catch(error=>{database=undefined;throw error;});
+  }
+  return database;
+}
+
+// Owned by one verified account and one stable project. Bindings stay in
+// IndexedDB. Only the allowlisted Entry crosses the workspace boundary.
+export class ProjectFiles{
+  rows=signal(new Map<string,Cached>());
+  ready=signal(false);
+  problem=signal('');
+  progress=signal('');
+  totals=signal<Totals|null>(null);
+  pending=computed(()=>[...this.rows().values()].filter(x=>x.pending));
+  conflicts=computed(()=>this.pending().filter(x=>x.conflict));
+  status=computed(()=>this.progress()||(this.conflicts().length?'Resolve changes':this.problem()?'Sync paused':
+    !this.cloud?'Local':this.pending().length?this.pending().length+' pending':this.revision?'Synced':'Connecting'));
+  private revision='';
+  private scope:string[];
+  private stopped=false;
+  private work:Promise<unknown>=Promise.resolve();
+  private clock?:number;
+  private delay=0;
+  private refreshing=false;
+  private next=0;
+  constructor(readonly owner:string,readonly key:string,readonly cloud:boolean,
+    private request=memberRequest){
+    this.scope=[owner,key];
+  }
+  private enqueue<T>(job:()=>Promise<T>){
+    const run=this.work.then(job);
+    this.work=run.catch(()=>{});
+    return run;
+  }
+  private stored=async()=>{
+    const range=IDBKeyRange.bound(this.scope,[...this.scope,[]]);
+    const list:Cached[]=await result((await db()).transaction('assets').objectStore('assets').getAll(range));
+    this.rows.set(new Map(list.map(r=>[r.entry.id,r])));
+  };
+  private write=async(changes:Cached[])=>{
+    if(!changes.length)return;
+    const tx=(await db()).transaction('assets','readwrite'),store=tx.objectStore('assets');
+    await new Promise<void>((ok,no)=>{
+      tx.oncomplete=()=>ok();
+      tx.onabort=()=>no(Error('This project changed in another window or storage is full. Refresh before retrying.'));
+      for(const row of changes){
+        const key=[...this.scope,row.entry.id],check=store.get(key);
+        check.onsuccess=()=>{
+          if(check.result?.token!==this.rows().get(row.entry.id)?.token){tx.abort();return;}
+          store.put(row,key);
+        };
+      }
+    });
+    this.rows.update(current=>{
+      const map=new Map(current);
+      for(const row of changes)map.set(row.entry.id,row);
+      return map;
+    });
+  };
+  private call=async(action:string,payload:object)=>{
+    // Stay below the hosted API's two requests/sec sustained rate.
+    const pause=this.next-Date.now();
+    if(pause>0)await new Promise(resolve=>setTimeout(resolve,pause));
+    if(this.stopped)throw Error('Project closed. Pending work will resume when reopened.');
+    this.next=Date.now()+550;
+    return this.request({op:'projectSync',action,key:this.key,...payload});
+  };
+  // Cloud downloads can be evicted without losing local drafts or originals.
+  clearDownloads(){
+    return this.enqueue(async()=>{
+      const cached=[...this.rows().values()].filter(r=>this.cloud&&r.version&&!r.pending&&r.file);
+      await this.write(cached.map(r=>({...r,file:undefined})));
+      return cached.length;
+    });
+  }
+  pause(row:Cached){
+    return this.enqueue(async()=>{
+      const current=this.rows().get(row.entry.id);
+      if(!current?.pending||row.token!==current.token)throw Error('Refresh to check the latest changes.');
+      await this.write([{...current,paused:!current.paused,token:crypto.randomUUID()}]);this.schedule();
+    });
+  }
+  static async remove(owner:string,keys:string[]){
+    if(!keys.length)return;
+    const tx=(await db()).transaction('assets','readwrite'),store=tx.objectStore('assets');
+    return new Promise<void>((ok,no)=>{
+      tx.oncomplete=()=>ok();tx.onabort=()=>no(tx.error);
+      for(const key of keys){
+        const cursor=store.openCursor(IDBKeyRange.bound([owner,key],[owner,key,[]]));
+        cursor.onsuccess=()=>{
+          const c=cursor.result;
+          if(!c)return;
+          const row=c.value as Cached;
+          // A deletion from a different device cannot discard unsent work.
+          if(row.version&&!row.pending&&!row.deviceFile)c.delete();
+          c.continue();
+        };
+      }
+    });
+  }
+  // A fast project switch or restart can interrupt a queued upload. Only
+  // resume for the verified owner's still-available Cloud project IDs.
+  async resumePending(allowed:()=>boolean){
+    try{
+      await this.stored();
+      if(allowed()&&this.pending().some(r=>!r.paused&&!r.conflict)){
+        this.ready.set(true);
+        await this.flush();
+      }
+    }finally{this.close();}
+  }
+  async open(){
+    await this.enqueue(this.stored);
+    if(this.stopped)return;
+    this.ready.set(true);
+    if(this.cloud){
+      this.clock=window.setInterval(()=>{if(!document.hidden)this.refresh();},45000);
+      window.addEventListener('online',this.refresh);
+      document.addEventListener('visibilitychange',this.visible);
+      this.refresh();
+    }
+  }
+  private visible=()=>{if(!document.hidden)this.refresh();};
+  close(){
+    this.stopped=true;clearTimeout(this.delay);clearInterval(this.clock);
+    window.removeEventListener('online',this.refresh);document.removeEventListener('visibilitychange',this.visible);
+  }
+  private schedule(){
+    if(!this.cloud||this.stopped)return;
+    clearTimeout(this.delay);this.delay=window.setTimeout(this.refresh,550);
+  }
+  save(entry:Entry,file?:File,binding?:string,expected?:string,studio?:string){
+    return this.enqueue(async()=>{
+      const old=this.rows().get(entry.id);
+      if(expected&&old?.token!==expected)throw Error('The asset changed. Reopen it before editing.');
+      if(old?.conflict)throw Error('Resolve the existing conflict first.');
+      if(file){
+        file=await prepare(file);
+        entry={...entry,file:await content(file),size:file.size};
+      }
+      const nonce=crypto.randomUUID(),version=old?.version||0;
+      // Changing tags after promotion cannot opt a pre-existing Local file
+      // into upload. Keep its bytes separate until an explicit file save.
+      const privateCopy=this.cloud&&!file&&!version&&!old?.pending&&old?.file;
+      if(privateCopy)entry={...entry,file:undefined};
+      const row:Cached={entry,version,binding:binding??old?.binding,token:nonce,
+        deviceFile:file?undefined:privateCopy||old?.deviceFile,
+        studio:studio??(equalFile(entry.file,old?.entry.file)?old?.studio:undefined),
+        send:!!file||!!(entry.file&&old?.send),file:file??(equalFile(entry.file,old?.entry.file)?old?.file:undefined),
+        pending:this.cloud?{base:version,nonce,entry}:undefined};
+      await this.write([row]);this.schedule();
+      return row;
+    });
+  }
+  async import(file:File){
+    file=await uploadFileOrSource(file);
+    return this.save(fromFile(file),file);
+  }
+  async file(row:Cached){
+    if(row.file)return row.file;
+    return this.enqueue(async()=>{
+      const file=row.entry.file;
+      if(!file)throw Error('Use the device with the original file to keep a cloud copy.');
+      const buffers:BlobPart[]=[];
+      try{
+        for(const [i,hash] of file.parts.entries()){
+          this.progress.set('Downloading '+(i+1)+'/'+file.parts.length);
+          const data=await this.call('get',{hash});
+          const bytes=Uint8Array.from(atob(data.bytes),c=>c.charCodeAt(0));
+          if(await fingerprint(bytes)!==hash)throw Error('File integrity check failed.');
+          buffers.push(bytes);
+        }
+        const copy=await prepare(new File(buffers,file.name));
+        if(copy.size!==file.size)throw Error('Incomplete file.');
+        if(row.token&&this.rows().get(row.entry.id)?.token===row.token)
+          await this.write([{...row,file:copy}]);
+        return copy;
+      }finally{this.progress.set('');}
+    });
+  }
+  history(id:string,before=0):Promise<{entries:Saved[];after:number|null}>{
+    return this.enqueue(()=>this.call('history',{id,before}));
+  }
+  restore(row:Cached,saved:Saved){
+    if(saved.id!==row.entry.id)throw Error('Choose a version of this asset.');
+    return this.save(unpack(saved),undefined,row.binding,row.token);
+  }
+  resolve(row:Cached,keep:boolean){
+    return this.enqueue(async()=>{
+      if(!row.conflict||row.token!==this.rows().get(row.entry.id)?.token)throw Error('Reopen the latest conflict.');
+      const version=row.conflict.version,nonce=crypto.randomUUID();
+      // Both choices retain the remote revision in history. Keep an independent
+      // local draft too when the member chooses the other device's changes.
+      const next:Cached=keep?{...row,version,token:nonce,conflict:undefined,pending:{nonce,base:version,entry:row.entry}}:
+        this.received(row.conflict,row);
+      const copies:Cached[]=[next];
+      if(!keep){
+        const id=crypto.randomUUID();
+        copies.push({entry:{...row.entry,id,name:clean('Recovered · '+row.entry.name)},version:0,
+          file:row.file,token:crypto.randomUUID()});
+      }
+      await this.write(copies);this.schedule();
+    });
+  }
+  private received(saved:Saved,old?:Cached):Cached{
+    return {entry:unpack(saved),version:saved.version,token:crypto.randomUUID(),binding:old?.binding,deviceFile:old?.deviceFile,
+      studio:equalFile(saved.file,old?.entry.file)?old?.studio:undefined,
+      file:equalFile(saved.file,old?.entry.file)?old?.file:undefined};
+  }
+  private async push(){
+    while(!this.stopped){
+      const batch:Cached[]=[];
+      let size=256;
+      for(const row of this.pending()){
+        if(row.conflict||row.paused)continue;
+        size+=new TextEncoder().encode(JSON.stringify(row.pending)).length+1;
+        if(size>97500||batch.length===8)break;
+        batch.push(row);
+      }
+      if(!batch.length)return;
+      for(const row of batch){
+        const file=row.file,parts=row.entry.file?.parts;
+        if(!file||!parts||!row.pending||!row.send)continue;
+        for(const [i,hash] of parts.entries()){
+          this.progress.set('Saving '+row.entry.name+' · '+(i+1)+'/'+parts.length);
+          const bytes=new Uint8Array(await file.slice(i*block,(i+1)*block).arrayBuffer());
+          if(await fingerprint(bytes)!==hash)throw Error('Local file changed. Choose it again.');
+          await this.call('put',{hash,bytes:base64(bytes)});
+        }
+      }
+      this.progress.set('Syncing '+this.pending().length+' changes');
+      const reply=await this.call('commit',{changes:batch.map(r=>r.pending)});
+      if(reply.conflict){
+        const old=this.rows().get(reply.id)!;
+        await this.write([{...old,token:crypto.randomUUID(),conflict:reply.conflict}]);
+      }else{
+        if(!reply.entries?.length)throw Error('Could not confirm sync.');
+        await this.write(reply.entries.map((saved:Saved)=>this.received(saved,this.rows().get(saved.id))));
+      }
+    }
+  }
+  async flush(){
+    await this.work;
+    this.refresh();
+    await this.work;
+    if(this.problem()||this.pending().some(r=>!r.paused))throw Error(this.problem()||'Sync pending. Open this project to resume.');
+  }
+  refresh=()=>{
+    if(!this.ready()||this.refreshing||this.stopped)return;
+    this.refreshing=true;
+    void this.enqueue(async()=>{
+      this.problem.set('');
+      await this.stored();
+      if(!this.cloud)return;
+      if(!navigator.onLine)throw Error('Offline. Work saved here will sync when you reconnect.');
+      try{await this.push();}
+      catch(error){
+        if(this.stopped)throw error;
+        this.problem.set((error as Error).message||'Upload paused. Retry when connected.');
+      }
+      let after='',first='';
+      do{
+        this.progress.set('Checking for changes');
+        const page=await this.call('list',{after,since:this.revision});
+        this.totals.set(page.totals);
+        if(page.unchanged)return;
+        if(!first)first=page.revision;
+        const changes:Cached[]=[];
+        for(const saved of page.entries as Saved[]){
+          const old=this.rows().get(saved.id);
+          if(!old||old.version<saved.version&&(!old.pending||old.pending.nonce===saved.nonce))changes.push(this.received(saved,old));
+          else if(old.pending&&old.version<saved.version&&old.conflict?.version!==saved.version)changes.push({...old,conflict:saved,token:crypto.randomUUID()});
+        }
+        await this.write(changes);
+        after=page.after;
+      }while(after);
+      this.revision=first;
+    }).catch(error=>this.problem.set(error.message||'Could not sync. Retry when connected.'))
+      .finally(()=>{this.refreshing=false;this.progress.set('');});
+  };
+}

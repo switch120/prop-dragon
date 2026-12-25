@@ -42,7 +42,7 @@ def aws(*args):
     return json.loads(subprocess.check_output(["aws", "--region", "us-east-1", "--output", "json", *args]))
 
 
-def provision(source, assets):
+def provision(source, assets, reader=verify):
     require(aws("sts", "get-caller-identity")["Account"] == os.environ["EXPECTED_ACCOUNT"], "Wrong account")
     bucket = aws("cloudformation", "describe-stack-resource", "--stack-name", "prop-dragon-community",
                  "--logical-resource-id", "Objects")["StackResourceDetail"]["PhysicalResourceId"]
@@ -54,14 +54,15 @@ def provision(source, assets):
                                           "--prefix", PREFIX).get("Contents", [])}
 
     def upload(item):
-        key = PREFIX + item["version"] + ".glb"
+        key = PREFIX + item["version"] + (".bin" if item.get("part") else ".glb")
         checksum = base64.b64encode(bytes.fromhex(item["version"])).decode()
         if key not in existing:
             with tempfile.NamedTemporaryFile() as temp:
-                temp.write(verify(source, item))
+                temp.write(reader(source, item))
                 temp.flush()
                 aws("s3api", "put-object", "--bucket", bucket, "--key", key, "--if-none-match", "*",
-                    "--body", temp.name, "--checksum-sha256", checksum, "--content-type", "model/gltf-binary",
+                    "--body", temp.name, "--checksum-sha256", checksum, "--content-type",
+                    "application/octet-stream" if item.get("part") else "model/gltf-binary",
                     "--cache-control", "private,no-store")
         remote = aws("s3api", "head-object", "--bucket", bucket, "--key", key, "--checksum-mode", "ENABLED")
         require(remote["ChecksumSHA256"] == checksum and remote["ContentLength"] == item["bytes"], key)

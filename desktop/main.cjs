@@ -8,7 +8,7 @@ const {createRequire} = require('node:module');
 const {memberWorkspace, service} = require('./native.cjs');
 const {preference,savePreference}=require('./provider.cjs');
 const localOnly=require('./package.json').localOnly===true;
-const localActions=new Set(['resume','start','status','render','add','compare','export','recover','stop','provider']);
+const localActions=new Set(['resume','start','status','render','add','foundation','compare','export','recover','stop','provider']);
 
 const root = app.isPackaged ? path.join(process.resourcesPath,'studio') : path.dirname(__dirname);
 const homePage = pathToFileURL(path.join(__dirname,'index.html')).href;
@@ -268,6 +268,29 @@ async function addProject() {
   const dir = pick.filePaths[0];
   if (!await confirm('Register '+path.basename(dir)+' read-only?',
     'Desktop will keep the catalog synced. Enable Copper organization in Project settings to add AI tags.','Add folder')) return;
+  return registerGame(dir);
+}
+
+async function createGame(request){
+  const pick=await dialog.showOpenDialog(win,{title:'Create local game',properties:['openDirectory','createDirectory'],
+    message:'Choose a parent folder outside your games. Studio creates a new subfolder and indexes it read-only.'});
+  if(pick.canceled||!authenticated())return;
+  await idle();
+  const bundle=app.isPackaged?path.join(__dirname,'foundation-game.cjs'):path.join(root,'.local','foundation-game.cjs');
+  if(!app.isPackaged)require('./foundation-build.cjs')(bundle);
+  let dir;
+  try{dir=await require(bundle).createGame(pick.filePaths[0],request);}
+  catch(e){
+    if(e.code==='EEXIST')throw new Friendly('That folder already exists. Choose another parent folder. Existing files were left alone.');
+    throw new Friendly('Choose a writable location outside an existing game. No existing files were replaced.');
+  }
+  shell.showItemInFolder(path.join(dir,'project.godot'));
+  try{return await registerGame(dir);}
+  catch{throw new Friendly('Game saved. Use Add Godot root to reconnect the new folder.');}
+}
+
+async function registerGame(dir){
+  if(!authenticated())throw new Friendly('Please sign in again.');
   await idle();
   let id;
   try { id=await native.add(dir); }
@@ -312,6 +335,7 @@ const failures = {
   recover:'Cannot reconnect. Check free disk space and port 19150.',
   stop:'Could not stop the Desktop service. Try again.',
   signOut:'Could not sign out. Try again.',
+  foundation:'Could not create the local game.',
   add:'Could not refresh the project list. Check the selected folder.',
   render:'Blender could not render the file. Choose a self-contained GLB under 64 MiB and a writable destination outside any game.',
   compare:'The benchmark did not finish. Check your native tools, then retry.',
@@ -361,6 +385,7 @@ async function action(name, arg) {
         await lockStudio('You’re signed out.');
         return true;
       }
+      case 'foundation': return await createGame(arg);
       case 'add': return await addProject();
       case 'render': return await render();
       case 'compare': {

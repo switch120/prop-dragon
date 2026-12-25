@@ -7,7 +7,7 @@ type Request=Record<string,unknown>;
 export type RemoteFile={id:string;name:string;size:number;sha:string;done:boolean;created:number};
 type Project={id:string;name:string;files:RemoteFile[]};
 type Catalog={version?:string;projects:Project[];limits:{storage:number;download:number};usage:{stored:number;download:number}};
-type GoogleFile={id:string;name:string;size:string;mimeType:string;modifiedTime:string};
+export type GoogleFile={folder?:string;id:string;name:string;size:string;mimeType:string;modifiedTime:string};
 const size=3*1024*1024;
 const config=workshop?.pilot;
 function base64(value:Uint8Array){
@@ -95,7 +95,8 @@ export async function enter(){
       updatesOnly=saved.updates===true;
       if(!member.folders)return true;
     }
-    initial=await web({op:'list'});
+    // A legacy storage outage must not lock a member out of Studio.
+    try{initial=await web({op:'list'});}catch(e){if(!account())throw e;}
     return true;
   }catch{
     bearer='';refresh='';account.set(undefined);button.disabled=false;
@@ -105,13 +106,15 @@ export async function enter(){
 }
 export class Pilot {
   hosted=!!config;
-  readonly active:boolean;
+  get active(){return (this.hosted&&(!config?.starter||!!account()?.folders))||
+    !!this.desktop.api?.cloud&&this.desktop.member()?.role==='global-admin';}
+  readonly driveEnabled:boolean;
   catalog=signal<Catalog|undefined>(initial);
   private token='';
   private until=0;
   private expiry?:number;
   driveReady=signal(false);
-  constructor(private desktop:Desktop){this.active=(this.hosted&&(!config?.starter||!!account()?.folders))||!!desktop.api?.cloud;}
+  constructor(private desktop:Desktop){this.driveEnabled=this.hosted||!!desktop.api?.cloud;}
   signOut(){
     if(!config)return;
     bearer='';refresh='';this.token='';initial=undefined;
@@ -198,17 +201,37 @@ export class Pilot {
     if(length>64*1024*1024)throw Error('File too large.');
     return {bytes:new Uint8Array(await response.arrayBuffer())};
   }
-  async driveList(id:string){
+  async driveList(id:string,continueReading=()=>true){
     if(!/^[\w-]{1,160}$/.test(id))throw Error('Invalid Google folder.');
     const files:GoogleFile[]=[];
     let pageToken='';
+    const seen=new Set<string>();
     do{
-      const result=await this.google('',{q:"'"+id+"' in parents and trashed=false and (mimeType='application/vnd.google-apps.folder' or mimeType='model/gltf-binary' or mimeType='application/octet-stream' or mimeType='application/json' or mimeType contains 'audio/' or mimeType contains 'video/' or mimeType contains 'image/' or name contains '.glb')",
-        fields:'nextPageToken,files(id,name,size,mimeType,modifiedTime)',pageSize:'200',orderBy:'folder,name_natural',
+      if(!continueReading())throw Error('Stopped reading Drive.');
+      if(seen.has(pageToken))throw Error('Drive returned a repeated page. Refresh and retry.');
+      seen.add(pageToken);
+      const result=await this.google('',{q:"'"+id+"' in parents and trashed=false",
+        fields:'nextPageToken,incompleteSearch,files(id,name,size,mimeType,modifiedTime)',pageSize:'200',orderBy:'folder,name_natural',
         supportsAllDrives:'true',includeItemsFromAllDrives:'true',...pageToken?{pageToken}:{}});
-      files.push(...result.files);pageToken=result.nextPageToken;
-    }while(pageToken&&files.length<500);
-    return files.filter(f=>f.mimeType==='application/vnd.google-apps.folder'||supported(f.name));
+      if(result.incompleteSearch)throw Error('Drive returned an incomplete listing. Select a smaller folder.');
+      files.push(...result.files.filter((f:GoogleFile)=>f.mimeType==='application/vnd.google-apps.folder'||supported(f.name)||/\.blend$/i.test(f.name)));
+      pageToken=result.nextPageToken;
+    }while(pageToken);
+    return files;
+  }
+  async driveTree(root:string,active:()=>boolean,progress:(count:number,folders:number)=>void){
+    const todo=[{id:root,path:''}],seen=new Set<string>(),files=new Map<string,GoogleFile>();
+    for(let i=0;i<todo.length&&active();i++){
+      const {id,path}=todo[i];
+      if(seen.has(id))continue;
+      seen.add(id);
+      for(const file of await this.driveList(id,active)){
+        if(file.mimeType==='application/vnd.google-apps.folder')todo.push({id:file.id,path:path+file.name+'/'});
+        else files.set(file.id,{...file,folder:path});
+      }
+      progress(files.size,seen.size);
+    }
+    return [...files.values()];
   }
   async driveRead(file:GoogleFile){
     if(!/^[\w-]+$/.test(file.id)||!(Number(file.size)>0&&Number(file.size)<=64*1024*1024))throw Error('Choose an asset up to 64 MiB.');
