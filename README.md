@@ -1,6 +1,37 @@
-# Prop Dragon
+# Prop Dragon Game Studio
 
-A local desktop studio for Godot projects. The game folders stay read-only while you work on copies. Switch projects, search by name or source path, orbit a GLB, play its embedded animation clips and audition sounds. Inspect where a file or procedural builder is referenced before changing it in the original tools.
+[![Desktop checks](https://github.com/switch120/prop-dragon/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/switch120/prop-dragon/actions/workflows/verify.yml)
+[Website](https://propdragon.aethercode.com/) · [Open Web Studio](https://propdragon.aethercode.com/studio) · [Feature guide](https://propdragon.aethercode.com/#guide) · [Contribute](CONTRIBUTING.md)
+
+![Copper overlooking the valley at sunset](docs/images/copper.webp)
+
+**Free tools for aspiring game developers working in Godot.** Find an asset, try a change on a copy, and see how it behaves before bringing it into your game.
+
+> I started building these tools while making Gumleaf Grove for my daughter. Writing code was familiar territory. Getting a koala to move, choosing a footstep and tracking all the credits took me into three different fields. I wanted the next person to spend more of their evening making the game.
+>
+> — Scott · [How Prop Dragon started](https://propdragon.aethercode.com/#github)
+
+## Make your first prop
+
+1. Open [Web Studio](https://propdragon.aethercode.com/studio) and sign in with Google for a free Community account.
+2. Choose **Lantern** in Copper Cloud. Try “A tall copper lantern with dark teal trim and warm amber light”.
+3. Select **Create model**, orbit the result and choose **Save local copy**. Drag the GLB into a Godot project.
+
+The web pilot makes simple static props. A completed model uses 4 Agent and 5 Render credits. Community includes 60 Agent and 50 Render each month, subject to shared pilot limits. You can also [browse the tools](https://propdragon.aethercode.com/#features) without signing in.
+
+## Explore the Desktop source
+
+This repository is a public source preview of the connected Desktop app. The hosted service and its deployment are separate. Building this version requires your own identity configuration. Optional providers can charge for use. See [data boundaries and licensing](#data-boundaries-and-rollout).
+
+| I want to… | Start here |
+| --- | --- |
+| Find where a file is used in a game | [Asset library](docs/library.md) |
+| Turn a video reference into bone motion | [Perform](docs/perform.md) |
+| Record a footstep and trim a take | [Sound Studio](docs/sound-studio.md) |
+| Compare model edits before exporting | [Copper](docs/copper.md) |
+| Check whether an optimization helped | [Godot benchmarks](docs/desktop-godot.md) |
+
+**Help shape the tools.** [Report a bug](https://github.com/switch120/prop-dragon/issues/new?template=bug.yml), [suggest a workflow](https://github.com/switch120/prop-dragon/issues/new?template=workflow.yml) or [review changes](https://github.com/switch120/prop-dragon/pulls). We welcome feedback from first-time game developers.
 
 ## Start Prop Dragon Desktop
 

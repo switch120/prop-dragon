@@ -1,0 +1,21 @@
+name: Suggest a workflow
+description: Show us a step in making your game that could be easier.
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you making?
+      placeholder: I want my character to open a heavy chest.
+    validations:
+      required: true
+  - type: textarea
+    id: friction
+    attributes:
+      label: Where did you get stuck?
+      description: Describe the steps and tools you use today. Keep private files and credentials out of your example.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would a good result look like?

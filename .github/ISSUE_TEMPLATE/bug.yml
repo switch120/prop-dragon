@@ -1,0 +1,25 @@
+name: Report a bug
+description: Help us reproduce a problem with Prop Dragon.
+body:
+  - type: markdown
+    attributes:
+      value: For security issues, email support@aethercode.com. Remove account details, keys, private files and sign-in URLs.
+  - type: input
+    id: environment
+    attributes:
+      label: App or browser version and operating system
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce this?
+      description: Use a Workshop example if possible.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you expect, and what happened instead?
+    validations:
+      required: true
