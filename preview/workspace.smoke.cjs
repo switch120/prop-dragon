@@ -10,7 +10,7 @@ async function run(){
   const model=fitted('lantern','{"body":"CA773A","trim":"005354","accent":"FCE598","height":1.1}');
   const bytes=glb(model);
   const chunks=new Map();
-  let hold;
+  let hold,holdHistory;
   const versions=[{version:1,surface:'Copper',parts:model.parts,note:'Original model'}];
   const browser=await chromium.launch({executablePath:process.env.PW_CHROMIUM||undefined,args:['--enable-unsafe-swiftshader']});
   const page=await browser.newPage({viewport:{width:1400,height:920}});
@@ -51,7 +51,13 @@ async function run(){
           return send({workspace:true,hashes});
         }
         if(data.op==='getPieces')return send({workspace:true,pieces:data.pieces.map(h=>chunks.get(h))});
-        if(data.op==='history'&&data.after)return send({workspace:true,rows:data.after<versions.length?[versions.at(-1)]:[]});
+        if(data.op==='history'&&data.after){
+          const rows=data.after<versions.length?[versions.at(-1)]:[];
+          if(holdHistory&&r.frame().page()===page){
+            const wait=holdHistory;holdHistory=undefined;await wait();
+          }
+          return send({workspace:true,rows});
+        }
         if(data.op==='history')return send({workspace:true,rows:[...versions].reverse()});
         if(['creation','revise','rollback'].includes(data.op)){
           if(data.op!=='creation'){
@@ -206,13 +212,24 @@ async function run(){
     assert.equal(versions.length,8);
     assert.equal(versions[7].parts[0][1],'61c9b8');
     if(process.env.SHOTS)await other.screenshot({path:process.env.SHOTS+'/conflict.png'});
+    // Hold the v8 snapshot until a second forced check arrives. Focus and
+    // creation notifications both request a forced history probe.
+    let releaseHistory;
+    const blocked=new Promise(resolve=>releaseHistory=resolve);
+    const started=new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(Error('Missing initial history check')),8500);
+      holdHistory=()=>{clearTimeout(timer);resolve();return blocked;};
+    });
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await started;
     await second('Keep my edits').click();
     await other.getByText('Synced · v9',{exact:true}).waitFor();
     assert.equal(versions[8].parts[0][1],'79acf8');
     // Resume without manually opening history. A width edit and finish can merge.
     await page.bringToFront();
     await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
-    await page.getByText('Synced · v9',{exact:true}).waitFor({timeout:17000});
+    releaseHistory();
+    await page.getByText('Synced · v9',{exact:true}).waitFor({timeout:4500});
     await other.context().setOffline(true);
     await second('Position & size').click();
     const otherWidth=other.locator('pd-revisions').getByLabel('Width',{exact:true});

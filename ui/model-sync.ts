@@ -39,6 +39,7 @@ export class ModelSync {
   });
   private timer?:ReturnType<typeof setTimeout>;
   private watching=false;
+  private probeAgain=false;
   private stopped=false;
   private failures=0;
   private lastProbe=0;
@@ -76,8 +77,21 @@ export class ModelSync {
     if(!this.valid()||this.busy()||this.conflict()||!this.dirty()||this.library.loading().has(this.id))return;
     this.timer=setTimeout(()=>void this.run(),ms);
   }
+  invalidate(){this.lastProbe=0;}
+  private drainProbe(){
+    if(this.probeAgain&&!this.watching&&!this.busy()){
+      this.probeAgain=false;
+      // Preserve the autosave retry delay if a write just failed.
+      if(this.valid()&&!this.dirty())void this.probe(true);
+    }
+  }
   async probe(force=false){
-    if(!this.valid()||this.busy()||this.watching||this.deferred||this.conflict()||this.library.loading().has(this.id)||this.library.errors().has(this.id))return;
+    if(!this.valid())return;
+    if(this.busy()||this.watching){
+      if(force)this.probeAgain=true;
+      return;
+    }
+    if(this.deferred||this.conflict()||this.library.loading().has(this.id)||this.library.errors().has(this.id))return;
     if(this.dirty()){if(force)this.schedule(0);return;}
     if(!navigator.onLine){this.problem.set('Offline. Reconnecting automatically.');return;}
     if(!force&&Date.now()-this.lastProbe<(liveConnected()?600000:9500))return;
@@ -90,7 +104,7 @@ export class ModelSync {
       if(result.rows[0]?.version>after)await this.notice(result.rows[0]);
     }catch(e){
       if(this.valid()&&!this.busy())this.problem.set('Cannot check for updates. Retrying automatically.');
-    }finally{this.watching=false;}
+    }finally{this.watching=false;this.drainProbe();}
   }
   async notice(remote:Revision){
     if(!this.valid()||this.busy()||remote.version<=this.base().version)return;
@@ -189,13 +203,18 @@ export class ModelSync {
       this.busy.set(false);this.applying.set(false);
       if(this.valid())this.persist();
       if(this.valid()&&this.dirty()&&!this.library.errors().has(this.id))this.schedule(retry);
+      this.drainProbe();
     }
   }
 }
 
 @Injectable({providedIn:'root'})
 export class CreationSync {
-  changed(){void this.get(this.selected)?.probe(true);}
+  changed(){
+    // The notice is account-wide. Recheck other creations when next opened.
+    this.jobs().forEach(job=>job.invalidate());
+    void this.get(this.selected)?.probe(true);
+  }
   private library=inject(StudioLibrary);
   private jobs=signal(new Map<string,ModelSync>());
   private scope?:object;
