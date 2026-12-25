@@ -104,8 +104,11 @@
         <p>Private preview only. Download a playable copy with your fitted model. Nothing is saved to your project or shared.</p>
         <button class="primary" [disabled]="busy()" (click)="download()">Download Godot ZIP</button>
       }@else{
-      <p>{{bench().connected()?'Private settings sync to Desktop.':'Saved on this device.'}} Downloads are separate copies.
+      <p>{{local()?'Saved on this device.':'Private settings sync across devices.'}} Downloads are separate copies.
         @if(record()&&dirty()){<br>Changes are unsaved. Closing discards them.}</p>
+      @if(record()&&bench().desktop.api?.foundation){
+        <button [disabled]="busy()||dirty()" (click)="createGame()" title="Save changes first. Creates a new folder and attaches it read-only.">Create local game</button>
+      }
       @if(record()){<button [disabled]="busy()" (click)="download()"><gam-icon name="download"/>Download Godot ZIP</button>}
       <button class="primary" [disabled]="busy()||!dirty()||!name().trim()" (click)="save()">{{busy()?'Working…':!record()?'Create foundation':dirty()?'Save changes':'Saved'}}</button>}
     </div>

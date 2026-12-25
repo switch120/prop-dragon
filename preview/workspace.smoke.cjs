@@ -256,7 +256,7 @@ async function run(){
     await page.getByText(/Profile saved/).waitFor();
     await button('Close panel').click();
     await button('Project settings').click();
-    await page.getByRole('dialog').getByRole('textbox',{name:'Project name',exact:true}).fill('Game Jam');
+    await page.locator('pd-workbench dialog[open]').getByRole('textbox',{name:'Project name',exact:true}).fill('Game Jam');
     await button('Save project details').click();
     await page.getByText(/Project details saved/).waitFor();
     await button('Close panel').click();

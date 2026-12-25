@@ -1,55 +1,58 @@
-# Project folders and storage pilot
+# Local and Cloud projects
 
-## Desktop 0.11.1 and the [hosted web app](https://propdragon.aethercode.com/studio)
+Use **New project** beside the project selector. Signed-in Web Studio creates Cloud projects. Connected Desktop also offers Local projects, with no project count limit. Standalone editions keep work on the device. Open **Assets** beside the project name for the full project library. The Models list includes models and sounds from the catalog and the current source folder.
 
-Private folders and Drive require separate owner access. A free Copper Cloud account does not grant folder access.
+| Project | Where it opens | How assets get there |
+| --- | --- | --- |
+| Local | This Desktop profile | Save in Studio, import a file or review a local catalog |
+| Cloud | Web Studio and connected Desktop under the same account | Save in Studio, create in the project, import a copy or select existing game assets |
 
-Use **New project** beside the project selector to create a project. The sync checkbox creates one private Prop Dragon folder and shares the project name across signed-in devices. It starts on for the web pilot and off on Desktop. You can connect an existing local project later by opening **Cloud folders → Prop Dragon → Create cloud folder**. Pick the project already shown on the other device to avoid creating a duplicate.
+## Existing work
 
-Desktop opens local folders first. **Add folder** registers a Godot folder. Existing catalog IDs, checks, native scans, Copper history and Studio takes stay with the original folder. Local paths and provider links stay on that device. Web opens cloud folders first. Browser Studio takes use browser storage.
+- **Project settings → Move to Cloud** copies the displayed details and saved Foundation recipe. The project keeps its ID and local folder connections. Existing Local files need an explicit **Keep in cloud**. Editing their tags alone leaves the file on the device.
+- **Add Godot root** connects a read-only local folder. The game remains authoritative. Each device remembers its own links. Project names alone never identify a match. A web folder selection may need to be repeated after reload.
+- Existing member projects stay accessible even above the new plan limit. Earlier owner pilot folders remain independent. Open the previous folder in **Sources** to preview or copy individual files or all completed files. Repeating a copy skips already imported file IDs. A copy uses project storage and leaves the original in the previous folder. Older clients and services retain the separate folder controls.
+- Keep independent backups of editable sources. Clearing browser or profile storage can remove Local projects, pending changes, links and cached files.
 
-## Move an asset between devices
+## Share a catalog or a file
 
-1. Open **Cloud folder** from Studio or **Cloud folders → Prop Dragon** in Models. Drop one or more files onto the connected **Prop Dragon** row or anywhere inside the open Prop Dragon folder. A mint outline shows where the files will go. You can also select **Upload asset** for one or more files or **From Studio** for a saved item. Selecting the upload row copies its notes, editable data and any attached source media to the private folder. Save changes in Studio first. For individual catalog sounds or models, use the selected asset action.
-2. Open the same project on the other device. Search by name or type. A GLB opens in the model viewer. Other assets open in a preview with **Import to Studio** and **Save local copy**. Studio items with embedded media also offer **Save source media**.
-3. Import creates a separate item in the current folder’s local Studio library. Choose a model on that device. Local object IDs and attachments stay with the source project. Give a revised asset a new name before uploading. Cloud deletion requires confirmation and has no undo. Keep originals and independent backups.
-
-Uploads run one file at a time. The folder shows a count and lists any failures by name. Existing files stay intact. Drop individual files, since folders and their contents are skipped as a batch. Google Drive and other linked sources are read-only.
-
-**Save local copy** uses your browser’s download settings. If the system asks where to save the file, choose a destination and confirm **Save**. This step is separate from uploading.
+1. In **Assets**, choose **Review catalog**, then select the models and sounds to include. The inspector can review one asset. Check names, tags, review state, reference counts, previews and technical details including embedded clip names. Only selected details are sent. File paths, scripts, scenes, Git data and editor caches stay on the device.
+2. **Sync catalog only** shares the details. **Keep in cloud** also copies the original bytes for the selected assets. A catalog-only asset is visible on the web. Choose the device with the original to add its file later. Changes in Godot do not automatically replace a saved copy.
+3. Use **Save details** for tags, collections, a review decision and notes for Copper. The Map tag adds a model to Environments. Copper can use project details and a short summary of catalog entries when you ask for help. The Feedback queue, optimization comparisons and local working drafts remain separate.
+4. **Import files** saves copies. **Copy from Studio** brings an existing take into the project. New Studio saves in a Cloud project queue automatically. **Open asset** and Drive previews are temporary until you import or save. My Creations retains its own editable model history.
+5. Use **New version** for a replacement of the same type. **Version history → Restore as new version** keeps the later revisions. This never writes back into a game or Drive folder.
 
 | Type | Accepted inputs | What travels |
 | --- | --- | --- |
 | Model | Self-contained GLB 2.0 | Original model including embedded clips and bones |
 | Sound | WAV, OGG, MP3, FLAC, M4A, .pdsound | Original audio, plus saved notes and provenance for Studio copies |
 | Animation | MP4, MOV, WebM, .pdanimation, Perform JSON | Video reference or editable tracks, directions and cues. Studio copies include the attached video if present |
+| Blender source | .blend | Downloadable source, opened outside Studio |
 | Rig | PNG, JPEG, WebP, .pdrig, rig plan JSON | Image as a reference for a skeleton, or joint names, positions and hierarchy with an optional image |
 
 Playback depends on device codecs. JSON must be a Prop Dragon rig-plan/1 or perform/1 export. It is converted to a Studio file for upload. Imported image references start with a biped template. Adjust the template and joints in Studio. Opening a raw video does not generate motion tracks.
 
-## Automatic refresh
+## Google Drive and other sources
 
-The visible app checks the private catalog about every 12–15 seconds with the folder open and about once a minute elsewhere. Returning to the app or reconnecting triggers a check. Hidden tabs pause polling. Failures back off, and **Refresh** is available immediately. The server compares the stored revision, plan and UTC month. An unchanged response returns no asset list. Catalog checks use API requests but no asset transfer quota. Only opening an asset downloads bytes. The app keeps current previews and local edits intact. Saving remains explicit, with no background uploads or automatic local deletions.
+Open **Google Drive** in the project sources or Studio. Connecting requires separate read access to Google Drive. The full-window browser starts in My Drive or a linked folder. Browse, filter by asset type, search names and paths or choose **Scan subfolders**. Scanning reads listings, follows pagination and can be stopped. Select a file to fetch its contents. Preview GLBs, audio, videos, pictures, rigs and Studio data. Inspect Blender source separately in Blender.
 
-## Import from another provider
+Choose a project in **Import destination**, then **Import to Local** or **Import to Cloud**. Local project destinations require Desktop. **Save local copy** downloads the source on either surface. A link records the folder ID and label on this device. Disconnect ends the app session. Reconnect after restarting or after the short-lived Google grant expires. Drive originals stay unchanged.
 
-All third-party folders are read-only sources. Opening a model creates a preview. In **Modeling**, choose **Save local copy** to download the original GLB, or **Import to Prop Dragon…** to review the destination project and confirm the upload. These actions copy the source file. They do not bake viewer adjustments into it. Other files offer **Import to Studio**, **Save local copy** and, in the connected pilot, **Import to Prop Dragon** directly in the preview. Removing a link leaves the provider untouched.
+**Link a folder** uses the device picker for Google Drive, Dropbox, OneDrive, iCloud Drive or another synced directory. Choose a trusted folder with 1–500 supported assets. Reselect to refresh its snapshot. Offline editions require this approach for external providers.
 
-- **Google Drive** on connected Desktop and the hosted site opens Google in the browser. No sync client is required. Google requests read access to all Drive files separately from sign-in. Browse folders and supported files in My Drive. The open listing checks for changes roughly every 30 seconds while visible. The app requests file contents only when you select an asset. Linking saves a folder ID and label on the device. Disconnect clears the app session. Reconnect after restarting or after up to an hour. Google account settings manage the grant itself.
-- **Synced folder** (called **Linked folders → Link a folder** in offline editions) uses the file picker for synced Google Drive, Dropbox, OneDrive, iCloud Drive or other folders on any edition. Choose a trusted folder with 1–500 supported assets including subfolders. The system picker supplies a snapshot. The browser may describe the selection as an upload. Opening an online-only file may hydrate it through the sync client. Select the folder again after restarting or when its contents change.
-- Standalone HTML and Local have no Prop Dragon account connection. Local project registration remains separate from downloading a copy. Native tools need a registered project.
+## Sync and storage
 
-## Pilot limits
+The current project checks for changes on reopening, on reconnect, when returning to the tab and about every 45 seconds while visible. Click the sync status inside **Assets** to refresh. Previously opened project metadata and downloaded files use local storage. While offline, save asset edits in the open project. Keep the profile intact until sync finishes. Sign-in, a fresh web launch, cloud project creation and cloud history require a connection.
 
-Use trusted files. Models, video and Studio files are limited to 64 MiB each, audio and images to 20 MiB, and JSON or Studio metadata to 2 MiB. The pilot supports 40 cloud projects and a 32,000-byte catalog per owner. The catalog can fill before the byte allowance. Temporary model previews have a separate per-folder limit of 50 files or 128 MiB. Reloading clears previews. No asset is published or made reusable by saving it.
+**Resolve changes** lets you keep your version on top of the other revision or use the latest cloud version and keep a recovered draft locally. A pending asset can be paused and resumed separately. Open storage usage to check your allowance and clear cached downloads. The latter keeps drafts and online versions. Deleting a project in settings permanently removes its private versions and frees the corresponding storage. Independent downloads, provider files, My Creations and connected Godot folders stay intact.
 
-The following allowances are configured in the [service](../infra/community/folders.cjs). Access is restricted to the invited owner. Storage is shared across projects. Transfer counters reset each UTC calendar month. Starting an upload reserves the whole file and one operation. Downloads use one operation per 3 MiB part. Interrupted uploads consume space until deleted. Transfer reservations are separate from AI credits.
+| Plan | Cloud projects | Private project storage | Monthly transfer each way |
+| --- | ---: | ---: | ---: |
+| Community | 1 | 256 MiB | 1 GiB |
+| Creator | 10 | 5 GiB | 10 GiB |
+| Workshop | 30 | 20 GiB | 40 GiB |
+| Studio | Unlimited | 50 GiB | 100 GiB |
 
-| Membership | Stored | Monthly upload | Monthly download | Transfer operations per month |
-| --- | ---: | ---: | ---: | ---: |
-| Community | 256 MiB | 1 GiB | 1 GiB | 200 |
-| Creator | 5 GiB | 10 GiB | 10 GiB | 2,000 |
-| Workshop | 20 GiB | 40 GiB | 40 GiB | 8,000 |
-| Studio | 50 GiB | 100 GiB | 100 GiB | 20,000 |
+Storage includes project file blocks, incomplete uploads and catalog versions across projects. Transfers reset monthly in UTC. Files are limited to 64 MiB. Raw audio and images are limited to 20 MiB, Studio metadata and supported JSON to 2 MiB. Private sync uses no Agent or Render credits. Asking Copper or enabling AI organization has [separate costs](usage.md). Sync grants no Community publication or reuse rights.
 
-At [Northern Virginia S3 Standard rates](https://aws.amazon.com/s3/pricing/), 256 MiB stored for a month costs about $0.006. The pilot encodes file parts in base64 over the API. A 1 GiB download sends roughly 1.33 GiB before HTTP overhead, about $0.12 at [$0.09 per GB](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSDataTransfer/current/us-east-1/index.json) after shared allowances. Requests, compute, metadata, logs and taxes are separate. See [pilot operations](../infra/pilot/README.md) before changing eligibility.
+See [Foundations](foundations.md) for creating a game locally and [service setup](../infra/starter/README.md) for the server changes required by this client.

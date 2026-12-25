@@ -1,4 +1,5 @@
 import {packager} from '@electron/packager';
+import buildFoundation from './foundation-build.cjs';
 import sharp from 'sharp';
 import {signingIdentity,signLocal} from './signing.mjs';
 import {execFileSync} from 'node:child_process';
@@ -18,6 +19,7 @@ const tmp = await mkdtemp(join(tmpdir(),'pd-build-'));
 try {
   const client = join(tmp,'client'), studio = join(tmp,'studio');
   await mkdir(client);
+  buildFoundation(join(client,'foundation-game.cjs'));
   const {devDependencies,...manifest} = info;
   await writeFile(join(client,'package.json'),JSON.stringify(manifest));
   for (const file of ['index.html','style.css','desktop.js','preload.cjs','main.cjs','host.cjs','native.cjs',

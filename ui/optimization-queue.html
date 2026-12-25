@@ -1,0 +1,51 @@
+<div #anchor></div>
+@if(viewing();as view){
+  @let p=view.pair;
+  <div class="lineup"><button (click)="back()">‹ Optimization reviews</button><h2>{{p.name}}</h2>
+    <button class="close" (click)="back()">Esc ×</button></div>
+  <p>{{set().game}} · {{p.file}} · {{p.caution}} · {{savings(p)}}% smaller</p>
+  <div class="pair">
+   @for(side of ['a','b'];track side){
+    <div><b>{{side==='a'?'A · Original':'B · Optimized copy'}}</b>
+      <small>{{size(side==='a'?p.bytes:p.optimized)}} · {{(side==='a'?p.originalTriangles:p.triangles).toLocaleString()}} triangles</small>
+      <pd-feedback-model [url]="side==='a'?view.a:view.b" (ready)="loaded.set(loaded()+1)"/>
+    </div>
+   }
+  </div>
+  @if(p.packed){<p>A includes the original’s external textures. Size compares GLB files only.</p>}
+  <p>Check silhouette, UV seams, surface detail and deformation in motion. Your choice records a preference for later review.</p>
+  <textarea #note aria-label="Optimization feedback" rows="2" maxlength="3000" [value]="choices()[p.digest]?.note||''" placeholder="Record issues or changes needed before replacing the original"></textarea>
+  <div class="lineup">
+    <button [disabled]="loaded()!==2" [attr.aria-pressed]="status(p)==='Prefer A'" (click)="mark(p,'Prefer A',note.value)">Prefer A</button>
+    <button [disabled]="loaded()!==2" [attr.aria-pressed]="status(p)==='Prefer B'" (click)="mark(p,'Prefer B',note.value)">Prefer B</button>
+    <button (click)="mark(p,'Needs attention',note.value)">Keep flagged</button>
+    <a [href]="view.b" [download]="p.file.split('/').pop()?.slice(0,-4)+'-optimized.glb'">Save B</a><span>{{status(p)}}</span>
+  </div>
+}@else{
+ @if(!native()||!set().items.length){
+   <input #directory type="file" webkitdirectory multiple hidden (change)="choose(directory)">
+   <button (click)="directory.click()" [disabled]="busy()">Open optimization folder</button>
+   <small>Review Desktop pairs here privately. Files stay on this device.</small>
+ }
+ @if(set().items.length){
+  <section class="subject">
+   <div class="lineup"><button (click)="open.set(!open())" [attr.aria-expanded]="open()">{{open()?'Hide':'Review'}} optimizations · {{set().items.length}}</button>
+    <b>{{set().game}}</b><span>{{remaining()}} need attention</span></div>
+   @if(open()){
+    <p>Largest geometry reductions first. Compare the original and the smaller copy before choosing. Decisions stay local.</p>
+    @if(native()){
+     <input #localFolder type="file" webkitdirectory multiple hidden (change)="choose(localFolder)">
+     <button [disabled]="busy()" (click)="localFolder.click()">Open snapshot folder</button>
+    }
+    <div class="lineup"><input type="search" placeholder="Find a model" aria-label="Find optimization" [value]="query()" (input)="query.set($any($event.target).value)">
+      <label><input type="checkbox" [checked]="pending()" (change)="pending.set(!pending())"> Needs attention</label>
+      <button (click)="report()">Export decisions</button></div>
+    @for(p of rows();track p.digest){
+      <div class="lineup row"><div><b>{{p.name}}</b><small>{{p.caution}} · {{size(p.bytes)}} → {{size(p.optimized)}} · {{status(p)}}</small></div>
+       <button [disabled]="busy()" (click)="compare(p,anchor)">Compare A/B</button></div>
+    }@empty{<p>No reviews match this filter.</p>}
+   }
+  </section>
+ }
+}
+@if(message()||busy()){<p role="status">{{busy()?'Verifying both files…':message()}}</p>}

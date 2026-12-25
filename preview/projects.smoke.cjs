@@ -1,0 +1,253 @@
+// Offline two-surface acceptance test. Both clients use the built Angular app.
+// The service is simulated here. starter.test.cjs exercises the bundled handler.
+const {chromium}=require('playwright');
+const {readFileSync}=require('node:fs');
+const {randomUUID,createHash}=require('node:crypto');
+const assert=require('node:assert/strict');
+const {valid}=require('../infra/starter/project-sync.cjs');
+const html=readFileSync('dist/pilot/index.html','utf8');
+const {pilot,model,thumb}=JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]);
+const glb=Buffer.from(model,'base64');
+const member={id:randomUUID(),email:'fixture@example.test',plan:'Community',role:'member'};
+const local='127.0.0.1:19150',root='abcd1234abcd1234',project='pd-'+randomUUID(),folder=randomUUID();
+const rig={name:'Beacon',kind:'model',id:'fixture',mtime:1,version:'1',aliases:[],uses:['res://secrets/private.gd'],
+  path:'private/Beacon.glb',bytes:glb.length,facts:{triangles:18,textures:2,clips:['Wave'],instances:1,bones:3}};
+const doc={id:root,name:'Harbor',total:1,assets:[rig],revision:'1',renderer:'',version:'4.7'};
+const scratch='pd-'+randomUUID(),handOff='fedc1234fedc1234',handoffs=[];
+const requests=[],errors=[],objects=new Map(),rows=new Map(),history=[],projects=[];
+const totals={stored:0,capacity:268435456,upload:0,download:0,transfer:1073741824};
+let revision=0;
+const button=(p,name)=>p.getByRole('button',{name,exact:true});
+const panel=p=>p.locator('pd-project-assets dialog[open]');
+const sync=async r=>{
+  requests.push(r);
+  if(r.op==='workspace')return {workspace:true,projectSync:1,limit:1,projects};
+  if(r.op==='saveProject'){
+    assert.equal(r.key,project);
+    projects.push({...r.data,key:r.key,rev:randomUUID()});
+    return {workspace:true,projects};
+  }
+  if(r.op==='projectSync'){
+    assert.ok(valid(r),JSON.stringify(r).slice(0,150));
+    assert.equal(r.key,project);
+    assert.doesNotMatch(JSON.stringify(r),/res:\/\/secrets|private\.gd|private\/Beacon/);
+    const reply={workspace:true,revision:String(revision),totals};
+    if(r.action==='list')return {...reply,entries:[...rows.values()]};
+    if(r.action==='put'){
+      assert.equal(createHash('sha256').update(Buffer.from(r.bytes,'base64')).digest('hex'),r.hash);
+      objects.set(r.hash,r.bytes);return {...reply,stored:true};
+    }
+    if(r.action==='get')return {...reply,bytes:objects.get(r.hash)};
+    if(r.action==='history')return {...reply,entries:history.filter(i=>i.id===r.id).reverse()};
+    const entries=[];
+    for(const {base,entry,nonce} of r.changes){
+      const prior=rows.get(entry.id);
+      if((prior?.version||0)!==base)return {...reply,id:entry.id,conflict:prior};
+      const next={...entry,nonce,updated:Date.now(),version:base+1};
+      rows.set(entry.id,next);entries.push(next);history.push(next);revision++;
+    }
+    return {...reply,entries};
+  }
+  if(r.op==='join')return {memberId:member.id,plan:member.plan,folders:false,hasModel:true,usage:{agent:{},render:{},bonus:{}}};
+  throw Error('Unexpected operation '+r.op);
+};
+async function setup(browser,desktop){
+  const p=await browser.newPage({viewport:{width:desktop?1330:1130,height:830}});
+  p.setDefaultTimeout(10000);
+  p.on('pageerror',e=>errors.push(e.message));
+  await p.exposeFunction('workspaceCall',sync);
+  await p.exposeFunction('handOff',request=>{handoffs.push(request);return handOff;});
+  await p.addInitScript(({root,project,folder,desktop,member,scratch,model})=>{
+    window.open=()=>({location:{replace(){}},close(){}});
+    if(!desktop){sessionStorage.setItem('pilot',JSON.stringify({state:'ok',verifier:'test',studio:true}));return;}
+    if(!localStorage.getItem('project')){
+      localStorage.setItem('project',root);
+      localStorage.setItem('prop-dragon:project-groups:v1',JSON.stringify([{id:project,name:'Harbor',folders:[root],drives:[{id:'drive-'+folder,provider:'Google Drive',name:'Archive',google:'archive'}]}]));
+      localStorage.setItem('pd.local.projects',JSON.stringify([{key:project,rev:'local',name:'Harbor',genre:'Adventure',description:'Fog at dawn',platform:'Handheld',directions:'Soft colors',foundation:{v:1,mode:'adventure',theme:'snow',speed:5,count:5,seconds:45,seed:1,fits:0}},
+        {key:scratch,rev:'draft',name:'Scratch',genre:'',description:'',platform:'',directions:''}]));
+    }
+    const cloud=async r=>{
+      if(r.op==='driveStart')return {value:{state:'test'}};
+      if(r.op==='driveFinish')return {value:{seconds:3600}};
+      if(r.op!=='driveGet')throw Error('Unexpected legacy access');
+      const url=new URL(r.url);
+      if(url.searchParams.has('alt'))return {value:{bytes:Uint8Array.from(atob(model),c=>c.charCodeAt(0))}};
+      return {value:{files:[{name:'Private.glb',id:'private',mimeType:'model/gltf-binary',size:String(atob(model).length),modifiedTime:new Date().toISOString()}]}};
+    };
+    window.dragon={cloud,foundation:async request=>({value:await window.handOff(request)}),progress:()=>()=>{},settings:()=>()=>{},remembered:async()=>({value:true}),member:async()=>({value:member}),
+      status:async()=>({value:{native:true,reports:{},version:'test'}}),workspace:async r=>({value:await window.workspaceCall(r)})};
+  },{root,project,desktop,folder,member,scratch,model});
+  await p.route('**/*',async route=>{
+    const req=route.request(),url=new URL(req.url()),path=url.pathname;
+    const headers={'access-control-allow-origin':pilot.origin,'access-control-allow-headers':'Authorization,Content-Type','access-control-allow-methods':'GET,POST,OPTIONS'};
+    const send=json=>route.fulfill({json,headers});
+    if(req.method()==='OPTIONS')return send({});
+    if(url.host===local){
+      if(!path.startsWith('/api/'))return route.fulfill({path:'dist/web/browser'+(path==='/'?'/index.html':path)});
+      if(path.endsWith('/file'))return route.fulfill({body:glb});
+      if(path.endsWith('/thumbnail'))return route.fulfill({body:Buffer.from(thumb.split(',')[1],'base64'),contentType:'image/png'});
+      if(path.endsWith('/tags'))return send({byId:{fixture:['Machine']},revision:'1',count:0,enabled:false});
+      if(path==='/api/projects')return send([doc,...handoffs.length?[{...doc,id:handOff}]:[]]);
+      if(path.endsWith(handOff))return send({...doc,id:handOff});
+      return send(path.endsWith(root)?doc:[]);
+    }
+    if(url.origin===pilot.origin)return route.fulfill({body:html,contentType:'text/html'});
+    if(url.origin===pilot.domain)return send({id_token:'fixture',expires_in:3600});
+    if(url.origin===pilot.starter)return send(await sync(req.postDataJSON()));
+    if(url.origin===pilot.api){
+      const op=req.postDataJSON().op;
+      if(op==='driveStart')return send({url:'https://accounts.google.com/',state:'test'});
+      if(op==='driveFinish')return send({access:'fixture',seconds:3600});
+    }
+    if(url.origin==='https://www.googleapis.com'){
+      assert.equal(req.method(),'GET');
+      if(path.endsWith('/file1'))return route.fulfill({body:glb,headers});
+      return send({files:url.searchParams.get('q').includes("'root'")?
+        [{name:'Models',id:'subfolder',mimeType:'application/vnd.google-apps.folder'}]:
+        [{name:'Nested.glb',id:'file1',mimeType:'model/gltf-binary',size:String(glb.length),modifiedTime:new Date().toISOString()}]});
+    }
+    errors.push(url.pathname);return route.abort();
+  });
+  await p.goto(desktop?'http://'+local+'/':pilot.origin+'/studio?code=fixture&state=ok');
+  return p;
+}
+async function run(){
+  const browser=await chromium.launch({executablePath:process.env.PW_CHROMIUM,args:['--enable-unsafe-swiftshader']});
+  let d,w;
+  try{
+    d=await setup(browser,true);
+    await button(d,'Project assets').waitFor();
+    await button(d,'Project settings').click();
+    await button(d,'Move to Cloud').click();
+    await d.getByText(/Cloud project created/).waitFor();
+    await button(d,'Close panel').click();
+    assert.equal(projects[0].description,'Fog at dawn');
+    assert.equal(rows.size,0);
+    assert.equal(await d.locator('.switch select').inputValue(),project);
+    await button(d,'Project assets').click();
+    await button(d,'Review catalog').click();
+    await button(d,'Sync catalog only').click();
+    await panel(d).getByText('Catalog only',{exact:true}).first().waitFor();
+    assert.equal(objects.size,0);
+    assert.equal(rows.size,1);
+    assert.ok(history[0].preview);
+    assert.equal(history[0].uses,1);
+    w=await setup(browser,false);
+    await w.locator('.switch select').selectOption(project);
+    await w.locator('.asset').filter({hasText:'Catalog only'}).click();
+    await panel(w).getByLabel('Tags',{exact:true}).fill('Machine, Harbor');
+    await panel(w).getByLabel('Collections',{exact:true}).fill('Docks, Machinery');
+    await panel(w).getByRole('combobox',{name:'Review'}).selectOption('keep');
+    await button(w,'Save details').click();
+    await panel(w).getByText(/Version 2/).waitFor();
+    if(process.env.SHOTS)await w.screenshot({path:process.env.SHOTS+'/project-assets.png'});
+    const tools=await panel(w).locator('.tools').boundingBox(),entry=await panel(w).locator('.entry').first().boundingBox();
+    assert.ok(entry.y>=tools.y+tools.height-1,'Asset row must remain clear of the toolbar');
+    await w.setViewportSize({width:390,height:844});
+    assert.ok(await w.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await w.setViewportSize({width:1130,height:830});
+    await panel(d).getByLabel('Tags',{exact:true}).fill('Edited on Desktop');
+    await button(d,'Save details').click();
+    await button(d,'Keep my changes as a new version').waitFor();
+    await button(d,'Use cloud and keep a local copy').click();
+    await panel(d).getByText(/Recovered/).first().waitFor();
+    await panel(d).getByLabel('Filter by collection').selectOption('Docks');
+    assert.equal(await panel(d).locator('.entry').count(),1);
+    await button(d,'Review catalog').click();
+    await button(d,'Keep in cloud').click();
+    await panel(d).getByText(/Version 3/).waitFor();
+    assert.equal(objects.size,1);
+    await button(w,'Refresh project assets').click();
+    await panel(w).getByText(/Version 3/).waitFor();
+    await button(w,'Version history').click();
+    await panel(w).getByText(/v1 ·/).waitFor();
+    await button(w,'Open model').click();
+    await w.locator('.surface canvas').waitFor();
+    await button(w,'Google Drive').first().click();
+    await button(w,'Connect Google Drive').click();
+    await button(w,'Scan subfolders').click();
+    await w.locator('.drive-browser .cloud-entry').filter({hasText:'Nested.glb'}).click();
+    await w.locator('.drive-detail canvas').first().waitFor();
+    if(process.env.SHOTS)await w.screenshot({path:process.env.SHOTS+'/project-drive.png'});
+    const action=await button(w,'Import to Cloud').boundingBox();
+    assert.ok(action.y+action.height<830,'Cloud import must be visible at common laptop heights');
+    await w.setViewportSize({width:390,height:844});
+    assert.ok(await w.locator('.drive-browser').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await w.setViewportSize({width:1130,height:830});
+    assert.equal(rows.size,1);
+    await button(w,'Import to Cloud').click();
+    await w.getByText(/Added Nested.glb/).waitFor();
+    assert.equal(rows.size,2);
+    assert.equal(objects.size,1);
+    await button(w,'Close folder').click();
+    await button(w,'Project assets').click();
+    await panel(w).locator('.entry').filter({hasText:'Nested.glb'}).waitFor();
+    await button(w,'Version history').click();
+    await button(w,'Restore as new version').first().click();
+    await panel(w).getByText(/Version 4/).waitFor();
+    await button(w,'Version history').click();
+    await button(w,'Restore as new version').first().click();
+    await panel(w).getByText(/Version 5/).waitFor();
+    await w.context().setOffline(true);
+    await panel(w).getByLabel('Tags',{exact:true}).fill('Saved offline');
+    await button(w,'Save details').click();
+    await panel(w).getByText(/Offline. Work saved/).waitFor();
+    assert.equal(history.at(-1).version,5);
+    await w.context().setOffline(false);
+    await panel(w).getByText(/Version 6/).waitFor();
+    const plan={format:'rig-plan/1',title:'Beacon rig',notes:'Check the elbow',body:'Biped',joints:[{name:'Shoulder',parent:-1,x:.4,y:.4}]};
+    await panel(w).locator('input[multiple]').setInputFiles({name:'Beacon.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(plan))});
+    await panel(w).getByText(/Version 1/).first().waitFor();
+    await button(w,'Open in Studio').click();
+    const direction=w.getByLabel('Direction',{exact:true});
+    await direction.fill('Edited in Web Studio');
+    await button(w,'Save changes').click();
+    await w.waitForFunction(()=>document.querySelector('.project-files-action small')?.innerText==='Synced');
+    await button(w,'Project assets').click();
+    await panel(w).locator('.entry').filter({hasText:'Beacon rig'}).first().click();
+    await panel(w).getByText(/Version 2/).waitFor();
+    assert.equal([...rows.values()].filter(row=>row.kind==='rig').length,1);
+    await d.reload();
+    await d.locator('.asset').filter({hasText:'Nested.glb'}).waitFor();
+    await d.locator('.asset').filter({hasText:'Beacon'}).first().waitFor();
+    await button(d,'Project assets').click();
+    await panel(d).locator('.entry').filter({hasText:'Saved offline'}).waitFor();
+    await panel(d).locator('.entry').filter({hasText:'Beacon rig'}).first().click();
+    await button(d,'Open in Studio').click();
+    await d.getByLabel('Direction',{exact:true}).waitFor();
+    assert.equal(await d.getByLabel('Direction',{exact:true}).inputValue(),'Edited in Web Studio');
+    await button(d,'Models').click();
+    await button(d,'Project assets').click();
+    const tree=await d.evaluate(()=>JSON.parse(localStorage.getItem('prop-dragon:project-groups:v1')));
+    assert.deepEqual(tree[0].folders,[root]);
+    assert.equal(tree[0].drives[0].name,'Archive');
+    assert.equal(tree[0].id,project);
+    await button(d,'Close project assets').click();
+    if(!await button(d,'Google Drive').first().isVisible())await button(d,'Sources').click();
+    await button(d,'Google Drive').first().click();
+    await button(d,'Connect Google Drive').click();
+    await d.locator('.drive-browser .cloud-entry').filter({hasText:'Private.glb'}).click();
+    await d.getByLabel('Import destination').selectOption(scratch);
+    const before=history.length;
+    await button(d,'Import to Local').click();
+    await d.getByText(/Added Private.glb to Scratch/).waitFor();
+    await button(d,'Close folder').click();
+    await d.locator('.switch select').selectOption(scratch);
+    await d.locator('.asset').filter({hasText:'Private.glb'}).waitFor();
+    assert.equal(history.length,before);
+    await d.locator('.switch select').selectOption(project);
+    await button(d,'Play & edit foundation').click();
+    await button(d,'Create local game').click();
+    await d.waitForFunction(id=>JSON.parse(localStorage.getItem('prop-dragon:project-groups:v1')).some(g=>g.folders.includes(id)),handOff);
+    assert.equal(await d.locator('.switch select').inputValue(),project);
+    assert.deepEqual(handoffs,[{name:'Harbor',recipe:projects[0].foundation}]);
+    assert.deepEqual(await d.evaluate(()=>JSON.parse(localStorage.getItem('prop-dragon:project-groups:v1'))[0].folders),[root,handOff]);
+    assert.deepEqual(errors,[]);
+    console.log('PASS · Local promotion, metadata-only review, cross-device tags, recoverable conflict, restore, collections, offline edits, Web rig edits on Desktop, Drive to both project types and Foundation handoff');
+  }catch(e){
+    console.error(errors,requests.map(r=>r.action||r.op));
+    for(const p of [w,d])if(p)console.error((await p.locator('body').innerText()).slice(-1000));
+    throw e;
+  }finally{await browser.close();}
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});

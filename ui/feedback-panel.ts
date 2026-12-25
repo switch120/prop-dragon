@@ -1,3 +1,4 @@
+import {OptimizationQueue} from './optimization-queue';
 import {WorkspaceFrame} from './frame';
 import {FeedbackCompare,digest,type Decision,type Preview} from './feedback-compare';
 import {FeedbackMedia} from './feedback-media';
@@ -16,8 +17,9 @@ function load(key:string){
   }catch{return {raw:null,review:blankReview(),error:'Could not open local feedback. Check device storage before continuing.'};}
 }
 
-@Component({selector:'pd-feedback',imports:[Icon,FeedbackCompare,FeedbackMedia,FeedbackModel],templateUrl:'./feedback-panel.html',styleUrl:'./feedback-panel.css'})
+@Component({selector:'pd-feedback',imports:[Icon,OptimizationQueue,FeedbackCompare,FeedbackMedia,FeedbackModel],templateUrl:'./feedback-panel.html',styleUrl:'./feedback-panel.css'})
 export class FeedbackPanel {
+  optimizations=viewChild(OptimizationQueue);
   frame=inject(WorkspaceFrame);
   scope=input('');
   project=input.required<string>();
@@ -102,6 +104,7 @@ export class FeedbackPanel {
   escape(e:Event){
     if(!(e instanceof KeyboardEvent)||e.defaultPrevented||e.repeat||this.frame.page()!=='Feedback'||document.querySelector('dialog:modal,:popover-open'))return;
     e.preventDefault();
+    if(this.optimizations()?.viewing()){this.optimizations()?.back();return;}
     if(this.player.state())this.player.transport.stop();
     else this.close();
   }

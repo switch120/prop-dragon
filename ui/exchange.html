@@ -3,7 +3,7 @@
    <button [disabled]="busy()" (click)="page()==='Model'?go(last):tab('Discover')"><gam-icon name="chevron-left"/>{{page()==='Model'?last:'Discover'}}</button>
  }@else{
    @for(tabName of pages;track tabName){
-    @if(online()||tabName==='Discover'||tabName==='Wildlife'){<button [disabled]="busy()" [attr.aria-pressed]="page()===tabName" (click)="tab(tabName)">{{tabName}}</button>}
+    @if(online()||tabName==='Discover'||tabName==='Wildlife'||tabName==='Game assets'){<button [disabled]="busy()" [attr.aria-pressed]="page()===tabName" (click)="tab(tabName)">{{tabName}}</button>}
    }
  }
  <span class="space"></span>
@@ -16,7 +16,10 @@
  }@else{<small>Sign in to share, follow creators and save models.</small>}
 </nav>
 @if(message()||busy()){<p class="notice" role="status">{{busy()?'Working…':message()}}</p>}
-@if(page()==='Wildlife'){
+@if(page()==='Game assets'){
+ <pd-field-library [initial]="query()" [online]="online()" [downloads]="feed().downloads"
+    (top)="top.emit()" (refresh)="refresh()" (openCopy)="openCopy.emit($event)"/>
+}@else if(page()==='Wildlife'){
  <pd-wildlife [initial]="wildlifeSearch" [online]="online()" [downloads]="feed().downloads" [project]="project()"
     (top)="top.emit()" (refresh)="refresh()" (openCopy)="openCopy.emit($event)"/>
 }@else if(page()==='Edit'){
@@ -137,6 +140,9 @@
     <option value="">All foundations</option>@for(g of genres;track g){<option [value]="g">{{modes[g][0]}}</option>}</select>
    <button [attr.aria-pressed]="reusable()" (click)="reusable.set(!reusable())">Reusable only</button>}
  </div>
+ @if(page()==='Discover'&&fieldMatches()&&!filter()){
+   <p><button (click)="go('Game assets')">See {{fieldMatches()}} matching game assets <gam-icon name="chevron-right"/></button></p>
+ }
  @if(page()==='Discover'&&matchesWildlife()&&!filter()){
    <p><button (click)="wildlifeSearchResults()">See {{matchesWildlife()}} wildlife {{matchesWildlife()===1?'match':'matches'}} <gam-icon name="chevron-right"/></button></p>
  }

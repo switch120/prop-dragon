@@ -1,11 +1,14 @@
+import {ProjectAssets,binding,availability,thumbnail} from './project-assets';
+import {ProjectFiles,clean,fromFile,identifier,prepare,type Cached,type Entry} from './project-files';
 import {WorkspaceFrame} from './frame';
+import {FeedbackModel} from './feedback-model';
 import {FeedbackPanel} from './feedback-panel';
 import {displayName,matches,reviewKey,reason} from './feedback';
 import {CreationSync} from './model-sync';
 import {cloudFile} from './revisions';
 import {FoundationPanel} from './foundation-panel';
 import {valid as validFoundation} from './foundation';
-import {updatesOnly} from './pilot';
+import {memberRequest,updatesOnly} from './pilot';
 import {Workbench,type ProjectBrief} from './workbench';
 import {GameOrganizer,type Indexed} from './game-organizer';
 import {gameFiles,inspectGame,type Directory} from './browser-library';
@@ -59,7 +62,7 @@ type Space='Models'|'Environments'|'Studio'|'Community'|'Project checks';
 type Layout='preview'|'split'|'chat';
 type Tool='animation'|'rig'|'sound';
 
-@Component({selector:'gam-root',imports:[FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel],templateUrl:'./app.html'})
+@Component({selector:'gam-root',imports:[FeedbackModel,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel],templateUrl:'./app.html'})
 class Workspace implements OnDestroy {
   frame=inject(WorkspaceFrame);
   preview=inject(ListPlayer);
@@ -109,6 +112,12 @@ class Workspace implements OnDestroy {
   briefs=signal<ProjectBrief[]>([]);
   private localKeys=new Map<string,string>();
   private sharedKey(id:string){
+    const key=this.localKey(id);
+    const remote=this.tree.remoteFor(id);
+    if(!remote||this.briefs().some(p=>p.key===key))return key;
+    return this.briefs().find(p=>p.folder===remote)?.key??key;
+  }
+  private localKey(id:string){
     if(id==='workshop'||id==='browser')return 'workshop';
     if(/^pd-[a-f0-9-]{36}$/.test(id))return id;
     const local='pd.key.'+browserScope()+'.'+id;
@@ -119,9 +128,12 @@ class Workspace implements OnDestroy {
   projectKey=computed(()=>this.sharedKey(this.group()?.id||this.project()));
   @ViewChild(MetricsPanel) cloudReport?:MetricsPanel;
   @ViewChild('newGroup') newGroup?:ElementRef<HTMLDialogElement>;
+  private linkedFoldersInFlight=new Set<string>();
   private checkedWelcome=false;
+  syncAvailable=signal(false);
   updateBriefs(rows:ProjectBrief[]){
-    this.briefs.set(rows);
+    this.syncAvailable.set(this.bench?.syncAvailable()??false);
+    this.briefs.set(rows);this.resumeUploads();
     if(this.checkedWelcome)return;
     this.checkedWelcome=true;
     const member=account(),key='pd.welcome.'+(member?.memberId||this.desktop.member()?.id);
@@ -130,6 +142,141 @@ class Workspace implements OnDestroy {
       this.newGroup.nativeElement.showModal();
       localStorage.setItem(key,'seen');
     }
+  }
+  @ViewChild(ProjectAssets) projectPanel?:ProjectAssets;
+  files=signal<ProjectFiles|null>(null);
+  private fileScope=computed(()=>{
+    const key=this.projectKey(),cloud=!!this.cloudProject();
+    const owner=account()?.memberId||this.desktop.member()?.id;
+    if((this.desktop.hasAccount||account())&&!owner||!this.group()||['workshop','creations','browser'].includes(this.group()!.id))return '';
+    if(cloud&&!this.syncAvailable())return '';
+    if(!cloud&&this.desktop.browser&&account())return '';
+    if(!cloud&&this.desktop.hasAccount&&!this.checkedWelcome&&!this.briefs().length)return '';
+    return JSON.stringify([owner||'local',key,cloud]);
+  });
+  private draining=false;
+  private resumeClock=0;
+  @HostListener('window:online')
+  private resumeUploads(){
+    clearTimeout(this.resumeClock);
+    const owner=account()?.memberId||this.desktop.member()?.id;
+    if(!owner||!this.syncAvailable()||!navigator.onLine)return;
+    this.resumeClock=window.setTimeout(async()=>{
+      if(this.draining)return;
+      this.draining=true;
+      try{
+        for(const row of this.briefs()){
+          const allowed=()=>this.feedbackOwner()===owner&&this.syncAvailable()&&this.files()?.key!==row.key&&
+            row.key!=='workshop'&&this.briefs().some(r=>r.key===row.key&&!r.local);
+          if(!allowed())continue;
+          const background=new ProjectFiles(owner,row.key,true);
+          try{await background.resumePending(allowed);}catch{/* Keep a durable draft and show the issue on reopen. */}
+        }
+      }finally{this.draining=false;}
+    },1500);
+  }
+  private startFiles(scope:string){
+    const store=scope?new ProjectFiles(...JSON.parse(scope) as [string,string,boolean]):null;
+    this.files.set(store);this.resumeUploads();
+    if(store)void store.open().catch(()=>store.problem.set('Cannot open project storage. Check available disk space.'));
+    return store;
+  }
+  linkedRows=computed(()=>{
+    const rows=new Map<string,Cached>();
+    for(const r of this.files()?.rows().values()||[]){
+      if(r.binding)rows.set(r.binding,r);
+      if(r.studio)rows.set('studio:'+r.studio,r);
+      rows.set('project:'+r.entry.id,r);
+    }
+    return rows;
+  });
+  projectRow(id:string){return this.linkedRows().get(binding(this.project(),id))??this.linkedRows().get(id);}
+  catalogExtras=computed(()=>{
+    const local=new Set(this.assets().map(a=>this.projectRow(a.id)?.entry.id));
+    const assets:Asset[]=[];
+    for(const r of this.files()?.rows().values()||[]){
+      const a=r.entry;
+      if(local.has(a.id)||!['model','sound'].includes(a.kind))continue;
+      assets.push({id:'project:'+a.id,name:a.name,kind:a.kind==='model'?'model':'sound',path:a.name,aliases:[],uses:[],
+        tags:a.tags,bytes:a.size,mtime:r.version,facts:a.facts,review:a.review==='review'||a.review==='replace'?{reason:'Needs review'}:undefined});
+    }
+    return assets;
+  });
+  rowStatus(r:Cached){return availability(r,this.files()!);}
+  activateAsset(a:Asset){
+    const row=this.projectRow(a.id);
+    if(!row||!a.id.startsWith('project:')){this.select(a,true);return;}
+    if(!row.entry.file){this.projectPanel?.show(row.entry.id);return;}
+    const store=this.files()!;
+    void store.file(row).then(file=>{if(store===this.files())return this.openProjectFile({row,file});})
+      .catch(e=>this.importError.set(e.message));
+  }
+  private async saveStudio(item:StudioItem){
+    const store=this.files();
+    if(!store||item.project!==this.project()||item.kind==='model')return;
+    const model=item.modelId?this.projectRow(item.modelId)?.entry.id:undefined;
+    try{
+      if(item.kind==='sound'&&!item.blob){
+        const sound=item.meta?.['soundId'],cue=item.meta?.['cueId'];
+        const target=typeof sound==='string'?this.linkedRows().get('studio:'+sound):typeof cue==='string'?this.projectRow(cue):undefined;
+        if(model&&target)await store.save({...target.entry,model},undefined,target.binding,target.token);
+        return;
+      }
+      const key='studio:'+item.id;
+      const opened=/^project-([a-f0-9-]{36}|[a-f0-9]{64})\.([a-f0-9]{64})$/.exec(item.id);
+      let id=this.linkedRows().get(key)?.entry.id??(opened?.[1]||await identifier(key));
+      let previous=store.rows().get(id);
+      if(previous&&previous.studio!==item.id&&(!opened||
+        await identifier(previous.entry.file?.parts.join()||'')!==opened[2])){
+        // A different version arrived while the editor was open. Leave both
+        // revisions intact, including the local draft in the source library.
+        id=crypto.randomUUID();previous=undefined;
+        this.importError.set('The file changed on another device. Your edit was saved as a separate asset.');
+      }
+      const file=packStudio(item);
+      await store.save({...fromFile(file,id),...previous?.entry,name:clean(item.title||file.name).replace(/[\/]/g,' '),
+        source:'studio',model:model??previous?.entry.model},file,previous?.binding,previous?.token,item.id);
+    }catch(e){this.importError.set('Saved in Studio. Project copy failed. '+(e as Error).message);}
+  }
+  async openProjectFile({row,file}:{row:Cached;file:File}){
+    const store=this.files(),project=this.project(),group=this.group();
+    if(!store||!group)return;
+    if(row.entry.kind==='model'){
+      const id='cloud-'+group.id;
+      const asset=await this.folder(id).import(file,row.entry.id);
+      if(store!==this.files())return;
+      this.navigate('Models');this.switchProject(id,true,asset);this.details.set(true);
+    }else{
+      const input=await unpackStudio(file);
+      if(store!==this.files()||project!==this.project()||input.kind==='model')return;
+      const modelId=this.assets().find(a=>this.projectRow(a.id)?.entry.id===row.entry.model&&!!row.entry.model)?.id;
+      const stable=row.studio||'project-'+row.entry.id+'.'+await identifier(row.entry.file?.parts.join()||'');
+      const existing=this.library.items().find(i=>i.id===stable);
+      const saved=existing||await this.library.save({...input,id:stable,modelId:input.kind==='sound'?undefined:modelId},false);
+      if(store!==this.files()||project!==this.project())return;
+      if(modelId&&input.kind==='sound'&&!this.library.items().some(i=>i.modelId===modelId&&i.meta?.['soundId']===saved.id)){
+        await this.library.save({title:saved.title,notes:'',kind:'sound',modelId,meta:{soundId:saved.id}},false);
+      }
+      if(store===this.files()&&project===this.project()){this.frame.leave();this.openTool(input.kind,modelId,saved.id);}
+    }
+  }
+  contextFocus=signal('');
+  askAbout(entry:Entry){
+    this.contextFocus.set(entry.id);this.navigate('Models');this.openProjectChat();
+  }
+  copperContext=computed(()=>{
+    const project=this.cloudProject()??this.briefs().find(b=>b.key===this.projectKey());
+    if(!project)return '';
+    const rows=[...this.files()?.rows().values()||[]].map(r=>r.entry);
+    const focus=this.contextFocus()||this.projectRow(this.key())?.entry.id;
+    const summary=rows.sort((a,b)=>Number(b.id===focus)-Number(a.id===focus)).slice(0,10)
+      .map(a=>[a.name,a.tags.join(', '),a.collections?.join(', '),a.review,a.note,a.model?'for '+(this.files()?.rows().get(a.model)?.entry.name||'linked model'):'',a.uses+' references',a.facts?a.facts.triangles+' triangles':'',a.file?'available':'metadata only'].filter(Boolean).join(' · '));
+    return [project.name,project.genre,project.platform,project.description.slice(0,180),project.directions.slice(0,200),...summary].filter(Boolean).join(' | ').slice(0,950);
+  });
+  newLocal=signal(false);
+  cloudProject=computed(()=>this.briefs().find(p=>p.key===this.projectKey()&&!p.local&&p.key!=='workshop'));
+  cloudGroup(id:string){
+    return this.briefs().some(p=>p.key===this.sharedKey(id)&&!p.local&&p.key!=='workshop');
   }
   groupNames=computed(()=>this.groups().map(g=>g.name));
   foundation=computed(()=>this.briefs().find(p=>p.key===this.projectKey()&&p.foundation));
@@ -158,9 +305,13 @@ class Workspace implements OnDestroy {
     }catch{this.importError.set('Could not prepare foundation assets. Reopen the project to retry.');}
   }
   async inspectSculpture({file,key}:{file:File;key:string}){
-    const id='cloud-'+key;
+    const id='cloud-'+(this.groups().find(g=>this.sharedKey(g.id)===key)?.id||key);
     try{
-      const asset=await this.folder(id).import(file);
+      const store=this.files();
+      const row=store&&(store.key===key||this.group()?.id===key)?await store.import(file):undefined;
+      if(store!==this.files())return;
+      const asset=await this.folder(id).import(file,row?.entry.id);
+      if(store!==this.files())return;
       this.navigate('Models');this.switchProject(id,true,asset);this.details.set(true);
     }catch(e){this.importError.set(e instanceof Error?e.message:'Could not open mesh.');}
   }
@@ -185,8 +336,14 @@ class Workspace implements OnDestroy {
     this.gameRoots.update(map=>new Map([...map].filter(([id])=>!ids.includes(id))));
     for(const id of ids)localStorage.removeItem(reviewKey(this.feedbackOwner(),id));
     const owner=account()?.memberId||this.desktop.member()?.id||'local';
-    void Promise.all([purgeKits(owner,keys,rev),this.library.removeProjects(browserScope()||(this.desktop.hasAccount?owner:'local'),ids)])
+    void Promise.all([ProjectFiles.remove(owner,keys),purgeKits(owner,keys,rev),this.library.removeProjects(browserScope()||(this.desktop.hasAccount?owner:'local'),ids)])
       .catch(()=>this.importError.set('The project was removed. Local cache cleanup could not finish.'));
+  }
+  attachFoundation({project,folder}:{project:ProjectBrief;folder:string}){
+    const group=this.groups().find(g=>this.sharedKey(g.id)===project.key);
+    if(!group){this.importError.set('Game saved. Select the project and add the new Godot root.');return;}
+    this.tree.attach(group,folder);
+    this.navigate('Models');this.switchProject(folder);
   }
   foundationSaved(row:ProjectBrief){
     this.collapsed.set(false);
@@ -216,7 +373,7 @@ class Workspace implements OnDestroy {
     if(project!==this.project()||prior!==this.activeGame()||
       (rescan&&(this.separate()||this.layout()!=='preview'||document.querySelector('dialog[open]'))))return;
     const reuse=!newProject&&group&&!['browser','workshop','creations'].includes(group.id);
-    const key=reuse?group.id:(await this.bench!.blank(game.name)).key;
+    const key=reuse?group.id:(await this.bench!.blank(game.name,undefined,!this.bench!.connected())).key;
     const id='cloud-'+key;
     const old=this.folders.get(id);
     if(old)folder.retainImports(old);
@@ -235,7 +392,7 @@ class Workspace implements OnDestroy {
   }
   private importingNewGame=false;
   async pickGame(newProject=false){
-    if((newProject||['browser','workshop','creations'].includes(this.group()?.id||''))&&this.bench?.full()){this.importError.set('Project limit reached. Delete a project or change plans.');return;}
+    if((newProject||['browser','workshop','creations'].includes(this.group()?.id||''))&&this.bench?.full()&&(!this.newLocal()||this.desktop.browser)){this.importError.set('Project limit reached. Delete a project or change plans.');return;}
     if(this.desktop.api){await this.connect('add',newProject);return;}
     this.importingNewGame=newProject;
     const choose=(window as any).showDirectoryPicker;
@@ -266,7 +423,7 @@ class Workspace implements OnDestroy {
     }finally{this.refreshingGame=false;}
   }
   async openCreation(result:File|{path:string}){
-    if(result instanceof File)return this.openGenerated(result);
+    if(result instanceof File)return this.openGenerated(result,false);
     try{
       const r=await fetch('/api/copper/creations',{method:'POST',headers:{'Content-Type':'application/json','X-Copper-Action':'studio'},body:'{}'});
       if(!r.ok)throw Error();
@@ -279,7 +436,18 @@ class Workspace implements OnDestroy {
       void this.refreshTags();
     }catch{this.importError.set('Could not index this model. Reopen it from My Creations.');}
   }
-  async openGenerated(file:File){
+  async openGenerated(file:File,created=true){
+    if(created&&this.files()){
+      const store=this.files()!,group=this.group()!;
+      try{
+        const row=await store.save({...fromFile(file),source:'studio'},file);
+        if(this.files()!==store)return;
+        const id='cloud-'+group.id;
+        const asset=await this.folder(id).import(file,row.entry.id);
+        if(this.files()===store){this.switchProject(id,true,asset);this.details.set(true);}
+        return;
+      }catch(e){this.importError.set('Saved in My Creations. Project copy failed. '+(e as Error).message);return;}
+    }
     const id='cloud-browser';
     try {
       const asset=await this.folder(id).import(file);
@@ -317,11 +485,11 @@ class Workspace implements OnDestroy {
   @HostListener('window:online')
   @HostListener('document:visibilitychange')
   discoverRemote(resume=true){
-    if(!this.pilot.active||this.progress()||document.hidden||!navigator.onLine)return;
+    if(!this.pilot.driveEnabled||this.progress()||document.hidden||!navigator.onLine)return;
     const open=this.panel?.nativeElement.open,now=Date.now();
-    const drive=open&&this.driveView()&&!this.pendingFile();
+    const drive=open&&this.driveView()&&!this.pendingFile()&&!this.driveAll();
     const interval=resume?2000:Math.min(240000,(open&&!drive?12000:60000)*2**this.failures);
-    if(!this.readingCloud&&now-this.lastCloudRead>=interval)
+    if(this.pilot.active&&!this.readingCloud&&now-this.lastCloudRead>=interval)
       void this.refreshRemote().catch(()=>{});
     if(!drive||!this.pilot.driveReady()||this.driveReading||now-this.lastDriveRead<(resume?2000:30000))return;
     const path=this.drivePath();
@@ -360,6 +528,7 @@ class Workspace implements OnDestroy {
     this.pendingFile.set(null);
   }
   closePanel(){
+    this.driveScan++;this.clearDriveFile();
     this.dropTarget.set(null);this.uploadResult.set('');this.transferError.set('');
     this.clearFile();this.cloudFilter.set('');this.localReview.set(false);this.linkedFiles.set(null);this.studioPicker.set(false);this.deleting.set('');
   }
@@ -518,6 +687,22 @@ class Workspace implements OnDestroy {
     this.deleting.set('');
     void this.task('Removing…',()=>this.pilot.remove(project.id,file.id));
   }
+  copyLegacy(files=this.remote()?.files??[]){
+    const source=this.remote(),target=this.files();
+    if(!source||!target)return;
+    void this.task('Copying assets…',async()=>{
+      let added=0;
+      for(const file of files){
+        if(this.files()!==target)throw Error('Project changed. Open the previous folder to resume.');
+        const id=await identifier('pilot:'+source.id+':'+file.id);
+        if(!file.done||target.rows().has(id))continue;
+        const copy=await this.pilot.read(source.id,file,msg=>this.progress.set(file.name+' · '+msg));
+        await target.save(fromFile(copy,id),copy);
+        added++;
+      }
+      this.uploadResult.set(added+' added to project assets. Originals remain in this folder.');
+    });
+  }
   openRemote(file:RemoteFile){
     const project=this.remote(),group=this.group();
     if(!project||!group)return;
@@ -533,8 +718,72 @@ class Workspace implements OnDestroy {
     this.switchProject(folder,true,asset);
   }
   driveFolder=signal('');
+  driveAll=signal(false);
+  driveQuery=signal('');
+  driveFilter=signal('');
+  driveScan=0;
+  scanning=signal(false);
+  driveFile=signal<{file:File;url:string;item?:Awaited<ReturnType<typeof unpackStudio>>}|null>(null);
+  driveDestination=signal('');
+  driveTargets=computed(()=>this.groups().filter(g=>!['browser','workshop','creations'].includes(g.id)&&
+    (this.cloudGroup(g.id)?this.syncAvailable():!this.desktop.browser&&!g.remote)));
+  driveKind(name:string){return /\.blend$/i.test(name)?'source':/\.(jpe?g|webp|png)$/i.test(name)?'image':category(name);}
+  driveResults=computed(()=>{
+    const q=this.driveQuery().trim().toLowerCase(),kind=this.driveFilter();
+    return this.remoteRows().filter(r=>(r.mimeType==='application/vnd.google-apps.folder'||!kind||this.driveKind(r.name)===kind)&&
+      ((r.folder||'')+r.name).toLowerCase().includes(q));
+  });
+  clearDriveFile(){
+    const preview=this.driveFile();if(preview)URL.revokeObjectURL(preview.url);
+    this.driveFile.set(null);
+  }
+  async scanDrive(){
+    const scan=++this.driveScan,active=()=>scan===this.driveScan&&this.panel.nativeElement.open;
+    await this.task('Scanning Google Drive…',async()=>{
+      this.scanning.set(true);
+      try{
+        const files=await this.pilot.driveTree(this.drivePath().at(-1)!.id,active,(n,f)=>{
+          if(active())this.progress.set(n+' assets in '+f+' folders');
+        });
+        if(active()){
+          this.driveAll.set(true);this.remoteRows.set(files);this.driveStale.set(false);
+          this.uploadResult.set(files.length+' supported assets including subfolders.');
+        }
+      }finally{this.scanning.set(false);}
+    });
+  }
+  importDrive(){
+    const file=this.driveFile()?.file,id=this.driveDestination(),target=this.driveTargets().find(g=>g.id===id);
+    if(!file||!target)return;
+    const key=this.sharedKey(id),active=this.files(),cloud=this.cloudGroup(id);
+    const owner=account()?.memberId||this.desktop.member()?.id;
+    if(!owner)return;
+    void this.task('Importing a private copy…',async()=>{
+      const store=active?.key===key?active:new ProjectFiles(owner,key,cloud);
+      try{
+        if(store!==active)await store.open();
+        await store.import(file);
+        if(cloud)await store.flush();
+        this.uploadResult.set('Added '+file.name+' to '+target.name+'.');
+      }finally{if(store!==active)store.close();}
+    });
+  }
+  openDriveModel(){
+    const preview=this.driveFile();
+    if(!preview)return;
+    const id=this.driveFolder()||this.linkGoogle();
+    if(id)void this.task('Opening model…',()=>this.previewRemote(id,preview.file));
+  }
+  openDriveTool(){
+    const preview=this.driveFile();
+    if(!preview?.item)return;
+    this.pendingFile.set({...preview,item:preview.item,url:'',cloud:false});
+    this.importStudio();
+  }
   openGoogle(id='root',name='My Drive',linked=''){
     this.closePanel();this.driveStale.set(false);this.driveView.set(true);this.transferError.set('');this.driveFolder.set(linked);
+    this.driveQuery.set('');this.driveFilter.set('');this.driveAll.set(false);
+    this.driveDestination.set(this.driveTargets().find(g=>g.id===this.group()?.id)?.id||this.driveTargets()[0]?.id||'');
     this.drivePath.set([{id,name}]);this.remoteRows.set([]);
     this.panel.nativeElement.showModal();
     if(this.pilot.driveReady())this.showGoogle();
@@ -546,6 +795,7 @@ class Workspace implements OnDestroy {
         await this.pilot.connect();this.progress.set('Reading folder…');
       }
       const rows=await this.pilot.driveList(path.at(-1)!.id);
+      this.clearDriveFile();this.driveAll.set(false);this.driveQuery.set('');
       this.driveStale.set(false);this.lastDriveRead=Date.now();this.drivePath.set(path);this.remoteRows.set(rows);
     });
   }
@@ -556,9 +806,11 @@ class Workspace implements OnDestroy {
     }
     void this.task('Opening from Google Drive…',async()=>{
       const file=await this.pilot.driveRead(row);
-      if(category(file.name)!=='model')return this.reviewFile(file);
-      const id=this.driveFolder()||this.linkGoogle();
-      if(id)await this.previewRemote(id,file);
+      const prepared=await prepare(file);
+      const kind=this.driveKind(prepared.name);
+      const item=kind==='model'||kind==='source'?undefined:await unpackStudio(prepared);
+      this.clearDriveFile();
+      this.driveFile.set({file,item,url:URL.createObjectURL(item?.blob??prepared)});
     });
   }
   linkGoogle(){
@@ -572,7 +824,7 @@ class Workspace implements OnDestroy {
   connectProject(){void this.task('Creating folder…',async()=>{await this.createRemote();});}
   refreshCloud(){this.deleting.set('');void this.task('Refreshing…',()=>this.refreshRemote());}
   cancelConnect(){this.pilot.cancel();this.panel.nativeElement.close();}
-  disconnectDrive(){this.remoteRows.set([]);void this.pilot.disconnect();}
+  disconnectDrive(){this.clearDriveFile();this.remoteRows.set([]);void this.pilot.disconnect();}
   groups=computed(()=>{
     const groups=this.tree.list(this.projects(),this.desktop.browser).map(g=>({...g}));
     const rows=this.briefs();
@@ -595,7 +847,7 @@ class Workspace implements OnDestroy {
   provider=signal('Google Drive');
   reconnect=signal('');
   creating=signal(false);
-  async newProject(name:string,dialog:HTMLDialogElement,online:boolean){
+  async newProject(name:string,dialog:HTMLDialogElement){
     if(this.creating())return;
     name=name.trim();
     if(!name||this.groups().some(g=>g.name.toLowerCase()===name.toLowerCase())){
@@ -603,12 +855,8 @@ class Workspace implements OnDestroy {
     }
     try{
       this.creating.set(true);
-      const row=await this.bench!.blank(name);
+      const row=await this.bench!.blank(name,undefined,!this.bench!.connected()||this.newLocal());
       const id=row.key;
-      if(online&&this.pilot.active){
-        try{const remote=await this.pilot.create(name);this.tree.create(name,remote.id,id);}
-        catch{this.importError.set('Project saved. Could not add the optional cloud folder.');}
-      }
       dialog.close();this.importError.set('');
       this.chooseGroup(id);
     }catch(e){this.importError.set(e instanceof Error?e.message:'Project could not be saved.');}
@@ -619,10 +867,12 @@ class Workspace implements OnDestroy {
     if(!group)return;
     const mount=this.mountsFor(group.folders);
     this.localOpen.set(!this.desktop.browser);this.cloudOpen.set(this.desktop.browser||!mount);
+    const wasAssets=this.frame.page()==='Assets';if(wasAssets)this.frame.leave();
     this.switchProject(mount??'cloud-'+id);
     const page=this.frame.page();
     afterNextRender(()=>{
       if(page!==this.frame.page())return;
+      if(wasAssets)this.projectPanel?.show();
       if(page==='Concepts')this.bench?.startReference();
       if(page==='Feedback')this.feedbackPanel?.open();
       if(page==='Project')this.bench?.show('Project settings');
@@ -735,7 +985,7 @@ class Workspace implements OnDestroy {
       try{
         if(!newProject&&!['workshop','creations'].includes(group.id))this.tree.attach(this.groups().find(g=>g.id===group.id)??group,result);
         else if(!mounted.includes(result)){
-          const row=await this.bench!.blank('Godot project',this.sharedKey(result));
+          const row=await this.bench!.blank('Godot project',this.sharedKey(result),!this.bench!.connected()||this.newLocal());
           this.tree.attach({id:row.key,name:row.name,folders:[]},result);
         }
         this.localOpen.set(true);
@@ -899,7 +1149,12 @@ class Workspace implements OnDestroy {
   private mapKey(){return 'map-list:'+this.project();}
   private loadMap(){try{this.mapped.set(JSON.parse(localStorage.getItem(this.mapKey())||'{}'));}catch{this.mapped.set({});}}
   markMap(a:Asset){
-    this.mapped.update(m=>({...m,[a.id]:!a.tags?.includes('Map')}));
+    const shared=this.projectRow(a.id),store=this.files();
+    if(shared&&store){
+      const tags=shared.entry.tags.includes('Map')?shared.entry.tags.filter(t=>t!=='Map'):['Map',...shared.entry.tags];
+      if(tags.length>40){this.importError.set('Remove a tag before adding Map.');return;}
+      void store.save({...shared.entry,tags},undefined,shared.binding,shared.token).catch(e=>this.importError.set(e.message));
+    }else this.mapped.update(m=>({...m,[a.id]:!a.tags?.includes('Map')}));
     localStorage.setItem(this.mapKey(),JSON.stringify(this.mapped()));
     if(this.environments()){
       const next=this.visible()[0]??this.collection()[0];
@@ -984,7 +1239,7 @@ class Workspace implements OnDestroy {
   }
   private selectionKey(){return (this.environments()?'environment:':'selection:')+this.project();}
   preferred(){
-    const options=this.collection();
+    const options=this.collection().filter(a=>this.assets().some(item=>item.id===a.id));
     const last=localStorage.getItem(this.selectionKey());
     return options.find(a=>a.id===this.key())??options.find(a=>a.id===last)??options[0];
   }
@@ -1017,17 +1272,20 @@ class Workspace implements OnDestroy {
   waveform=signal<number[]>([]);
   icons={model:'box',sound:'audio-lines',scene:'clapperboard',procedural:'file-code'};
   labels={model:'Model',sound:'Sound',scene:'Scene',procedural:'Script'};
-  filters=[{key:'',name:'All'},{key:'model',name:'Models'},{key:'sound',name:'Sounds'},{key:'scene',name:'Scenes'},{key:'procedural',name:'Scripts'}];
+  filters=[{key:'',name:'All'},{key:'model',name:'Models'},{key:'sound',name:'Sounds'}];
   assets=computed(()=> (this.doc()?.assets??[]).map((a):Asset=>{
-    const raw=[...new Set([...this.organizer.labels(a),...(this.tags()?.byId[a.id]??a.tags??[])])];
+    const shared=this.projectRow(a.id)?.entry;
+    const raw=shared?.tags??[...new Set([...this.organizer.labels(a),...(this.tags()?.byId[a.id]??a.tags??[])])];
     const tags=this.demo()?raw.filter(t=>t!=='Unlinked'):raw;
-    return {...a,tags:this.mapped()[a.id]===undefined?tags:[...(this.mapped()[a.id]?['Map']:[]),...tags.filter(t=>t!=='Map')]};
+    const review=shared?{...a.review,reason:shared.review==='review'||shared.review==='replace'?'Needs review':undefined}:a.review;
+    return {...a,review,tags:shared||this.mapped()[a.id]===undefined?tags:[...(this.mapped()[a.id]?['Map']:[]),...tags.filter(t=>t!=='Map')]};
   }));
   findingChoices=linkedSignal(()=>savedChoices(this.project()));
   findings=computed(()=>findings(this.assets(),this.findingChoices(),this.demo(),!this.portable()));
   urgent=computed(()=>urgentCount(this.findings()));
   urgentLabel=computed(()=>this.urgent()+' open critical or high priority '+(this.urgent()===1?'finding':'findings'));
-  collection=computed(()=>this.environments()?this.models().filter(a=>a.tags?.includes('Map')):this.assets());
+  collection=computed(()=>[...this.assets(),...this.catalogExtras()].filter(a=>this.environments()?
+    a.kind==='model'&&a.tags?.includes('Map'):a.kind==='model'||a.kind==='sound'));
   tagOptions=computed(()=>[...new Set(this.collection().flatMap(a=>a.tags??[]))].sort());
   dependencies=computed(()=>this.assets().filter(a=>a.uses.includes(this.selected()?.path??'')));
   typeMatch(a:Asset,kind:string){return !kind||a.kind===kind;}
@@ -1057,18 +1315,39 @@ class Workspace implements OnDestroy {
   private timer = this.desktop.browser?undefined:setInterval(()=>{void this.sync();void this.poll();},4000);
 
   constructor(){
+    effect(cleanup=>{
+      const scope=this.fileScope();
+      const store=untracked(()=>this.startFiles(scope));
+      cleanup(()=>store?.close());
+    });
+    // Link only persisted folder IDs from a successful owner catalog read.
+    // Existing project IDs, native roots, Studio libraries and Drive links stay in place.
+    effect(()=>{
+      const catalog=this.pilot.catalog();
+      if(!catalog||!this.syncAvailable()||!this.pilot.active)return;
+      for(const group of this.groups()){
+        const id=group.remote,key=this.sharedKey(group.id);
+        if(!id||!catalog.projects.some(f=>f.id===id)||!this.cloudGroup(group.id)||
+          this.briefs().some(p=>p.folder===id||p.key===key&&p.folder)||this.linkedFoldersInFlight.has(id))continue;
+        this.linkedFoldersInFlight.add(id);
+        void memberRequest({op:'projectSync',action:'linkFolder',key,id}).catch(()=>this.linkedFoldersInFlight.delete(id));
+      }
+    });
+    this.library.onSave=item=>void this.saveStudio(item);
     if(this.desktop.browser)this.gameTimer=window.setInterval(()=>void this.refreshGame(),15000);
     effect(()=>{
       const doc=this.doc(),game=this.game(),key=browserScope()+'.'+this.project()+'.'+(game?.name||'');
       untracked(()=>this.organizer.use(key,game,doc?.catalog??doc?.assets??[]));
     });
     this.loadMap();
-    if(this.pilot.active){
-      this.lastCloudRead=Date.now();
-      this.pollClock=window.setInterval(()=>this.discoverRemote(false),3000);
-      if(this.pilot.catalog())this.tree.discover(this.pilot.catalog()!.projects,this.desktop.browser);
-      else void this.refreshRemote().catch(()=>{});
-    }
+    if(this.pilot.driveEnabled)this.pollClock=window.setInterval(()=>this.discoverRemote(false),3000);
+    effect(()=>{
+      if(this.pilot.active)untracked(()=>{
+        this.lastCloudRead=Date.now();
+        if(this.pilot.catalog())this.tree.discover(this.pilot.catalog()!.projects,this.desktop.browser);
+        else void this.refreshRemote().catch(()=>{});
+      });
+    });
     if(this.desktop.browser){
       afterNextRender(()=>this.showBrowserModel());
     }else{void this.sync();void this.poll();}
@@ -1087,7 +1366,11 @@ class Workspace implements OnDestroy {
       const doc=this.doc();
       if(!doc?.assets.some(a=>a.id===id&&a.creation?.key===result.key))return;
       if(!result.path){
-        const asset=await this.folder(doc.id).import(cloudFile(result));
+        const file=cloudFile(result),store=this.files(),row=this.projectRow(id);
+        const asset=await this.folder(doc.id).import(file,row?.entry.id);
+        if(store&&row&&id.startsWith('project:')){
+          await store.save({...row.entry,preview:undefined,facts:undefined},file,row.binding,row.token);
+        }
         this.doc.update(current=>current?.id===doc.id?{...current,assets:current.assets.map(a=>
           a.id===id?{...a,...asset}:a)}:current);
       }else{
@@ -1114,7 +1397,7 @@ class Workspace implements OnDestroy {
     this.drawerMounted.set(false);this.flight.set(false);this.perf.set('');
     this.media?.abort();this.viewer.set(null);this.playing.set(false);this.loading.set(false);
   }
-  ngOnDestroy(){clearInterval(this.gameTimer);clearInterval(this.pollClock);this.clearFile();this.tagGeneration++;clearTimeout(this.tagTimer);clearInterval(this.timer);this.unload();this.folders.forEach(folder=>folder.dispose());}
+  ngOnDestroy(){clearTimeout(this.resumeClock);clearInterval(this.gameTimer);clearInterval(this.pollClock);this.clearFile();this.tagGeneration++;clearTimeout(this.tagTimer);clearInterval(this.timer);this.unload();this.folders.forEach(folder=>folder.dispose());}
   @HostListener('window:keydown',['$event'])
   shortcuts(e:KeyboardEvent) {
     if(document.querySelector('dialog[open],:popover-open'))return;
@@ -1172,7 +1455,7 @@ class Workspace implements OnDestroy {
     if(this.desktop.browser&&id==='workshop')id='cloud-browser';
     if(id===this.project()&&!refresh)return;
     this.importError.set('');
-    this.reviewOnly.set(false);this.pendingNotice=undefined;this.mode.set('Modeling');this.pendingTake.set(null);
+    this.contextFocus.set('');this.reviewOnly.set(false);this.pendingNotice=undefined;this.mode.set('Modeling');this.pendingTake.set(null);
     this.studioStart.set('');this.studioModel.set('');this.contribution.set('');
     if(!this.projectChat())this.layout.set('preview');
     this.preview.transport.clear();this.epoch++;
@@ -1191,6 +1474,7 @@ class Workspace implements OnDestroy {
   size(n:number){return n>=1048576?(n/1048576).toFixed(2)+' MB':Math.max(1,Math.round(n/1024))+' KB';}
   fileName(p:string){return p.split('/').pop()!;}
   select(a:Asset,fromList=false){
+    this.contextFocus.set('');
     this.pendingTake.set(null);
     if(fromList){
       this.projectChat.set(false);
@@ -1227,6 +1511,18 @@ class Workspace implements OnDestroy {
         const tags=[bones?'Rigged':'',clips.length?'Animated':'',textured?'Textured':''].filter(Boolean);
         const facts={triangles,instances:meshes,clips,bones,textures:textured};
         this.doc.update(doc=>doc&&({...doc,assets:doc.assets.map(a=>a.id===this.key()?{...a,tags,facts}:a)}));
+        const row=this.projectRow(this.key()),store=this.files();
+        // Only enrich newly created project copies. Viewing an existing
+        // cloud version or an external preview must never write anything.
+        if(store&&row&&!row.entry.preview&&row.entry.source!=='game'&&!row.version&&(!store.cloud||row.pending)){
+          try{
+            const preview=await thumbnail(model.capture(128));
+            if(!signal.aborted&&preview&&store===this.files()&&row.token===this.projectRow(this.key())?.token){
+              const clips=facts.clips.filter(c=>!/[\\/]/.test(c)).slice(0,40).map(s=>clean(s,80));
+              await store.save({...row.entry,preview,facts:{...facts,clips},tags:row.entry.tags.length?row.entry.tags:tags},undefined,row.binding,row.token);
+            }
+          }catch{/* Optional previews must never prevent playback or replace a concurrent edit. */}
+        }
       }
     }catch{ if(!signal.aborted)this.modelError.set(true); }
     finally{if(!signal.aborted)this.loading.set(false);}

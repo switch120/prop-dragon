@@ -26,6 +26,7 @@ export class ProjectTree {
     localStorage.setItem(this.key,JSON.stringify(groups));
     this.groups.set(groups);
   }
+  remoteFor(id:string){return this.groups().find(g=>g.id===id)?.remote;}
   list(mounts:Mount[],browser:boolean):Group[]{
     const groups=this.groups(),assigned=new Set(groups.flatMap(row=>row.folders));
     const implicit:Group[]=mounts.filter(m=>!assigned.has(m.id)).map(m=>({id:m.id,name:m.name,folders:[m.id]}));
@@ -50,15 +51,17 @@ export class ProjectTree {
     const groups=[...this.groups()];
     let changed=false;
     for(const p of projects){
-      if(localStorage.getItem(this.key+'.unlinked.'+p.id))continue;
+      // An old folder has an independent life after its project is deleted.
+      // Never reuse the deleted project key or hide the original files.
+      const detached=localStorage.getItem(this.key+'.unlinked.'+p.id);
       const match=groups.find(g=>g.remote===p.id);
       // Workshop is the one shared starter. Never join arbitrary local
       // projects by display name or send local mount IDs to the service.
       const starter=browser?'browser':'workshop';
-      if(p.name==='Workshop'&&!groups.some(g=>g.id===starter)&&!match?.folders.length&&!match?.drives?.length){
+      if(!detached&&p.name==='Workshop'&&!groups.some(g=>g.id===starter)&&!match?.folders.length&&!match?.drives?.length){
         if(match)groups.splice(groups.indexOf(match),1);
         groups.push({id:starter,name:p.name,remote:p.id,folders:browser?[]:[starter]});
-      }else if(!match)groups.push({id:'pd-'+p.id,remote:p.id,name:p.name,folders:[]});
+      }else if(!match)groups.push({id:detached?'legacy-'+p.id:'pd-'+p.id,remote:p.id,name:p.name,folders:[]});
       else continue;
       changed=true;
     }

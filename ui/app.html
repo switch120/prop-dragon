@@ -1,7 +1,7 @@
 
 @if(webMember()?.usage?.owner){<gam-metrics/>}
 
-<pd-foundation #foundry [bench]="bench" [names]="groupNames()" (saved)="foundationSaved($event)"/>
+<pd-foundation #foundry [bench]="bench" [names]="groupNames()" (saved)="foundationSaved($event)" (created)="attachFoundation($event)"/>
 <input #gameFilesInput type="file" webkitdirectory multiple hidden (change)="importRoot(gameFilesInput)">
 <div class="workspace" [class.browser]="desktop.browser" [attr.data-edition]="desktop.edition" [class.compact]="preferences.compact()" [class.focused]="full()">
   <nav class="rail" aria-label="Workspace">
@@ -84,6 +84,10 @@
 <pd-workbench #bench [projectKey]="projectKey()" [game]="game()" [title]="projectTitle()" [organizer]="organizer"
   [syncMode]="desktop.browser?(activeGame()?.dir?'Watching while viewing models':'Snapshot · reselect to refresh'):'Watching for changes'"
   (deleted)="cleanProjects([$event])" (cleanup)="cleanProjects($event)" (sculpted)="inspectSculpture($event)" (opened)="openCreation($event)" (changed)="updateBriefs($event)" (checks)="navigate('Project checks')" (add)="pickGame()" (create)="starterPanel?.open()"/>
+@if(files();as fs){
+  <pd-project-assets [store]="fs" [title]="projectTitle()" [project]="project()" [assets]="assets()" [portable]="portable()"
+    [resolve]="resolveAsset" (opened)="openProjectFile($event)" (ask)="askAbout($event)"/>
+}
 <pd-settings #settings>
   <details class="workshop-checks">
     <summary>Workshop sample checks</summary>
@@ -104,11 +108,22 @@
       <gam-icon name="folder"/>
         <span>{{projectTitle()}}</span><gam-icon name="chevrons-up-down"/>
         <select aria-label="Project" [disabled]="bench.busy()||(frame.page()==='Concepts'&&bench.gallery().busy())" [value]="group()?.id" (change)="chooseGroup($any($event.target).value)">
-          @for(p of groups();track p.id){<option [value]="p.id" [selected]="p.id===group()?.id">{{p.name}}{{p.remote?' · Cloud':''}}</option>}
+          @for(cloud of [true,false];track cloud){
+            <optgroup [label]="cloud?'Cloud projects':desktop.browser?'On this device':'Local projects'">
+              @for(p of groups();track p.id){
+                @if(cloudGroup(p.id)===cloud){<option [value]="p.id" [selected]="p.id===group()?.id">{{p.name}}</option>}
+              }
+            </optgroup>
+          }
         </select>
     </div>
-    <button class="register" title="New project" aria-label="New project" (click)="projectName.value='';importError.set('');newGroup.showModal()"><gam-icon name="plus"/>New project</button>
-    <div class="tag"><gam-icon name="lock-keyhole"/>{{webMember()?.plan || (pilot.hosted?'Private pilot':desktop.browser?'Local to this tab':'Read-only')}}</div>
+    <button class="register" title="New project" aria-label="New project" (click)="projectName.value='';newLocal.set(!desktop.browser&&bench.full());importError.set('');newGroup.showModal()"><gam-icon name="plus"/>New project</button>
+    @if(files();as fs){
+      <button class="project-files-action" (click)="projectPanel?.show()" aria-label="Project assets" [title]="fs.problem()||'Manage project assets'">
+        <gam-icon [name]="fs.cloud?'cloud':'hard-drive'"/>Assets <small>{{fs.status()}}</small>
+      </button>
+    }@else{
+    <div class="tag"><gam-icon name="lock-keyhole"/>{{webMember()?.plan || (pilot.hosted?'Private pilot':desktop.browser?'Local to this tab':'Read-only')}}</div>}
     <div class="space"></div>
     @if(desktop.api){
       <button class="render-tool" title="Create previews and a Blender file from a trusted GLB" (click)="desktop.run('render')" [disabled]="!!desktop.busy()||!desktop.ready('Blender')"><gam-icon name="box"/>Render GLB</button>
@@ -158,10 +173,8 @@
           <button (click)="studioInput.click()"><gam-icon name="folder"/>Open asset</button>
           <input hidden #studioInput type="file" [accept]="accept" (change)="importAsset(studioInput)">
         }
-        @if(pilot.active){
-          <button (click)="openCloud()"><gam-icon name="cloud"/> Cloud folder</button>
-          <button (click)="openGoogle()">Google Drive</button>
-        }@else{<small><gam-icon name="hard-drive"/> Local library</small>}
+        @if(pilot.active&&!files()){<button (click)="openCloud()"><gam-icon name="cloud"/> Cloud folder</button>}
+        @if(pilot.driveEnabled){<button (click)="openGoogle()">Google Drive</button>}@else{<small><gam-icon name="hard-drive"/> Local library</small>}
       </div>
       @for(id of [project()];track id){
         @if(tool()==='sound'){
@@ -176,7 +189,7 @@
   }@else if(space()==='Community'){
     @for(id of [feedbackOwner()+'|'+project()];track id){
       <pd-community [online]="bench.connected()" [recipe]="foundation()?.foundation" (openCopy)="inspectSculpture({file:$event,key:group()?.id||projectKey()})" [resolveAsset]="resolveAsset" [assets]="assets()" [initial]="contribution()" [name]="projectTitle()" (browse)="browse($event)"
-        [galleryKey]="bench.connected()?bench.target()?.key||'':''" (fit)="foundry.tryStarter($event,foundation())" (pilot)="foundry.tryPilot($event,foundation()?.foundation)"/>
+        [galleryKey]="cloudProject()?.key||''" (fit)="foundry.tryStarter($event,foundation())" (pilot)="foundry.tryPilot($event,foundation()?.foundation)"/>
     }
   }
   @if(!separate()&&!full()&&collapsed()){<button class="unfold" title="Show library" aria-label="Show library" (click)="collapse()"><gam-icon name="search"/></button>}
@@ -200,14 +213,14 @@
               }@empty{<small class="empty-folder">Add a Godot folder below.</small>}
             }
           }
-          <button class="branch" [attr.aria-expanded]="cloudOpen()" (click)="cloudOpen.set(!cloudOpen())"><gam-icon [name]="cloudOpen()?'chevron-down':'chevron-right'"/><gam-icon name="cloud"/>{{pilot.active?'Cloud folders':'Linked folders'}}</button>
+          <button class="branch" [attr.aria-expanded]="cloudOpen()" (click)="cloudOpen.set(!cloudOpen())"><gam-icon [name]="cloudOpen()?'chevron-down':'chevron-right'"/><gam-icon name="cloud"/>{{files()?'Sources':pilot.active?'Cloud folders':'Linked folders'}}</button>
           @if(cloudOpen()){
-            @if(desktop.browser||desktop.hasAccount){
-              <button class="source-row" data-cloud-drop [class.cloud-hover]="dropTarget()==='row'" [attr.title]="pilot.active&&remote()?'Drop files to upload to '+g.name:null" [attr.aria-pressed]="project()==='cloud-'+g.id" (click)="pilot.active?openCloud():switchProject('cloud-'+g.id)"><gam-icon name="cloud"/><span>Prop Dragon</span><small>{{pilot.active?(remote()?.files?.length??'Open'):'Preview'}}</small></button>
+            @if((desktop.browser||desktop.hasAccount)&&(!files()||g.remote&&pilot.active)){
+              <button class="source-row" data-cloud-drop [class.cloud-hover]="dropTarget()==='row'" [attr.title]="pilot.active&&remote()?'Drop files to upload to '+g.name:null" [attr.aria-pressed]="project()==='cloud-'+g.id" (click)="pilot.active?openCloud():switchProject('cloud-'+g.id)"><gam-icon name="cloud"/><span>{{files()?'Previous cloud folder':'Prop Dragon'}}</span><small>{{pilot.active?(remote()?(remote()?.files?.length===1?'1 file':remote()?.files?.length+' files'):g.remote?'Browse…':'Set up…'):'Preview'}}</small></button>
             }
             @for(d of g.drives;track d.id){
               <div class="source-line">
-                @if(d.google&&pilot.active){
+                @if(d.google&&pilot.driveEnabled){
                   <button class="source-row" [attr.aria-pressed]="project()===d.id" (click)="openGoogle(d.google,d.name,d.id)"><gam-icon name="folder"/><span>{{d.name}}</span><small>Drive</small></button>
                 }@else{
                 <button class="source-row" [attr.aria-pressed]="project()===d.id" (click)="openProvider(d.id,picker)"><gam-icon name="folder"/><span>{{d.name}}</span><small>{{linked(d.id)?d.provider:'Reconnect'}}</small></button>
@@ -216,12 +229,12 @@
                 <button title="Remove link only" [attr.aria-label]="'Unlink '+d.name" (click)="removeFolder(d.id)"><gam-icon name="x"/></button>
               </div>
             }
-            @if(pilot.active){<button class="source-row add-drive" (click)="openGoogle()"><gam-icon name="plus"/>Google Drive</button>}
-            <button class="source-row add-drive" (click)="drive.showModal()"><gam-icon name="plus"/>{{pilot.active?'Synced folder':'Link a folder'}}</button>
+            @if(pilot.driveEnabled){<button class="source-row add-drive" (click)="openGoogle()"><gam-icon name="plus"/>Google Drive</button>}
+            <button class="source-row add-drive" (click)="drive.showModal()"><gam-icon name="plus"/>{{pilot.active&&!files()?'Synced folder':'Link a folder'}}</button>
           }
         </div>
         @if(portable()&&project().startsWith('cloud-')){
-          <small class="folder-note">{{game()?'Godot root · read-only':webMember()?'Copper models are saved in My Creations.':pilot.active?'Previews stay here until you save a copy.':desktop.edition==='self-hosted'?'Link a synced folder or add a local folder.':desktop.browser?'Temporary previews · Cloud saving is off.':'Cloud saving is off. Link a synced folder to preview models.'}}</small>
+          <small class="folder-note">{{game()?'Godot root · read-only':files()?(files()?.cloud?'Project assets sync privately.':'Project assets stay on this device.'):webMember()?'Copper models are saved in My Creations.':pilot.active?'Previews stay here until you save a copy.':desktop.edition==='self-hosted'?'Link a synced folder or add a local folder.':desktop.browser?'Temporary previews · Cloud saving is off.':'Cloud saving is off. Link a synced folder to preview models.'}}</small>
         }
       }
       <div class="row"><h2>{{environments()?'Environments':'Asset library'}}</h2><span class="count">{{visible().length}}</span><span class="space"></span>
@@ -232,32 +245,32 @@
         <button [class.active]="filter()===option.key" [attr.aria-pressed]="filter()===option.key" (click)="chooseFilter(option.key)">{{option.name}}</button>
       }</div>
       }
-      @if(!environments()){
-        <button class="review-filter" [attr.aria-pressed]="reviewOnly()" (click)="reviewOnly.set(!reviewOnly());list.scrollTop=0">
-          <gam-icon name="scan-search"/>Needs review @if(reviewOnly()){ · {{visible().length}} <gam-icon name="x"/>}
-        </button>
-      }
       <div class="tagbar"><gam-icon name="list-filter"/>
-        <select aria-label="Filter by tag" (change)="tag($any($event.target).value);$any($event.target).selectedIndex=0">
+        <select aria-label="Filter by tag" [attr.title]="files()?.cloud?'Reviewed catalog tags sync across devices.':portable()?null:'Tags are stored on this device.'" (change)="tag($any($event.target).value);$any($event.target).selectedIndex=0">
           <option value="" disabled selected>Filter by tag</option>
           @for(t of tagOptions();track t){<option [value]="t">{{tagSet().includes(t)?'✓ ':''}}{{t}}</option>}
         </select>
-        @if(tags();as state){
-          @if(state.error){<button [title]="state.error" (click)="refreshTags(true,true)">Retry tags</button>}
-          @else{<small>{{state.running?'Tagging '+state.count+'/'+assets().length:state.enabled?'Copper tags':'Local tags'}}</small>}
+        @if(!environments()){
+          <button class="review-filter" [attr.aria-pressed]="reviewOnly()" (click)="reviewOnly.set(!reviewOnly());list.scrollTop=0">
+            <gam-icon [name]="reviewOnly()?'x':'scan-search'"/>Needs review
+          </button>
         }
       </div>
+      @if(tags();as state){
+        @if(state.error){<button [title]="state.error" (click)="refreshTags(true,true)">Retry tags</button>}
+        @else if(state.running){<small>Tagging {{state.count}}/{{assets().length}}</small>}
+      }
       @if(tagSet().length){<div class="chips filterSet">@for(t of tagSet();track t){<button (click)="tag(t)">{{t}} ×</button>}<button (click)="tagSet.set([])">Clear</button></div>}
-      @if(filter()==='scene'){<small class="explain">Preview static geometry in Godot or inspect the saved nodes and source.</small>}
-      @if(filter()==='procedural'){<small class="explain">Inspect declared meshes, source and linked scenes without running scripts.</small>}
       @if(environments()){<small class="explain">Choose Free fly to explore. Drag to look and use WASD to move.</small>}
     </div>
     <div class="scroll assets" #list>
       @for(item of visible();track item.id){
         @let chosen=item.id===key();
+        @let synced=projectRow(item.id);
         <div class="asset split-row" [class.model-row]="item.kind==='model'" [class.chosen]="chosen" [title]="item.path">
           <div [class]="'thumb '+item.kind">
-            @if(portable()){
+            @if(synced?.entry?.preview){<img [src]="synced?.entry?.preview" alt="">}
+            @else if(portable()||item.id.startsWith('project:')){
               @if(item.id==='rig'){<img [src]="desktop.sampleThumb" alt="">}@else{<gam-icon name="box"/>}
             }@else if(demo() && item.id!=='power'){
               <img [src]="'/api/projects/workshop/assets/'+item.id+'/'+(item.id==='rig'?'preview':'file')+'?v='+item.mtime" alt="">
@@ -268,8 +281,8 @@
             }@else if(item.kind==='sound'){<gam-wave [cue]="item" [project]="project()" (beforePlay)="player?.nativeElement?.pause()"/>}
             @else{<gam-icon [name]="icons[item.kind]"/>}
           </div>
-          <div class="asset-label"><button class="name row-choice" [attr.aria-pressed]="chosen" (click)="select(item,true)"><b>{{displayName(item)}} @if(item.review?.label&&item.name!==item.review?.label){ · {{item.name}}}</b>
-            <small>@if(queue.ids().has(item.id)){<span class="queued">Queued · </span>}{{reviewReason(item)||labels[item.kind]+' · '+size(item.bytes)}}</small></button>
+          <div class="asset-label"><button class="name row-choice" [attr.aria-pressed]="chosen" (click)="activateAsset(item)"><b>{{displayName(item)}} @if(item.review?.label&&item.name!==item.review?.label){ · {{item.name}}}</b>
+            <small>@if(synced){<span class="queued">{{rowStatus(synced)}} · </span>}@if(queue.ids().has(item.id)){<span class="queued">Queued · </span>}{{reviewReason(item)||labels[item.kind]+' · '+size(item.bytes)}}</small></button>
             <div class="chips">@for(t of item.tags?.slice(0,3);track t){<button [class.on]="tagSet().includes(t)" (click)="tag(t)">{{t}}</button>}</div>
           </div>
           @if(chosen){<span class="dot"></span>}
@@ -339,14 +352,14 @@
             </div>
           }
           @if(!still() && info();as meta){
-            <div class="hint"><gam-icon name="mouse"/> @if(flight()){Drag to look · Inverted Y · WASD · Q/E down/up · Shift fast · Esc exit}@else{Drag to orbit <i></i> Scroll to zoom}</div>
+            <div class="hint">@if(viewer()?.textureError){<span role="status">Some textures could not load</span>}@else{<gam-icon name="mouse"/> @if(flight()){Drag to look · Inverted Y · WASD · Q/E down/up · Shift fast · Esc exit}@else{Drag to orbit <i></i> Scroll to zoom} }</div>
           }
         }@else if(a.kind==='sound'&&!studio()){
           <div class="soundcard">
             <div class="waveform">@for(val of waveform();track $index){<i [style.height.%]="val"></i>}@empty{<gam-icon name="audio-lines"/>}</div>
             <audio #player controls (play)="preview.transport.stop()" [src]="source()" preload="metadata"></audio>
             <button class="to-studio" (click)="openTool('sound')"><gam-icon name="audio-lines"/>Open in Studio</button>
-            @if(pilot.active){<button class="to-studio" (click)="openCloud()"><gam-icon name="cloud"/>Cloud folder</button>}
+            @if(pilot.active&&!files()){<button class="to-studio" (click)="openCloud()"><gam-icon name="cloud"/>Cloud folder</button>}
           </div>
         }@else if(a.kind==='scene' && demo()){
           <img class="flat radio" [src]="source()" alt="Field radio rendered by Godot">
@@ -425,12 +438,12 @@
       @if(!separate()&&(drawerMounted()||layout()!=='preview')){
         @if(portable()){
           @for(id of [inProject()?'project':key()+'/'+subject()];track id){
-            <pd-browser-copper [foundation]="foundation()?.foundation" [linked]="!inProject()&&selected()?.creation?key():''" [browser]="desktop.browser" [info]="inProject()?undefined:info()" [count]="models().length" [topic]="inProject()?'Project':subject()" (install)="install.showModal()"/>
+            <pd-browser-copper [cloudProject]="files()?.cloud?projectKey():''" [context]="copperContext()" [foundation]="foundation()?.foundation" [linked]="!inProject()&&selected()?.creation?key():''" [browser]="desktop.browser" [info]="inProject()?undefined:info()" [count]="models().length" [topic]="inProject()?'Project':subject()" (install)="install.showModal()"/>
           }
         }@else if(inProject()){
           @if(doc()?.revision){
             @for(id of [project()];track id){
-              <gam-thread [name]="doc()?.name||''" [project]="id" [models]="models()" [last]="selected()?.kind==='model'?selected():undefined" (visit)="visit($event)"/>
+              <gam-thread [context]="copperContext()" [name]="doc()?.name||''" [project]="id" [models]="models()" [last]="selected()?.kind==='model'?selected():undefined" (visit)="visit($event)"/>
             }
           }@else{<div class="empty">Waiting for the project catalog…</div>}
         }@else if(selected();as a){
@@ -438,7 +451,7 @@
             @if(subject()==='Review'){
               <gam-copper [initial]="brief()" [initialRun]="runId()" [asset]="a" [project]="project()"/>
             }@else{
-              <gam-guide [embedded]="true" [evidence]="evidence()" [topic]="guideTopic()" [asset]="a" [viewer]="viewer()" [project]="project()" (draft)="edit($event)"/>
+              <gam-guide [context]="copperContext()" [embedded]="true" [evidence]="evidence()" [topic]="guideTopic()" [asset]="a" [viewer]="viewer()" [project]="project()" (draft)="edit($event)"/>
             }
           }
         }
@@ -454,12 +467,18 @@
         <pd-model-sounds [project]="project()" [model]="a" [assets]="assets()" (openStudio)="openTool('sound',a.id,$event)"/>
       }
       <div class="detail-content" [hidden]="art()&&mode()==='Sounds'">
+      @if(files()&&!a.creation&&(a.kind==='model'||a.kind==='sound')){
+        <section class="quick">
+          @if(projectRow(a.id);as record){<button (click)="projectPanel?.show(record.entry.id)">{{rowStatus(record)}} · Details</button>}
+          @if(!a.id.startsWith('project:')){<button (click)="projectPanel?.review([a])">{{files()?.cloud?'Keep in cloud…':'Save to project…'}}</button>}
+        </section>
+      }
       @if(a.tags?.length){<section class="chips">@for(t of a.tags;track t){<button [class.on]="tagSet().includes(t)" (click)="tag(t)">{{t}}</button>}</section>}
       @if(art() && a.kind==='model'){
         @if(mode()==='Modeling'){
           <section class="quick">
             @if(portable()){<button (click)="saveLocalCopy()">Save local copy</button>}
-            @if(pilot.active){<button (click)="openCloud()"><gam-icon name="cloud"/>{{project().startsWith('drive-')?'Import to Prop Dragon…':'Cloud folder'}}</button>}
+            @if(pilot.active&&!files()){<button (click)="openCloud()"><gam-icon name="cloud"/>{{project().startsWith('drive-')?'Import to Prop Dragon…':'Cloud folder'}}</button>}
             <button (click)="ask('Discuss')"><gam-icon name="copper-chat"/> Ask Copper</button>
             @if(desktop.browser){<button (click)="install.showModal()">Blender on Desktop ↗</button>}
             @else if(!portable()){<button (click)="edit()">Blender review →</button>}
@@ -565,14 +584,14 @@
         @else if(listening.duration){ {{listening.elapsed|number:'1.2-2'}} / {{listening.duration|number:'1.2-2'}} s }
         @else { Loading… }
       </div>
-    }@else{<gam-icon name="database"/>{{portable()?'Preview only':offline()?'Disconnected':stale()?'Scan failed':!doc()?.revision?'Scanning':'Catalog synced'}}}
-    <span class="space"></span>@if(doc()?.version){Godot {{doc()?.version}} <i></i>}{{demo()?'Sample project':doc()?.renderer}}
+    }@else{<gam-icon name="database"/>{{portable()?(files()?.cloud?'Cloud project · '+files()?.status():files()?'Local project':'Preview only'):offline()?'Disconnected':stale()?'Scan failed':!doc()?.revision?'Scanning':'Local index up to date'}}}
+    <span class="space"></span>@if(doc()?.version){Godot {{doc()?.version}} <i></i>}{{demo()?'Sample project':portable()&&files()?projectTitle():doc()?.renderer}}
   </footer>
 </div>
 </div>
 <input #picker type="file" webkitdirectory multiple hidden (change)="linkFolder(picker)">
 <dialog #newGroup class="install" aria-labelledby="new-title">
-  <form (submit)="$event.preventDefault();newProject(projectName.value,newGroup,publishName.checked)">
+  <form (submit)="$event.preventDefault();newProject(projectName.value,newGroup)">
     <h2 id="new-title">New project</h2>
     @if(linkedFolders().length){
       <h3>On this device · Read-only</h3>
@@ -580,18 +599,26 @@
         <button type="button" class="web-action" (click)="newGroup.close();navigate('Models');switchProject(folder.id)"><gam-icon name="folder"/>{{folder.name}} · {{folder.total}} assets</button>
       }
     }
-    @if(bench.connected()){<p>{{bench.capacity()}} @if(bench.full()){ · Delete a project in Project settings or change plans.}</p>}
-    <p>Start with a playable game, bring your own Godot project or create a blank workspace. @if(bench.connected()){Project names sync to your account. Linked files stay on your device.}</p>
+    @if(bench.connected()){
+      <p>{{bench.capacity()}}</p>
+      @if(!desktop.browser){
+        <div class="row location-choice" role="group" aria-label="Project location">
+          <button type="button" class="web-action" [attr.aria-pressed]="!newLocal()" [disabled]="bench.full()" (click)="newLocal.set(false)"><gam-icon name="cloud"/>Cloud</button>
+          <button type="button" class="web-action" [attr.aria-pressed]="newLocal()" (click)="newLocal.set(true)"><gam-icon name="hard-drive"/>Local</button>
+        </div>
+      }
+      <p>{{newLocal()?'Keep this project on this device. You can move it to Cloud later.':'Access this project on Web and Desktop. Game folders stay on this device.'}}</p>
+    }
+    @let atLimit=bench.full()&&!newLocal();
     <div class="starts">
-      <button type="button" [disabled]="bench.full()" (click)="newGroup.close();foundry.show(projectName.value)"><gam-icon name="mountain"/><span>Start a Godot foundation<small>Five playable starting points · Editable source</small></span></button>
-      <button type="button" [disabled]="bench.full()" (click)="newGroup.close();pickGame(true)"><gam-icon name="folder-plus"/><span>Connect a Godot project<small>Choose the folder with project.godot</small></span></button>
+      <button type="button" [disabled]="atLimit" (click)="newGroup.close();foundry.show(projectName.value,undefined,undefined,undefined,newLocal()||!bench.connected())"><gam-icon name="mountain"/><span>Start a Godot foundation<small>Five playable starting points · Editable source</small></span></button>
+      <button type="button" [disabled]="atLimit" (click)="newGroup.close();pickGame(true)"><gam-icon name="folder-plus"/><span>Connect a Godot project<small>Choose the folder with project.godot</small></span></button>
       @if(webMember()){<button type="button" (click)="newGroup.close();starterPanel?.open()"><gam-icon name="box"/>Make a prop with Copper</button>}
     </div>
     <h3>Blank project</h3>
-    <label [hidden]="!pilot.active"><input #publishName type="checkbox" [checked]="pilot.active&&pilot.hosted" style="width:auto"> Also create a separate cloud storage folder</label>
     <input #projectName aria-label="Project name" autofocus required maxlength="64" placeholder="Project name" (input)="importError.set('')">
     @if(importError()){<p role="alert">{{importError()}}</p>}
-    <div class="row"><span class="space"></span><button type="button" (click)="newGroup.close()">Explore Studio</button><button class="web-action primary" [disabled]="creating()||bench.full()">Create project</button></div>
+    <div class="row"><span class="space"></span><button type="button" (click)="newGroup.close()">Explore Studio</button><button class="web-action primary" [disabled]="creating()||atLimit">Create project</button></div>
   </form>
 </dialog>
 <dialog #drive class="install" aria-labelledby="drive-title">
@@ -627,14 +654,14 @@
 }
 
 @if(library.problem()){<div class="task-notice problem" role="alert">{{library.problem()}} <button aria-label="Dismiss library error" (click)="library.problem.set('')"><gam-icon name="x"/></button></div>}
-<dialog #cloudPanel class="install cloud-panel" data-cloud-drop [class.cloud-hover]="dropTarget()==='panel'" aria-labelledby="cloud-heading" (cancel)="progress()&&$event.preventDefault()" (close)="closePanel()">
+<dialog #cloudPanel class="install cloud-panel" [class.drive-browser]="driveView()" data-cloud-drop [class.cloud-hover]="dropTarget()==='panel'" aria-labelledby="cloud-heading" (cancel)="progress()&&$event.preventDefault()" (close)="closePanel()">
   <div class="row">
     <gam-icon name="cloud"/><h2 id="cloud-heading">{{pendingFile()||localReview()?'Asset preview':linkedFiles()?'Synced folder':driveView()?'Google Drive':'Prop Dragon cloud'}}</h2>
     <span class="space"></span>
     <button [disabled]="!!progress()&&(!driveView()||pilot.driveReady()||!!pendingFile())" aria-label="Close folder" (click)="driveView()?cancelConnect():cloudPanel.close()"><gam-icon name="x"/></button>
   </div>
   <p class="cloud-sub">{{group()?.name}} · {{driveView()||linkedFiles()?'Read only':pilot.active&&!localReview()?'Private pilot':'On this device'}}</p>
-  @if(progress()){<p role="status">{{progress()}}</p>}
+  @if(progress()){<p role="status">{{progress()}} @if(scanning()){<button class="web-action" (click)="driveScan=driveScan+1">Stop scan</button>}</p>}
   @if(uploadResult()){<p class="upload-result" role="status">{{uploadResult()}}</p>}
   @if(transferError()){<p role="alert">{{transferError()}}</p>}
   @if(pendingFile();as p){
@@ -660,7 +687,7 @@
       @if(p.item.filename&&p.item.filename!==p.file.name){
         <button class="web-action" [disabled]="!!progress()" (click)="downloadMedia(p.item)">Save source media</button>
       }
-      @if(!p.cloud&&pilot.active){<button class="web-action" [disabled]="!!progress()" (click)="saveCloud(p.file)">Import to Prop Dragon</button>}
+      @if(!p.cloud&&pilot.active&&!files()){<button class="web-action" [disabled]="!!progress()" (click)="saveCloud(p.file)">Import to Prop Dragon</button>}
     </div>
     @if(p.cloud||driveView()||linkedFiles()){<button class="web-action" [disabled]="!!progress()" (click)="clearFile()">← Back to folder</button>}
   }@else if(localReview()){
@@ -675,26 +702,75 @@
     </div>
   }@else if(driveView()){
     @if(!pilot.driveReady()){
-      <p>Browse models, sounds, animations and rigs directly in Google Drive. Google requests read access to all files. Prop Dragon reads the contents of assets you select.</p>
+      <p>Browse models, sounds, animations, rigs, images and Blender files directly in Google Drive. Google requests read access to all files. Prop Dragon reads the contents of assets you select.</p>
       <p>Read-only for up to one hour. Nothing is uploaded to Prop Dragon until you choose to import it.</p>
       <button class="web-action primary" [disabled]="!!progress()" (click)="showGoogle()">Connect Google Drive</button>
     }@else{
-      <div class="row">
-        @if(drivePath().length>1){<button [disabled]="!!progress()" aria-label="Parent folder" (click)="showGoogle(drivePath().slice(0,-1))"><gam-icon name="chevron-left"/></button>}
-        <strong>{{drivePath().at(-1)?.name}}</strong><span class="space"></span>
-        <button [disabled]="!!progress()" class="web-action" (click)="showGoogle()">Refresh</button>
+      <div class="drive-tools row">
+        @for(crumb of drivePath();track crumb.id;let i=$index){
+          <button [disabled]="!!progress()" (click)="showGoogle(drivePath().slice(0,i+1))">{{crumb.name}}</button><gam-icon name="chevron-right"/>
+        }
+        <span class="space"></span>
+        <button class="web-action" [disabled]="!!progress()" (click)="driveAll()?scanDrive():showGoogle()">Refresh</button>
         <button [disabled]="!!progress()" (click)="disconnectDrive()">Disconnect</button>
       </div>
-      <p>Preview and import copies. Originals stay unchanged. {{driveStale()?'Refresh delayed. Retrying…':'This folder refreshes automatically.'}}</p>
-      <div class="cloud-rows scroll">
-        @for(row of remoteRows();track row.id){
-          <button class="cloud-entry" [disabled]="!!progress()" (click)="chooseGoogle(row)">
-            <gam-icon [name]="row.mimeType==='application/vnd.google-apps.folder'?'folder':fileIcons[category(row.name)]"/>
-            <span>{{row.name}}</span><small>{{row.size?size(+row.size):'Folder'}}</small>
-          </button>
-        }@empty{<p>No folders or supported assets here.</p>}
+      <div class="drive-grid">
+        <div>
+          <div class="row drive-tools">
+            <input type="search" placeholder="Search files and folders" aria-label="Search Google Drive" [value]="driveQuery()" (input)="driveQuery.set($any($event.target).value)">
+            <select aria-label="Filter Drive assets" [value]="driveFilter()" (change)="driveFilter.set($any($event.target).value)">
+              <option value="">All assets</option>
+              @for(k of ['model','sound','rig','animation','image','plan','source'];track k){<option [value]="k">{{k}}</option>}
+            </select>
+            @if(driveAll()){<button class="web-action" [disabled]="!!progress()" (click)="showGoogle()">Current folder</button>}
+            @else{<button class="web-action" [disabled]="!!progress()" (click)="scanDrive()">Scan subfolders</button>}
+          </div>
+          <p>{{driveResults().length}} {{driveResults().length===1?'result':'results'}} · {{driveAll()?'Includes subfolders':driveStale()?'Refresh delayed':'Refreshes automatically'}}</p>
+          <div class="cloud-rows scroll">
+            @for(row of driveResults();track row.id){
+              @let folder=row.mimeType==='application/vnd.google-apps.folder';
+              <button class="cloud-entry" [disabled]="!!progress()" (click)="chooseGoogle(row)">
+                <gam-icon [name]="folder?'folder':fileIcons[category(row.name)]"/>
+                <span>{{row.name}}@if(row.folder){<small>{{row.folder}}</small>}</span><small>{{folder?'Folder':driveKind(row.name)+' · '+size(+row.size)}}</small>
+              </button>
+            }@empty{<p>No folders or supported assets here.</p>}
+          </div>
+          <button class="web-action" [disabled]="!!progress()" (click)="linkGoogle();cloudPanel.close()">Link this folder on this device</button>
+        </div>
+        <section class="drive-detail scroll">
+          @if(driveFile();as preview){
+            <div class="row drive-tools drive-actions">
+              <h3>{{preview.file.name}}</h3><span class="space"></span>
+              <button class="web-action" (click)="downloadFile(preview.file)">Save local copy</button>
+              @if(preview.item&&!files()){<button class="web-action" [disabled]="!!progress()" (click)="openDriveTool()">Import to Studio</button>}
+              @else if(driveKind(preview.file.name)==='model'){<button class="web-action" [disabled]="!!progress()" (click)="openDriveModel()">Open in Models</button>}
+            </div>
+            @if(driveTargets().length){
+              <div class="row drive-tools drive-target">
+                <select aria-label="Import destination" [value]="driveDestination()" (change)="driveDestination.set($any($event.target).value)">
+                  @for(t of driveTargets();track t.id){<option [selected]="driveDestination()===t.id" [value]="t.id">{{cloudGroup(t.id)?'Cloud':'Local'}} · {{t.name}}</option>}
+                </select>
+                <button class="web-action primary" [disabled]="!!progress()" (click)="importDrive()">{{cloudGroup(driveDestination())?'Import to Cloud':'Import to Local'}}</button>
+              </div>
+            }@else{<p>Choose or create a project to keep assets in your library.</p>}
+            @for(url of [preview.url];track url){
+              @if(preview.item;as item){
+                @if(item.blob){
+                  @switch(item.kind){
+                    @case('sound'){<audio controls [src]="url"></audio>}
+                    @case('animation'){<video controls playsinline [src]="url"></video>}
+                    @case('rig'){<img [src]="url" alt="Reference image">}
+                  }
+                }
+                @if(item.meta?.['joints'];as joints){<pd-motion-drawing [joints]="$any(joints)" [aspect]="$any(item.meta?.['aspect'])||1"/>}
+                @if(item.meta?.['tracks'];as tracks){<p>{{$any(tracks).length}} animation tracks</p>}
+                <p>{{item.notes}}</p>
+              }@else if(driveKind(preview.file.name)==='model'){<pd-feedback-model [url]="url"/>}
+              @else{<p>Blender source · Download to inspect in Blender.</p>}
+            }
+          }@else{<h3>Preview a Drive asset</h3><p>Choose a file to preview it here. Scanning subfolders reads names and file details only. Imports leave your Drive originals unchanged.</p>}
+        </section>
       </div>
-      <button class="web-action primary" [disabled]="!!progress()" (click)="linkGoogle();cloudPanel.close()">Link this folder on this device</button>
     }
   }@else{
     @if(studioPicker()){
@@ -710,15 +786,13 @@
     }@else if(pilot.catalog();as catalog){
       <div class="row"><small>{{catalog.usage.stored?size(catalog.usage.stored):'0 MB'}} of {{size(catalog.limits.storage)}} used across projects</small>
         <span class="space"></span><button class="web-action" [disabled]="!!progress()" (click)="refreshCloud()">Refresh</button></div>
-      <div class="cloud-upload row">
-        <button class="web-action" [disabled]="!!progress()" (click)="cloudFile.click()"><gam-icon name="plus"/>Upload asset</button>
-        <input hidden #cloudFile type="file" multiple [accept]="accept" (change)="pickCloud(cloudFile)">
-        @if(remote()){<span>{{dropTarget()==='panel'?'Release to upload':'or drop files anywhere in this folder'}}</span>}
-      </div>
       @if(!remote()){
-        <p>Make this project available on your other devices. Only the project name and files you explicitly save will sync.</p>
+        <p>Make this project available on your other devices. Only the project name and files you explicitly save will sync. Local folders and tags stay on this device.</p>
         <button [disabled]="!!progress()" class="web-action" (click)="connectProject()">Create cloud folder</button>
       }@else{
+        @if(files()&&remote()?.files?.length){
+          <button class="web-action primary" [disabled]="!!progress()" (click)="copyLegacy()">Copy all to {{files()?.cloud?'Cloud':'Local'}} project</button>
+        }
         @if(remote()?.files?.length||cloudFilter()){
           <input class="cloud-search" type="search" placeholder="Search by name or type" aria-label="Search cloud assets" [value]="cloudFilter()" (input)="cloudFilter.set($any($event.target).value)">
         }
@@ -728,11 +802,17 @@
               <button class="cloud-entry" [disabled]="!!progress()||!file.done" (click)="openRemote(file)">
                 <gam-icon [name]="fileIcons[category(file.name)]"/><span>{{file.name}}</span><small>{{category(file.name)}} · {{file.done?size(file.size):'Incomplete'}}</small>
               </button>
+              @if(files()&&file.done){<button class="web-action" [disabled]="!!progress()" (click)="copyLegacy([file])">Copy to project</button>}
               <button class="remove" [disabled]="!!progress()" (click)="deleteCloud(file)">{{deleting()===file.id?'Confirm deletion':'Delete'}}</button>
             </div>
-          }@empty{<p>{{cloudFilter()?'No matching assets.':'Save a model, sound, animation or rig to open it on the web or Desktop.'}}</p>}
+          }@empty{<p>{{cloudFilter()?'No matching assets.':'This cloud folder is empty. Only files you save here appear on your other devices.'}}</p>}
         </div>
       }
+      <div class="cloud-upload row">
+        <button class="web-action" [disabled]="!!progress()" (click)="cloudFile.click()"><gam-icon name="plus"/>Upload asset</button>
+        <input hidden #cloudFile type="file" multiple [accept]="accept" (change)="pickCloud(cloudFile)">
+        @if(remote()){<span>{{dropTarget()==='panel'?'Release to upload':'or drop files anywhere in this folder'}}</span>}
+      </div>
       <p>{{staleCloud()?'Refresh delayed. Retrying…':'Refreshes automatically.'}} GLB, video and Studio files up to 64 MiB. Audio and rig images up to 20 MiB. Rig plan and Perform JSON up to 2 MiB.</p>
       <div class="row">
         @if(selected()?.kind==='model'){<button class="web-action primary" [disabled]="!!progress()" (click)="saveCloud()">{{project().startsWith('drive-')?'Import to Prop Dragon':'Save selected model'}}</button>}

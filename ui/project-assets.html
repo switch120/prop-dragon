@@ -1,0 +1,119 @@
+<dialog #sheet aria-labelledby="files-title">
+  @let s=store();
+  <header>
+    <gam-icon [name]="s.cloud?'cloud':'hard-drive'"/>
+    <div><small>{{s.cloud?'Cloud':'Local'}} · {{title()}}</small><h2 id="files-title">Project assets</h2></div>
+    <span class="space"></span>
+    @if(s.totals();as t){<details class="storage">
+        <summary>{{fileSize(t.stored)}} of {{fileSize(t.capacity)}} used</summary>
+        <p>Private storage includes previous versions and incomplete uploads across Cloud projects.</p>
+        <p>This month · {{fileSize(t.upload)}} uploaded · {{fileSize(t.download)}} downloaded · {{fileSize(t.transfer)}} each way</p>
+        <button [disabled]="!!activity()" (click)="evict()">Clear downloaded copies on this device</button>
+        <p>Choose catalog only to save space. Deleting a project in settings also frees its private versions.</p>
+      </details>}
+    <button aria-label="Refresh project assets" (click)="s.refresh()" [disabled]="!!s.progress()"><gam-icon name="refresh-cw"/>{{s.status()}}</button>
+    <button aria-label="Close project assets" (click)="frame.leave()"><gam-icon name="x"/></button>
+  </header>
+  @if(problem()||s.problem()){<p role="alert">{{problem()||s.problem()}}</p>}
+  @if(activity()||notice()){<p role="status">{{activity()||notice()}}</p>}
+  <div class="body scroll">
+  @if(candidates();as list){
+    <h3>Review your catalog</h3>
+    <p>{{s.cloud?'Selected names, tags, collections, notes, review decisions, previews, model details and reference counts will sync privately. Copper can use these details when you ask for help.':'Save selected details on this device.'}} Folder paths, scripts and scenes stay local. Existing copies stay intact.</p>
+    <div class="tools"><button (click)="selectAll(true)">Select all</button><button (click)="selectAll(false)">Clear</button>
+      <strong>{{chosen().length}} selected · {{fileSize(bytes())}}</strong>
+      <button (click)="candidates.set(null)" [disabled]="!!activity()">Cancel</button>
+      <button [disabled]="!!activity()||!chosen().length" (click)="commit(false)">{{s.cloud?'Sync catalog only':'Save catalog only'}}</button>
+      <button class="primary" [disabled]="!!activity()||!chosen().length" (click)="commit(true)">{{s.cloud?'Keep in cloud':'Save local copies'}}</button>
+    </div>
+    @for(c of list;track c.entry.id){
+      <label class="candidate"><input type="checkbox" [checked]="c.chosen" (change)="toggle(c.entry.id)">
+        @if(c.entry.preview){<img [src]="c.entry.preview" alt="">}
+        <span><b>{{c.entry.name}}</b><small>{{c.entry.tags.join(' · ')}} {{c.entry.collections?.join(' · ')}} {{c.entry.note}} · {{c.entry.uses}} {{c.entry.uses===1?'reference':'references'}} · {{c.entry.review}}
+          @if(c.entry.facts;as facts){ · {{facts.triangles}} triangles · {{facts.bones}} bones · {{facts.textures}} textures · {{facts.instances}} instances
+            @if(facts.clips.length){ · Clips {{facts.clips.join(', ')}}}}</small></span>
+        <small>{{fileSize(c.asset.bytes)}}</small></label>
+    }
+  }@else{
+    <div class="tools">
+      <input type="search" aria-label="Search project assets" placeholder="Search names and tags" [value]="query()" (input)="query.set($any($event.target).value)">
+      @if(collections().length||collection()){
+        <select aria-label="Filter by collection" [value]="collection()" (change)="collection.set($any($event.target).value)">
+          <option value="">All collections</option>
+          @for(group of collections();track group){<option [value]="group">{{group}}</option>}
+        </select>
+      }
+      <button class="primary" [disabled]="!!activity()" (click)="picker.click()"><gam-icon name="plus"/>Import files</button>
+      <input hidden type="file" #picker multiple [accept]="accept" (change)="import(picker)">
+      @if(local().length){<button [disabled]="!!activity()" (click)="review()">Review catalog</button>}
+      @if(library.items().length){
+        <select aria-label="Copy from Studio" (change)="studio($any($event.target).value);$any($event.target).selectedIndex=0">
+          <option selected disabled>Copy from Studio</option>
+          @for(t of library.items();track t.id){@if(t.kind!=='model'&&(t.kind!=='sound'||t.blob)){<option [value]="t.id">{{t.title}}</option>}}
+        </select>
+      }
+    </div>
+    <div class="columns">
+      <section>
+        @for(r of rows();track r.entry.id){
+          <button class="entry" [attr.aria-pressed]="selection()===r.entry.id" (click)="pick(r.entry.id)">
+            @if(r.entry.preview){<img [src]="r.entry.preview" alt="">}@else{<gam-icon [name]="r.entry.kind==='model'?'box':'file-code'"/>}
+            <span>{{r.entry.name}}<small>{{r.entry.kind}} · {{fileSize(r.entry.size)}} · {{r.entry.tags.join(', ')}}</small></span>
+            <small>{{availability(r,s)}}</small>
+          </button>
+        }@empty{<p>{{query()||collection()?'No matching assets.':'Import an asset or review a game catalog to get started.'}}</p>}
+      </section>
+      @if(current();as r){
+        @let a=r.entry;
+        <section class="details">
+          <small>{{availability(r,s)}} @if(r.version){ · Version {{r.version}}}</small>
+          <h3>{{a.name}}</h3>
+          @if(a.preview){<img class="preview" [src]="a.preview" alt="">}
+          <p>{{a.uses}} {{a.uses===1?'reference':'references'}} @if(a.facts;as f){ · {{f.triangles}} triangles · {{f.bones}} bones · {{f.textures}} textures · {{f.clips.length}} {{f.clips.length===1?'clip':'clips'}}}</p>
+          @if(a.model&&s.rows().get(a.model);as model){<button (click)="pick(model.entry.id)">Linked to {{model.entry.name}}</button>}
+          @if(r.conflict;as other){
+            <p role="alert">Another device saved version {{other.version}}. Its tags are {{other.tags.join(', ')||'empty'}}. {{other.review}} {{other.note}}</p>
+            <button (click)="resolveConflict(r,true)">Keep my changes as a new version</button>
+            <button (click)="resolveConflict(r,false)">Use cloud and keep a local copy</button>
+          }@else{
+            <div class="actions">
+              @if(r.pending){<button (click)="pause(r)">{{r.paused?'Resume sync':'Pause sync for this asset'}}</button>}
+              @if(a.file||r.deviceFile){
+                @if(a.kind!=='source'){<button class="primary" [disabled]="!!activity()" (click)="open(r)">{{a.kind==='model'?'Open model':'Open in Studio'}}</button>}
+                <button [disabled]="!!activity()" (click)="open(r,true)">Download</button>
+                @if(s.cloud&&(!r.version||!a.file)&&!r.pending){<button (click)="keep(r)">Keep in cloud</button>}
+                @if(s.cloud&&r.version&&a.file){<button (click)="replacement.click()">New version</button><input hidden #replacement type="file" (change)="replace(r,replacement)">}
+              }@else{<p>{{s.cloud?'Desktop only. Choose Keep in cloud on the device with the original.':'The original file stays in your game folder.'}}</p>}
+              <button (click)="ask.emit(a)">Ask Copper</button>
+            </div>
+            @let draft=editing()||r;
+            @for(token of [draft];track token.entry.id+'-'+token.version){
+              @if(draft.token!==r.token){
+                <p role="alert">A newer version arrived. Your fields below still show your draft. Copy your edits before loading the latest version.</p>
+                <button (click)="pick(a.id)">Load latest version</button>
+              }
+              <div class="metadata">
+              <label>Tags<input #tags (input)="editing.set(draft)" [value]="draft.entry.tags.join(', ')" placeholder="Separate tags with commas"></label>
+              <label>Collections<input #groups (input)="editing.set(draft)" [value]="draft.entry.collections?.join(', ')||''" placeholder="Separate collections with commas"></label>
+              <label>Review<select aria-label="Review" #decision (change)="editing.set(draft)" [value]="draft.entry.review">
+                <option value="">No decision</option><option value="review">Needs review</option><option value="keep">Keep</option><option value="replace">Replace</option>
+              </select></label>
+              </div>
+              <label>Notes for Copper<textarea #note rows="3" maxlength="600" (input)="editing.set(draft)" [value]="draft.entry.note"></textarea></label>
+              <button class="primary" [disabled]="!!activity()" (click)="edit(draft,tags.value,groups.value,decision.value,note.value)">Save details</button>
+            }
+            @if(r.version&&s.cloud){
+              <button (click)="versions(r)">Version history</button>
+              @for(v of history();track v.version){
+                <p>v{{v.version}} · {{v.updated|date:'medium'}} · {{v.file?fileSize(v.size):'Catalog only'}} · {{v.tags.join(', ')}} {{v.review}}
+                @if(v.version!==r.version){<button [disabled]="!!r.pending" (click)="restore(r,v)">Restore as new version</button>}</p>
+              }
+              @if(before();as n){<button (click)="versions(r,n)">Older versions</button>}
+            }
+          }
+        </section>
+      }
+    </div>
+  }
+  </div>
+</dialog>

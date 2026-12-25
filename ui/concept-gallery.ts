@@ -21,7 +21,7 @@ export class ConceptGallery {
   inspect=output<{file:File;key:string}>();
   dialog=viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   canvas=viewChild<ElementRef<HTMLCanvasElement>>('model');
-  projects=computed(()=>this.bench().projects().filter(p=>p.key!=='workshop'));
+  projects=computed(()=>this.bench().projects().filter(p=>!p.local&&p.key!=='workshop'));
   key=signal('');
   project=computed(()=>this.projects().find(p=>p.key===this.key()));
   entries=signal<Study[]>([]);
@@ -72,10 +72,10 @@ export class ConceptGallery {
     this.visibleDialog.set(true);
     this.bench().frame.open('Concepts',this.dialog().nativeElement);
     const key=this.bench().projectKey();
-    this.switch(this.bench().target()?key:'',prompt);
+    this.switch(this.bench().target()&&!this.bench().onDevice()?key:'',prompt);
     const run=this.generation;
     void this.bench().reloadProjects().then(()=>{
-      if(run===this.generation&&this.bench().target()&&!this.key())this.switch(key,prompt);
+      if(run===this.generation&&this.bench().target()&&!this.bench().onDevice()&&!this.key())this.switch(key,prompt);
     }).catch(()=>{if(run===this.generation)this.error.set('Could not refresh the project list.');});
   }
   switch(key:string,prompt=''){

@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const sharp = require('sharp');
 const {renderThumbnail,sceneTriangles} = require('../dist/api/thumbnail-image');
 
-async function fixture(change=()=>{},format='png') {
-  const data=await sharp({create:{width:4,height:4,channels:3,background:'#ed2b03'}}).toFormat(format).toBuffer();
+async function fixture(change=()=>{},format='png',side=4) {
+  const data=await sharp({create:{width:side,height:side,channels:3,background:'#ed2b03'}}).toFormat(format).toBuffer();
   const positions=new Float32Array([0,0,0, 1,0,0, 0,1,0]);
   const uv=new Float32Array([0,0, 1,0, 0,1]);
   const indices=new Uint16Array([0,1,2]);
@@ -39,6 +39,11 @@ for(const type of ['png','jpeg'])test('render embedded '+type+' material with tw
   for(let i=0;i<data.length;i+=4)if(data[i+3]>200 && data[i]>data[i+1]*2)red[+(i/4%144>=72)]++;
   assert.ok(red.every(n=>n>200));
   assert.equal(data[3],0);
+});
+test('embedded JPEG above 4K keeps its base color',async()=>{
+  const thumb=await renderThumbnail(await fixture(undefined,'jpeg',4097));
+  const pixels=await sharp(thumb).raw().toBuffer();
+  assert.ok(pixels.some((r,i)=>i%4===0&&pixels[i+3]>200&&r>pixels[i+1]*2));
 });
 test('static scene preview sends only world-space triangles with Godot winding',async()=>{
   const raw=sceneTriangles(await fixture(doc=>{doc.nodes[0].name='user secret';}));

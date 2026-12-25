@@ -1,7 +1,7 @@
 {
   "name": "prop-dragon-desktop",
   "productName": "Prop Dragon",
-  "version": "0.27.0",
+  "version": "0.29.0",
   "description": "A local creative workstation for Godot projects",
   "private": true,
   "main": "main.cjs",

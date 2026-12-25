@@ -26,6 +26,17 @@ test('recipe changes are bounded, repeatable, and leave the original alone',()=>
   assert.deepEqual(layout(initial),layout({...initial,theme:'snow'}));
   assert.notDeepEqual(layout(initial),layout({...initial,seed:2}));
 });
+// Hash uncompressed files in sorted order so ZIP dates and compression
+// cannot mask a changed v1 model, texture, cue, script or slot assignment.
+test('v1 starter dependencies and generated source stay pinned',async()=>{
+  const hash=require('node:crypto').createHash('sha256');
+  for(const mode of Object.keys(modes))for(const fits of [0,7]){
+    const r={...initial,mode,fits,pixel:!!fits,count:fits?8:3,theme:fits?'snow':'forest'};
+    const files=unzipSync(await archive(r,'Prop Dragon'));
+    for(const key of Object.keys(files).sort())hash.update(key).update(files[key]);
+  }
+  assert.equal(hash.digest('hex'),'270028598e4da0e97335bbb71d21dbd7943513365308a449747dc19c5e33d444');
+});
 for(const mode of Object.keys(modes))test('playable export · '+mode,async t=>{
   for(const fits of [0,7]){
     const r={...initial,mode,fits,pixel:!!fits,count:fits?8:3,theme:fits?'snow':'forest'};

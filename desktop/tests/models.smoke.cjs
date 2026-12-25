@@ -262,10 +262,11 @@ async function exercise(browser,compact){
     assert.equal(await projectDraft.inputValue(),draft);
 
     const filters=page.locator('aside.library .filters');
-    await button('Scenes',filters).click();
+    assert.deepEqual(await filters.locator('button').allTextContents(),['All','Models','Sounds']);
+    assert.equal(await list.getByText('Dock',{exact:true}).count(),0);
+    await page.locator('.tagbar .review-filter').click();
     await rows.first().waitFor({state:'detached'});
-    await list.getByText('Dock',{exact:true}).waitFor();
-    assert.equal(await rows.count(),0);
+    await page.locator('.tagbar .review-filter').click();
     await button('All',filters).click();
     await search.fill('no-match-XYZ');
     await page.getByText('No matching assets',{exact:true}).waitFor();
@@ -318,6 +319,14 @@ async function exercise(browser,compact){
     await button('Community',rail).click();
     await page.locator('pd-community').waitFor();
     await shot('community');
+    await button('Game assets',page.locator('pd-community')).click();
+    const fieldGallery=page.locator('pd-field-library');
+    await fieldGallery.locator('article').first().waitFor();
+    assert.equal(await fieldGallery.locator('article').count(),103);
+    await button('Godot scenes · 18',fieldGallery).click();
+    await fieldGallery.locator('.projects article').first().waitFor();
+    assert.equal(await fieldGallery.locator('article').count(),18);
+    await shot('scenes');
     await button('Wildlife',page.locator('pd-community')).click();
     await page.locator('pd-wildlife').getByText(/40 models · Aethercode/i).waitFor();
     await button('View Azure kingfisher').click();

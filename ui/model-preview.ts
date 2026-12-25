@@ -103,7 +103,12 @@ export function inspectModel(root: THREE.Object3D, clips: THREE.AnimationClip[])
     shell.dispose();
     geometry.forEach(g => g.dispose());
     skins.forEach(s => s.dispose());
+    // Texture.dispose releases the GPU object, but not decoded ImageBitmaps.
+    const images=new Set([...textures].map(t=>t.image));
     textures.forEach(t => t.dispose());
+    if(typeof ImageBitmap!=='undefined')for(const image of images){
+      if(image instanceof ImageBitmap)image.close();
+    }
     materials.forEach(m => m.dispose());
   }
   return { stats, parts, joints, bounds, tint, shell, rigTextures, dispose };

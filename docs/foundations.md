@@ -5,9 +5,10 @@ A foundation gives a creator a running project and three concrete assets to fit.
 ## First five minutes
 
 1. Name the game and choose a starting point. Try a palette and shuffle the layout. Click the preview to play with a keyboard. Focus another field to pause. R restarts.
-2. Choose **Create foundation**. Reopen it from the project selector and **Play & edit foundation** in the library. A connected account saves the recipe and project details privately. Connected Desktop can rebuild the same starter after sign-in and project selection. Offline builds store settings on this device. The project dialog is skipped for updates-only sign-in.
+2. Choose **Create foundation**. Reopen it from the project selector and **Play & edit foundation** in the library. A Cloud project saves the recipe and project details privately. A Local project keeps its recipe on this device. Connected Desktop can rebuild the same starter after sign-in and project selection. Offline builds store settings on this device. The project dialog is skipped for updates-only sign-in.
 3. Try “snow, faster and 6 objectives” with **Local commands**. The local parser supports palette keywords, faster/slower, 3–8 objectives, shuffle, shooter seconds and named swaps such as “fit Rover”. **Copper AI** is optional on connected clients. It sends the request and recipe to OpenAI via the metered service for 2 Agent credits. Review the preview, undo the last change or save. Changing game type resets the fitted slots.
-4. Choose **Download Godot ZIP**. Extract into a new folder, import `project.godot` in Godot 4.8 (also tested on 4.7.2) and press F5. Each download reflects the current preview, including unsaved adjustments. It contains the editable scene, controller, local art, input map, slot manifest and instructions. No runtime service, add-on, API key or account is required.
+4. On Desktop, save your changes and choose **Create local game**. Choose a parent outside existing games. Studio builds a fresh subfolder using the saved versioned recipe, registers it read-only and indexes it under this same project. A name collision stops creation. Subsequent edits to the recipe only change the starter. Local Godot edits stay in your game folder.
+5. On either surface, choose **Download Godot ZIP**. Extract into a new folder, import `project.godot` in Godot 4.8 (also tested on 4.7.2) and press F5. Each download reflects the current preview, including unsaved adjustments. It contains the editable scene, controller, local art, input map, slot manifest and instructions. No runtime service, add-on, API key or account is required.
 5. Edit your copy in Godot. To inspect it in Studio, choose **Project → Add Godot root**. An attached root stays read-only. New downloads never merge changes from that folder. Keep the original if you have edited it.
 
 | Starting point | First interaction |
@@ -54,9 +55,9 @@ Each round uses up to 6 Agent and 10 Render credits. Starting with a new build a
 
 ## Project limits and deletion
 
-Community includes two active projects, Creator ten and Workshop thirty. Studio and the verified owner have no plan limit. All five foundations are available on Community. Existing projects remain accessible above a lower plan limit.
+Community includes one Cloud project, Creator ten and Workshop thirty. Studio and the verified owner have no plan limit. All five foundations are available on Community. Existing projects remain accessible above a lower plan limit.
 
-In **Project settings**, choose **Delete project…**, type its saved name and choose **Delete permanently**. This frees a slot and deletes the project, its gallery, reviews and associated saved kits. Other devices clear project drafts when they refresh. Already used credits stay spent. Independent library items, downloads, storage folders and attached Godot files stay intact. Older kit snapshots without a project identifier remain if their revision cannot establish ownership.
+In **Project settings**, choose **Delete project…**, type its saved name and choose **Delete permanently**. This frees a slot and deletes the project, its synced asset versions, gallery, reviews and associated saved kits. Other devices clear project drafts when they refresh. Already used credits stay spent. Independent library items, downloads, storage folders and attached Godot files stay intact. Older kit snapshots without a project identifier remain if their revision cannot establish ownership.
 
 ## Asset fitting and reuse
 

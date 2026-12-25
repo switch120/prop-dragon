@@ -1,0 +1,41 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const {join}=require('node:path');
+const {tmpdir}=require('node:os');
+const {permits}=require('../host.cjs');
+const build=require('../foundation-build.cjs');
+
+test('native Foundation handoff generates trusted files in a fresh location only',async t=>{
+  const dir=await fs.mkdtemp(join(tmpdir(),'pd-foundation-'));
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  const bundle=join(dir,'foundation-game.cjs');
+  build(bundle);
+  const {createGame}=require(bundle);
+  const request={name:'My game',recipe:{v:1,mode:'adventure',theme:'snow',speed:5,count:5,seconds:45,seed:1,fits:0}};
+  const allowed=arg=>permits('studio','boot','studio',true,'foundation',arg,true);
+  assert.ok(allowed(request));
+  assert.ok(!allowed({...request,path:'/tmp/arbitrary'}));
+  await assert.rejects(createGame(dir,{...request,recipe:{...request.recipe,code:'unsafe'}}));
+  const root=await createGame(dir,request);
+  assert.match(await fs.readFile(join(root,'project.godot'),'utf8'),/My game/);
+  const manifest=JSON.parse(await fs.readFile(join(root,'foundation.json')));
+  assert.deepEqual(manifest.recipe,request.recipe);
+  assert.equal(manifest.generator,'pd-foundation/1');
+  for(const {path,sha256} of manifest.assets)
+    assert.equal(require('node:crypto').createHash('sha256').update(await fs.readFile(join(root,path))).digest('hex'),sha256);
+  const profile=join(dir,'profile');
+  await fs.mkdir(profile);
+  await fs.writeFile(join(profile,'projects.json'),'{}');
+  const runtime=require('../native.cjs').service(join(dir,'app'),profile,dir);
+  const id=await runtime.add(root);
+  assert.equal(JSON.parse(await fs.readFile(join(profile,'projects.json')))[id],root);
+  const catalog=await require('../../dist/api/scan.js').scan(root);
+  assert.ok(catalog.assets.some(a=>a.kind==='model'));
+  assert.ok(catalog.assets.some(a=>a.kind==='sound'));
+  await fs.writeFile(join(root,'controller.gd'),'custom');
+  await assert.rejects(createGame(dir,request),{code:'EEXIST'});
+  await assert.rejects(createGame(join(root,'assets'),request),/outside/);
+  assert.equal(await fs.readFile(join(root,'controller.gd'),'utf8'),'custom');
+  await createGame(dir,{name:'Platformer',recipe:{...request.recipe,mode:'platform'}});
+});

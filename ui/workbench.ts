@@ -1,5 +1,5 @@
 import {WorkspaceFrame} from './frame';
-import {ChangeDetectorRef,Component,ElementRef,effect,computed,inject,input,output,signal,viewChild} from '@angular/core';
+import {HostListener,ChangeDetectorRef,Component,ElementRef,effect,computed,inject,input,output,signal,viewChild} from '@angular/core';
 import {DatePipe} from '@angular/common';
 import {drawSheet} from './reference-sheet';
 import {downloadFile} from './foundation-vault';
@@ -14,7 +14,7 @@ import {GameOrganizer} from './game-organizer';
 type Creation={key:string;title:string;kind:string};
 type Creator={displayName:string;studioName:string;role:string;experience:string;avatar:string;bio:string};
 type Brief={foundation?:import('./foundation').Recipe;name:string;genre:string;platform:string;description:string;directions:string};
-export type ProjectBrief=Brief&{key:string;rev:string};
+export type ProjectBrief=Brief&{key:string;rev:string;local?:boolean;folder?:string};
 type Panel='My Creations'|'Creator profile'|'Project settings';
 const avatars:Record<string,string>={initials:'',dragon:'🐉',leaf:'🌿',flame:'🔥',moon:'🌙',star:'⭐'};
 const blank:Creator={displayName:'',studioName:'',avatar:'initials',bio:'',role:'',experience:''};
@@ -36,10 +36,25 @@ export class Workbench {
   cleanup=output<string[]>();
   confirmation=signal('');deleting=signal(false);
   limit=signal<number|null>(null);
-  count=computed(()=>this.projects().filter(p=>p.key!=='workshop').length);
+  syncAvailable=signal(false);
+  count=computed(()=>this.projects().filter(p=>!p.local&&p.key!=='workshop').length);
   full=computed(()=>this.limit()!==null&&this.count()>=this.limit()!);
   capacity=computed(()=>this.count()+(this.count()===1?' cloud project':' cloud projects')+(this.limit()===null?' · Unlimited':' · '+this.limit()+' included'));
   target=computed(()=>this.projects().find(p=>p.key===this.projectKey()&&p.key!=='workshop'));
+  onDevice=computed(()=>!this.connected()||!!this.target()?.local||
+    (!this.target()&&!this.desktop.browser&&this.projectKey()!=='workshop'));
+  private localRows():ProjectBrief[]{
+    // Connected Desktop already isolates localStorage by verified member partition.
+    // Never mix the hosted browser's different signed-in users.
+    if(this.desktop.browser&&this.connected())return [];
+    const rows=JSON.parse(localStorage.getItem('pd.local.projects')||'[]');
+    if(!Array.isArray(rows))throw Error('Local project list unavailable. Existing data was left untouched.');
+    return rows.map((r:ProjectBrief)=>({...r,local:true}));
+  }
+  private combine(cloud:ProjectBrief[]){
+    const keys=new Set(cloud.map(p=>p.key));
+    return [...cloud,...this.localRows().filter(p=>!keys.has(p.key))];
+  }
   changed=output<ProjectBrief[]>();
   sheet=viewChild.required<ElementRef<HTMLDialogElement>>('sheet');
   mode=signal<Panel>('My Creations');
@@ -61,26 +76,57 @@ export class Workbench {
       if(this.organizer().draft()&&this.sheet().nativeElement.open&&this.mode()==='Project settings'&&this.key===this.projectKey())this.fill();
     });
   }
+  private cacheKey(){return 'pd.cloud.projects.'+(account()?.memberId||'desktop');}
+  private lastRead=0;
+  private known=false;
   async ngOnInit(){
-    try{await this.load();}catch{/* Explicit opens offer a retry. */}
+    if(this.connected()){
+      try{
+        const cached=JSON.parse(localStorage.getItem(this.cacheKey())||'null');
+        if(Array.isArray(cached?.projects)){
+          this.syncAvailable.set(true);this.limit.set(cached.limit??null);
+          this.known=true;
+          // Let the parent finish wiring its child references first.
+          await Promise.resolve();
+          this.update(this.combine(cached.projects));
+        }
+      }catch{/* A fresh server read can repair a bad cache. */}
+    }
+    try{await this.load();}catch{if(!this.known&&!this.desktop.browser)this.update(this.localRows());}
+  }
+  @HostListener('window:online')
+  @HostListener('window:focus')
+  @HostListener('document:visibilitychange')
+  async resume(){
+    if(!this.connected()||document.hidden||!navigator.onLine||this.sheet().nativeElement.open||Date.now()-this.lastRead<2500)return;
+    try{await this.reloadProjects();}catch{/* Keep cached projects open while disconnected. */}
   }
   private update(rows:ProjectBrief[]){
-    this.projects.set(rows);this.changed.emit(rows);
+    this.projects.set(rows);
+    if(this.syncAvailable()){
+      try{localStorage.setItem(this.cacheKey(),JSON.stringify({limit:this.limit(),projects:rows.filter(p=>!p.local)}));}
+      catch{/* A cache failure must not undo an acknowledged save. */}
+    }
+    this.changed.emit(rows);
   }
   async reloadProjects(){
     if(!this.busy())await this.load();
   }
   private async load(){
     const seq=++this.sequence;
-    if(!this.connected()){
-      this.update(JSON.parse(localStorage.getItem('pd.local.projects')||'[]'));
-      return;
+    if(!this.connected()){this.update(this.localRows());return;}
+    this.lastRead=Date.now();
+    let info;
+    try{info=await memberRequest({op:'workspace'});}
+    catch(e){
+      if(this.mode()==='Project settings'&&(this.known||this.localRows().some(p=>p.key===this.projectKey())))return;
+      throw e;
     }
-    const info=await memberRequest({op:'workspace'});
     if(seq!==this.sequence)return;
+    this.known=true;this.syncAvailable.set(info.projectSync===1);
     this.limit.set(info.limit??null);
     if(info.deleted?.length)this.cleanup.emit(info.deleted);
-    if(Array.isArray(info.projects))this.update(info.projects);
+    if(Array.isArray(info.projects))this.update(this.combine(info.projects));
     if(info.creator)this.creator.set(info.creator);
   }
   private async task(job:()=>Promise<void>){
@@ -155,38 +201,65 @@ export class Workbench {
     if(draft)for(const k of ['genre','description','directions'] as const)if(!this.form[k])this.form[k]=draft[k];
     this.changes.markForCheck();
   }
-  blank(name:string,key='pd-'+crypto.randomUUID()){
-    return this.saveBrief(key,'',{name,genre:'',description:'',platform:'',directions:''});
+  blank(name:string,key='pd-'+crypto.randomUUID(),local=!this.connected()){
+    return this.saveBrief(key,'',{name,genre:'',description:'',platform:'',directions:''},local);
   }
   removeProject(){
     void this.task(async()=>{
       const project=this.target();
       if(!project||this.key!==project.key||this.confirmation()!==project.name)throw Error('Type the saved project name to confirm.');
       const {key,rev}=project;
-      const next:ProjectBrief[]=this.connected()?(await memberRequest({op:'deleteProject',key,rev})).projects:this.projects().filter(row=>row.key!==key);
-      if(!this.connected())localStorage.setItem('pd.local.projects',JSON.stringify(next));
+      const next:ProjectBrief[]=project.local?this.projects().filter(row=>row.key!==key):
+        this.combine((await memberRequest({op:'deleteProject',key,rev})).projects);
+      if(project.local)localStorage.setItem('pd.local.projects',JSON.stringify(this.localRows().filter(row=>row.key!==key)));
       this.sequence++;this.deleted.emit(key);this.update(next);this.sheet().nativeElement.close();
     });
   }
-  async saveBrief(key:string,rev:string,data:Brief){
+  async saveBrief(key:string,rev:string,data:Brief,local=!this.connected()||!!this.projects().find(p=>p.key===key)?.local){
     const seq=++this.sequence;
-    const rows:ProjectBrief[]=this.connected()?(await memberRequest({op:'saveProject',key,rev,data})).projects:
-      [{...data,key,rev:crypto.randomUUID()},...this.projects().filter(p=>p.key!==key)];
+    let rows:ProjectBrief[];
+    if(local){
+      const stored=this.localRows();
+      if((stored.find(p=>p.key===key)?.rev??'')!==rev)throw Error('Local project changed. Reopen settings.');
+      if(this.connected()&&this.desktop.browser)throw Error('Local projects require Desktop.');
+      const updated=[{...data,key,rev:crypto.randomUUID(),local:true},...stored.filter(p=>p.key!==key)];
+      localStorage.setItem('pd.local.projects',JSON.stringify(updated));
+      rows=[...this.projects().filter(p=>!p.local),...updated];
+    }else{
+      const result=await memberRequest({op:'saveProject',key,rev,data});
+      rows=this.combine(result.projects);
+    }
     const row=rows.find(r=>r.key===key);
     if(!row||seq!==this.sequence)throw Error('Reopen the project to refresh its settings.');
-    if(!this.connected())localStorage.setItem('pd.local.projects',JSON.stringify(rows));
     this.update(rows);
     return row;
+  }
+  promote(){
+    void this.task(async()=>{
+      if(!this.connected()||!this.onDevice()||this.full()||this.projectKey()!==this.key)return;
+      const key=this.key,local=this.localRows(),prior=local.find(p=>p.key===key);
+      if((prior?.rev??'')!==this.rev)throw Error('Local project changed. Reopen settings.');
+      const data={...this.form,name:this.form.name.trim(),...(prior?.foundation?{foundation:prior.foundation}:{})};
+      if(!data.name)throw Error('Enter a project name.');
+      // Retain a recovery copy before lifting the same ID into the account.
+      if(prior)localStorage.setItem('pd.promoted.'+key+'.'+prior.rev,JSON.stringify(prior));
+      const saved=await this.saveBrief(key,'',data,false);
+      this.rev=saved.rev;
+      const current=this.localRows();
+      if(prior&&current.some(p=>p.key===key&&p.rev===prior.rev))
+        localStorage.setItem('pd.local.projects',JSON.stringify(current.filter(p=>p.key!==key)));
+      this.notice.set('Cloud project created. Review the catalog before sharing any local assets.');
+    });
   }
   saveProject(){
     void this.task(async()=>{
       if(this.projectKey()!==this.key)throw Error('Project changed. Reopen settings.');
       const data={...this.form,name:this.form.name.trim()};
       if(!data.name)throw Error('Enter a project name.');
-      const cloud=this.connected();
+      const cloud=!this.onDevice();
       const foundation=this.projects().find(p=>p.key===this.key)?.foundation;
       if(foundation)data.foundation=foundation;
-      this.rev=(await this.saveBrief(this.key,this.rev,data)).rev;
+      this.rev=(await this.saveBrief(this.key,this.rev,data,!cloud)).rev;
       this.notice.set(cloud?'Project details saved on Web and Desktop.':'Project details saved locally.');
     });
   }

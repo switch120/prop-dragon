@@ -10,6 +10,9 @@
       @if(bench().projectKey()==='workshop'){
         <h3>Choose a project for Concepts</h3>
         <p>The sample workspace has no private gallery. Use the project menu above or choose New project.</p>
+      }@else if(bench().onDevice()){
+        <h3>Concepts use a Cloud project</h3>
+        <p>Choose a Cloud project or use Move to Cloud in Project settings.</p>
       }@else{
         <h3>Enable Concepts for {{bench().title()}}</h3>
         <p>Save this project’s name to your account to keep its concepts, versions and reviews together. Game files stay local.</p>

@@ -72,8 +72,12 @@ async function run(){
     await button('Google Drive').click();
     await button('Connect Google Drive').click();
     await page.locator('.cloud-entry').filter({hasText:file.name}).click();
+    await page.locator('.drive-detail canvas').first().waitFor();
+    assert.ok((await page.locator('.drive-browser').boundingBox()).width>=1380);
+    await button('Open in Models').click();
+    await page.locator('dialog.drive-browser[open]').waitFor({state:'detached'});
     await button('Play animation').waitFor();
-    const download=page.waitForEvent('download');
+    const download=page.waitForEvent('download');download.catch(()=>{});
     await button('Save local copy').click();
     const saved=await download;
     assert.equal(saved.suggestedFilename(),file.name);

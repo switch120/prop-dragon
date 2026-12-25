@@ -91,7 +91,7 @@ async function workspace(r,actor,member,state,desktop=false){
  }
  return projectsRoute(r,actor,member,desktop,ok);
 }
-const limits=member=>member.owner||member.plan==='Studio'?null:({Community:2,Creator:10,Workshop:30})[member.plan];
+const limits=member=>member.owner||member.plan==='Studio'?null:({Community:1,Creator:10,Workshop:30})[member.plan];
 const projectId=s=>typeof s==='string'&&(s==='workshop'||s.startsWith('pd-')&&uuid(s.slice(3)));
 const meshy=require('./meshy.cjs');
 const projectOps=['gallery','artwork','approveArt','generateArt','deleteProject'];
@@ -150,7 +150,11 @@ const media=(key,id)=>'MEDIA#'+key+'#'+id+'#';
 const summary=item=>JSON.parse(item.study.S);
 const {backgroundMs,meshMs,workerSeconds,claimMs,projectMs}=require('./study-timeouts.cjs');
 const activeJob=j=>['queued','working'].includes(j.status)&&Date.now()-j.created<projectMs(j);
+const projectSync=require('./project-sync.cjs');
+const syncService=projectSync.service({catalog,read,rows,db,QueryCommand,transaction,S,N,guard,loadProjects,respond,fail,
+  limits:require('../community/folders.cjs').limits});
 async function purge(pk,key,member){
+ await syncService.purge(pk,key,member);
  const keys=['DRAW#'+key];
  for(const prefix of ['STUDY#'+key+'#','MEDIA#'+key+'#','MESHY#'+key+'#']){
   for(const item of await rows(pk,prefix,'sk'))keys.push(item.sk.S);
@@ -166,7 +170,7 @@ async function projectsRoute(r,actor,member,desktop,ok){
   const markers=await rows(pk,'DELETED#','sk,cleaned');
   const deleted=markers.map(x=>x.sk.S.slice(8));
   for(const marker of markers)if(!marker.cleaned)await purge(pk,marker.sk.S.slice(8),member);
-  return ok({projects,creator:member.creator,limit,deleted});
+  return ok({projects,creator:member.creator,limit,deleted,projectSync:1});
  }
  if(r.op==='deleteProject'){
   const marker=grave(pk,r.key);
@@ -197,7 +201,7 @@ async function projectsRoute(r,actor,member,desktop,ok){
  if(!found&&r.key!=='workshop'&&!projectId(r.key))return fail(400,'Invalid project key.');
  if(!found&&r.key!=='workshop'&&limit!==null&&projects.filter(p=>p.key!=='workshop').length>=limit)
   return fail(409,'Project limit reached. Delete a project or change plans.');
- const entry={...(found?.foundation?{foundation:found.foundation}:{}),key:r.key,rev:require('node:crypto').randomUUID(),...r.data};
+ const entry={...(found?.folder?{folder:found.folder}:{}),...(found?.foundation?{foundation:found.foundation}:{}),key:r.key,rev:require('node:crypto').randomUUID(),...r.data};
  const next=[entry,...projects.filter(p=>p!==found)];
  const extra=[absent(grave(pk,r.key))];
  if(entry.foundation&&JSON.stringify(found?.foundation)!==JSON.stringify(entry.foundation)){
@@ -370,19 +374,23 @@ async function cloudMetrics(){
 }
 const community=require('./social.cjs');
 const wildlife=require('../../shared/wildlife.json');
-async function original(asset){
+const parts=require('../../shared/field.json');
+async function original(asset,part=false){
  const {S3Client,GetObjectCommand}=require('@aws-sdk/client-s3');
  const client=new S3Client({maxAttempts:2});
  try{
    const result=await client.send(new GetObjectCommand({Bucket:process.env.WILDLIFE_BUCKET,
-     Key:'pilot/wildlife/v1/'+asset.version+'.glb',Range:'bytes=0-'+asset.bytes}));
+     Key:'pilot/wildlife/v1/'+asset.version+(part?'.bin':'.glb'),Range:'bytes=0-'+asset.bytes}));
    if(result.ContentLength!==asset.bytes){result.Body?.destroy?.();return;}
    return Buffer.from(await result.Body.transformToByteArray());
  }finally{client.destroy();}
 }
-const social=community.social({wildlife,original,catalog,read,rows,transaction,S,N,fail,respond,MEMBERS});
+const social=community.social({wildlife,parts,original,catalog,read,rows,transaction,S,N,fail,respond,MEMBERS});
 function valid(r,desktop){
   if(!r||typeof r.op!=='string')return false;
+  if(r.op==='projectChat')return desktop&&Object.keys(r).length===6&&r.provider==='propdragon-v1'&&
+    projectId(r.key)&&r.key!=='workshop'&&valid({op:'chat',id:r.id,kind:r.kind,prompt:r.prompt},false);
+  if(r.op==='projectSync')return projectId(r.key)&&r.key!=='workshop'&&projectSync.valid(r);
   if(r.op==='community')return community.valid(r);
   if(r.op==='cloudMetrics')return !desktop&&Object.keys(r).length===1;
   if(r.op==='meshy')return meshy.valid(r,projectId,uuid);
@@ -426,7 +434,7 @@ async function handle(event){
   try{r=JSON.parse(event.body);}catch{}
   if(!desktop&&r?.op==='generateArt'&&Buffer.byteLength(event.body)>195000)return fail(400,'Invalid request.');
   if(r?.op==='community'&&Buffer.byteLength(event.body)>(r.action==='publish'?410000:2000))return fail(400,'Invalid contribution.');
-  if(!desktop&&r?.op!=='community'&&r?.op!=='generateArt'&&r?.op!=='putPieces'&&Buffer.byteLength(event.body)>(r?.op==='revise'?24000:12000))return fail(400,'Invalid request.');
+  if(!desktop&&r?.op!=='projectSync'&&r?.op!=='community'&&r?.op!=='generateArt'&&r?.op!=='putPieces'&&Buffer.byteLength(event.body)>(r?.op==='revise'?24000:12000))return fail(400,'Invalid request.');
   const concept=r?.op==='concept';
   if(concept||(!desktop&&['model','chat'].includes(r?.op))){
     if(r.provider!=='propdragon-v1')return fail(409,'Copper now uses OpenAI. Refresh Studio to review the update.');
@@ -436,6 +444,25 @@ async function handle(event){
   const member=await membership(actor,r);
   if(!member)return fail(403,'Account unavailable.');
   if(r.op==='cloudMetrics')return member.owner?cloudMetrics():fail(403,'Owner access required.');
+  if(r.op==='projectChat'){
+    const {projects}=await loadProjects('HOSTED#'+actor.id);
+    if(!projects.some(p=>p.key===r.key))return fail(404,'Choose a saved Cloud project.');
+    return billed(actor,member,true,{op:'chat',id:r.id,kind:r.kind,prompt:r.prompt});
+  }
+  if(r.op==='projectSync'&&r.action==='linkFolder'){
+    // Only the owner ever had the old folder pilot. This maps two IDs
+    // already owned by that account. It grants no access to any file.
+    if(!member.owner||!uuid(r.id))return fail(403,'Folder unavailable.');
+    const pk='HOSTED#'+actor.id,loaded=await loadProjects(pk);
+    const row=loaded.projects.find(p=>p.key===r.key);
+    if(!row)return fail(404,'Choose a saved project.');
+    if(row.folder!==r.id){
+      if(row.folder||loaded.projects.some(p=>p.folder===r.id))return fail(409,'Folder already linked.');
+      await setProjects(pk,loaded,member,loaded.projects.map(p=>p===row?{...row,folder:r.id}:p),[]);
+    }
+    return respond(200,{workspace:true,linked:true});
+  }
+  if(r.op==='projectSync')return syncService.run(r,actor,member);
   if(r.op==='community')return social(r,actor,member);
   if(r.op==='meshy')return plugin.handle(r,actor,member);
   return billed(actor,member,desktop,r);
@@ -462,8 +489,8 @@ async function billed(actor,member,desktop,r,study){
   }
   const kind=study?.job.type;
   const model=r.op==='model'||concept,render=kind==='image'?5:kind==='mesh'?10:model?5:0;
-  const task=study?.previous?'refine':kind?(kind==='review'?'comparison':kind):tuning?'discuss':batch?'labels':model?'model':desktop?r.task:r.kind==='deep'?'deep':'discuss';
-  const body=study?.body??(tuning?tune(r):batch?organize(r):prepare(r,desktop&&!concept)),price=kind==='image'?imagePrice():quote(task,body,study?.job.maximum);
+  const task=study?.previous?'refine':kind?(kind==='review'?'comparison':kind):tuning?'discuss':batch?'labels':model?'model':desktop&&r.op!=='chat'?r.task:r.kind==='deep'?'deep':'discuss';
+  const body=study?.body??(tuning?tune(r):batch?organize(r):prepare(r,desktop&&!concept&&r.op!=='chat')),price=kind==='image'?imagePrice():quote(task,body,study?.job.maximum);
   const background=study?.job.maximum;
   const receipt=catalog('STARTER#'+actor.id,'REQUEST#'+r.id);
   const saved=background&&study.resume?await read(receipt):undefined;
@@ -529,7 +556,7 @@ async function billed(actor,member,desktop,r,study){
       }
       text=parseResponse(response,price,meter);
     }else text=await infer(body,price,meter,study?meshMs:23000);
-    result=study?.previous?applyRevision(study.previous,text):study?.job.paired?verdict(text):kind==='mesh'?sculpture(text):kind==='review'?text:concept?{workspace:true,key:now+'#'+r.id,reference:decode(r,text,false,meter).model}:tuning?tuned(r,text):batch?organized(r,text):decode(r,text,desktop,meter);
+    result=study?.previous?applyRevision(study.previous,text):study?.job.paired?verdict(text):kind==='mesh'?sculpture(text):kind==='review'?text:concept?{workspace:true,key:now+'#'+r.id,reference:decode(r,text,false,meter).model}:tuning?tuned(r,text):batch?organized(r,text):decode(r,text,desktop&&r.op!=='chat',meter);
     if(!study)output(result);
     }
   }catch{result=null;}
@@ -573,7 +600,7 @@ async function billed(actor,member,desktop,r,study){
   const item={...key.Key,...(artKey?{artKey:S(artKey)}:{}),counters:S(JSON.stringify(counters)),requestId:S(r.id),revision:S(r.id),
     ...(desktop&&!batch&&!concept?{}:{last:S(JSON.stringify(result))}),...(model?{lastModel:S(JSON.stringify(data))}:state?.lastModel?{lastModel:state.lastModel}:{})};
   await transaction([check,release,...reconcile,...writes,{Put:{TableName:CATALOG,Item:item,...previous}}]);
-  return respond(200,{...profile(),hasModel:!!item.lastModel,...(model?{key:artKey,revision:{version:1,parts:data.parts}}:{}),...output(result)});
+  return respond(200,{...(desktop&&r.op==='chat'?{workspace:true}:{}),...profile(),hasModel:!!item.lastModel,...(model?{key:artKey,revision:{version:1,parts:data.parts}}:{}),...output(result)});
 }
 exports.handler=async e=>{
   try{

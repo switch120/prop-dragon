@@ -3,9 +3,9 @@
 Start in **Models**. Filter by type and click tags to combine them. The search also matches embedded clip names, resource paths, aliases and referring files. Use the arrow to hide the library. The search icon or slash key brings it back. Sound Studio has its own collapsible cue list.
 
 - **Models** are GLB files. Use the inspector to view materials, preview up to 48 embedded textures, toggle bones, select and play animation clips, and [compare poses](model-studio.md).
-- **Environments** in the main navigation shows GLBs with the existing Map tag. Names and Copper categories suggest environments. In **Models**, select a GLB and choose **Add to Environments** in its Modeling details. **Remove from Environments** only changes membership for this browser and project. The original file stays in Models. **Free fly** works on any loaded GLB. Drag to look with inverted vertical movement, use WASD to move, Q and E to descend and ascend, Shift for speed and Escape to reset. At normal speed you can cross the longest side of the preview in about 1.5 seconds. Click the viewport if keyboard focus moves elsewhere. Flight ignores collisions. The preview shows the exported environment, without runtime scripts, spawned objects or game logic.
+- **Environments** in the main navigation shows GLBs with the existing Map tag. Names and Copper categories suggest environments. In **Models**, select a GLB and choose **Add to Environments** in its Modeling details. **Remove from Environments** updates the reviewed project entry when available. Membership for an unshared file stays on this device. The original file stays in Models. **Free fly** works on any loaded GLB. Drag to look with inverted vertical movement, use WASD to move, Q and E to descend and ascend, Shift for speed and Escape to reset. At normal speed you can cross the longest side of the preview in about 1.5 seconds. Click the viewport if keyboard focus moves elsewhere. Flight ignores collisions. The preview shows the exported environment, without runtime scripts, spawned objects or game logic.
 - **Sounds** are WAV, OGG and MP3 cues. Click a waveform to audition from that point or select a cue to open [Studio → Sound](sound-studio.md).
-- **Scenes** are saved Godot node hierarchies in TSCN files. **Scripts** are GDScript files with geometry construction calls. Both show [static Godot previews](scene-preview.md) when supported, read-only source and links to referenced catalog assets. The scanner never runs game code.
+- **Scenes and scripts** stay in the project index for reference tracking and checks. The asset list shows only models and sounds.
 
 ## Review assets without editing the game
 
@@ -35,7 +35,7 @@ Choose the project at the top of Studio. **Feedback**, **Project** and **Concept
 
 ## Copper tags and conversations
 
-Local tags describe files and direct references. Desktop disables automatic cloud classification. Existing cached labels remain available.
+Desktop derives tags from files and direct references. Saving an asset to a cloud folder does not sync the local tag index. Desktop disables automatic cloud classification. Existing cached labels remain available.
 
 **Ask Copper** opens an asset conversation. Choose **Optimize**, **Add rigging**, **Add animation** or **Add sound** for a dedicated topic. Messages use the configured OpenAI model, asset metadata, caller names and up to four previous exchanges. The chat displays up to 20 saved exchanges for that topic and file version. The current draft and local media are temporary. Video reference notes can be added to the message before sending. Sound takes can be played and downloaded in the conversation. Save them before closing. The browser does not upload recordings.
 

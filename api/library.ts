@@ -1,8 +1,10 @@
+import {optimizationList,optimizationMedia} from './optimization';
+import type {Request,Response} from 'express';
 import {FeedbackSync} from './feedback-sync';
 import {Copper} from './copper';
 import {optimizeTarget} from './intent';
 import {mentions,notice,threadTurn,type Entry} from './threads';
-import {Controller,Header,StreamableFile,Query,Body,Param,Get,Post,NotFoundException,ConflictException,BadRequestException,OnModuleInit,OnApplicationShutdown} from '@nestjs/common';
+import {Controller,Req,Res,Header,StreamableFile,Query,Body,Param,Get,Post,NotFoundException,ConflictException,BadRequestException,OnModuleInit,OnApplicationShutdown} from '@nestjs/common';
 import {randomUUID,createHash} from 'node:crypto';
 import {Pool} from 'pg';
 import {z} from 'zod';
@@ -17,7 +19,8 @@ const version=(a:Asset)=>String(a.version??a.mtime);
 const fingerprint=(a:Asset)=>createHash('sha256').update('v2/'+a.path+'/'+version(a)).digest('hex');
 const sensitive=/sk-(?:proj-)?[\w-]{18,}|-----BEGIN .*PRIVATE KEY-----/i;
 const topics=['Optimize','Add rigging','Add animation','Add sound','Discuss'] as const;
-const chat=z.object({topic:z.enum(topics),version:z.string(),
+const projectContext=z.string().max(950).refine(s=>!sensitive.test(s)).optional();
+const chat=z.object({context:projectContext,topic:z.enum(topics),version:z.string(),
   previous:z.array(z.object({question:z.string().max(350),reply:z.string().max(600)}).strict()).max(4).optional(),
   question:z.string().trim().min(1).max(1200)}).strict();
 
@@ -56,6 +59,18 @@ export class LibraryController implements OnModuleInit,OnApplicationShutdown{
           return reply;
         }catch(e){throw new BadRequestException(e instanceof CopperError?e.message:'AI request failed. Check usage before retrying.');}
       })));
+  }
+  @Get(':project/feedback/optimizations')
+  @Header('Cache-Control','private, no-store')
+  optimizations(@Param('project') id:string){
+    this.project(id);
+    return optimizationList(id);
+  }
+  @Get(':project/feedback/optimizations/:digest/:side')
+  optimization(@Param() p:{project:string;digest:string;side:string},@Req() req:Request,@Res() res:Response){
+    this.project(p.project);
+    res.setHeader('Cache-Control','private, no-store');
+    return optimizationMedia(p.project,p.digest,p.side,req,res);
   }
   @Get(':project/feedback/:token/:side')
   @Header('Cache-Control','private, no-store')
@@ -146,7 +161,7 @@ export class LibraryController implements OnModuleInit,OnApplicationShutdown{
 
   @Post(':project/thread')
   async talk(@Param('project') project:string,@Body() body:unknown){
-    const input=z.object({question:z.string().trim().min(1).max(1200),intent:z.enum(['ask','optimize']).optional(),version:z.string().max(100).optional(),target:z.string().max(100).optional()}).strict().safeParse(body);
+    const input=z.object({context:projectContext,question:z.string().trim().min(1).max(1200),intent:z.enum(['ask','optimize']).optional(),version:z.string().max(100).optional(),target:z.string().max(100).optional()}).strict().safeParse(body);
     if(!input.success||sensitive.test(input.data.question))throw new BadRequestException('Use a short question without secrets.');
     const doc=this.project(project),{question,target}=input.data;
     const models=doc.assets.filter(a=>a.kind==='model'&&!sensitive.test(a.path));
@@ -175,7 +190,7 @@ export class LibraryController implements OnModuleInit,OnApplicationShutdown{
       const list=candidates.map(a=>({name:a.name.slice(0,100),asset:labelInput(a),triangles:a.facts?.triangles,bones:a.facts?.bones,
         clips:a.facts?.clips.length,uses:a.uses.length,possibleUses:a.runtime?.length}));
       const benchmark=focus?await this.benchmark(project,focus):undefined;
-      const context={topic:'Project',question,godot:benchmark?.godot,project:doc.name.slice(0,100),renderer:doc.renderer,version:doc.version,
+      const context={topic:'Project',catalogNotes:input.data.context,question,godot:benchmark?.godot,project:doc.name.slice(0,100),renderer:doc.renderer,version:doc.version,
         counts:{assets:doc.assets.length,models:models.length,sounds:doc.assets.filter(a=>a.kind==='sound').length},
         selected:focus&&labelInput(focus),matched:matches.length,selectedAndLargestModels:list,
         ...(incoming?{source:'External file, no matching project model. Give import instructions for the file in the question.'}:{previous})};
@@ -267,7 +282,7 @@ export class LibraryController implements OnModuleInit,OnApplicationShutdown{
       const godot=topic==='Optimize'?(await this.benchmark(p.project,a))?.godot:undefined;
       try{
         return await this.metered(p.project,p.asset,a.name,'discuss',id=>this.artist.ask(discuss,{
-          topic,question,godot,asset:labelInput(a),bytes:a.bytes,tags:p.project==='workshop'?tags.filter(t=>t!=='Unlinked'):tags,
+          topic,question,catalogNotes:input.data.context,godot,asset:labelInput(a),bytes:a.bytes,tags:p.project==='workshop'?tags.filter(t=>t!=='Unlinked'):tags,
           uses:a.uses.length,aliases:a.aliases.length,possibleRuntimeMatches:a.runtime?.length??0,
           callers:a.uses.filter(name=>!sensitive.test(name)).slice(0,5).map(path=>path.split('/').pop()!.slice(0,80)),
           facts:a.facts&&{...a.facts,clips:a.facts.clips.slice(0,10)},previous:input.data.previous??previous.turns.slice(-4)

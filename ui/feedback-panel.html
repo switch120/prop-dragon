@@ -83,6 +83,10 @@
   }
   @if(frame.page()==='Feedback'&&!error()){
     <div [hidden]="detail()">
+    @for(key of [scope()+base()+enabled()];track key){
+      <pd-optimization-queue [scope]="scope()" [base]="base()" [native]="enabled()"/>
+    }
+    <div [hidden]="!!optimizations()?.viewing()">
     <div class="lineup tools">
       <select aria-label="Review pass" [value]="review().pass" (change)="select(+$any($event.target).value)">
         @for(pass of review().passes;track $index){<option [value]="$index" [selected]="review().pass===$index">Pass {{$index+1}}</option>}
@@ -130,6 +134,7 @@
         </div>
       </article>
     }@empty{<div class="subject"><b>Ready for a new review</b><p>Open a model or select a game cue in Sound Studio, then choose Queue feedback.</p></div>}
+    </div>
     </div>
     </div>
   }

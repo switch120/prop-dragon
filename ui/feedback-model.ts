@@ -1,4 +1,4 @@
-import {Component,ElementRef,input,signal,viewChild} from '@angular/core';
+import {Component,ElementRef,input,output,signal,viewChild} from '@angular/core';
 import type {renderAsset} from './viewport';
 import type {Feedback} from './feedback';
 import {Icon} from './icon';
@@ -43,6 +43,7 @@ import {Icon} from './icon';
   @if(row();as item){<div class="subject"><b>{{item.use||'Feedback'}}</b><p>{{item.note}}</p></div>}
 `})
 export class FeedbackModel{
+  ready=output<void>();
   row=input<Feedback>();
   url=input.required<string>();
   stage=viewChild.required<ElementRef<HTMLElement>>('stage');
@@ -62,7 +63,7 @@ export class FeedbackModel{
       if(signal.aborted)return;
       const viewer=await renderAsset(this.stage().nativeElement,this.url(),signal);
       if(signal.aborted)return;
-      this.viewer.set(viewer);
+      this.viewer.set(viewer);this.ready.emit();
       const {clip,seconds}=this.row()?.capture??{clip:viewer.stats.clips[0],seconds:0};
       const index=clip?viewer.stats.clips.indexOf(clip):viewer.stats.clips.length===1?0:-1;
       if(index>=0){this.clip.set(index);this.seek(seconds??0);this.frames();}

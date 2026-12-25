@@ -157,7 +157,10 @@ async function decode(data:Buffer):Promise<Texture|undefined> {
   if(!(data.length>8 && (data.readUInt32BE(0)===0x89504e47 && data.readUInt32BE(4)===0x0d0a1a0a ||
     data[0]===0xff && data[1]===0xd8 && data[2]===0xff)))return;
   try{
-    const result=await sharp(data,{limitInputPixels:4096*4096}).resize(texSize,texSize,{fit:'inside',withoutEnlargement:true})
+    // JPEG supports shrinking during decode, so an 8K color map can feed
+    // a small thumbnail without raising the full-resolution PNG budget.
+    const limitInputPixels=data[0]===0xff?8192*8192:4096*4096;
+    const result=await sharp(data,{limitInputPixels}).resize(texSize,texSize,{fit:'inside',withoutEnlargement:true})
       .toColourspace('srgb').ensureAlpha().raw().toBuffer({resolveWithObject:true});
     return {data:result.data,width:result.info.width,height:result.info.height};
   }catch{return;}

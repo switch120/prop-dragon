@@ -18,8 +18,23 @@ export async function renderAsset(host:HTMLElement, url:string, signal:AbortSign
   if (!response.ok) throw new Error('Asset unavailable');
   const data = await response.arrayBuffer();
   signal.throwIfAborted();
-  const gltf = await new GLTFLoader(manager).parseAsync(data, '');
-  const model = inspectModel(gltf.scene, gltf.animations);
+  // GLTFLoader can resolve with white materials after a failed bitmap
+  // decode. Retry through the browser's image element with the same URL guard.
+  let textureError=false;
+  manager.onError=()=>{textureError=true;};
+  let gltf = await new GLTFLoader(manager).parseAsync(data, '');
+  let model = inspectModel(gltf.scene, gltf.animations);
+  if(textureError && typeof createImageBitmap==='function'){
+    model.dispose();
+    signal.throwIfAborted();
+    textureError=false;
+    const retry=new GLTFLoader(manager).register(parser=>{
+      parser.textureLoader=new THREE.TextureLoader(manager);
+      return {name:'PreviewImageFallback'};
+    });
+    gltf=await retry.parseAsync(data,'');
+    model=inspectModel(gltf.scene,gltf.animations);
+  }
   const {stats, parts, bounds} = model;
   // Fade the studio grid with distance without tinting the asset.
   parts.forEach(m=>{if ('fog' in m) m.fog=false;});
@@ -192,7 +207,7 @@ export async function renderAsset(host:HTMLElement, url:string, signal:AbortSign
   };
   signal.addEventListener('abort',dispose,{once:true});
   return {
-    stats, angle, dispose,flight,
+    stats, angle, dispose,flight,textureError,
     benchmark:()=>new Promise<number>(finish=>{
       if(!alive||trial)return finish(0);
       trial={start:performance.now(),frames:0,finish};

@@ -13,13 +13,13 @@ const types = new Map(Object.entries({
   '.ogg': 'audio/ogg', '.wav': 'audio/wav'
 }));
 
-export async function assetFile(root: string, rel: string) {
+export async function assetFile(root: string, rel: string, companion=false) {
   const file = resolve(root, rel);
   // Only a generated sample or an approved, isolated draft, never a game source.
   const native = (root === samples && rel === 'rig.blend') ||
     (root.startsWith(jobs+'/') && /^[0-9a-f-]{36}\/take-[1-3]$/.test(root.slice(jobs.length+1)) && rel === 'model.blend');
   const type = native ?
-    'application/octet-stream' : types.get(extname(file).toLowerCase());
+    'application/octet-stream' : companion&&extname(file)==='.jpg'?'image/jpeg':types.get(extname(file).toLowerCase());
   if (!type || !file.startsWith(root + sep) || await realpath(file) !== file)
     throw new Error('Invalid media path');
   const fd = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);

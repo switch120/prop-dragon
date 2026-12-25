@@ -2,7 +2,7 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const script=require('esbuild').buildSync({
-  stdin:{contents:"import '@angular/compiler'; export {StudioLibrary} from './ui/studio-library';",resolveDir:process.cwd()},
+  stdin:{contents:"import '@angular/compiler'; export {StudioLibrary} from './ui/studio-library';export {ProjectFiles} from './ui/project-files';export {ProjectTree} from './ui/project-tree';",resolveDir:process.cwd()},
   tsconfig:'ui/tsconfig.json',bundle:true,write:false,format:'iife',globalName:'Fixture'
 }).outputFiles[0].text;
 async function run(){
@@ -36,6 +36,46 @@ async function run(){
     });
     assert.match(result.message,/another window/);
     assert.deepEqual({...result,message:''},{dirty:true,attached:'lamp.blend',message:'',memory:3,saved:3,removed:true,version:2});
+    const isolation=await page.evaluate(async()=>{
+      const {ProjectFiles,ProjectTree}=Fixture;
+      const key='pd-'+crypto.randomUUID(),owner='one',remote=crypto.randomUUID();
+      const tree=new ProjectTree(owner);
+      tree.create('Same name',remote,key);tree.discover([{id:remote,name:'Same name'},{id:crypto.randomUUID(),name:'Same name'}],false);
+      const grouped=tree.list([],false);
+      tree.remove([key]);tree.discover([{id:remote,name:'Same name'}],false);
+      const preserved=tree.list([],false).find(g=>g.remote===remote);
+      const copy=new Uint8Array(48);copy.set([103,108,84,70,2,0,0,0,48,0,0,0]);
+      const file=new File([copy],'Local.glb');
+      const local=new ProjectFiles(owner,key,false);
+      await local.open();
+      const row=await local.import(file);
+      local.close();
+      const calls=[],entries=[];
+      const api=async r=>{
+        calls.push(r.action);
+        if(r.action==='commit'){
+          entries.push(...r.changes.map(c=>({...c.entry,version:c.base+1,nonce:c.nonce})));
+          return {entries:entries.slice(-1)};
+        }
+        return {entries:entries.slice(-1),revision:'one'};
+      };
+      const other=new ProjectFiles('two',key,false);
+      await other.open();
+      const cloud=new ProjectFiles(owner,key,true,api);
+      await cloud.open();
+      await cloud.save({...row.entry,tags:['Updated']},undefined,undefined,row.token);
+      await cloud.flush();
+      const current=cloud.rows().get(row.entry.id);
+      const privateBefore=!calls.includes('put')&&!entries[0].file&&current.deviceFile?.name===file.name;
+      await cloud.save(current.entry,current.deviceFile,undefined,current.token);
+      await cloud.flush();
+      const cleared=await cloud.clearDownloads();
+      cloud.close();
+      return {privateBefore,cleared,uploads:calls.filter(x=>x==='put').length,other:other.rows().size,
+        separate:grouped.length===2&&grouped[0].id===key&&preserved.id!==key};
+    });
+    assert.deepEqual(isolation,{privateBefore:true,cleared:1,uploads:1,other:0,separate:true});
+    console.log('Local files stay private on promotion, explicit upload, cache clearance, account and folder isolation passed.');
     console.log('Concurrent saves, attachments, cloud acknowledgement and stale window checks passed.');
   }finally{await browser.close();}
 }

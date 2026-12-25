@@ -70,7 +70,7 @@ async function run(){
     });
     await page.goto(origin+'/studio?code=fixture&state=test');
     await button('Cloud folder').click();
-    await panel.getByText(/Save a model/).waitFor();
+    await panel.getByText(/This cloud folder is empty/).waitFor();
     await add(rig);await add(animation);
     await row('Fox.pdrig').waitFor({timeout:19500});
     assert.ok(ops.some(o=>o.op==='list'&&o.version==='1'));

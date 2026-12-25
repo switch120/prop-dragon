@@ -2,8 +2,12 @@
 const fs=require('node:fs'),path=require('node:path');
 const read=file=>fs.readFileSync(path.join(__dirname,file),'utf8');
 // Only the pinned identifiers, sizes and digests are needed in Lambda.
-const wildlife=require('../../shared/wildlife.json').map(({id,version,bytes})=>({id,version,bytes}));
-const source=read('handler.cjs').replace("require('../../shared/wildlife.json')",JSON.stringify(wildlife)).replace(/require\('(\.\.?\/[\w/.-]+\.cjs)'\)/g,(_,file)=>
+const field=require('../../shared/field.json');
+const resourcesByDigest=field.filter(x=>x.kind==='sound'||x.kind==='texture').flatMap(x=>x.parts);
+const wildlife=require('../../shared/wildlife.json').concat(field.filter(x=>x.kind==='model')).map(({id,version,bytes})=>({id,version,bytes}));
+const source=read('handler.cjs')
+  .replace("require('../../shared/field.json')",JSON.stringify(resourcesByDigest))
+  .replace("require('../../shared/wildlife.json')",JSON.stringify(wildlife)).replace(/require\('(\.\.?\/[\w/.-]+\.cjs)'\)/g,(_,file)=>
   '(()=>{const module={exports:{}};'+read(file)+';return module.exports;})()')+
   '\nconst dispatch=(()=>{const exports={handler:handle};'+read('../installation.cjs')+';return exports.protectedHandler;})();'+
   '\n';
@@ -18,6 +22,12 @@ const authorizer=add('Auth','ApiGatewayV2::Authorizer',{ApiId:api,Name:'WebGoogl
   IdentitySource:['$request.header.Authorization'],JwtConfiguration:{Issuer:issuer,Audience:[ref('Client'),ref('DesktopClient')]}});
 add('Logs','Logs::LogGroup',{LogGroupName:'/aws/lambda/prop-dragon-starter',RetentionInDays:7});
 const table=name=>sub('arn:aws:dynamodb:us-east-1:${AWS::AccountId}:table/${'+name+'}');
+const privateFiles=add('ProjectFiles','S3::Bucket',{
+  PublicAccessBlockConfiguration:{BlockPublicAcls:true,BlockPublicPolicy:true,IgnorePublicAcls:true,RestrictPublicBuckets:true},
+  OwnershipControls:{Rules:[{ObjectOwnership:'BucketOwnerEnforced'}]},
+  BucketEncryption:{ServerSideEncryptionConfiguration:[{ServerSideEncryptionByDefault:{SSEAlgorithm:'AES256'}}]}
+});
+Object.assign(resources.ProjectFiles,{DeletionPolicy:'Retain',UpdateReplacePolicy:'Retain'});
 const role=add('Role','IAM::Role',{AssumeRolePolicyDocument:{Version:'2012-10-17',Statement:[
   {Effect:'Allow',Action:'sts:AssumeRole',Principal:{Service:'lambda.amazonaws.com'}}]},
   Policies:[{PolicyName:'Starter',PolicyDocument:{Version:'2012-10-17',Statement:[
@@ -28,13 +38,14 @@ const role=add('Role','IAM::Role',{AssumeRolePolicyDocument:{Version:'2012-10-17
     {Effect:'Allow',Action:'dynamodb:DeleteItem',Resource:table('Catalog'),
       Condition:{'ForAllValues:StringLike':{'dynamodb:LeadingKeys':['HOSTED#*']},Null:{'dynamodb:LeadingKeys':'false'}}},
     {Effect:'Allow',Action:'dynamodb:UpdateItem',Resource:table('ProofTable')},
+    {Effect:'Allow',Action:['s3:GetObject','s3:PutObject','s3:DeleteObject'],Resource:sub('arn:aws:s3:::${ProjectFiles}/*')},
     {Effect:'Allow',Action:'s3:GetObject',Resource:sub('arn:aws:s3:::${CommunityBucket}/pilot/wildlife/v1/*')},
     {Effect:'Allow',Action:'lambda:InvokeFunction',Resource:sub('arn:aws:lambda:us-east-1:${AWS::AccountId}:function:prop-dragon-starter')},
     {Effect:'Allow',Action:'ssm:GetParameter',Resource:['openai','meshy-encryption'].map(name=>sub('arn:aws:ssm:us-east-1:${AWS::AccountId}:parameter/prop-dragon/starter/'+name))}
   ]}}]});
 const fn=add('Starter','Lambda::Function',{FunctionName:'prop-dragon-starter',Runtime:'nodejs22.x',Handler:'index.handler',Role:att('Role'),
   Timeout:require('./study-timeouts.cjs').workerSeconds,MemorySize:512,Architectures:['arm64'],Code:{ZipFile:require('esbuild').transformSync(source,{target:'node22',minify:true,charset:'ascii'}).code},
-  Environment:{Variables:{WILDLIFE_BUCKET:ref('CommunityBucket'),ISSUER:issuer,DESKTOP_CLIENT:ref('DesktopClient'),DESKTOP_KEYS:ref('DesktopKeys'),PROOFS:ref('ProofTable'),OAUTH_CLIENT:ref('Client'),MEMBERS:ref('Members'),CATALOG:ref('Catalog'),ORIGIN:origin,ENABLED:ref('Enabled')}}});
+  Environment:{Variables:{PROJECT_BUCKET:privateFiles,WILDLIFE_BUCKET:ref('CommunityBucket'),ISSUER:issuer,DESKTOP_CLIENT:ref('DesktopClient'),DESKTOP_KEYS:ref('DesktopKeys'),PROOFS:ref('ProofTable'),OAUTH_CLIENT:ref('Client'),MEMBERS:ref('Members'),CATALOG:ref('Catalog'),ORIGIN:origin,ENABLED:ref('Enabled')}}});
 const sweep=add('StudySweep','Events::Rule',{ScheduleExpression:'rate(1 minute)',State:'ENABLED',
   Targets:[{Id:'PollStudies',Arn:att('Starter'),Input:JSON.stringify({studioTick:true})}]});
 add('SweepInvoke','Lambda::Permission',{FunctionName:fn,Principal:'events.amazonaws.com',Action:'lambda:InvokeFunction',SourceArn:att('StudySweep')});

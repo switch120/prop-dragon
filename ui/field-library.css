@@ -1,0 +1,15 @@
+.fieldhead{display:flex;min-height:165px;background:linear-gradient(108deg,#162e33 15%,#325958 70%,#747654);padding:20px clamp(18px,3vw,36px);gap:18px;align-items:center;justify-content:space-between;border:1px solid #466058;border-radius:17px;overflow:hidden}
+.fieldhead h2{font-size:clamp(24px,3vw,38px);letter-spacing:-1px}.fieldhead h3{color:#bcf1de}.fieldhead p{color:#e2eeec;margin:8px 0}
+.fieldhead img{width:28%;height:153px;object-fit:contain;border-radius:10px;filter:drop-shadow(0 8px 13px #081c1f66)}
+.filters{margin:18px 0 8px}.filters input{max-width:100%;flex:1 1 170px}.policy{margin:8px 0 18px}
+article{border:1px solid var(--line);padding:12px;border-radius:14px;background:var(--surface);display:flex;flex-direction:column;gap:9px;min-width:0}
+article small{font-size:12px;color:var(--muted)}.grid.projects{grid-template-columns:repeat(auto-fill,minmax(min(255px,100%),1fr))}
+article img,.image,.radar{width:100%;border-radius:9px;display:block;aspect-ratio:1.48;object-fit:contain;background:radial-gradient(ellipse at 50% 30%,#35474b,#1d282f)}
+.image{border:0;padding:0;overflow:hidden}.image:hover img{transform:scale(1.04)}.name{display:block;text-align:left;font-size:16px;padding:1px;background:none;border:0}
+.name:hover{color:var(--copper);background:none}.projects article p{flex:1;margin:0}.projects article b{font-size:18px}
+.track{background:#1b3439;color:#91dfc8;border:0;padding:12px;border-radius:10px;display:flex;align-items:center;gap:9px}
+.wave{display:flex;align-items:center;min-width:0;flex:1;gap:1px;height:64px}.wave i{display:block;flex:1;background:#7dc8bb;border-radius:4px;min-height:2px}
+.wave i.played{background:var(--copper)}.model .wave{height:185px}.still img{height:100%;object-fit:contain;max-height:500px}
+.delivery{padding:12px;background:#273936;border:1px solid #42615a;border-radius:10px;color:#acf5dc;margin:8px 0;position:sticky;top:0;z-index:3}
+.radar{background:repeating-radial-gradient(circle,#233740 1px,#26494b 26px,#77ddbe 28px,#273b3b 30px)}
+@media(max-width:540px){.fieldhead img{display:none}.model .track{flex-direction:column}.model .wave{width:100%;min-height:100px}}

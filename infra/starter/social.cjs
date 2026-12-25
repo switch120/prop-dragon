@@ -34,13 +34,14 @@ function valid(r){
  }
  case 'follow':case 'like':case 'save':return shape('id','on')&&target&&typeof r.on==='boolean';
  case 'withdraw':case 'approve':case 'review':case 'report':return shape('id')&&target;
- case 'wildlife':return shape('id','version','consent')&&typeof r.id==='string'&&/^grove-[a-z0-9-]{1,60}$/.test(r.id)&&
+ case 'resource':return shape('version','consent')&&r.consent===terms&&typeof r.version==='string'&&/^[a-f0-9]{64}$/.test(r.version);
+ case 'wildlife':return shape('id','version','consent')&&typeof r.id==='string'&&/^(?:grove|field)-[a-z0-9-]{1,60}$/.test(r.id)&&
    r.consent===terms&&typeof r.version==='string'&&/^[a-f0-9]{64}$/.test(r.version);
  case 'reuse':return shape('id','version','consent')&&target&&r.consent===terms&&typeof r.version==='string'&&/^[a-f0-9]{64}$/.test(r.version);
  default:return false;
  }
 }
-function social({wildlife,original,catalog,read,rows,transaction,S,N,fail,respond,MEMBERS}){
+function social({wildlife,parts,original,catalog,read,rows,transaction,S,N,fail,respond,MEMBERS}){
  const base='HOSTED#COMMUNITY-V1',key=sk=>catalog(base,sk);
  const meta=(kind,id)=>key('META#'+kind+'#'+id);
  const evidence=id=>key('DATA#'+id);
@@ -85,6 +86,15 @@ function social({wildlife,original,catalog,read,rows,transaction,S,N,fail,respon
       throw e;
     }
   };
+  // Only audio and texture chunks are eligible for this unmetered path.
+  if(operation==='resource'){
+    const part=parts.find(a=>a.version===r.version);
+    if(!part||part.bytes>3800000)return missing();
+    let bytes;
+    try{bytes=await original(part,true);}catch{return fail(503,'Resource temporarily unavailable.');}
+    if(bytes?.length!==part.bytes||hash(bytes)!==part.version)return fail(503,'Resource failed verification.');
+    return ok({version:part.version,terms,bytes:bytes.toString('base64')});
+  }
   if(operation==='wildlife'){
     const asset=wildlife.find(a=>a.id===r.id&&a.version===r.version);
     if(!asset||asset.bytes>4000000)return missing();

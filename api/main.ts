@@ -53,7 +53,7 @@ class Api {
   @Get('projects')
   projects() {
     return Array.from(this.catalog.entries.values(), ({assets,catalog, ...p}) =>
-      ({ ...p, total: assets.length, failed:this.catalog.failures.has(p.id) }));
+      ({ ...p, total: assets.filter(a=>a.kind==='model'||a.kind==='sound').length, failed:this.catalog.failures.has(p.id) }));
   }
 
   @Get('projects/workshop/report')

@@ -75,7 +75,7 @@ function createAuth(config,{jose,openExternal,store,signRequest}){
     if(response.status===403&&body?.error==='installation_required')throw new AccountError('This installation needs approval. Contact support or use Prop Dragon Local.');
     if(url===agentUrl){
       if(response.status===401)throw new AccountError(expired,true);
-      if(!response.ok&&JSON.parse(options.body||'{}').op==='community'&&typeof body?.error==='string')
+      if(!response.ok&&['community','projectSync'].includes(JSON.parse(options.body||'{}').op)&&typeof body?.error==='string')
         throw new AccountError(body.error.slice(0,200));
       if(response.status===429)throw new AccountError(body?.error?.includes('budget')?'Shared AI pilot budget reserved. Try later or choose a personal provider.':
         body?.error?.includes('credits')?'Insufficient Agent credits.':'Prop Dragon AI is busy or at its daily limit.');
@@ -265,7 +265,7 @@ function createAuth(config,{jose,openExternal,store,signRequest}){
     return apiRequest(auth,agentUrl,signal,arg,'POST');
   });
   const workspace=arg=>run(async(auth,signal)=>{
-    if(!agentUrl||!signRequest||!['library','creation','history','rollback','revise','getPieces','putPieces','workspace','saveCreator','saveProject','organize','tune','kits','concept','reference','generateArt','gallery','artwork','approveArt','deleteProject','meshy','community'].includes(arg?.op))
+    if(!agentUrl||!signRequest||!['library','creation','history','rollback','revise','getPieces','projectChat','projectSync','putPieces','workspace','saveCreator','saveProject','organize','tune','kits','concept','reference','generateArt','gallery','artwork','approveArt','deleteProject','meshy','community'].includes(arg?.op))
       throw new AccountError('Workspace unavailable.');
     const result=await apiRequest(auth,agentUrl,signal,arg,'POST');
     if(result.workspace!==true)throw new AccountError('Workspace unavailable.');

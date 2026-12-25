@@ -45,7 +45,7 @@
     } }
     </div>
     @if(cursor){<button class="quiet" [disabled]="busy()" (click)="list(true)">Load more models</button>}
-    <p class="hint"><gam-icon name="lock-keyhole"/>Open the latest saved version on either device. Use Version history to restore earlier work. Studio drafts and review history stay on this device.</p>
+    <p class="hint"><gam-icon name="lock-keyhole"/>Open the latest saved version on either device. Use Version history to restore earlier work. Project assets and their review decisions sync in Cloud projects.</p>
   }@else if(!ready()){
     @if(!busy()){<button (click)="show(mode())">Retry</button>}
   }@else if(mode()==='Creator profile'){
@@ -67,7 +67,7 @@
     </fieldset>
   }@else{
     <div class="actions"><strong>{{capacity()}}</strong>
-      @if(connected()&&target()){<button (click)="startReference()">Concept art</button>}
+      @if(connected()&&target()&&!target()?.local){<button (click)="startReference()">Concept art</button>}
     </div>
     @let ai=organizer();
     <div class="root">
@@ -108,15 +108,19 @@
       </div>
       <label>About the game<textarea rows="2" maxlength="400" [value]="form.description" (input)="form.description=$any($event.target).value"></textarea></label>
       <label>Player instructions<textarea rows="3" maxlength="500" placeholder="Controls, goals and first steps" [value]="form.directions" (input)="form.directions=$any($event.target).value"></textarea></label>
-      <p>{{connected()?'Save these details to your private account on both devices. Folder links and tags stay local.':'Details are saved on this device.'}}</p>
+      <p>{{onDevice()?'Details stay on this device.':'Project details sync across your devices. Game folders stay local.'}}</p>
       <button class="primary" (click)="saveProject()">Save project details</button>
+      @if(connected()&&onDevice()){
+        <p>Copy these details and the saved Foundation recipe to your private account. You choose which game assets to include later.</p>
+        <button [disabled]="full()||busy()" (click)="promote()">Move to Cloud</button>
+      }
       @if(target();as project){
         <div class="danger">
           @if(!deleting()){
             <button type="button" (click)="deleting.set(true)">Delete project…</button>
           }@else{
             <strong>Permanently delete {{project.name}}?</strong>
-            <p>This removes the project, its concept art, models in this gallery, reviews, saved kits and project drafts. Your separate library, cloud storage folders, downloads and linked Godot files stay intact. Used credits stay spent.</p>
+            <p>This removes the project, its synced asset versions, concept art, gallery models, reviews, saved kits and project drafts. Your separate library, cloud storage folders, downloads and linked Godot files stay intact. Used credits stay spent.</p>
             <label>Type {{project.name}} to confirm<input autocomplete="off" [value]="confirmation()" (input)="confirmation.set($any($event.target).value)"></label>
             <div class="actions">
               <button type="button" (click)="deleting.set(false);confirmation.set('')">Cancel</button>
