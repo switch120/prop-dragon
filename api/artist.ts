@@ -1,3 +1,4 @@
+import {directions as feedbackDirections} from './feedback-render';
 import {roles,route} from './providers';
 import {z} from 'zod';
 import {Meter,CopperError,tokens,type MeterScope} from './usage';
@@ -84,7 +85,8 @@ export class Artist {
       return reconcile(opinions) as z.infer<T>;
     }
     if(!await provider.available())throw new CopperError(name+' unavailable. No provider fallback.');
-    const instructions=directions[stage]+(role?' Independently assess as '+role+
+    const feedback=stage==='discuss'&&(context as {topic?:string})?.topic==='Feedback';
+    const instructions=(feedback?feedbackDirections:directions[stage])+(role?' Independently assess as '+role+
       '. Art director prioritizes silhouette and appearance. Technical artist checks topology and rig preservation. Performance engineer checks resource cost. Give one sentence from your role.':'');
     const prompt=boundedContext(context);
     const images=await Promise.all(folders.flatMap(dir=>['front','side'].map(async angle=>{

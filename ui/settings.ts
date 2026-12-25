@@ -1,3 +1,4 @@
+import {WorkspaceFrame} from './frame';
 import {Component, computed, DestroyRef, ElementRef, HostListener, inject, signal, ViewChild} from '@angular/core';
 import {DatePipe,DecimalPipe,CurrencyPipe} from '@angular/common';
 import {Icon} from './icon';
@@ -17,6 +18,7 @@ function nameError(value:string,limit:number){
 })
 export class Settings {
   @ViewChild('modal') modal!:ElementRef<HTMLDialogElement>;
+  frame=inject(WorkspaceFrame);
   desktop=inject(Desktop);
   webAccount=account;
   prefs=inject(Preferences);
@@ -86,13 +88,14 @@ export class Settings {
     if(tab==='Account'&&!this.desktop.hasAccount)return;
     if(tab==='Usage'&&!this.desktop.hasUsage)return;
     const dialog=this.modal.nativeElement;
-    if(!dialog.open && document.querySelector('dialog[open]'))return;
+    if(!dialog.open && document.querySelector('dialog:modal'))return;
     if(dialog.open && this.page()===tab)return;
     this.refill.set(null);
     this.desktop.refillNotice.set('');
     this.page.set(tab);
     this.showing.set(true);
-    if(!dialog.open)dialog.showModal();
+    if(tab==='Usage'&&!dialog.open)this.frame.open('Usage',dialog);
+    else if(!dialog.open)dialog.showModal();
     void this.desktop.refresh();
     if(tab==='Account')this.refreshAccount();
     if(tab==='Usage')void this.desktop.syncUsage();

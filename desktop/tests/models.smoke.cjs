@@ -60,6 +60,7 @@ async function accountCheck(page,button,shot){
     window.dragon={
       progress:()=>()=>{},settings:()=>()=>{},
       workspace:async r=>{
+        if(r.op==='community'&&r.action==='browse')return {value:{workspace:true,me:'',profiles:[],items:[],downloads:{month:'2026-12',remaining:null,limit:null,received:[]}}};
         const key='pd-'+revisions[0];
         if(r.op==='generateArt'&&r.key===key){
           const item={id:r.id,status:'ready',prompt:'Rescue robot',created:Date.now(),...(r.type==='judge'
@@ -107,7 +108,7 @@ async function accountCheck(page,button,shot){
   assert.equal(await page.getByRole('button',{name:/metrics/i,includeHidden:true}).count(),0);
   assert.equal(await page.evaluate(()=>window.privacyCalls.reads),0);
   await button('Manage account').click();
-  const account=page.getByRole('dialog',{name:'App settings'});
+  let account=page.getByRole('dialog',{name:'App settings'});
   const name='Always keep generated assets private';
   const toggle=checked=>account.getByRole('switch',{name,exact:true,checked});
   const profile=account.getByRole('textbox',{name:'Display name'});
@@ -142,6 +143,7 @@ async function accountCheck(page,button,shot){
   assert((await shortcut.boundingBox()).y<(await button('Account menu',rail).boundingBox()).y);
   await shot('usage-tooltip');
   await shortcut.click();
+  account=page.getByRole('region',{name:'App settings'});
   await account.getByRole('button',{name:'Usage',exact:true,pressed:true}).waitFor();
   for(const name of ['Agent credits','Render credits'])
     await account.getByRole('heading',{name,exact:true}).waitFor();
@@ -316,6 +318,12 @@ async function exercise(browser,compact){
     await button('Community',rail).click();
     await page.locator('pd-community').waitFor();
     await shot('community');
+    await button('Wildlife',page.locator('pd-community')).click();
+    await page.locator('pd-wildlife').getByText(/40 models · Aethercode/i).waitFor();
+    await button('View Azure kingfisher').click();
+    await page.getByText('Sign in to Web Studio or connected Desktop to get the original.').waitFor();
+    assert.equal(await button('Get a copy').count(),0);
+    await button('Library',page.locator('pd-community')).click();
     await page.getByRole('searchbox',{name:'Search starters'}).fill('Biped');
     await page.locator('pd-community').getByText('Biped',{exact:true}).click();
     const motion=page.locator('pd-motion-studio');
@@ -384,7 +392,7 @@ async function exercise(browser,compact){
       return item.top>=frame.top&&item.bottom<=frame.bottom;
     });
     assert.equal(await search.inputValue(),'');
-    assert.equal(await list.locator('.chosen b').textContent(),'Transmitter 19');
+    assert.equal((await list.locator('.chosen b').textContent()).trim(),'Transmitter 19');
     await shot('checks-selection');
     await button('Free fly').click();
     await canvas.press('Escape');

@@ -7,6 +7,32 @@ Start in **Models**. Filter by type and click tags to combine them. The search a
 - **Sounds** are WAV, OGG and MP3 cues. Click a waveform to audition from that point or select a cue to open [Studio → Sound](sound-studio.md).
 - **Scenes** are saved Godot node hierarchies in TSCN files. **Scripts** are GDScript files with geometry construction calls. Both show [static Godot previews](scene-preview.md) when supported, read-only source and links to referenced catalog assets. The scanner never runs game code.
 
+## Review assets without editing the game
+
+Use **Needs review** to narrow the library to open model decisions, sound shortlists with no recorded fit, and uncertain runtime links. For local game folders the scanner recognizes the Model, GLB and Decision columns of `previews/model-review/catalog.csv` and the file cue lists in `tools/sound_review/freesound.json`. Search by either the catalog name or the filename. These are review hints. A runtime match, a caller of that script or a shader loaded by it does not establish what appears in the running game.
+
+1. Choose **Queue feedback** beside a model or the active A cue in **Studio → Sound**. Give each use its own note, including what to preserve and how to test it. New drafts save on this device as you type. Choose **Queue feedback** to include one. When editing an existing note, choose **Save changes** before closing.
+2. Open **Feedback** on the left to jump back to an asset, edit notes, remove or undo. **Start empty pass** keeps the old pass in the selector. The list is scoped to the local profile and project folder.
+3. **Export JSON** includes queued feedback for available assets with matching source and known reference versions. It excludes drafts, removals, missing and changed files. Reopen changed assets to review again. Store the export outside the game. **Restore JSON** adds a pass for that same project and checks versions first. A file copied to a different machine may have new versions.
+4. The export contains names, relative paths, changes you requested and comparison metadata. Keep private notes local. It contains no media, payment, approval or instruction to write files. Restoring a queue never starts generation or applies edits.
+
+Sound Studio remembers the comparison while switching cues. For a queued comparison, reopen the local sound folder after a restart to reconnect a matching candidate by its content hash. Check the pinned A cue when filtering. A single search result becomes the active cue. Multiple results leave the current cue selected. **New sound** matches the cue sample rate for supported mono PCM16 WAVs from 8 to 96 kHz. Other destinations retain the 48 kHz mono PCM16 take format. Check format warnings, shared uses and the mix before replacing any asset in your own tools.
+
+### Preview feedback
+
+- On a sound card, use **Play original** to hear the cue from the beginning, or click the waveform to listen from a particular point. Starting a new cue stops the previous one. The compact waveforms scale independently for legibility.
+- Select a model thumbnail to orbit the original. If the file has a skeleton, turn on **Rig overlay**. For animation, select a clip, play it, drag its timeline or choose one of the three pose thumbnails. A note captured during playback opens at its recorded clip and time when available.
+- Choose the **Feedback queue** breadcrumb, the close button or Escape to return to the card. **Open asset** takes you to the editor, where a **Feedback** shortcut brings you back. Expand longer notes using the chevron.
+
+### Compare AI copies in Desktop
+
+Choose the project at the top of Studio. **Feedback**, **Project** and **Concepts** use that selection. **Creations** shows the private account library across projects. For a local game without a saved gallery, **Enable gallery for this project** saves its name against the current project key. Opening Concepts alone does not create a project.
+
+1. Open **Feedback → AI sync** in a registered local game and select up to eight notes. Check the provider and notes before choosing **Generate copies**. Prop Dragon AI charges two Agent credits per batch. Other configured providers use their own billing. The planner receives item numbers, kinds, uses and notes. Omit private material from those fields. Media and scripts stay on the device.
+2. Choose mono or stereo PCM16 WAVs for attack, tail, fade and timing changes, or single-mesh static GLBs for airborne release blends. Use the game's held scale, original vertical flight offset and each prop's flight scale. These values describe the local comparison. The service limits inputs to 24 MiB each and 64 MiB per batch. Unsupported operations remain queued.
+3. **Compare A/B** checks both file fingerprints. A is the saved original and B is a separate local proposal. Both audio lanes use the same time and amplitude scales. Compare their peak times and RMS levels, then listen to either side or choose **Play A then B**. For throws, drag to orbit both previews together, scrub the release timeline or jump to **End of blend**. The Release animation centers the airborne model and eases its scale. Check shared sound uses, runtime shaders, physics, contacts and landing separately in gameplay before integration.
+4. **Approve copy**, **Reject** and **Undo decision** affect just that version of that note. Original and candidate bytes and decisions stay in the local Desktop profile. Editing or restoring a note starts a new review. A source or reference change blocks approval. Queue exports contain no copy or decision. There is no automatic game write or publish step.
+
 ## Copper tags and conversations
 
 Local tags describe files and direct references. Desktop disables automatic cloud classification. Existing cached labels remain available.

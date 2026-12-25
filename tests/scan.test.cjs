@@ -215,3 +215,29 @@ test('Godot guidance uses project inputs, updates from source and keeps script c
   await fs.writeFile(join(dir,'player.gd'),'func help():\n    return InputMap.action_get_events("jump")');
   assert.equal(gameAdvice((await scan(dir)).game).length,0);
 });
+
+test('review hints distinguish direct links, runtime bank access, indirect callers and shader candidates',async t=>{
+  const {root,put}=await fixture(t,{
+    'assets/prop.glb':'mesh',
+    'previews/model-review/catalog.csv':'Model,Decision,GLB\nRing,open,assets/prop.glb',
+    'game/props.gd':'const KEY="prop"\nconst M=preload("res://art.gdshader")',
+    'game/hand.gd':'const P=preload("res://game/props.gd")',
+    'art.gdshader':'shader_type spatial;',
+    'game/mix.gd':'var a=bank.streams.hurt\n# bank.streams.step\nvar msg="bank.streams.step"',
+    'public/audio/hurt.wav':'pcm','public/audio/step.wav':'pcm',
+    'tools/sound_review/freesound.json':'{"cues":{"file-hurt":[{}]}}',
+    'public/audio/cues.json':'{"cues":[{"file":"hurt.wav","when":"Damage"}]}'
+  });
+  const {assets}=await scan(root);
+  const model=assets.find(a=>a.kind==='model'),hurt=assets.find(a=>a.name==='Hurt');
+  assert.equal(model.review.label,'Ring');
+  assert.deepEqual(model.indirect,['game/hand.gd']);
+  assert.deepEqual(model.shaders,['art.gdshader']);
+  assert.deepEqual(hurt.runtime,['game/mix.gd']);
+  assert.deepEqual(assets.find(a=>a.name==='Step').runtime,[]);
+  assert.equal(hurt.review.context,'Damage');
+  assert.match(hurt.review.reason,/Shortlist/);
+  const stamp=hurt.referenceVersions['game/mix.gd'];
+  await put('game/mix.gd','var b=bank.streams.hurt # changed');
+  assert.notEqual((await scan(root)).assets.find(a=>a.name==='Hurt').referenceVersions['game/mix.gd'],stamp);
+});

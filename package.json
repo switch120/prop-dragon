@@ -8,8 +8,9 @@
   "scripts": {
     "build": "npm run build:api && npm run build:web",
     "build:api": "tsc -p api/tsconfig.json",
+    "community:catalog": "node scripts/community-catalog.cjs",
     "build:preview": "npm run build:web && node preview/build.mjs",
-    "build:web": "node ui/icons.cjs && ng build",
+    "build:web": "node ui/icons.cjs && node scripts/community-catalog.cjs --studio && ng build",
     "test": "npm run build:api && node --test tests/*.test.cjs",
     "start": "node dist/api/main.js"
   },

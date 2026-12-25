@@ -28,6 +28,7 @@ jobs:
           npm ci
           npm test
           npm run build:web
+          npm run community:catalog
 
       - name: Import and exercise every foundation in Godot
         run: |

@@ -6,13 +6,13 @@ Personal providers and local tools use zero Prop Dragon credits on all plans. Th
 
 ## Trial allowances
 
-| Membership | Monthly Agent | Monthly Render | Monday Agent bonus | Private hosted generation and Community model downloads at launch |
-| --- | ---: | ---: | ---: | --- |
-| Community | 60 | 50 | 0 | No |
-| Creator | 600 | 500 | 50 | Yes |
-| Workshop | 1,800 | 1,500 | 100 | Yes |
-| Studio | 5,000 | 4,000 | 200 | Yes |
-| Verified owner pilot | 100,000 | 100,000 | 200 | Yes |
+| Membership | Monthly Agent | Monthly Render | Monday Agent bonus | Private hosted generation at launch | New hosted Community model versions per month (pilot) |
+| --- | ---: | ---: | ---: | --- | --- |
+| Community | 60 | 50 | 0 | No | 5 |
+| Creator | 600 | 500 | 50 | Yes | Unlimited |
+| Workshop | 1,800 | 1,500 | 100 | Yes | Unlimited |
+| Studio | 5,000 | 4,000 | 200 | Yes | Unlimited |
+| Verified owner pilot | 100,000 | 100,000 | 200 | Yes | Unlimited |
 
 The owner pilot requires the existing owner marker and an active global administrator role. It preserves the underlying plan. These are initial test values. The [server policy](../infra/community/allowance.cjs) applies the current plan to the current reporting period. A change can recalculate the month's available bonuses. Decide proration and subscription-cycle renewals before accepting payments.
 
@@ -68,7 +68,7 @@ Both test and purchased balances live outside the rolling usage history. They su
 
 ## Privacy and paid features
 
-Every tier keeps imported material, derivatives, local recordings and project files private. Local Workshop and Studio examples remain available to everyone. The account privacy switch is a veto on reuse. It is available on every plan. The paid feature will be the ability to request a **private hosted** job. If a member declines reuse on Community, offer local work or an upgrade before submitting anything. Never override a privacy choice on downgrade. My Creations saves each completed Copper Cloud model privately. Only the signed-in creator can retrieve or revise those models and their saved versions. Automatic saves and manual checkpoints include linked Studio files and their media, any attached Blender edit and model-specific Copper exchanges. Neither action spends credits. The private file allowance is 60 MiB per revision and 256 MiB of unique file data per member across history. Public sharing remains closed. Enforce these entitlements again at dispatch and download when those services exist.
+Every tier keeps imported material, derivatives, local recordings and project files private. Local Workshop and Studio examples remain available to everyone. The account privacy switch is a veto on reuse. It is available on every plan. The paid feature will be the ability to request a **private hosted** job. If a member declines reuse on Community, offer local work or an upgrade before submitting anything. Never override a privacy choice on downgrade. My Creations saves each completed Copper Cloud model privately. Only the signed-in creator can retrieve or revise those models and their saved versions. Automatic saves and manual checkpoints include linked Studio files and their media, any attached Blender edit and model-specific Copper exchanges. Neither action spends credits. The private file allowance is 60 MiB per revision and 256 MiB of unique file data per member across history. Automatic reuse remains closed. The [Community pilot](community.md) distributes approved wildlife and individually shared listings. Downloads cost no credits. Repeat copies of a granted version do not count again. The shared allowance resets at 00:00 UTC on the first of the month.
 
 In both desktop editions the local ledger stores one random receipt, UTC day, stage and credit value per completed step. Connected Desktop checks membership every minute. During a session, it sends changed totals on the first check and at most once per 15 minutes in the background thereafter. Usage also syncs on demand. The standalone browser sends no usage reports. Only daily stage totals and a random profile ID go in the report. Files, project names, prompts, recordings, individual event IDs and provider keys stay out. A report covers up to 38 UTC dates to handle the current month and overlapping weeks. Up to eight active profiles can report. Resetting an installation creates a new profile. Do not clone one profile onto two active machines.
 

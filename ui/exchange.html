@@ -1,0 +1,183 @@
+<nav>
+ @if(page()==='Model'||page()==='Share'||page()==='Edit'||page()==='Profile'){
+   <button [disabled]="busy()" (click)="page()==='Model'?go(last):tab('Discover')"><gam-icon name="chevron-left"/>{{page()==='Model'?last:'Discover'}}</button>
+ }@else{
+   @for(tabName of pages;track tabName){
+    @if(online()||tabName==='Discover'||tabName==='Wildlife'){<button [disabled]="busy()" [attr.aria-pressed]="page()===tabName" (click)="tab(tabName)">{{tabName}}</button>}
+   }
+ }
+ <span class="space"></span>
+ @if(online()){
+   @if(page()!=='Share'&&page()!=='Edit'&&page()!=='Model'){
+    <button [disabled]="busy()" aria-label="Refresh community" title="Refresh community" (click)="refresh()"><gam-icon name="refresh-cw"/></button>
+    <button [disabled]="busy()" (click)="own()?profile(feed().me):edit()"><gam-icon name="user-round"/>{{own()?'My profile':'Create profile'}}</button>
+    <button class="primary" [disabled]="busy()" (click)="share()"><gam-icon name="plus"/>Share a model</button>
+   }
+ }@else{<small>Sign in to share, follow creators and save models.</small>}
+</nav>
+@if(message()||busy()){<p class="notice" role="status">{{busy()?'Working…':message()}}</p>}
+@if(page()==='Wildlife'){
+ <pd-wildlife [initial]="wildlifeSearch" [online]="online()" [downloads]="feed().downloads" [project]="project()"
+    (top)="top.emit()" (refresh)="refresh()" (openCopy)="openCopy.emit($event)"/>
+}@else if(page()==='Edit'){
+ <div class="editor">
+   <h3>Member profile</h3><h2>{{own()?'Edit your profile':'Choose how members see you'}}</h2>
+   <p>Only your chosen name, icon, bio, listings and follower count appear here. Your Studio identity, projects, renders and saves stay private.</p>
+   <div class="actions">@for(a of avatars;track a){<button class="avatar" [attr.aria-label]="a" [attr.aria-pressed]="avatar()===a" (click)="avatar.set(a)">{{symbols[a]}}</button>}</div>
+   <label>Creator name<input [value]="alias()" maxlength="42" (input)="alias.set($any($event.target).value)" placeholder="Name or alias"></label>
+   <label>Bio <small>Optional</small><textarea maxlength="180" rows="3" [value]="bio()" (input)="bio.set($any($event.target).value)" placeholder="What do you make?"></textarea></label>
+   <label class="tick"><input type="checkbox" [checked]="agree()" (change)="agree.set(!agree())">Show this profile to signed-in members.</label>
+   <button class="primary" [disabled]="busy()||!agree()||alias().trim().length<2" (click)="saveProfile()">Save profile</button>
+   @if(own()){<button [disabled]="busy()" (click)="confirm()==='hide'?change('hide'):confirm.set('hide')">{{confirm()==='hide'?'Confirm removal':'Remove profile'}}</button>}
+ </div>
+}@else if(page()==='Model'||page()==='Share'){
+ <div class="detail">
+   <div class="preview">
+     <img [src]="art()" [alt]="title()">
+     @if(page()==='Share'||!selected()||receipt()||reviewed()){
+       <div><button [disabled]="busy()" (click)="rotate(-.8)" aria-label="Turn left"><gam-icon name="chevron-left"/></button>
+       <small>Rotate</small><button [disabled]="busy()" (click)="rotate(.8)" aria-label="Turn right"><gam-icon name="chevron-right"/></button></div>
+     }
+   </div>
+   <div>
+   @if(page()==='Share'){
+     <h3>Publishing as {{own()?.name}}</h3><h2>Share a model</h2>
+     <p>Style a starter, combine two props or choose an original model.</p>
+     @if(!parent()){
+      <label>Starter<select [disabled]="busy()" [value]="config()?.pack??-1" (change)="adjust('pack',+$any($event.target).value)">
+       <option disabled value="-1">Your model</option>
+       @for(t of titles;track t){<option [value]="$index">{{t}}</option>}</select></label>
+      <label class="file">Original GLB<input type="file" accept=".glb" [disabled]="busy()" (change)="upload($any($event.target))"></label>
+      <small>8 MiB · 9,000 triangles · Static colors only. We send a simplified mesh and thumbnail for review. The original GLB and its metadata stay local. Use only original work with redistribution rights. Keep Meshy exports and other provider files with their provenance for separate review.</small>
+     }@else{<p>Remixing {{receipt()?.title}} by {{receipt()?.byline}}. Credits follow your version.</p>}
+     @if(config();as d){
+      <div class="options">
+       <label>Finish<select [disabled]="busy()" [value]="d.finish" (change)="adjust('finish',+$any($event.target).value)">@for(f of finishes;track f){<option [value]="$index">{{f}}</option>}</select></label>
+       <label>Extra prop<select [disabled]="busy()" [value]="d.offset" (change)="adjust('offset',+$any($event.target).value)">@for(f of ['None','Left','Right','Above','In front'];track f){<option [value]="$index">{{f}}</option>}</select></label>
+      </div>
+      @if(d.offset){<label>Second model<select [disabled]="busy()" [value]="d.extra" (change)="adjust('extra',+$any($event.target).value)">@for(t of titles;track t){<option [value]="$index">{{t}}</option>}</select></label>}
+     }
+     <label>Listing title<input [value]="title()" maxlength="64" (input)="title.set($any($event.target).value)"></label>
+     <label>Member access<select [value]="license()" (change)="license.set($any($event.target).value);agree.set(false)">
+       <option value="showcase">Showcase only</option><option value="reuse">Allow reuse with credit</option></select></label>
+     @if(license()==='reuse'){
+       <p>Members can keep, adapt and use a copy in games with credit, including after withdrawal. No standalone redistribution of member files. Hosted copies count toward the free monthly download allowance.</p>
+     }@else{<p>Members can see the preview, like and save it. No copy is offered. Starters remain available separately.</p>}
+     <label class="tick"><input type="checkbox" [checked]="agree()" (change)="agree.set(!agree())">I can share this version and want it visible to signed-in members with the access above.</label>
+     <button class="primary" [disabled]="busy()||!title().trim()||!agree()" (click)="publish()">{{config()?'Publish model':'Submit for review'}}</button>
+   }@else{
+     @if(item();as p){
+       <h3>{{p.pending?'In review':p.mode==='reuse'?'Reusable · Credit required':'Showcase only'}} · {{p.version.slice(0,8)}}</h3>
+       <h2>{{p.title}}</h2><button (click)="profile(p.creator)">By {{people().get(p.creator)?.name}} <gam-icon name="chevron-right"/></button>
+       @for(c of p.credits;track c.id){<p>Based on {{c.title}} by {{c.byline}} · {{c.version.slice(0,8)}}</p>}
+       @if(!p.pending){
+        <div class="actions">
+         @if(p.creator!==feed().me){<button [disabled]="busy()" [attr.aria-pressed]="p.liked" (click)="change('like',p.id,!p.liked)"><gam-icon name="heart"/>{{p.liked?'Unlike':'Like'}} · {{p.likes}}</button>}
+         <button [disabled]="busy()" [attr.aria-pressed]="p.saved" (click)="change('save',p.id,!p.saved)"><gam-icon name="bookmark"/>{{p.saved?'Unsave':'Save'}}</button><small>{{p.uses}} {{p.uses===1?'copy':'copies'}}</small>
+        </div>
+        @if(p.mode==='reuse'&&!receipt()){
+         <p>Use and adapt in games with credit. No standalone redistribution of member files.</p>
+         @if(feed().downloads;as d){
+           @if(p.creator===feed().me||d.received.includes(p.id)){<p>Reopen this copy for free.</p>}
+           @else{<p>{{d.limit===null?'Unlimited model downloads':d.remaining+' of '+d.limit+' new downloads left this month. Uses one download.'}}</p>}
+         }
+         <button class="primary" [disabled]="busy()" (click)="reuse(p)">Get a copy</button>
+        }
+       }
+       @if(p.pending&&feed().moderator&&p.creator!==feed().me){
+        <button [disabled]="busy()" (click)="reviewed()?change('approve',p.id):review(p)">{{reviewed()?'Approve listing':'Review actual mesh'}}</button>
+       }
+       @if(p.creator===feed().me||feed().moderator){
+         <button class="danger" [disabled]="busy()" (click)="confirm()==='remove'?change('withdraw',p.id):confirm.set('remove')">{{confirm()==='remove'?'Confirm withdrawal':'Withdraw listing'}}</button>
+       }@else{<button [disabled]="busy()" (click)="change('report',p.id)">Report</button>}
+     }@else if(!selected()){
+       <h3>Foundation collection · {{source(config()!.pack)}}</h3><h2>{{title()}}</h2>
+       <p>Ready to use in games. Includes source credit and a version record. No credits spent.</p>
+     }
+     @if(!selected()||receipt()){
+       <div class="actions">
+        <button class="primary" [disabled]="busy()" (click)="export('studio')"><gam-icon name="box"/>Open in Models</button>
+        <button [disabled]="busy()" (click)="export('model')"><gam-icon name="download"/>GLB + credits</button>
+        @if(online()&&config()){<button [disabled]="busy()" (click)="share(true)">Remix & share</button>}
+       </div>
+       <small>Open a temporary copy for {{project()}}. Your source folder stays untouched.</small>
+       <hr><h3>Try in a playable project</h3>
+       <label>Godot foundation<select [value]="mode()" (change)="mode.set($any($event.target).value)">@for(g of genres;track g){<option [value]="g">{{modes[g][0]}}</option>}</select></label>
+       <p>Replace the objective in a new {{recipe()?.mode===mode()?project()+' project copy':'starter project'}}. @if(mode()==='platform'){Includes a transparent sprite and source GLB.}</p>
+       <button [disabled]="busy()" (click)="export('project')"><gam-icon name="download"/>Download Godot project</button>
+     }
+   }
+   </div>
+ </div>
+}@else{
+ @if(page()==='Discover'&&!query()&&!filter()&&!reusable()){
+   <div class="spotlight">
+   <section class="hero">
+     <img [src]="pictures[0]" alt="Outback buggy">
+     <div><h3>Foundation collection &nbsp; / &nbsp; Adventure</h3>
+     <h2>Outback explorers</h2><p>Start with a trail bike, a river canoe or a fully equipped buggy. Take a model into a playable Godot project.</p>
+     <button class="primary" (click)="filter.set('adventure')">Explore all 12 <gam-icon name="chevron-right"/></button></div>
+   </section>
+   <button class="wild-feature" (click)="tab('Wildlife')">
+    <img [src]="wildlifeImage" alt=""><span>Gumleaf Grove</span><b>Wildlife collection</b>
+    <small>40 rigs · 224 clips <gam-icon name="chevron-right"/></small>
+   </button></div>
+ }
+ @if(page()==='Profile'&&creator();as c){
+   <section class="profile"><b class="avatar">{{symbols[c.avatar]}}</b>
+   <div><h2>{{c.name}}</h2><p>{{c.bio}}</p><small>{{c.followers}} {{c.followers===1?'follower':'followers'}}</small></div><span class="space"></span>
+   @if(c.id===feed().me){<button (click)="edit()">Edit profile</button>}@else{
+    <button class="primary" [disabled]="busy()" (click)="change('follow',c.id,!c.following)">{{c.following?'Unfollow':'Follow'}}</button>}
+   </section>
+ }
+ <div class="filters">
+   <label class="find"><gam-icon name="search"/><input type="search" aria-label="Search Community" placeholder="Search models or creators" [value]="query()" (input)="query.set($any($event.target).value)"></label>
+   @if(page()!=='Creators'){
+   <select aria-label="Foundation" [value]="filter()" (change)="filter.set($any($event.target).value)">
+    <option value="">All foundations</option>@for(g of genres;track g){<option [value]="g">{{modes[g][0]}}</option>}</select>
+   <button [attr.aria-pressed]="reusable()" (click)="reusable.set(!reusable())">Reusable only</button>}
+ </div>
+ @if(page()==='Discover'&&matchesWildlife()&&!filter()){
+   <p><button (click)="wildlifeSearchResults()">See {{matchesWildlife()}} wildlife {{matchesWildlife()===1?'match':'matches'}} <gam-icon name="chevron-right"/></button></p>
+ }
+ @if(page()==='Creators'){
+   @for(c of feed().profiles;track c.id){
+     @if(matches(c.name+' '+c.bio)){<section class="profile">
+       <b class="avatar">{{symbols[c.avatar]}}</b><div><button (click)="profile(c.id)">{{c.name}} <gam-icon name="chevron-right"/></button><p>{{c.bio}}</p></div>
+       <span class="space"></span><small>{{c.followers}} {{c.followers===1?'follower':'followers'}}</small>
+       @if(c.id!==feed().me){<button [disabled]="busy()" [attr.aria-pressed]="c.following" (click)="change('follow',c.id,!c.following)">{{c.following?'Unfollow':'Follow'}}</button>}
+     </section>}
+   }@empty{<p>No member profiles yet. Create yours to start a portfolio.</p>}
+ }@else{
+   @if(cards().length){<h3>{{page()==='Discover'?'From members':page()}} · {{cards().length}}</h3>
+    <div class="grid">
+     @for(p of cards();track p.id){
+      <article>
+       <button class="visual" [attr.aria-label]="'View '+p.title" (click)="detail(p)"><img [src]="p.image" alt="">
+        <small>{{p.reported?'Reported':p.pending?'In review':p.mode==='reuse'?'Reusable':'Showcase'}}</small>
+       </button>
+       <div class="body"><button class="title" (click)="detail(p)">{{p.title}}</button>
+        <button class="by" (click)="profile(p.creator)">{{symbols[people().get(p.creator)?.avatar||'']}} {{people().get(p.creator)?.name}}</button>
+        @if(!p.pending){<div class="actions">
+         <button [disabled]="busy()||p.creator===feed().me" [attr.aria-label]="(p.liked?'Unlike ':'Like ')+p.title" [attr.aria-pressed]="p.liked" (click)="change('like',p.id,!p.liked)"><gam-icon name="heart"/>{{p.likes}}</button>
+         <small>{{p.uses}} {{p.uses===1?'copy':'copies'}}</small><span class="space"></span>
+         <button [disabled]="busy()" [attr.aria-label]="(p.saved?'Unsave ':'Save ')+p.title" [attr.aria-pressed]="p.saved" (click)="change('save',p.id,!p.saved)"><gam-icon name="bookmark"/></button>
+        </div>}
+       </div>
+      </article>
+     }
+    </div>
+   }@else if(page()!=='Discover'){
+     <p>{{page()==='Saved'?'Save a member model with the bookmark icon. Only you can see this list.':page()==='Following'?'Follow a creator to see their models here.':'No matching models here yet.'}}</p>
+   }
+   @if(page()==='Discover'){
+     <h3>Foundation collection · {{kits().length}} {{kits().length===1?'model':'models'}}</h3>
+     <div class="grid">
+     @for(i of kits();track i){
+       <article><button class="visual" [attr.aria-label]="'Open '+titles[i]" (click)="stock(i)"><img [src]="pictures[i]" alt=""></button>
+       <div class="body"><button class="title" (click)="stock(i)">{{titles[i]}}</button><small>{{modes[genres[(i-i%12)/12]][0]}} · GLB</small></div></article>
+     }@empty{<p>No matching starters. <button (click)="clear()">Clear filters</button></p>}
+     </div>
+   }
+ }
+}

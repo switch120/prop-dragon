@@ -7,6 +7,9 @@ async function run(){
   const html=readFileSync('dist/pilot/index.html','utf8');
   const {pilot:p}=JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]);
   let projects=[];
+  const wildlife=require('../shared/wildlife.json'),bird=wildlife.find(a=>a.id==='grove-azure-kingfisher');
+  const original=process.env.PD_WILDLIFE_FIXTURE?readFileSync(process.env.PD_WILDLIFE_FIXTURE):null;
+  const downloads={month:new Date().toISOString().slice(0,7),remaining:5,limit:5,received:[]};
   const items=[],dir=process.env.PROOF;
   const art=dir?readFileSync(dir+'/concept.jpg').toString('base64'):JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]).thumb.split(',').pop();
   const spec=dir?JSON.parse(readFileSync(dir+'/sculpture.json')):{title:'Fin',surfaces:[{name:'Fin',axis:'y',profile:3,color:'55aeef',metal:.1,rough:.4,sections:[[0,0,0,.15,.22,0],[0,.4,0,.3,.3,10],[.3,.72,0,.01,.01,0]]}]};
@@ -46,7 +49,15 @@ async function run(){
       }
       if(url.href===p.starter+'/starter'){
         assert.equal(r.headers().authorization,'Bearer sample');
-        const data=r.postDataJSON();ops.push(data.op);
+        const data=r.postDataJSON();
+        if(data.op==='community'&&data.action==='browse')return send({workspace:true,items:[],profiles:[],me:'',downloads});
+        if(data.op==='community'&&data.action==='wildlife'){
+          assert.deepEqual(data,{op:'community',action:'wildlife',id:bird.id,version:bird.version,consent:'community-beta-1'});
+          if(!original)return send({workspace:true,id:bird.id,version:bird.version,terms:data.consent,bytes:'AAAA'});
+          downloads.received=[bird.id+'#'+bird.version];downloads.remaining=4;
+          return send({workspace:true,id:bird.id,version:bird.version,terms:data.consent,at:Date.now(),bytes:original.toString('base64')});
+        }
+        ops.push(data.op);
         if(['model','chat'].includes(data.op))assert.equal(data.provider,'propdragon-v1');
         if(data.op==='chat')assert.equal(data.kind,ops.filter(o=>o==='chat').length===1?'custom':'deep');
         if(data.op==='workspace')return send({workspace:true,projects});
@@ -144,6 +155,12 @@ async function run(){
     await page.getByText(/You’re subscribed/).waitFor();
     assert.equal(await consent.isChecked(),true);
     await button('Make a prop').click();
+    const free=page.waitForEvent('download');
+    await button('Download Camp lantern · 0 credits').click();
+    const starter=await free;
+    assert.equal(starter.suggestedFilename(),'pd-v1-prop-lantern.glb');
+    assert.equal(readFileSync(await starter.path()).toString('ascii',0,4),'glTF');
+    assert.ok(!ops.includes('model'));
     await button('Create model · 4 Agent + 5 Render').click();
     const download=page.waitForEvent('download');
     await button('Save local copy').click();
@@ -308,6 +325,87 @@ async function run(){
     await button('Weathered metal · Off').waitFor();
     await button('Inspect in Models').click();
     await page.getByRole('heading',{name:/\.glb$/}).first().waitFor();
+    await button('Community').click();
+    const exchange=page.locator('pd-exchange');
+    await exchange.getByText(/Foundation collection · 60 models/).waitFor();
+    assert.equal(await exchange.locator('article').count(),60);
+    assert.equal(await button('Share a model').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 175, 120)');
+    await button('Wildlife').click();
+    const nature=page.locator('pd-wildlife');
+    await nature.getByText(/40 models · Aethercode/i).waitFor();
+    await nature.getByLabel('Search wildlife').fill('kingfisher');
+    await nature.getByText(/1 model · Aethercode/i).waitFor();
+    if(process.env.WILDLIFE_SHOT)await page.screenshot({path:process.env.WILDLIFE_SHOT+'-gallery.png'});
+    await button('View Azure kingfisher').click();
+    await nature.getByText(/Uses one of 5/).waitFor();
+    await button('Get a copy').click();
+    if(original){
+      await nature.getByLabel('Animation clip').selectOption({label:'flight'});
+      await button('Rig overlay').click();
+      await button('Play clip').click();
+      await button('Pause').waitFor();
+      if(process.env.WILDLIFE_SHOT)await page.screenshot({path:process.env.WILDLIFE_SHOT+'-rig.png'});
+      const [file]=await Promise.all([page.waitForEvent('download'),button('Download GLB + credits').click()]);
+      const entries=require('three/examples/jsm/libs/fflate.module.js').unzipSync(readFileSync(await file.path()));
+      assert.deepEqual(Buffer.from(entries[bird.original]),original);
+      const record=JSON.parse(Buffer.from(entries['PROVENANCE.json']));
+      assert.equal(record.sha256,bird.version);
+      assert.equal(record.sourceHash,bird.sourceHash);
+      assert.deepEqual(record.clips,bird.clips);
+      await button('Wildlife collection').click();
+      await button('My copies').click();
+      await button('View Azure kingfisher').click();
+      await button('Reopen my copy').waitFor();
+    }else{
+      await nature.getByText(/does not match the published version/).waitFor();
+      assert.equal(await button('Download GLB + credits').count(),0);
+    }
+    await button('Discover').click();
+    await button('Explore all 12').click();
+    await exchange.getByText(/Foundation collection · 12 models/).waitFor();
+    assert.equal(await exchange.locator('article').count(),12);
+    await button('Open Outback buggy').click();
+    await button('Turn right').click();
+    await button('GLB + credits').waitFor();
+    const modelZip=page.waitForEvent('download');
+    await button('GLB + credits').click();
+    const pack=require('three/examples/jsm/libs/fflate.module.js').unzipSync(readFileSync(await (await modelZip).path()));
+    assert.ok(Buffer.from(pack['model.glb']).includes('Gumleaf Grove'));
+    assert.equal(JSON.parse(Buffer.from(pack['COMMUNITY.json'])).design.pack,0);
+    await button('My renders').click();
+    {
+      const reuseOps=ops.length;
+      const panel=page.locator('pd-community');
+      await panel.getByLabel('Orbit saved model').waitFor();
+      assert.equal(await panel.locator('option').count(),items.filter(i=>i.type!=='review').length);
+      if(process.env.REUSE_SHOT)await page.screenshot({path:process.env.REUSE_SHOT});
+      await button('Try as foundation pilot').click();
+      const game=page.locator('pd-foundation dialog');
+      await game.locator('.score').filter({hasText:'Click to play'}).waitFor();
+      assert.equal(await game.getByText('Save changes').count(),0);
+      const {unzipSync}=require('three/examples/jsm/libs/fflate.module.js');
+      const copy=page.waitForEvent('download');
+      await button('Download Godot ZIP').click();
+      const files=unzipSync(readFileSync(await (await copy).path()));
+      const manifest=JSON.parse(Buffer.from(files['foundation.json']));
+      assert.equal(manifest.slots[0].model,spec.title);
+      assert.equal(manifest.recipe.theme,'desert');
+      assert.equal(manifest.assets.find(a=>a.path==='assets/pilot.glb').source.origin,'private-render');
+      assert.ok(Buffer.from(files['assets/pilot.glb']).includes(spec.title));
+      await button('Close foundation').click();
+      await button('Prepare private draft').click();
+      await page.getByLabel('Sign your work').fill('Studio');
+      await page.getByLabel('Source and rights holder').fill('Private test');
+      await page.getByRole('checkbox',{name:/I have permission/}).check();
+      const archive=page.waitForEvent('download');
+      await button('Export local ZIP').click();
+      const pack=unzipSync(readFileSync(await (await archive).path()));
+      const entry=JSON.parse(Buffer.from(pack['manifest.json'])).components[0];
+      assert.equal(entry.review,'required');
+      assert.equal(entry.sourceHash,manifest.assets.find(a=>a.path==='assets/pilot.glb').source.sourceHash);
+      assert.deepEqual(Object.keys(pack).sort(),['CREDITS.txt','manifest.json','model-1.glb']);
+      assert.ok(ops.slice(reuseOps).every(op=>['workspace','artwork','gallery','account'].includes(op)));
+    }
     await button('Project settings').click();
     await button('Delete project…').click();
     assert.ok(await button('Delete permanently').isDisabled());

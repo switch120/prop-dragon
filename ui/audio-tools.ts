@@ -1,3 +1,4 @@
+import {waveFormat,type WaveFormat} from '../api/wav';
 import {analyze, type Analysis} from './dsp';
 
 export type Credit = {
@@ -6,7 +7,7 @@ export type Credit = {
 };
 export type Cue = {
   name:string;id:string;path:string;kind:string;version?:string;mtime:number;
-  bytes:number;uses:string[];tags?:string[];credit?:Credit;
+  bytes:number;uses:string[];wave?:WaveFormat;runtime?:string[];review?:{context?:string;reason?:string};tags?:string[];credit?:Credit;
 };
 export type Sound = {
   key:string; title:string; category:string; tags:string[]; duration?:number;
@@ -14,14 +15,14 @@ export type Sound = {
   savedId?:string; savedHash?:string; origin?:string; provenance?:Record<string,unknown>;
 };
 export type Decoded = {
-  pcm:Float32Array; meta:Analysis; peaks:number[]; digest:string;
+  format?:WaveFormat;pcm:Float32Array; meta:Analysis; peaks:number[]; digest:string;
 };
 export const rate = 24000;
 const maxBytes=20*1024*1024;
 
 export function projectSound(project:string,cue:Cue):Sound {
   return {key:project+':'+cue.id+':'+(cue.version??cue.mtime),
-    title:cue.name,category:'Project',tags:[...cue.tags??[],cue.path,...cue.uses,cue.credit?.description??''],
+    title:cue.name,category:'Project',tags:[...cue.tags??[],cue.path,...cue.uses,...cue.runtime??[],cue.review?.context??'',cue.credit?.description??''],
     url:'/api/projects/'+project+'/assets/'+cue.id+'/file?v='+(cue.version??cue.mtime),cue};
 }
 
@@ -82,6 +83,8 @@ export async function readSamples(sound:Sound,signal:AbortSignal,hz:number){
 
 export async function decode(sound:Sound,signal:AbortSignal):Promise<Decoded>{
   const bytes=await readBytes(sound,signal);
+  // decodeAudioData transfers ownership of the input buffer.
+  const format=waveFormat(new Uint8Array(bytes));
   const hash=await crypto.subtle.digest('SHA-256',bytes);
   const digest=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
   if(sound.sha256 && digest!==sound.sha256)throw Error('Starter file changed. Rebuild the library.');
@@ -93,7 +96,7 @@ export async function decode(sound:Sound,signal:AbortSignal):Promise<Decoded>{
     const data=buffer.getChannelData(c);
     for(let i=0;i<pcm.length;i++)pcm[i]+=data[i]/buffer.numberOfChannels;
   }
-  return {pcm,digest,meta:analyze(pcm,rate),peaks:peaks(pcm)};
+  return {pcm,digest,format,meta:analyze(pcm,rate),peaks:peaks(pcm)};
 }
 
 export function evidence(sound:Sound, audio?:Decoded|null) {

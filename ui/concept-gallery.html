@@ -1,21 +1,21 @@
-<dialog #dialog aria-labelledby="art-title" (close)="close()" (cancel)="busy()?$event.preventDefault():null">
+<dialog #dialog aria-labelledby="art-title" (close)="!dialog.open&&close()" (cancel)="busy()?$event.preventDefault():null">
   <header>
     <gam-icon name="image"/>
-    <div><small>COPPER · {{project()?.name||'PROJECT LIBRARY'}}</small><h2 id="art-title">Concept art</h2></div>
-    <select aria-label="Gallery project" [value]="key()" [disabled]="busy()" (change)="switch($any($event.target).value)">
-      <option value="">Choose a project</option>
-      @if(visibleDialog()){@for(p of projects();track p.key){<option [value]="p.key" [selected]="key()===p.key">{{p.name}}</option>}}
-    </select>
+    <div><small>COPPER · {{bench().title()}}</small><h2 id="art-title">Concept art</h2></div>
     <button aria-label="Close concept art" [disabled]="busy()" (click)="dialog.close()"><gam-icon name="x"/></button>
   </header>
   <div class="body scroll">
   @if(!project()){
     <div class="intro">
-      <h3>Give your artwork a home</h3>
-      <p>Choose a saved project above or create one here. Each project keeps its own images, revisions, meshes and reviews.</p>
-      <label>New project name<input maxlength="64" [value]="name()" (input)="name.set($any($event.target).value)"></label>
-      <p>{{bench().capacity()}}</p>
-      <button class="primary" [disabled]="busy()||!name().trim()||bench().full()" (click)="create()">Create and open gallery</button>
+      @if(bench().projectKey()==='workshop'){
+        <h3>Choose a project for Concepts</h3>
+        <p>The sample workspace has no private gallery. Use the project menu above or choose New project.</p>
+      }@else{
+        <h3>Enable Concepts for {{bench().title()}}</h3>
+        <p>Save this project’s name to your account to keep its concepts, versions and reviews together. Game files stay local.</p>
+        <p>{{bench().capacity()}}</p>
+        <button class="primary" [disabled]="busy()||bench().full()||bench().busy()" (click)="create()">Enable gallery for this project</button>
+      }
     </div>
   }@else{
     @let c=current();
@@ -146,6 +146,8 @@
             @if(!comparison()){
               @if(!c.approved){<button [disabled]="busy()||waiting()" (click)="approve()">Approve this concept</button>}
               @else{
+                @if(related(c.id).length){<p>Saved meshes · reopen for zero credits</p>}
+                @for(m of related(c.id);track m.id;let i=$index){<button [disabled]="busy()" (click)="select(m.id)">View mesh {{related(c.id).length-i}} · {{m.created|date:'shortTime'}}</button>}
                 <button class="primary" [disabled]="busy()||waiting()" (click)="submit('mesh')">Build 3D · 4 Agent + 10 Render</button>
                 <p>Copper builds an editable mesh in a few minutes. Check the silhouette against your art, then refine details or export a GLB.</p>
                 @for(id of [c.id];track id){
@@ -164,7 +166,7 @@
                     <button class="primary" [disabled]="busy()||waiting()" (click)="runLoop(false,true)">Build &amp; refine · {{4+rounds()*6}} Agent + {{10+rounds()*10}} Render max</button>
                   </div>
                 </details>
-                @for(m of related(c.id);track m.id;let i=$index){<button [disabled]="busy()" (click)="select(m.id)">View mesh {{related(c.id).length-i}} · {{m.created|date:'shortTime'}}</button>}
+
               }
             }
           }
@@ -172,6 +174,10 @@
             <textarea maxlength="900" rows="4" [disabled]="busy()" [value]="prompt()" (input)="prompt.set($any($event.target).value)" [placeholder]="image?'Keep the silhouette. Use worn brass and a soft amber lens.':'A mountain rescue robot with swept fins and oversized copper boots'"></textarea>
           </label>
           @if(project()?.description){<button class="link" (click)="prompt.set((prompt()+' '+project()!.description).trim().slice(0,900))">+ Include project description</button>}
+          @if(!c){
+            <pd-reuse-match [brief]="prompt()" [theme]="project()?.foundation?.theme||'forest'"/>
+            @if(duplicate();as old){<button [disabled]="busy()" (click)="select(old.id);prompt.set('')">Open matching saved concept · 0 credits</button>}
+          }
           <button class="primary" [disabled]="busy()||waiting()||prompt().trim().length<3||!!c&&!image" (click)="submit('image')">{{image?'New version':'Generate art'}} · 2 Agent + 5 Render</button>
           <p>OpenAI receives your brief and selected images. Each result stays in this project. Approving a concept is free.</p>
         }

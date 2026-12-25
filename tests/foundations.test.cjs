@@ -6,7 +6,7 @@ const {join}=require('node:path');
 const fs=require('node:fs');
 const {spawnSync}=require('node:child_process');
 
-const bundle=buildSync({stdin:{contents:"export * from './ui/foundation';export * from './ui/foundation-godot'",resolveDir:process.cwd()},
+const bundle=buildSync({stdin:{contents:"export * from './ui/foundation';export * from './ui/foundation-godot';export * from './ui/reuse';export {starterFile} from './ui/foundation-art'",resolveDir:process.cwd()},
   target:'node22',loader:{'.wav':'binary'},bundle:true,platform:'node',write:false,format:'cjs'});
 const lib={};
 const Reader=class{readAsArrayBuffer(blob){blob.arrayBuffer().then(bytes=>{this.result=bytes;this.onloadend();});}};
@@ -83,4 +83,74 @@ func run():
       assert.doesNotMatch(log,/ERROR:|SCRIPT ERROR|Parse Error/,log);
     }
   }
+});
+
+test('Community catalog contains only reproducible stock and fits every foundation slot',async()=>{
+  const {inventory}=require('../scripts/community-catalog.cjs');
+  const {manifest,objects}=await inventory();
+  assert.equal(manifest.origin,'prop-dragon');
+  assert.equal(manifest.assets.length,75);
+  const byId=new Map(manifest.assets.map(a=>[a.id,a]));
+  for(const asset of manifest.assets){
+    const file=objects.get(asset.file);
+    assert.equal(file.length,asset.bytes);
+    assert.equal(await lib.exports.fingerprint(file),asset.sha256);
+    assert.ok(asset.file.startsWith('objects/'+asset.sha256+'.'));
+    assert.ok(!('prompt' in asset||'owner' in asset||'project' in asset));
+    if(asset.kind==='model'){
+      const bytes=Buffer.from(file);
+      assert.equal(bytes.toString('ascii',0,4),'glTF');
+      const doc=JSON.parse(bytes.subarray(20,20+bytes.readUInt32LE(12)));
+      assert.ok(doc.meshes.length);
+      assert.ok(doc.buffers.every(b=>!b.uri)&&!doc.images?.length);
+    }
+    if(['animation','rig'].includes(asset.kind))assert.ok(JSON.parse(Buffer.from(file)).format);
+  }
+  for(const theme of Object.keys(lib.exports.palettes)){
+    for(const slot of lib.exports.starterAssets(theme)){
+      const r=lib.exports.fitStarter(slot.id,theme);
+      assert.ok(valid(r)&&catalog(r).some(a=>a.id===slot.id));
+      const stock=byId.get(slot.id);
+      const bytes=await lib.exports.starterFile(r,slot.path);
+      assert.deepEqual(bytes,objects.get(stock.file));
+      bytes.fill(0);
+      assert.deepEqual(await lib.exports.starterFile(r,slot.path),objects.get(stock.file));
+    }
+  }
+  assert.equal(lib.exports.fitStarter('pd-v1-forest-fox','forest',initial),undefined);
+  assert.equal(lib.exports.fitStarter('private-123','forest'),undefined);
+  const row={...initial,fits:5,seed:92};
+  assert.deepEqual(lib.exports.fitStarter('pd-v1-snow-tower','snow',row),{...row,theme:'snow',fits:7});
+  const game=unzipSync(await archive(row,'Secret project title'));
+  const {assets}=JSON.parse(Buffer.from(game['foundation.json']));
+  for(const asset of assets){
+    if(asset.source.origin==='local-scenery')continue;
+    assert.equal(asset.source.origin,'prop-dragon');
+    assert.equal(byId.get(asset.source.id).sha256,asset.sha256);
+  }
+  assert.doesNotMatch(JSON.stringify(manifest),/Secret project/);
+});
+
+test('private inventory checks source receipts, legacy compatibility, altered and failed results',async()=>{
+  const {renderReceipt}=require('../infra/starter/render-receipt.cjs');
+  const {openRender,renderEntries}=lib.exports;
+  const result={title:'Pocket',surfaces:[{name:'shell'}]};
+  const render=renderReceipt('mesh',result,'test');
+  const item={type:'mesh',status:'ready',render,id:'a'};
+  assert.equal(render.visibility,'private');
+  assert.equal(renderReceipt('review','internal feedback'),undefined);
+  assert.equal(renderReceipt('design',result,'test').content,'parts');
+  assert.deepEqual(renderEntries([item,{...item,status:'failed'},{...item,type:'review'},{...item,type:'sound'}]),[{...item,number:1}]);
+  assert.equal((await openRender(item,{item,result})).sourceHash,render.sha256);
+  const old={...item,render:undefined};
+  assert.equal((await openRender(old,{item:old,result})).sourceHash,render.sha256);
+  for(const patch of [{id:'b'},{status:'working'},{render:undefined},{render:{...render,visibility:'public'}},
+    {render:{...render,bytes:1}},{render:{...render,content:'jpeg'}}]){
+    await assert.rejects(openRender(item,{item:{...item,...patch},result}),/verify/);
+  }
+  await assert.rejects(openRender(item,{item,result:{...result,title:'Changed'}}),/verify/);
+  const image=Buffer.from('jpeg fixture').toString('base64');
+  const photo={...item,type:'image',render:renderReceipt('image',image,'test')};
+  assert.equal((await openRender(photo,{item:photo,image})).image,'data:image/jpeg;base64,'+image);
+  await assert.rejects(openRender(photo,{item:photo,image:'AA=='}),/verify/);
 });

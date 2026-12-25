@@ -22,6 +22,7 @@
         }
       </div>
       <textarea aria-label="Describe your prop" rows="4" maxlength="1100" placeholder="A wooden crate with dark iron corner braces" [value]="prompt()" (input)="prompt.set($any($event.target).value)"></textarea>
+      <pd-reuse-match [brief]="prompt()"/>
       <p>For a close match, review an image before building in 3D. For a quick prototype, create a model from simple shapes.</p>
       <button class="web-action primary go" [disabled]="pending()" (click)="sheet.close();reference.emit({kind:kind(),prompt:prompt()})">Start with reference art</button>
       <button class="web-action go" [disabled]="pending()||prompt().trim().length<3||m.usage.render.remaining<5||m.usage.agent.remaining+m.usage.bonus.remaining<4" (click)="run('model')">

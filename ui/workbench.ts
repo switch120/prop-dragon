@@ -1,3 +1,4 @@
+import {WorkspaceFrame} from './frame';
 import {ChangeDetectorRef,Component,ElementRef,effect,computed,inject,input,output,signal,viewChild} from '@angular/core';
 import {DatePipe} from '@angular/common';
 import {drawSheet} from './reference-sheet';
@@ -19,6 +20,7 @@ const avatars:Record<string,string>={initials:'',dragon:'🐉',leaf:'🌿',flame
 const blank:Creator={displayName:'',studioName:'',avatar:'initials',bio:'',role:'',experience:''};
 @Component({selector:'pd-workbench',imports:[Icon,DatePipe,ConceptGallery],templateUrl:'./workbench.html',styleUrl:'./workbench.css'})
 export class Workbench {
+  frame=inject(WorkspaceFrame);
   desktop=inject(Desktop);
   private changes=inject(ChangeDetectorRef);
   connected=computed(()=>!!account()||!!this.desktop.api?.workspace);
@@ -36,7 +38,7 @@ export class Workbench {
   limit=signal<number|null>(null);
   count=computed(()=>this.projects().filter(p=>p.key!=='workshop').length);
   full=computed(()=>this.limit()!==null&&this.count()>=this.limit()!);
-  capacity=computed(()=>this.count()+(this.count()===1?' active project':' active projects')+(this.limit()===null?' · Unlimited':' · '+this.limit()+' included'));
+  capacity=computed(()=>this.count()+(this.count()===1?' cloud project':' cloud projects')+(this.limit()===null?' · Unlimited':' · '+this.limit()+' included'));
   target=computed(()=>this.projects().find(p=>p.key===this.projectKey()&&p.key!=='workshop'));
   changed=output<ProjectBrief[]>();
   sheet=viewChild.required<ElementRef<HTMLDialogElement>>('sheet');
@@ -92,7 +94,10 @@ export class Workbench {
     if(this.busy())return;
     this.deleting.set(false);this.confirmation.set('');
     this.ready.set(false);this.mode.set(mode);this.query.set('');this.key=this.projectKey();
-    this.sheet().nativeElement.showModal();
+    if(mode==='Creator profile'){
+      if(this.sheet().nativeElement.open)this.frame.leave();
+      this.sheet().nativeElement.showModal();
+    }else this.frame.open(mode==='My Creations'?'Creations':'Project',this.sheet().nativeElement);
     if(mode==='My Creations'){this.items.set([]);this.cursor='';this.list();return;}
     void this.task(async()=>{
       await this.load();

@@ -2,6 +2,10 @@
 
 [Web Studio](https://propdragon.aethercode.com/studio) serves a public login page. Google sign-in with PKCE creates or reopens an active Community member through POST /starter. The verified issuer, audience, Google identity, email and registered username must agree. Access to [personal cloud folders and Google Drive](../pilot/README.md) is still restricted to the owner. Desktop enrollment is unchanged.
 
+## Community wildlife
+
+The authenticated Starter handler delivers allowlisted GLBs from the private Community bucket. The service has only `s3:GetObject` under `pilot/wildlife/v1/` for these assets. Follow the [verification, provisioning and launch checklist](../../docs/community.md#wildlife-pilot-and-free-downloads) before enabling new versions. Keep object storage private.
+
 ## Meshy 3D plugin
 
 The signed Desktop and Web Studio workspace handlers share a member-scoped OAuth connection. Enable the pilot with the existing starter configuration. Before first use, provision a Standard SSM SecureString at `/prop-dragon/starter/meshy-encryption` in us-east-1 with 32 cryptographically random bytes encoded as base64. Use the default SSM key. Never print or commit the value. Retain it across deployments. Replacing it requires a migration or reconnection of existing accounts and invalidation of cached Lambda keys.
@@ -17,6 +21,10 @@ Run the starter tests with local DynamoDB. For the browser flow, build the pilot
 The private project record can include a versioned foundation recipe. Web and Desktop use the same conditional project save. An explicit `tune` request sends the settings and up to 400 characters of direction for a 2 Agent suggestion. The server validates the response before settlement. The proposal changes no saved project until the user saves it. The last successful settings response may be retained for replay. Each saved recipe change adds a member-only KIT record in the same transaction. The `kits` query returns up to 30 snapshots per page, newest first. Web and Desktop regenerate files from these records. No private prompts or member files go into the shared starter catalog.
 
 The project gallery uses `gallery` and `artwork` to load metadata and individual results. `approveArt` is required before a mesh can use an image. `generateArt` queues one job per project and invokes the worker asynchronously. The worker reads only that member’s project references. Image requests use the Images API. Mesh and review requests use the Responses API. The worker claims each job once and commits saved results with settlement. The stale project lock expires after 270 seconds for art and 560 seconds for standard model work. Standard model calls may take up to 480 seconds before the worker starts timeout settlement. Check the budget report before investigating a missing response.
+
+### Private inventory
+
+At successful settlement, [render-receipt.cjs](render-receipt.cjs) adds a versioned digest, payload size, format, provider model and private visibility to each new gallery image or mesh summary and to new original ART rows. The original design is immutable. Edits, attachments and rollback versions retain their separate history. No grant, browse pointer, new object or background backfill is created. Project study cleanup also removes the attached receipts. A gallery read never invokes a provider. See [Community](../../docs/community.md) for pre-generation suggestions and first-party catalog builds.
 
 ### Maximum reasoning
 

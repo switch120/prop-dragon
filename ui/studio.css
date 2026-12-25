@@ -88,3 +88,6 @@ input[type=range] {flex:1;min-width:0;accent-color:var(--mint);margin:14px 0}
 .recipes button gam-icon:first-child{color:var(--mint)}
 .recipes button gam-icon:last-child{color:var(--muted)}
 .recipes button:hover{border-color:var(--mint)}
+
+.review-target small{display:block;margin-top:3px}
+.review-target .review-action{margin-top:8px;background:#382b23}

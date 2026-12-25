@@ -1,0 +1,145 @@
+[
+  {
+    "filename": "0.gz",
+    "source": "Gumleaf Grove",
+    "file": "assets/models/vehicles/buggy.glb",
+    "sha256": "57bdb98ce10f19de121c49d01059f969a4e81a952631540de1b6c2764e952e98",
+    "clips": 0
+  },
+  {
+    "filename": "1.gz",
+    "source": "Gumleaf Grove",
+    "file": "assets/models/vehicles/canoe.glb",
+    "sha256": "acf55cfdb732eb3bb91c0332bbe07435a206a288208485e71713af84784937ba",
+    "clips": 0
+  },
+  {
+    "filename": "2.gz",
+    "source": "Gumleaf Grove",
+    "file": "assets/models/vehicles/bike.glb",
+    "sha256": "fcd388029d0168d426c0336c67c8b9ec28ff592875d49531d8b48b4228c3797c",
+    "clips": 0
+  },
+  {
+    "filename": "3.gz",
+    "source": "Gumleaf Grove",
+    "file": "assets/models/birds/azure_kingfisher.glb",
+    "sha256": "cd77b0e4d7b222af6b29fb10ee496461c774d30636732bcb5cf7d3d060799c17",
+    "clips": 7
+  },
+  {
+    "filename": "22.gz",
+    "source": "Gumleaf Grove",
+    "file": "assets/models/birds/laughing_kookaburra.glb",
+    "sha256": "d00d23e32d33382cb07cc8843c403e94055c8b282faa58c7496ee9a57c0d552e",
+    "clips": 7
+  },
+  {
+    "filename": "23.gz",
+    "source": "Gumleaf Grove",
+    "file": "assets/models/critters/striped_marsh_frog.glb",
+    "sha256": "6bdb587ba5dc1ee5e9e6a63814427ba77f51cdf6b39c43a7c6ec7d0a2f071a1b",
+    "clips": 2
+  },
+  {
+    "filename": "24.gz",
+    "source": "Gumleaf Grove",
+    "file": "assets/models/vehicles/helicopter.glb",
+    "sha256": "6a3af9912077c8977625ee001d1dd051caab1a046ad1d571a5cdae981a544296",
+    "clips": 0
+  },
+  {
+    "filename": "48.gz",
+    "source": "Gumleaf Grove",
+    "file": "assets/models/vehicles/truck.glb",
+    "sha256": "2c5a04cf5e0991c279cdb29c7c198cce38dc5964014e264e8a6da52f02a5b657",
+    "clips": 0
+  },
+  {
+    "filename": "49.gz",
+    "source": "Gumleaf Grove",
+    "file": "assets/models/birds/silver_gull.glb",
+    "sha256": "94030a7c317714a8a02de1a43ef238e92a22eba2260a110870d54e67a0f6013d",
+    "clips": 7
+  },
+  {
+    "filename": "50.gz",
+    "source": "Gumleaf Grove",
+    "file": "assets/models/fishing/lures/rattle.glb",
+    "sha256": "3c477f958708dc70f4617d99537e4d7058b5da8a8cc5859795bea51203c82045",
+    "clips": 0
+  },
+  {
+    "filename": "51.gz",
+    "source": "Gumleaf Grove",
+    "file": "assets/models/fishing/lures/surface.glb",
+    "sha256": "745cb83ebdfc0d688119d57a013a9f4dd0e0ffae21dc3897fbf140deaf8ebbe9",
+    "clips": 0
+  },
+  {
+    "filename": "52.gz",
+    "source": "Gumleaf Grove",
+    "file": "assets/models/fishing/lures/sinking.glb",
+    "sha256": "cfa97f7053f337d31d477648d132bda4390e7d31cd27524a207f6df6d24ae0a5",
+    "clips": 0
+  },
+  {
+    "filename": "53.gz",
+    "source": "Gumleaf Grove",
+    "file": "assets/models/fishing/lures/bobber.glb",
+    "sha256": "268df39e8b8a80547e694e1cd25cd8decc0e58ff80c14f539e272252fafe9cf0",
+    "clips": 0
+  },
+  {
+    "filename": "54.gz",
+    "source": "Gumleaf Grove",
+    "file": "assets/models/birds/pacific_black_duck.glb",
+    "sha256": "5fd726da6305e53e92323e8d9488727e0e469ba68d4eae28f0579db5492a0558",
+    "clips": 8
+  },
+  {
+    "filename": "55.gz",
+    "source": "Gumleaf Grove",
+    "file": "assets/models/birds/white_faced_heron.glb",
+    "sha256": "15e1fb9fa83b942a21b7b8ac1d32da641a87289af7dd794ac8111f1aa30aa14f",
+    "clips": 7
+  },
+  {
+    "filename": "56.gz",
+    "source": "Gumleaf Grove",
+    "file": "assets/models/critters/ghost_crab.glb",
+    "sha256": "4d75bdab52e6512452bd4c8797efa3b3083aa9cee768e8576b2c42486259bc4c",
+    "clips": 2
+  },
+  {
+    "filename": "57.gz",
+    "source": "Gumleaf Grove",
+    "file": "assets/models/critters/eastern_water_skink.glb",
+    "sha256": "ca74e591aa3b55058b96ad588e001b0270b61961e7ad3a58245c068619d9c805",
+    "clips": 2
+  },
+  {
+    "filename": "fir.gz",
+    "source": "Broadcast Zed",
+    "file": "assets/station/fir.png",
+    "sha256": "c31f0d6869dd42c2c4917c39913668a7acf45dbec2c9357accd9265938185b94",
+    "derivative": "256 x 256 sRGB",
+    "rgb": "dba2e73b8f5720584b2e78bc63a52993766646f7b06edbc48fbdc6e6d7eb0fb2"
+  },
+  {
+    "filename": "plaster.gz",
+    "source": "Broadcast Zed",
+    "file": "assets/station/plaster.png",
+    "sha256": "c9a8bbbb96f2ad28ab19cae829552e3c1097a5210b1016cd8f910875c98be16d",
+    "derivative": "256 x 256 sRGB",
+    "rgb": "95da02b507b42f00c6d1146690e8784b7d0e0346356524f840e09b4318a12bb1"
+  },
+  {
+    "filename": "slab.gz",
+    "source": "Broadcast Zed",
+    "file": "assets/station/slab.png",
+    "sha256": "54cb4da21908bca74658484040e0dc24ef6286d2539f59ed9d725c25ec2568c0",
+    "derivative": "256 x 256 sRGB",
+    "rgb": "242e2ecdb3ba9c34e3772a2c3cc15b2bb73cdad250717a73aacaad639d30452b"
+  }
+]

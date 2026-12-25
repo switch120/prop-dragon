@@ -1,7 +1,8 @@
+import {FeedbackSync} from './feedback-sync';
 import {Copper} from './copper';
 import {optimizeTarget} from './intent';
 import {mentions,notice,threadTurn,type Entry} from './threads';
-import {Controller,Query,Body,Param,Get,Post,NotFoundException,ConflictException,BadRequestException,OnModuleInit,OnApplicationShutdown} from '@nestjs/common';
+import {Controller,Header,StreamableFile,Query,Body,Param,Get,Post,NotFoundException,ConflictException,BadRequestException,OnModuleInit,OnApplicationShutdown} from '@nestjs/common';
 import {randomUUID,createHash} from 'node:crypto';
 import {Pool} from 'pg';
 import {z} from 'zod';
@@ -38,7 +39,37 @@ export class LibraryController implements OnModuleInit,OnApplicationShutdown{
   private errors=new Map<string,string>();
   private answering=new Set<string>();
   constructor(private catalog:Catalog,private copper:Copper){this.db.on('error',()=>console.error('Tag store unavailable.'));}
+  private feedback=new FeedbackSync(this.db);
+  @Post(':project/feedback/list')
+  async previews(@Param('project') project:string,@Body() keys:unknown){
+    this.project(project);
+    const rows=await this.feedback.list(project,keys);
+    const {provider,name}=route('discuss');
+    return {rows,provider:name,available:await provider.available()};
+  }
+  @Post(':project/feedback/sync')
+  async generate(@Param('project') project:string,@Body() input:unknown){
+    return this.answer([project,'feedback'],()=>this.feedback.generate(project,()=>this.project(project),input,
+      context=>this.metered(project,'project','Feedback sync','feedback',async id=>{
+        try{
+          const {reply}=await this.artist.ask(discuss,context,[],this.stop.signal,{project,asset:'project',id,pass:1,retry:false});
+          return reply;
+        }catch(e){throw new BadRequestException(e instanceof CopperError?e.message:'AI request failed. Check usage before retrying.');}
+      })));
+  }
+  @Get(':project/feedback/:token/:side')
+  @Header('Cache-Control','private, no-store')
+  async media(@Param() p:{project:string;token:string;side:string}){
+    this.project(p.project);
+    const {bytes,type}=await this.feedback.media(p.project,p.token,p.side);
+    return new StreamableFile(bytes,{type,length:bytes.length});
+  }
+  @Post(':project/feedback/:token/decision')
+  async decide(@Param() p:{project:string;token:string},@Body() input:unknown){
+    return this.feedback.decide(p.project,this.project(p.project),p.token,input);
+  }
   async onModuleInit(){
+    await this.feedback.init();
     await this.db.query(`CREATE TABLE IF NOT EXISTS asset_labels (
       project text NOT NULL, asset text NOT NULL, stamp text NOT NULL, tags text[] NOT NULL,
       PRIMARY KEY(project,asset))`);

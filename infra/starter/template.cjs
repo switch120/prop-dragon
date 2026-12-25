@@ -1,7 +1,9 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
 const read=file=>fs.readFileSync(path.join(__dirname,file),'utf8');
-const source=read('handler.cjs').replace(/require\('(\.\.?\/[\w/.-]+\.cjs)'\)/g,(_,file)=>
+// Only the pinned identifiers, sizes and digests are needed in Lambda.
+const wildlife=require('../../shared/wildlife.json').map(({id,version,bytes})=>({id,version,bytes}));
+const source=read('handler.cjs').replace("require('../../shared/wildlife.json')",JSON.stringify(wildlife)).replace(/require\('(\.\.?\/[\w/.-]+\.cjs)'\)/g,(_,file)=>
   '(()=>{const module={exports:{}};'+read(file)+';return module.exports;})()')+
   '\nconst dispatch=(()=>{const exports={handler:handle};'+read('../installation.cjs')+';return exports.protectedHandler;})();'+
   '\n';
@@ -26,12 +28,13 @@ const role=add('Role','IAM::Role',{AssumeRolePolicyDocument:{Version:'2012-10-17
     {Effect:'Allow',Action:'dynamodb:DeleteItem',Resource:table('Catalog'),
       Condition:{'ForAllValues:StringLike':{'dynamodb:LeadingKeys':['HOSTED#*']},Null:{'dynamodb:LeadingKeys':'false'}}},
     {Effect:'Allow',Action:'dynamodb:UpdateItem',Resource:table('ProofTable')},
+    {Effect:'Allow',Action:'s3:GetObject',Resource:sub('arn:aws:s3:::${CommunityBucket}/pilot/wildlife/v1/*')},
     {Effect:'Allow',Action:'lambda:InvokeFunction',Resource:sub('arn:aws:lambda:us-east-1:${AWS::AccountId}:function:prop-dragon-starter')},
     {Effect:'Allow',Action:'ssm:GetParameter',Resource:['openai','meshy-encryption'].map(name=>sub('arn:aws:ssm:us-east-1:${AWS::AccountId}:parameter/prop-dragon/starter/'+name))}
   ]}}]});
 const fn=add('Starter','Lambda::Function',{FunctionName:'prop-dragon-starter',Runtime:'nodejs22.x',Handler:'index.handler',Role:att('Role'),
   Timeout:require('./study-timeouts.cjs').workerSeconds,MemorySize:512,Architectures:['arm64'],Code:{ZipFile:require('esbuild').transformSync(source,{target:'node22',minify:true,charset:'ascii'}).code},
-  Environment:{Variables:{ISSUER:issuer,DESKTOP_CLIENT:ref('DesktopClient'),DESKTOP_KEYS:ref('DesktopKeys'),PROOFS:ref('ProofTable'),OAUTH_CLIENT:ref('Client'),MEMBERS:ref('Members'),CATALOG:ref('Catalog'),ORIGIN:origin,ENABLED:ref('Enabled')}}});
+  Environment:{Variables:{WILDLIFE_BUCKET:ref('CommunityBucket'),ISSUER:issuer,DESKTOP_CLIENT:ref('DesktopClient'),DESKTOP_KEYS:ref('DesktopKeys'),PROOFS:ref('ProofTable'),OAUTH_CLIENT:ref('Client'),MEMBERS:ref('Members'),CATALOG:ref('Catalog'),ORIGIN:origin,ENABLED:ref('Enabled')}}});
 const sweep=add('StudySweep','Events::Rule',{ScheduleExpression:'rate(1 minute)',State:'ENABLED',
   Targets:[{Id:'PollStudies',Arn:att('Starter'),Input:JSON.stringify({studioTick:true})}]});
 add('SweepInvoke','Lambda::Permission',{FunctionName:fn,Principal:'events.amazonaws.com',Action:'lambda:InvokeFunction',SourceArn:att('StudySweep')});
@@ -47,6 +50,7 @@ add('DesktopInvoke','Lambda::Permission',{FunctionName:fn,Principal:'apigateway.
   SourceAccount:ref('AWS::AccountId'),SourceArn:sub('arn:aws:execute-api:us-east-1:${AWS::AccountId}:${Api}/*/POST/desktop')});
 add('Stage','ApiGatewayV2::Stage',{ApiId:api,StageName:'$default',AutoDeploy:true,DefaultRouteSettings:{ThrottlingBurstLimit:6,ThrottlingRateLimit:2}});
 const template={AWSTemplateFormatVersion:'2010-09-09',Parameters:{DesktopClient:{Type:'String'},DesktopKeys:{Type:'String'},ProofTable:{Type:'String'},Pool:{Type:'String'},Client:{Type:'String'},Catalog:{Type:'String'},Members:{Type:'String'},
+  CommunityBucket:{Type:'String',AllowedPattern:'prop-dragon-community-objects-[a-z0-9]+'},
   Enabled:{Type:'String',AllowedValues:['no','yes'],Default:'no'}},Resources:resources,Outputs:{Endpoint:{Value:att('Api','ApiEndpoint')}}};
 if(require.main===module)console.log(JSON.stringify(template));
 module.exports=template;

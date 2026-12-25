@@ -1,4 +1,5 @@
 import {Component,ElementRef,computed,signal,viewChild,input,output,afterRenderEffect,untracked} from '@angular/core';
+import {fitStarter,type Starter,type PrivateModel} from './reuse';
 import {Icon} from './icon';
 import {brief,catalog,initial,keys,localEdit,modes,palettes,valid,type Mode,type Recipe} from './foundation';
 import type {ProjectBrief,Workbench} from './workbench';
@@ -17,6 +18,7 @@ export class FoundationPanel {
   record=signal<ProjectBrief|undefined>(undefined);
   name=signal('');
   modes=modes;types=keys(modes);themes=keys(palettes);palettes=palettes;
+  pilot=signal<PrivateModel|undefined>(undefined);
   slots=computed(()=>catalog(this.recipe()));
   dirty=computed(()=>JSON.stringify(this.record()?.foundation)!==JSON.stringify(this.recipe()));
   previous=signal<Recipe|null>(null);
@@ -31,7 +33,7 @@ export class FoundationPanel {
     this.material().forEach(a=>{if(a.url)URL.revokeObjectURL(a.url);});
     this.material.set([]);
   }
-  close(){this.open.set(false);this.releaseFiles();this.library.set(false);}
+  close(){this.open.set(false);this.pilot.set(undefined);this.releaseFiles();this.library.set(false);}
   async inventory(kit:Kit){
     const files=await (await import('./foundation-godot')).generate(kit.recipe,kit.name);
     await remember(this.owner(),kit,files);
@@ -60,27 +62,45 @@ export class FoundationPanel {
   }
   constructor(){
     afterRenderEffect(cleanup=>{
-      const canvas=this.canvas()?.nativeElement,r=this.recipe();
+      const canvas=this.canvas()?.nativeElement,r=this.recipe(),pilot=this.pilot();
       if(!canvas)return;
       let disposed=false,stop:(()=>void)|undefined;
       cleanup(()=>{disposed=true;stop?.();});
-      untracked(()=>void import('./foundation-play').then(({play})=>{
-        if(!disposed)stop=play(canvas,r,s=>this.status.set(s),()=>this.muted());
-      }).catch(()=>{if(!disposed)this.error.set('Preview unavailable. You can still download the Godot project.');}));
+      untracked(()=>void import('./foundation-play').then(async({play})=>{
+        if(disposed)return;
+        const fit=pilot?await (await import('./foundation-art')).pilotModel(pilot):undefined;
+        if(disposed){fit?.release();return;}
+        try{
+          const end=play(canvas,r,s=>this.status.set(s),()=>this.muted(),fit?.group);
+          stop=()=>{end();fit?.release();};
+        }catch(e){fit?.release();throw e;}
+      }).catch(()=>{if(!disposed)this.error.set('Preview unavailable. Try downloading the Godot project.');}));
     });
   }
-  show(name:string,row?:ProjectBrief){
+  tryStarter(slot:Starter,row?:ProjectBrief){
+    const current=row?.foundation&&fitStarter(slot.id,slot.recipe.theme,row.foundation);
+    const next=current||fitStarter(slot.id,slot.recipe.theme);
+    if(!next)return;
+    this.show(current?row!.name:'',current?row:undefined,next);
+    this.note.set(slot.model+(current?' · Preview in this project. Save changes to keep the palette and fit.':' · New foundation preview. Your current project stays unchanged.'));
+  }
+  tryPilot(model:PrivateModel,base?:Recipe){
+    const compatible=base&&base.mode!=='platform'&&base.mode!=='shooter';
+    this.show('Private pilot',undefined,compatible?{...base}:{...initial},model);
+  }
+  show(name:string,row?:ProjectBrief,preview?:Recipe,pilot?:PrivateModel){
+    this.pilot.set(pilot);this.releaseFiles();this.library.set(false);
     this.error.set('');this.note.set('');this.prompt.set('');this.previous.set(null);
     this.record.set(row);this.name.set(name);this.status.set('');
-    const r=row?.foundation??{...initial,seed:1+Math.floor(Math.random()*99999)};
+    const r=preview??row?.foundation??{...initial,seed:1+Math.floor(Math.random()*99999)};
     if(!valid(r)){this.error.set('This recipe needs a newer version of Studio.');}
     else{this.recipe.set(r);this.open.set(true);}
     this.dialog().nativeElement.showModal();
-    if(row&&valid(r))void this.run(()=>this.inventory({project:row.key,id:row.rev,recipe:r,name:row.name,updated:Date.now()}));
+    if(row&&!preview&&valid(r))void this.run(()=>this.inventory({project:row.key,id:row.rev,recipe:r,name:row.name,updated:Date.now()}));
   }
   update(change:Partial<Recipe>){
     const next={...this.recipe(),...change};
-    if(!valid(next))return;
+    if(!valid(next)||this.pilot()&&(next.mode==='shooter'||next.mode==='platform'))return;
     this.releaseFiles();this.previous.set(this.recipe());this.recipe.set(next);this.error.set('');this.note.set('');
   }
   changeMode(mode:Mode){if(mode!==this.recipe().mode)this.update({mode,fits:0});}
@@ -103,6 +123,7 @@ export class FoundationPanel {
     });
   }
   save(){
+    if(this.pilot())return;
     void this.run(async()=>{
       const row=this.record(),name=this.name().trim(),foundation=this.recipe();
       if(!name||(!row&&this.names().some(n=>n.toLowerCase()===name.toLowerCase())))throw Error('Choose a unique project name.');
@@ -125,11 +146,13 @@ export class FoundationPanel {
     void this.run(async()=>{
       const r=this.recipe(),title=this.name().trim()||'Foundation';
       const slot=index===undefined?undefined:this.slots()[index];
-      const bytes=slot?(await (await import('./foundation-art')).parts(r))[slot.path]:
-        await (await import('./foundation-godot')).archive(r,title);
+      const pilot=this.pilot();
+      const bytes=slot?pilot&&slot.role==='pilot'?await (await import('./foundation-art')).pilotFile(pilot):
+          await (await import('./foundation-art')).starterFile(r,slot.path):
+        await (await import('./foundation-godot')).archive(r,title,pilot);
       const link=document.createElement('a');
       link.href=URL.createObjectURL(new Blob([new Uint8Array(bytes)]));
-      link.download=slot?slot.id+slot.path.slice(-4):title.replace(/[^a-z0-9_-]/gi,'_')+'-Godot.zip';
+      link.download=slot?(pilot&&slot.role==='pilot'?'private-pilot.glb':slot.id+slot.path.slice(-4)):title.replace(/[^a-z0-9_-]/gi,'_')+'-Godot.zip';
       link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
     });
   }

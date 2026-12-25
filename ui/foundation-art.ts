@@ -3,6 +3,7 @@ import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeomet
 import * as T from 'three';
 import {GLTFExporter} from 'three/examples/jsm/exporters/GLTFExporter.js';
 import {catalog,palettes,type Recipe} from './foundation';
+import type {PrivateModel} from './reuse';
 
 export function model(r:Recipe,name:string){
   const [, ,ground,dark,gold,accent,light]=palettes[r.theme];
@@ -115,15 +116,48 @@ export async function landscape(r:Recipe){
   try{return new Uint8Array(await new GLTFExporter().parseAsync(group,{binary:true}) as ArrayBuffer);}
   finally{dispose(group);}
 }
-export async function parts(r:Recipe){
+// Only bundled, bounded first-party geometry enters this cache. Versioned
+// slot IDs include the palette. Keep the cache independent of project data.
+const cache=new Map<string,Promise<Uint8Array>>();
+async function encodeStarter(r:Recipe,name:string){
+  if(r.mode==='platform')return new TextEncoder().encode(sprite(r,name));
+  const group=model(r,name);
+  try{return new Uint8Array(await new GLTFExporter().parseAsync(group,{binary:true}) as ArrayBuffer);}
+  finally{dispose(group);}
+}
+export async function starterFile(r:Recipe,path:string){
+  const slot=catalog(r).find(a=>a.path===path);
+  if(!slot)throw Error('Unknown starter slot.');
+  let result=cache.get(slot.id);
+  if(!result){
+    result=encodeStarter(r,slot.model).catch(error=>{cache.delete(slot.id);throw error;});
+    cache.set(slot.id,result);
+  }
+  return (await result).slice();
+}
+
+// Copper faces +Z. Fit it to the playable pilot's -Z heading and base pivot.
+// The same parent transform is used in the game preview and exported GLB.
+export async function pilotModel(render:PrivateModel){
+  const {buildSculpture,dispose}=await import('./sculpture');
+  const body=buildSculpture(render.spec);
+  const size=new T.Box3().setFromObject(body).getSize(new T.Vector3());
+  const scale=Math.min(1.8/size.y,1.5/size.x,1.5/size.z);
+  if(!Number.isFinite(scale)||scale<=0){dispose(body);throw Error('Cannot fit this model.');}
+  body.scale.setScalar(scale);body.rotation.y=Math.PI;
+  const group=new T.Group();group.name='Pilot';group.add(body);
+  return {group,release:()=>dispose(group)};
+}
+export async function pilotFile(render:PrivateModel){
+  const {group,release}=await pilotModel(render);
+  try{return new Uint8Array(await new GLTFExporter().parseAsync(group,{binary:true}) as ArrayBuffer);}
+  finally{release();}
+}
+export async function parts(r:Recipe,pilot?:PrivateModel){
+  if(pilot&&(r.mode==='platform'||r.mode==='shooter'))throw Error('Select a visible 3D pilot.');
   const files:Record<string,Uint8Array>={};
-  for(const {model:name,path} of catalog(r)){
-    if(r.mode==='platform')files[path]=new TextEncoder().encode(sprite(r,name));
-    else{
-      const group=model(r,name);
-      try{files[path]=new Uint8Array(await new GLTFExporter().parseAsync(group,{binary:true}) as ArrayBuffer);}
-      finally{dispose(group);}
-    }
+  for(const {path,role} of catalog(r)){
+    files[path]=role==='pilot'&&pilot?await pilotFile(pilot):await starterFile(r,path);
   }
   return files;
 }

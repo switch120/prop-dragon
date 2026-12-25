@@ -18,9 +18,11 @@ node infra/starter/template.cjs > "$directory/template.json"
 client=$(pilot_param ClientId)
 proofs=$(pilot_param ProofTable)
 keys=$(pilot_param DesktopKeys)
+objects=$(aws cloudformation describe-stack-resource --stack-name prop-dragon-community --logical-resource-id Objects --query StackResourceDetail.PhysicalResourceId --output text)
+[[ "$objects" == prop-dragon-community-objects-* ]]
 artifacts=$(aws cloudformation describe-stack-resource --stack-name prop-dragon-pilot --logical-resource-id Models --query StackResourceDetail.PhysicalResourceId --output text)
 [[ "$artifacts" == prop-dragon-pilot-models-* ]]
 aws cloudformation deploy --s3-bucket "$artifacts" --s3-prefix deployment/starter --template-file "$directory/template.json" \
   --stack-name prop-dragon-starter --capabilities CAPABILITY_IAM \
-  --parameter-overrides DesktopClient="$client" ProofTable="$proofs" DesktopKeys="$keys" \
+  --parameter-overrides CommunityBucket="$objects" DesktopClient="$client" ProofTable="$proofs" DesktopKeys="$keys" \
   --no-fail-on-empty-changeset "$@"

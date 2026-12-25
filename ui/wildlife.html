@@ -1,0 +1,76 @@
+@if(current();as row){
+ <div class="trail">
+   <button [disabled]="pending()" (click)="select()"><gam-icon name="chevron-left"/>Wildlife collection</button>
+   <span class="space"></span><small>{{row.group}} · {{row.version.slice(0,8)}}</small>
+ </div>
+ <h2>{{row.name}}</h2>
+ <p>{{row.byline}} · {{row.joints}} joints · {{row.clips.length}} animations · {{(row.bytes/1048576).toFixed(2)}} MiB</p>
+ <div class="model">
+   <div>
+    @if(copy();as asset){
+     <pd-feedback-model [url]="asset.url"/>
+    }@else{
+     <div class="still"><img [src]="pictures[row.id]" [alt]="row.name"></div>
+    }
+   </div>
+   <aside>
+    @if(copy();as asset){
+     <h3>Verified original</h3>
+     <button class="primary" (click)="download(row,asset)"><gam-icon name="download"/>Download GLB + credits</button>
+     <button (click)="openCopy.emit(asset.file)"><gam-icon name="box"/>Open in Models</button>
+     <p>Preview a temporary copy for {{project()}}. The ZIP keeps the original model together with its source record.</p>
+    }@else{
+     <h3>Original rigged GLB</h3>
+     <p>Get a copy to orbit the model, inspect its skeleton, play the clips and download the original with credits.</p>
+     @if(!online()){<p>Sign in to Web Studio or connected Desktop to get the original.</p>}
+     @else if(downloads();as d){
+       <button class="primary" [disabled]="pending()||exhausted(row)" (click)="get(row)">
+         {{pending()?'Verifying original…':received(row)?'Reopen my copy':exhausted(row)?'Monthly limit reached':'Get a copy'}}
+       </button>
+       <p>{{received(row)?'Already in your collection. Reopening uses no slot.':d.limit===null?'Unlimited downloads · No credits needed.':
+         'Uses one of '+d.remaining+' remaining downloads this month. Resets on the first at 00:00 UTC.'}}</p>
+     }@else{<button (click)="refresh.emit()">Check download allowance</button>}
+    }
+    @if(notice()){<p class="notice" role="status">{{notice()}}</p>}
+    <hr>
+    <h3>Included animations</h3>
+    <ul>@for(clip of row.clips;track $index){<li>{{clip}}</li>}</ul>
+    <h3>Credit & use</h3>
+    <p>{{row.license}}</p>
+    <details><summary>View provenance</summary><p>{{row.origin}}</p>
+     <small>Original file</small><b>{{row.original}}</b><code>{{row.version}}</code>
+     <small>Source scene</small><b>{{row.scene}}</b><code>{{row.sourceHash}}</code>
+    </details>
+   </aside>
+ </div>
+}@else{
+ <section class="hero wildlife">
+   <img [src]="pictures['grove-azure-kingfisher']" alt="Azure kingfisher">
+   <div><h3>Gumleaf Grove · Pilot collection</h3>
+    <h2>Australian wildlife</h2>
+    <p>40 rigged models with 224 animation clips. Explore flight, swimming, foraging and more.</p>
+    @if(downloads();as d){
+      <strong>{{d.limit===null?'Unlimited model downloads':d.remaining+' of '+d.limit+' new downloads left this month'}}</strong>
+    }
+   </div>
+ </section>
+ <div class="filters">
+   <label class="find"><gam-icon name="search"/><input aria-label="Search wildlife" type="search" placeholder="Species or animation" [value]="query()" (input)="query.set($any($event.target).value)"></label>
+   <select aria-label="Wildlife group" [value]="group()" (change)="group.set($any($event.target).value)">
+    <option value="">All groups</option>@for(g of groups;track g){<option [value]="g">{{g}}</option>}
+   </select>
+   @if(online()){<button [attr.aria-pressed]="ownedOnly()" (click)="ownedOnly.set(!ownedOnly())">My copies</button>}
+ </div>
+ <h3>{{filtered().length}} {{filtered().length===1?'model':'models'}} · Aethercode</h3>
+ <div class="grid">
+ @for(item of filtered();track item.id){
+  <article>
+   <button class="visual" [attr.aria-label]="'View '+item.name" (click)="select(item)">
+     <img [src]="pictures[item.id]" alt="">@if(received(item)){<small>In my copies</small>}
+   </button>
+   <div class="body"><button class="title" (click)="select(item)">{{item.name}}</button>
+   <small>{{item.group}} · {{item.clips.length}} clips</small></div>
+  </article>
+ }@empty{<p>No models here yet. <button (click)="query.set('');group.set('');ownedOnly.set(false)">Show all wildlife</button></p>}
+ </div>
+}

@@ -1,21 +1,74 @@
 <div class="community-bar">
   <h1>Community</h1>
   @for(tab of pages;track tab){
-    <button [attr.aria-pressed]="tab===page()" (click)="page.set(tab);message.set('');confirm.set('')">{{tab}} @if(tab==='Private drafts'){<small>{{library.drafts().length}}</small>}</button>
+    @if(tab!=='My renders'||galleryKey()){
+    <button [attr.aria-pressed]="tab===page()" [disabled]="saving()" (click)="changePage(tab)">{{tab}} @if(tab==='Private drafts'){<small>{{library.drafts().length}}</small>}</button>}
   }
-  <span class="space"></span><small><gam-icon name="lock-keyhole"/> Local preview</small>
+  <span class="space"></span><small><gam-icon name="lock-keyhole"/> Private by default</small>
 </div>
-<div class="scroll">
+<div #scroller class="scroll">
   <div class="content">
     @if(message()&&page()!=='Prepare to share'){<p role="status">{{message()}}</p>}
-    @if(page()==='Library'){
+    @if(page()==='Explore'){
+      <pd-exchange [online]="online()" [project]="name()" [recipe]="recipe()" (top)="toTop()" (openCopy)="openCopy.emit($event)"/>
+    }@else if(page()==='Library'){
       <h2>Prop Dragon starters</h2>
-      <p>Try a template in Studio or explore the Workshop model. These local examples are free. Community model downloads will require Creator or higher when sharing opens.</p>
+      <p>Try a starter in Studio or fit a model to a playable foundation for zero credits. @if(galleryKey()){Your saved Copper versions are private in <b>My renders</b>.}</p>
       <div class="filter">
         @for(k of kinds;track k){<button [attr.aria-pressed]="k===kind()" (click)="kind.set(k)">{{label[k]}}</button>}
         <span class="space"></span>
         <label class="search"><gam-icon name="search"/><input type="search" aria-label="Search starters" placeholder="Search starters" [value]="query()" (input)="query.set($any($event.target).value)"></label>
       </div>
+      @if((kind()==='All'||kind()==='model')&&props().length){
+        <h3>Copper props <small>· Ready to download</small></h3>
+        <div class="cards">
+          @for(item of props();track item.id){
+            <button class="card prop" [attr.aria-label]="'Download '+item.title" (click)="getProp(item)">
+              @if(pictures()[item.id];as image){<img [src]="image" alt="">}@else{<gam-icon name="box"/>}
+              <span><small>GLB · 0 credits</small><b>{{item.title}}</b></span>
+              <gam-icon name="download"/>
+            </button>
+          }
+        </div>
+      }
+      @if((kind()==='All'||kind()==='model')&&starterParts().length){
+        <section class="kits">
+          <h3>Foundation assets <small>· {{starterParts().length}} in this palette</small></h3>
+          <div class="kit-colors">
+            @for(t of themes;track t){<button [attr.aria-pressed]="theme()===t" (click)="theme.set(t)"><i [style.background]="palettes[t][2]"></i>{{palettes[t][0]}}</button>}
+          </div>
+          <div class="cards">
+            @for(part of starterParts();track part.id){
+              <div class="tile">
+                <button class="card" [attr.aria-label]="'Download '+part.model" (click)="downloadStarter(part)">
+                  <div class="art">
+                    @if(pictures()[part.id];as image){<img [src]="image" alt="">}@else{<gam-icon name="box"/>}
+                  </div>
+                  <span><small>{{part.role}} · {{part.path.slice(-3)}}</small><b>{{part.model}}</b>{{part.fit}}</span>
+                  <gam-icon name="download"/>
+                </button>
+                <button class="use" [attr.aria-label]="'Try '+part.model+' in foundation'" (click)="fit.emit(part)"><gam-icon name="mountain"/>Try in foundation</button>
+              </div>
+            }
+          </div>
+        </section>
+      }
+      @if((kind()==='All'||kind()==='sound')&&sounds().length){
+        <section class="kits">
+          <h3>Foundation sounds</h3>
+          <div class="cards">
+            @for(key of sounds();track key){
+              <div class="tile sound">
+                <button class="card" [attr.aria-label]="'Download '+cues[key]" (click)="downloadCue(key)">
+                  <span><small>Sound · WAV</small><b>{{cues[key]}}</b></span><gam-icon name="download"/>
+                </button>
+                @if(soundUrls()[key];as url){<audio controls preload="none" [src]="url" [attr.aria-label]="'Preview '+cues[key]"></audio>}
+              </div>
+            }
+          </div>
+        </section>
+      }
+      @if(matches().length){<h3>Workshop &amp; Studio templates</h3>
       <div class="cards">
         @for(e of matches();track e.id){
           <button class="card" (mouseenter)="animate(e)" (mouseleave)="stop()" (focus)="animate(e)" (blur)="stop()" (click)="browse.emit(e)">
@@ -29,25 +82,45 @@
             <span><small>{{label[e.kind]}}</small><b>{{e.title}}</b>{{e.detail}}</span>
             <gam-icon name="chevron-right"/>
           </button>
-        }@empty{@if(!starterParts().length||(kind()!=='All'&&kind()!=='model')){<p>No starters match. Try another filter.</p>}}
+        }
       </div>
-      @if(kind()==='All'||kind()==='model'){
-        <div class="kits">
-          <h2>Foundation assets</h2>
-          <p>Download a reusable starter from the shared catalog. Each palette is generated locally from Prop Dragon parts.</p>
-          <div class="kit-colors">
-            @for(t of themes;track t){<button [attr.aria-pressed]="theme()===t" (click)="theme.set(t)">{{palettes[t][0]}}</button>}
-          </div>
-          <div class="cards">
-            @for(part of starterParts();track part.id){
-              <button class="card" (click)="downloadStarter(part)">
-                <span><small>{{part.role}} · {{part.path.slice(-3)}}</small><b>{{part.model}}</b>{{part.fit}}</span>
-                <gam-icon name="download"/>
-              </button>
+      }@else if(!((kind()==='model'||kind()==='All')&&(starterParts().length||props().length))&&!((kind()==='sound'||kind()==='All')&&sounds().length)){
+        <p>No starters match. Try another filter.</p>
+      }
+    }@else if(page()==='My renders'){
+      <h2>My renders</h2>
+      <p><gam-icon name="lock-keyhole"/> Only you · {{name()}}. Reuse a saved version for zero credits. Nothing here is published.</p>
+      <div class="render-tools">
+        <select aria-label="Saved render" (change)="load($any($event.target).value)" [disabled]="!renders().length">
+          @for(row of renders();track row.id){
+            <option [value]="row.id" [selected]="selected()===row.id">{{row.type==='image'?'Concept':'Mesh'}} {{row.number}} · {{row.created|date:'short'}} · {{row.prompt?.slice(0,64)}}</option>
+          }
+        </select>
+        <button (click)="load()" [disabled]="pending()">Refresh</button>
+      </div>
+      @if(pending()){<p role="status">Opening saved render…</p>}
+      @else if(render();as asset){
+        <div class="render-preview">
+          @if(asset.kind==='model'){<canvas #renderCanvas width="640" height="640" aria-label="Orbit saved model"></canvas>}
+          @else{<img [src]="asset.image" alt="Saved Copper concept">}
+          <div>
+            <small>{{asset.kind==='model'?'Copper mesh · GLB':'Concept art · JPG'}}</small>
+            @if(asset.kind==='model'){
+              <h2>{{asset.spec.title}}</h2>
+              <p>Standard finish · {{asset.spec.surfaces.length}} {{asset.spec.surfaces.length===1?'surface':'surfaces'}}. Drag to orbit.</p>
+              <button class="save" (click)="pilot.emit(asset)"><gam-icon name="mountain"/>Try as foundation pilot</button>
+              <p>Preview a fitted copy in a 3D foundation. Download the Godot ZIP to keep it.</p>
             }
+            <button class="use" (click)="downloadRender()"><gam-icon name="download"/>Download {{asset.kind==='model'?'GLB':'JPG'}}</button>
+            @if(asset.kind==='model'){
+              <hr>
+              <button class="use" (click)="prepare(asset)"><gam-icon name="pen-line"/>Prepare private draft</button>
+              <p>Review sources and credits before sharing. A draft grants no rights.</p>
+            }
+            <small>Source SHA-256 · {{asset.sourceHash.slice(0,12)}}</small>
           </div>
         </div>
-      }
+      }@else if(!message()){<p>Finished concepts and meshes from this project will appear here.</p>}
     }@else if(page()==='Prepare to share'){
       <h2>Prepare a contribution</h2>
       <p>Save credits for {{name()}} privately. The draft includes metadata only. No files, reference footage or chats leave this device.</p>

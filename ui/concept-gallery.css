@@ -57,3 +57,8 @@ summary{cursor:pointer;font-size:13px}
 .note progress{width:100%;accent-color:var(--copper)}
 .loop select{max-width:100%;min-width:108px}
 .loop select.geometry{width:170px}
+
+.workspace-page .body{flex:1}
+.workspace-page .layout{grid-template-columns:minmax(0,1fr) clamp(300px,26vw,390px)}
+.workspace-page .intro{max-width:520px;margin:8vh auto}
+@media(max-width:850px){.workspace-page .layout{grid-template-columns:1fr}}

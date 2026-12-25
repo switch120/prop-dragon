@@ -117,12 +117,35 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
     return {ok:true,json:async()=>({status:'completed',usage:{input_tokens:100,output_tokens:20},
       output:[{type:'message',content:[{type:'output_text',text}]}]})};
   };
-  const local=name=>name.endsWith('client-lambda')?{LambdaClient:class{async send(v){queue.push(JSON.parse(v.input.Payload.toString()));}},InvokeCommand:class{constructor(input){this.input=input;}}}:name==='node:crypto'?require(name):name.endsWith('dynamodb')?{...sdk,DynamoDBClient:class{constructor(){return db;}}}:
+  // Substitute only fixture digests/lengths. Never retrieve pilot GLBs in CI.
+  let fixtureBundle=bundle,brokenFile=false;
+  const objects=new Map();
+  const animals=require('../../shared/wildlife.json').slice(0,9).map((animal,i)=>{
+    const data=Buffer.from(file);
+    // Distinct versions of a local model, one per fixture ID.
+    data[data.length-1]=i;
+    const version=require('node:crypto').createHash('sha256').update(data).digest('hex');
+    const key='pilot/wildlife/v1/'+version+'.glb';
+    objects.set(key,data);
+    fixtureBundle=fixtureBundle.replace(animal.version,version).replace('bytes:'+animal.bytes,'bytes:'+data.length);
+    return {id:animal.id,version,consent:'community-beta-1'};
+  });
+  env.WILDLIFE_BUCKET='private-test';
+  const s3={S3Client:class{
+   async send(cmd){
+    assert.equal(cmd.input.Bucket,env.WILDLIFE_BUCKET);
+    const bytes=objects.get(cmd.input.Key);
+    assert.equal(cmd.input.Range,'bytes=0-'+bytes.length);
+    return {ContentLength:bytes.length,Body:{transformToByteArray:()=>brokenFile?Buffer.alloc(bytes.length):bytes}};
+   }
+   destroy(){}
+  },GetObjectCommand:class{constructor(input){this.input=input;}}};
+  const local=name=>name.endsWith('client-s3')?s3:name.endsWith('client-lambda')?{LambdaClient:class{async send(v){queue.push(JSON.parse(v.input.Payload.toString()));}},InvokeCommand:class{constructor(input){this.input=input;}}}:name==='node:crypto'?require(name):name.endsWith('dynamodb')?{...sdk,DynamoDBClient:class{constructor(){return db;}}}:
     {SSMClient:class{async send(){return {Parameter:{Value:Buffer.alloc(32,7).toString('base64')}};}},GetParameterCommand:class{}};
   let now=Date.now();
   class Clock extends Date{static now(){return now;}}
   const out={};
-  new Function('exports','require','process','Date','fetch',bundle)(out,local,{env},Clock,fakeFetch);
+  new Function('exports','require','process','Date','fetch',fixtureBundle)(out,local,{env},Clock,fakeFetch);
   const sub=randomUUID();
   async function call(body,overrides={},desktop=false,proof=true){
     const claims={sub,iss:'test',aud:'test',token_use:'id',email_verified:true,email:'local@example.test',
@@ -158,6 +181,98 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal((await call({...model(),provider:undefined})).code,409);
   const second={sub:randomUUID()};
   await call(join,second);
+  {
+  // These calls use the real CloudFormation bundle, independent identities,
+  // signed Desktop requests, and no provider or asset services.
+  const request=(action,data={})=>({op:'community',action,...data});
+  const desktopCall=(action,data)=>call(request(action,data),{...second,aud:'desktop'},true);
+  const webCall=(action,data)=>call(request(action,data));
+  const consent='community-beta-1',publicBio={name:'Signal Pine',bio:'Making game assets',avatar:'leaf',consent};
+  const browse={page:0},view=()=>desktopCall('browse',browse);
+  assert.deepEqual((await view()).profiles,[]);
+  assert.equal((await webCall('profile',{...publicBio,owner:sub})).code,400);
+  assert.equal((await webCall('profile',publicBio)).code,200);
+  assert.equal((await desktopCall('profile',{...publicBio,name:'Orbit'})).code,200);
+  const me=(await webCall('browse',browse)).me;
+  assert.ok(me&&me!==sub);
+  assert.equal((await desktopCall('follow',{id:me,on:true})).code,200);
+  assert.equal((await view()).profiles.find(x=>x.id===me).followers,1);
+  const listing={title:'Beacon',model:{pack:1,finish:1,extra:2,offset:0},preview:'',parent:'',mode:'reuse',consent};
+  assert.equal((await webCall('publish',{...listing,consent:''})).code,400);
+  assert.equal((await webCall('publish',{...listing,model:{...listing.model,pack:350}})).code,400);
+  const live=await webCall('publish',listing),id=live.id,version=live.version;
+  assert.equal(live.code,200,JSON.stringify(live));
+  const result=await view();
+  assert.equal(result.items.length,1);
+  assert.equal(JSON.stringify(result).includes(sub),false);
+  assert.equal(JSON.stringify(result).includes('local@example.test'),false);
+  assert.deepEqual(result.items[0].design,listing.model);
+  assert.equal((await desktopCall('withdraw',{id})).code,403);
+  assert.equal((await webCall('hide')).code,409);
+  assert.equal((await webCall('like',{id,on:true})).code,403);
+  for(const action of ['like','save','like'])assert.equal((await desktopCall(action,{id,on:true})).code,200);
+  assert.equal((await view()).items[0].saved,true);
+  const publicItem=(await webCall('browse',browse)).items[0];
+  assert.equal(publicItem.saved,false);assert.equal(publicItem.likes,1);
+  assert.equal((await desktopCall('reuse',{id,version:'0'.repeat(64),consent})).code,403);
+  for(let i=0;i<2;i++)assert.deepEqual((await desktopCall('reuse',{id,version,consent})).model,listing.model);
+  assert.equal((await view()).items[0].uses,1);
+  const remix=await desktopCall('publish',{...listing,parent:id,model:{...listing.model,finish:2}});
+  assert.equal(remix.code,200);assert.equal((await webCall('browse',browse)).items.find(x=>x.id===remix.id).parent,id);
+  const look=await webCall('publish',{...listing,mode:'showcase'});
+  assert.equal((await desktopCall('reuse',{id:look.id,version:look.version,consent})).code,403);
+  const mesh=await desktopCall('publish',{...listing,preview:Buffer.alloc(51840).toString('base64'),model:{vertices:Buffer.alloc(81,3).toString('base64')}});
+  assert.equal(mesh.pending,true);
+  assert.equal((await webCall('browse',browse)).items.some(x=>x.id===mesh.id),false);
+  assert.equal((await webCall('approve',{id:mesh.id})).code,403);
+  assert.equal((await desktopCall('withdraw',{id:mesh.id})).code,200);
+  assert.equal((await desktopCall('withdraw',{id:remix.id})).code,200);
+  for(const action of ['like','save'])assert.equal((await desktopCall(action,{id,on:false})).code,200);
+  assert.equal((await desktopCall('follow',{id:me,on:false})).code,200);
+  for(const item of [id,look.id])assert.equal((await webCall('withdraw',{id:item})).code,200);
+  assert.equal((await desktopCall('reuse',{id,version,consent})).code,404);
+  assert.equal((await desktopCall('hide')).code,200);
+  assert.equal((await webCall('hide')).code,200);
+  assert.deepEqual((await view()).profiles,[]);
+  const getAnimal=n=>desktopCall('wildlife',animals[n]);
+  const remaining=async()=>(await view()).downloads.remaining;
+  assert.equal(await remaining(),4); // member download counted once
+  assert.equal((await webCall('browse',browse)).downloads.remaining,5);
+  assert.equal((await desktopCall('wildlife',{...animals[0],plan:'Creator'})).code,400);
+  assert.equal((await desktopCall('wildlife',{...animals[0],id:'../other'})).code,400);
+  assert.equal((await webCall('wildlife',{...animals[1],version:animals[2].version})).code,404);
+  brokenFile=true;
+  assert.equal((await getAnimal(1)).code,503);
+  assert.equal(await remaining(),4);
+  brokenFile=false;
+  const copy=await getAnimal(0);
+  assert.equal(copy.code,200,copy.error);
+  assert.equal(copy.bytes,objects.get('pilot/wildlife/v1/'+animals[0].version+'.glb').toString('base64'));
+  assert.equal((await call(request('wildlife',animals[0]),second)).code,200);
+  assert.equal(await remaining(),3);
+  assert.ok((await view()).downloads.received.includes(animals[0].id+'#'+animals[0].version));
+  assert.equal((await getAnimal(1)).code,200);
+  assert.equal((await getAnimal(2)).code,200);
+  const race=await Promise.all([getAnimal(3),getAnimal(4)]);
+  assert.equal(race.filter(x=>x.code===200).length,1);
+  assert.equal(await remaining(),0);
+  assert.equal((await getAnimal(5)).code,429);
+  assert.equal((await getAnimal(1)).code,200);
+  const setPlan=async plan=>db.send(new sdk.UpdateItemCommand({TableName:env.MEMBERS,Key:{id:{S:second.sub}},
+    UpdateExpression:'SET #p=:p',ExpressionAttributeNames:{'#p':'plan'},ExpressionAttributeValues:{':p':{S:plan}}}));
+  for(const [n,plan] of ['Creator','Workshop','Studio'].entries()){
+    await setPlan(plan);
+    assert.equal(await remaining(),null);
+    assert.equal((await getAnimal(5+n)).code,200);
+  }
+  await setPlan('Community');
+  assert.equal((await getAnimal(5)).code,200);
+  const originalNow=now;now+=32*86400000;
+  assert.equal(await remaining(),5);
+  assert.equal((await getAnimal(8)).code,200);
+  assert.equal(await remaining(),4);
+  now=originalNow;
+  }
   const profile={displayName:'Scott',avatar:'leaf',studioName:'Studio',role:'Designer',experience:'New',bio:'Building my first game'};
   assert.deepEqual((await call({op:'saveCreator',data:profile})).creator,profile);
   assert.deepEqual((await call({op:'workspace'},{aud:'desktop'},true)).creator,profile);
@@ -340,6 +455,15 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
    await out.handler(event);await out.handler(event);
    const data=await call({op:'artwork',key:pk,id:request.id},{...second,aud:'desktop'},true);
    assert.equal(data.item?.status,'ready',JSON.stringify(await call({op:'gallery',key:pk},second)));
+   const receipt=data.item.render;
+   if(data.item.type==='review')assert.equal(receipt,undefined);
+   else {
+    const bytes=data.image?Buffer.from(data.image,'base64'):Buffer.from(JSON.stringify(data.result));
+    assert.equal(receipt.visibility,'private');
+    assert.equal(receipt.sha256,require('node:crypto').createHash('sha256').update(bytes).digest('hex'));
+    assert.equal(receipt.bytes,bytes.length);
+    assert.ok(receipt.providerModel);
+   }
    return data;
   };
   const image=generate('image',[],{prompt:'Signal beacon with three fins'});
@@ -434,7 +558,7 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   now+=60000;assert.equal((await tick()).progress,'Generating');
   now+=600000;assert.equal((await tick()).status,'ready');
   assert.equal(submits,1);assert.equal(polls,3);
-  assert.equal((await call(maximum,second)).item.status,'ready');
+  assert.equal((await call(maximum,second)).item.render.content,'sculpture');
   await out.handler({studioTick:true});await out.handler({studioTick:true});
   assert.equal(deletes,1);assert.equal(queue.length,0);
   assert.deepEqual((await call({op:'artwork',key:pk,id:mesh.id},second)).result,loft);

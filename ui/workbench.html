@@ -18,20 +18,32 @@
   </div>
   <div class="body scroll">
   @if(mode()==='My Creations'){
-    <p>Models you make with Copper are here on Web and Desktop. Opening one uses no credits.</p>
+    <p>Your account library across all projects. Open a model in Studio to edit it or check version history. Opening is free.</p>
     <div class="actions"><input type="search" aria-label="Search creations" placeholder="Search your models" [value]="query()" (input)="query.set($any($event.target).value)">
       <button title="Refresh creations" aria-label="Refresh creations" [disabled]="busy()" (click)="list()"><gam-icon name="refresh-cw"/></button>
-      @if(connected()){<button [disabled]="busy()" (click)="startReference()">Start with reference art</button>}
+      @if(connected()){<button [disabled]="busy()" (click)="startReference()">Concepts for {{title()}}</button>}
       @if(desktop.browser){<button class="primary" [disabled]="busy()" (click)="sheet.close();create.emit()"><gam-icon name="plus"/>New model</button>}
     </div>
+    <div class="creation-grid">
     @for(item of filtered();track item.key){
+      <div>
       <button class="creation" [attr.aria-label]="'Open '+item.title" [disabled]="busy()" (click)="open(item)">
         <span class="tile"><gam-icon name="box"/></span>
         <span class="name"><strong>{{item.title}}</strong><span>GLB · Latest version · {{date(item)?(date(item)|date:'MMM d, y · h:mm a'):'Original creation'}}</span></span>
-        <b>{{desktop.browser?'Open':'Open in Desktop'}}</b><gam-icon name="chevron-right"/>
+        <b>Open in Studio</b><gam-icon name="chevron-right"/>
       </button>
       @if(item.kind==='concept'){<button class="quiet" [disabled]="busy()" (click)="startReference(undefined,item)">View original reference · {{item.title}}</button>}
-    }@empty{ @if(!busy()&&!error()){<p class="empty">{{query()?'No matching models on this page.':'Create your first model in Web Studio with Copper Cloud.'}}</p>} }
+      </div>
+    }@empty{ @if(!busy()&&!error()){
+      @if(query()){<p class="empty">No matching models on this page.</p>}
+      @else{
+        <div class="first"><gam-icon name="box"/><h2>Start your first model</h2>
+          <p>Describe a prop in Concepts, choose an image and build a mesh from it.</p>
+          <button class="primary" (click)="startReference()">Open Concepts for {{title()}}</button>
+        </div>
+      }
+    } }
+    </div>
     @if(cursor){<button class="quiet" [disabled]="busy()" (click)="list(true)">Load more models</button>}
     <p class="hint"><gam-icon name="lock-keyhole"/>Open the latest saved version on either device. Use Version history to restore earlier work. Studio drafts and review history stay on this device.</p>
   }@else if(!ready()){

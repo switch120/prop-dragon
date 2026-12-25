@@ -1,4 +1,6 @@
-import {Component,computed,inject,input,OnDestroy,output,signal} from '@angular/core';
+import {Component,afterRenderEffect,ElementRef,viewChild,computed,inject,input,OnDestroy,output,signal} from '@angular/core';
+import {Exchange} from './exchange';
+import type {Recipe} from './foundation';
 import {DatePipe} from '@angular/common';
 import {Icon} from './icon';
 import {Drawing} from './motion-drawing';
@@ -6,6 +8,10 @@ import {bodies,motions,motionPose,skeleton,type Joint} from './motion-library';
 import {StudioLibrary,type CreditDraft,type StudioKind} from './studio-library';
 import {bundle,type AssetResolver,type ComponentRef as Part} from './contribution';
 import {starterAssets,palettes,keys,type Theme} from './foundation';
+import {memberRequest} from './pilot';
+import {openRender,renderEntries,cues,cueId,type Starter,type PrivateModel,type Cue} from './reuse';
+import {stock} from './stock.generated';
+import {getProp} from './reuse-match';
 import {Desktop} from './desktop';
 import type {Asset} from './findings';
 
@@ -19,7 +25,7 @@ const examples:Example[]=[
   {kind:'sound',id:'starters',title:'Sound presets',detail:'Edit a starter sound'}
 ];
 
-@Component({selector:'pd-community',imports:[Icon,Drawing,DatePipe],templateUrl:'./community.html',styleUrl:'./community.css'})
+@Component({selector:'pd-community',imports:[Icon,Drawing,DatePipe,Exchange],templateUrl:'./community.html',styleUrl:'./community.css'})
 export class Community implements OnDestroy{
   preview=signal<{id:string;points:Joint[]}|null>(null);
   private frame=0;
@@ -38,8 +44,105 @@ export class Community implements OnDestroy{
     this.frame=requestAnimationFrame(tick);
   }
   stop(){cancelAnimationFrame(this.frame);this.preview.set(null);}
+  getProp=getProp;
+  props=computed(()=>stock.filter(p=>(p.title+' '+p.key+' glb').toLowerCase().includes(this.query().trim().toLowerCase())));
+  fit=output<Starter>();
+  pilot=output<PrivateModel>();
+  galleryKey=input('');
+  canvas=viewChild<ElementRef<HTMLCanvasElement>>('renderCanvas');
+  renders=signal<ReturnType<typeof renderEntries>>([]);
+  selected=signal('');
+  render=signal<Awaited<ReturnType<typeof openRender>>|null>(null);
+  preparing=signal<PrivateModel|null>(null);
+  pending=signal(false);
+  private request=0;
+  private thumbnails=new Map<Theme,Record<string,string>>();
+  pictures=signal<Record<string,string>>({});
+  soundUrls=signal<Partial<Record<Cue,string>>>({});
+  sounds=computed(()=>keys(cues).filter(key=>(key+' sound wav').includes(this.query().trim().toLowerCase())));
+  cues=cues;
+  private scroller=viewChild.required<ElementRef<HTMLElement>>('scroller');
+  constructor(){
+    afterRenderEffect(cleanup=>{
+      const page=this.page(),theme=this.theme();
+      if(page!=='Library')return;
+      let stopped=false;
+      cleanup(()=>{stopped=true;});
+      void import('./starter-preview').then(async({thumbnails,soundFile})=>{
+        if(stopped)return;
+        if(!this.thumbnails.has(theme))this.thumbnails.set(theme,await thumbnails(theme));
+        if(stopped)return;
+        this.pictures.set(this.thumbnails.get(theme)!);
+        if(!this.clips.size){
+          for(const key of keys(cues))this.clips.set(key,URL.createObjectURL(soundFile(key)));
+          this.soundUrls.set(Object.fromEntries(this.clips));
+        }
+      }).catch(()=>{if(!stopped)this.message.set('Some previews could not load. Downloads are still available.');});
+    });
+    afterRenderEffect(cleanup=>{
+      const canvas=this.canvas()?.nativeElement,row=this.render();
+      if(!canvas||row?.kind!=='model')return;
+      let stop:(()=>void)|undefined,ended=false;
+      cleanup(()=>{ended=true;stop?.();});
+      void import('./sculpture').then(({display})=>{
+        if(!ended)stop=display(canvas,row.spec);
+      }).catch(()=>{if(!ended)this.message.set('Orbit preview unavailable. You can still download the model.');});
+    });
+  }
+  private clips=new Map<Cue,string>();
+  async downloadCue(key:Cue){
+    try{this.download((await import('./starter-preview')).soundFile(key),cueId(key)+'.wav');}
+    catch{this.message.set('Could not open that sound. Please retry.');}
+  }
+  changePage(page:typeof this.pages[number]){
+    this.scroller().nativeElement.scrollTop=0;
+    this.page.set(page);this.message.set('');this.confirm.set('');
+    if(page==='My renders')void this.load();
+    else{this.request++;this.pending.set(false);this.render.set(null);this.renders.set([]);}
+  }
+  async load(id?:string){
+    const key=this.galleryKey(),seq=++this.request;
+    const active=()=>!this.session.signal.aborted&&this.galleryKey()===key&&seq===this.request;
+    this.message.set('');this.pending.set(true);this.render.set(null);
+    try{
+      if(!id){
+        this.renders.set([]);this.selected.set('');
+        const data=await memberRequest({op:'gallery',key});
+        if(!active())return;
+        this.renders.set(renderEntries(data.items));
+        id=this.renders().find(s=>s.type==='mesh')?.id??this.renders()[0]?.id;
+      }
+      const row=this.renders().find(s=>s.id===id);
+      if(!row||!active())return;
+      this.selected.set(row.id);
+      const data=await memberRequest({op:'artwork',key,id:row.id});
+      if(!active())return;
+      const render=await openRender(row,data);
+      if(active())this.render.set(render);
+    }catch{if(active())this.message.set('Unable to open or verify this render. Refresh and try again.');}
+    finally{if(active())this.pending.set(false);}
+  }
+  async downloadRender(){
+    const item=this.render();
+    if(!item)return;
+    try{
+      const blob=item.kind==='image'?new Blob([Uint8Array.from(atob(item.image.split(',')[1]),c=>c.charCodeAt(0))],{type:'image/jpeg'}):
+        await (await import('./sculpture')).exportMesh(item.spec);
+      if(this.render()===item&&!this.session.signal.aborted)this.download(blob,'Copper-'+item.sourceHash.slice(0,12)+(item.kind==='image'?'.jpg':'.glb'));
+    }catch{this.message.set('Could not prepare this version. Please retry.');}
+  }
+  prepare(item:PrivateModel){
+    this.preparing.set(item);this.chosen.set('render:'+item.sourceHash);this.extra.set([]);
+    this.changePage('Prepare to share');
+  }
+  ngOnChanges(changes:import('@angular/core').SimpleChanges){
+    const change=changes['galleryKey'];
+    if(!change?.previousValue||change.previousValue===change.currentValue)return;
+    this.request++;this.pending.set(false);this.render.set(null);this.renders.set([]);
+    this.preparing.set(null);this.chosen.set('');this.extra.set([]);this.message.set('');this.page.set('Library');
+  }
   private session=new AbortController();
-  ngOnDestroy(){this.stop();this.session.abort();}
+  ngOnDestroy(){this.stop();this.session.abort();for(const url of this.clips.values())URL.revokeObjectURL(url);}
   resolveAsset=input.required<AssetResolver>();
   library=inject(StudioLibrary);
   desktop=inject(Desktop);
@@ -47,8 +150,12 @@ export class Community implements OnDestroy{
   name=input.required<string>();
   assets=input.required<Asset[]>();
   browse=output<BrowseItem>();
-  pages=['Library','Prepare to share','Private drafts'] as const;
-  page=signal<typeof this.pages[number]>('Library');
+  online=input(false);
+  recipe=input<Recipe>();
+  openCopy=output<File>();
+  toTop(){this.scroller().nativeElement.scrollTop=0;}
+  pages=['Explore','Library','My renders','Prepare to share','Private drafts'] as const;
+  page=signal<typeof this.pages[number]>('Explore');
   kinds=['All','model','animation','rig','sound'] as const;
   label={All:'All',model:'Model',animation:'Animation',rig:'Rig',sound:'Sound'};
   kind=signal<typeof this.kinds[number]>('All');
@@ -60,7 +167,7 @@ export class Community implements OnDestroy{
     (p.model+' '+p.role+' '+p.path).toLowerCase().includes(this.query().trim().toLowerCase())));
   async downloadStarter(slot:ReturnType<typeof starterAssets>[number]){
     try{
-      const data=(await (await import('./foundation-art')).parts(slot.recipe))[slot.path];
+      const data=await (await import('./foundation-art')).starterFile(slot.recipe,slot.path);
       const a=document.createElement('a');
       a.href=URL.createObjectURL(new Blob([new Uint8Array(data)]));
       a.download=slot.id+slot.path.slice(-4);
@@ -84,12 +191,15 @@ export class Community implements OnDestroy{
       if(i.kind==='sound'&&i.modelId)continue;
       assets.push({id:i.id,title:i.title,version:String(i.updated),kind:i.kind,detail:'Studio · '+(i.kind==='animation'?'Animation take':i.kind==='rig'?'Joint plan':'Saved sound')});
     }
+    const render=this.preparing();
+    if(render)assets.push({id:'render:'+render.sourceHash,kind:'model',title:render.spec.title,version:render.sourceHash,
+      detail:'Private Copper mesh · standard finish · verify the concept and all source rights before sharing.'});
     return assets;
   });
   primary=computed(()=>this.chosen()?this.parts().find(p=>p.id===this.chosen()):this.parts()[0]);
   attached=computed(()=>{
     const p=this.primary();
-    if(p?.kind!=='model')return [];
+    if(p?.kind!=='model'||!p.id.startsWith('catalog:'))return [];
     const id=p.id.slice('catalog:'.length);
     const result=new Map<string,Part>();
     for(const i of this.library.items().filter(x=>x.modelId===id)){
@@ -135,7 +245,10 @@ export class Community implements OnDestroy{
         allowReuse:field('reuse')==='on',
         components:parts.map(({title,kind,version})=>({title,kind,version}))};
       if(exporting){
-        const blob=await bundle(this.resolveAsset(),draft,parts,this.assets(),this.library.items(),this.session.signal);
+        const render=this.preparing();
+        const file=render&&primary.id==='render:'+render.sourceHash?
+          {id:primary.id,sourceHash:render.sourceHash,blob:await (await import('./sculpture')).exportMesh(render.spec)}:undefined;
+        const blob=await bundle(this.resolveAsset(),draft,parts,this.assets(),this.library.items(),this.session.signal,file);
         if(this.session.signal.aborted)return;
         if(approval!==this.approvalKey())throw Error('Selection changed. Check the files again.');
         this.download(blob,'prop-dragon-'+draft.id+'.zip');
@@ -143,7 +256,7 @@ export class Community implements OnDestroy{
       }else{
         await this.library.credit(draft);
         this.message.set('Draft saved on this device. Nothing was uploaded.');
-        this.extra.set([]);this.page.set('Private drafts');
+        this.extra.set([]);this.scroller().nativeElement.scrollTop=0;this.page.set('Private drafts');
       }
     }catch(e){this.message.set(e instanceof Error?e.message:'Could not prepare the draft.');}
     finally{this.saving.set(false);}

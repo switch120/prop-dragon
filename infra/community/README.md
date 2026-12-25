@@ -1,6 +1,6 @@
 # Prop Dragon Community service
 
-The `prop-dragon-community` CloudFormation stack in `us-east-1` shares the [membership service](../members/README.md) identity and reads its directory. It exposes generation privacy and account usage. There is no hosted generator, agreement writer, publishing endpoint, download path or public bucket. See the [design decision](../../docs/community.md) and [proposed contributor agreement flow](../../docs/generated-assets.md).
+The `prop-dragon-community` CloudFormation stack in `us-east-1` shares the [membership service](../members/README.md) identity and reads its directory. It exposes generation privacy and account usage. The separate [Copper starter](../starter/README.md) stores private results. This stack has no public bucket or automatic grant writer. The separate [Starter member pilot](../starter/social.cjs) handles explicit profiles, listings and credited reuse in a dedicated catalog partition. See the [design decision](../../docs/community.md) and [proposed contributor agreement flow](../../docs/generated-assets.md).
 
 ## Check an installation
 

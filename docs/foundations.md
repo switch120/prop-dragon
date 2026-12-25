@@ -18,6 +18,10 @@ A foundation gives a creator a running project and three concrete assets to fit.
 | 2D platformer | Move with A and D and jump with Space to reach raised collectibles. |
 | 3D simulation | Move to a construction pad and press E to place a landmark. |
 
+## Start with an existing model
+
+Open [Community](community.md#reuse-before-generation) to try a starter in the current foundation or use **My renders** to preview a private Copper mesh as a static pilot. A compatible starter can be saved as a recipe. A private pilot is available as a separate download only. The project ZIP records the exact fitted copy and its source hash. The recipe alone reproduces the built-in layout and slots.
+
 ## Art direction and sound
 
 **Modern** is the default. The 3D scenes have textured ground, directional shadows, atmospheric depth and a landscape. The platformer has a layered illustrated background. Choose **8-bit** or ask for pixel art to use lower resolution rendering. This changes the visual treatment of the same starter assets. Use **Mute** to silence preview effects. Pickups, jumps and firing use separate WAV files. Each kit includes all three so you can reuse them even in modes that play only one.
@@ -46,7 +50,7 @@ Studio captures a three-quarter view above front, side and rear views, regardles
 
 Keep the gallery open for automatic follow-up steps. **Stop and close** cancels future steps. A submitted step can still complete and use credits. If interrupted, reopen the saved mesh and use **Check saved revision** for the missing comparison. Refreshing never starts another paid step. Downloads and game writes remain manual.
 
-Each round uses up to 6 Agent and 10 Render credits. Starting with a new build adds 4 Agent and 10 Render. Completed steps count even when a later step fails. See [usage](usage.md) for charges. Approval, opening saved results and downloading are free. The pilot keeps the gallery separate from Community. Older form studies remain available under **My Creations**.
+Each round uses up to 6 Agent and 10 Render credits. Starting with a new build adds 4 Agent and 10 Render. Completed steps count even when a later step fails. See [usage](usage.md) for charges. Approval, opening saved results and downloading are free. My renders reads your private gallery on demand. Other members cannot access it. Older form studies remain available under **My Creations**.
 
 ## Project limits and deletion
 

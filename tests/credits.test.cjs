@@ -10,7 +10,7 @@ const { extractCredits } = require('../dist/api/credits');
 const { scan } = require('../dist/api/scan');
 
 // Compile the browser's evidence formatter without loading a browser or provider.
-// The only module it imports is our own DSP library. No fixture is executable.
+// Use the application DSP and WAV helpers. No fixture is executable.
 function browserModule(file, imports = {}) {
   const js = ts.transpileModule(readFileSync(join(__dirname, '../ui', file), 'utf8'), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
@@ -22,7 +22,7 @@ function browserModule(file, imports = {}) {
   });
   return exports;
 }
-const { evidence, projectSound, smallWave } = browserModule('audio-tools.ts', { './dsp': browserModule('dsp.ts') });
+const { evidence, projectSound, smallWave } = browserModule('audio-tools.ts', { './dsp': browserModule('dsp.ts'), '../api/wav':require('../dist/api/wav') });
 test('miniature waveform represents peaks across channels, quiet bins and the last partial interval',()=>{
   const channels=[new Float32Array(97),new Float32Array(97)];
   const audio={length:97,numberOfChannels:2,getChannelData:i=>channels[i]};
@@ -198,4 +198,19 @@ test('symlinks to files or parent folders and malformed or oversized manifests c
   const valid = JSON.stringify({license:'CC0', sounds:[{file:'door.wav'}]});
   await put('assets/manifest.json',valid.padEnd(2*1024*1024+1,' '));
   assert.equal((await load()).get('assets/door.wav').credit,undefined);
+});
+
+test('decode preserves the original file format before Web Audio transfers the audio buffer', async t=>{
+  const old=global.OfflineAudioContext;
+  t.after(()=>{global.OfflineAudioContext=old;});
+  global.OfflineAudioContext=class {
+    async decodeAudioData(input){
+      structuredClone(input,{transfer:[input]});
+      return {length:2400,numberOfChannels:1,duration:0.1,getChannelData:()=>new Float32Array(2400)};
+    }
+  };
+  const {decode}=browserModule('audio-tools.ts',{'./dsp':browserModule('dsp.ts'),'../api/wav':require('../dist/api/wav')});
+  const file=new File([browserModule('takes.ts').waveFile(new Float32Array(3200),32000)],'cue.wav');
+  const result=await decode({file},new AbortController().signal);
+  assert.equal(result.format.rate,32000);
 });
