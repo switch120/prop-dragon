@@ -51,11 +51,11 @@ const sync=async r=>{
   if(r.op==='join')return {memberId:member.id,plan:member.plan,folders:false,hasModel:true,usage:{agent:{},render:{},bonus:{}}};
   throw Error('Unexpected operation '+r.op);
 };
-async function setup(browser,desktop){
+async function setup(browser,desktop,workspace=sync){
   const p=await browser.newPage({viewport:{width:desktop?1330:1130,height:830}});
   p.setDefaultTimeout(10000);
   p.on('pageerror',e=>errors.push(e.message));
-  await p.exposeFunction('workspaceCall',sync);
+  await p.exposeFunction('workspaceCall',r=>workspace(r,p));
   await p.exposeFunction('handOff',request=>{handoffs.push(request);return handOff;});
   await p.addInitScript(({root,project,folder,desktop,member,scratch,model})=>{
     // No live credentials or connections. Deliver hints independently of HTTP
@@ -90,7 +90,7 @@ async function setup(browser,desktop){
       return {value:{files:[{name:'Private.glb',id:'private',mimeType:'model/gltf-binary',size:String(atob(model).length),modifiedTime:new Date().toISOString()}]}};
     };
     window.dragon={cloud,live:fn=>{
-        window.broadcast=()=>fn({kind:'assets',key:project});
+        window.broadcast=(kind='assets')=>fn(kind==='projects'?{kind}:{kind,key:project});
         return ()=>delete window.broadcast;
       },foundation:async request=>({value:await window.handOff(request)}),progress:()=>()=>{},settings:()=>()=>{},remembered:async()=>({value:true}),member:async()=>({value:member}),
       status:async()=>({value:{native:true,reports:{},version:'test'}}),workspace:async r=>({value:await window.workspaceCall(r)})};
@@ -129,10 +129,38 @@ async function setup(browser,desktop){
   await p.goto(desktop?'http://'+local+'/':pilot.origin+'/studio?code=fixture&state=ok');
   return p;
 }
+async function checkEarlyNotification(browser){
+  let pending=false,early=false,saved;
+  const page=await setup(browser,true,async(r,p)=>{
+    if(r.op==='saveProject'){
+      saved={...r.data,key:r.key,rev:'created'};
+      pending=true;
+      // The service publishes before returning the save acknowledgement.
+      await p.evaluate(()=>{window.broadcast('projects');});
+      await new Promise(resolve=>setTimeout(resolve,500));
+      pending=false;
+    }else if(r.op==='workspace'&&saved){
+      if(pending)early=true;
+      else await p.evaluate(()=>{window.refreshed=true;});
+    }else if(r.op!=='workspace')return sync(r);
+    return {workspace:true,projectSync:1,limit:1,projects:saved?[saved]:[]};
+  });
+  try{
+    await button(page,'Project assets').waitFor();
+    await button(page,'New project').click();
+    await page.getByRole('dialog').getByLabel('Project name').fill('Early notification');
+    await button(page,'Create project').click();
+    await button(page,'Create project').waitFor({state:'hidden'});
+    assert.equal(early,false,'A live read overtook the save response');
+    assert.equal(await page.locator('.switch select').inputValue(),saved.key);
+    await page.waitForFunction(()=>window.refreshed);
+  }finally{await page.close();}
+}
 async function run(){
   const browser=await chromium.launch({executablePath:process.env.PW_CHROMIUM,args:['--enable-unsafe-swiftshader']});
   let d,w;
   try{
+    await checkEarlyNotification(browser);
     d=await setup(browser,true);
     await button(d,'Project assets').waitFor();
     await button(d,'Project settings').click();
