@@ -189,7 +189,7 @@ async function projectsRoute(r,actor,member,desktop,ok){
   const markers=await rows(pk,'DELETED#','sk,cleaned');
   const deleted=markers.map(x=>x.sk.S.slice(8));
   for(const marker of markers)if(!marker.cleaned)await purge(pk,marker.sk.S.slice(8),member);
-  return ok({projects,creator:member.creator,limit,deleted,projectSync:1,eventHost:process.env.EVENT_HOST});
+  return ok({projects,communityMode:communityMode(),creator:member.creator,limit,deleted,projectSync:1,eventHost:process.env.EVENT_HOST});
  }
  if(r.op==='deleteProject'){
   const marker=grave(pk,r.key);
@@ -479,9 +479,18 @@ async function handle(event){
   }
   return result;
 }
+function communityMode(){
+  const mode=process.env.COMMUNITY_MODE;
+  return mode==='full'||mode==='catalog'?mode:'starters';
+}
 async function execute(r,actor,member,desktop){
-  if(r.op==='community'&&process.env.COMMUNITY_MODE!=='full')
-    return fail(403,'The beta includes the built-in starter collection only.');
+  if(r.op==='community'){
+    const mode=communityMode();
+    if(mode==='starters')return fail(403,'The beta includes the built-in starter collection only.');
+    if(mode==='catalog'&&!['browse','resource','wildlife'].includes(r.action))
+      return fail(403,'Member sharing is paused during the private beta.');
+    return social(r,actor,member,mode==='catalog');
+  }
   if(r.op==='generateArt'&&process.env.GENERATION!=='yes')
     return fail(503,'Copper generation is paused. Your saved work is available.');
   if(r.op==='billing')return billing.run(r,actor,member);
@@ -506,7 +515,6 @@ async function execute(r,actor,member,desktop){
     return respond(200,{workspace:true,linked:true});
   }
   if(r.op==='projectSync')return syncService.run(r,actor,member);
-  if(r.op==='community')return social(r,actor,member);
   if(r.op==='meshy')return plugin.handle(r,actor,member);
   return billed(actor,member,desktop,r);
 }
@@ -519,7 +527,7 @@ async function billed(actor,member,desktop,r,study){
   const tuning=r.op==='tune',batch=r.op==='organize'||tuning;
   const counters=state?JSON.parse(state.counters.S):{};
   const totals=()=>allowance(plan,owner,{},now,counters,member.grant);
-  const profile=()=>({memberId:actor.id,plan,communityMode:process.env.COMMUNITY_MODE==='full'?'full':'starters',folders:owner,optedIn,usage:totals(),hasModel:!!state?.lastModel});
+  const profile=()=>({memberId:actor.id,plan,communityMode:communityMode(),folders:owner,optedIn,usage:totals(),hasModel:!!state?.lastModel});
   if(['join','account','updates'].includes(r.op))return respond(200,profile());
   if(r.op==='restore'){
     if(!state?.lastModel)return fail(404,'No model saved.');

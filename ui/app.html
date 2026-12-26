@@ -127,7 +127,7 @@
           }
         </select>
     </div>
-    <button class="register" title="New project" aria-label="New project" (click)="projectName.value='';newLocal.set(!desktop.browser&&bench.full());importError.set('');newGroup.showModal()"><gam-icon name="plus"/>New project</button>
+    <button class="register" title="New project" aria-label="New project" (click)="openNewProject(projectName,newGroup)"><gam-icon name="plus"/>New project</button>
     @if(files();as fs){
       <button class="project-files-action" (click)="projectPanel?.show()" aria-label="Project assets" [title]="fs.problem()||'Manage project assets'">
         <gam-icon [name]="fs.cloud?'cloud':'hard-drive'"/>Assets <small>{{fs.status()}}</small>
@@ -213,7 +213,7 @@
     </div>
   }@else if(space()==='Community'){
     @for(id of [feedbackOwner()+'|'+project()];track id){
-      <pd-community [online]="bench.connected()" [recipe]="foundation()?.foundation" (openCopy)="inspectSculpture({file:$event,key:group()?.id||projectKey()})" [resolveAsset]="resolveAsset" [assets]="assets()" [initial]="contribution()" [name]="projectTitle()" (browse)="browse($event)"
+      <pd-community [communityMode]="bench.communityMode()" [online]="bench.connected()" [recipe]="foundation()?.foundation" (openCopy)="inspectSculpture({file:$event,key:group()?.id||projectKey()})" [resolveAsset]="resolveAsset" [assets]="assets()" [initial]="contribution()" [name]="projectTitle()" (browse)="browse($event)"
         [galleryKey]="cloudProject()?.key||''" (fit)="foundry.tryStarter($event,foundation())" (pilot)="foundry.tryPilot($event,foundation()?.foundation)"/>
     }
   }
@@ -626,6 +626,7 @@
           <button type="button" (click)="newGroup.close()">Skip tour</button></div></div>
       </div>
     }@else{<h2 id="new-title">New project</h2>}
+    @if(bench.localProblem()&&bench.localProblem()!==importError()){<p role="alert">{{bench.localProblem()}}</p>}
     @if(linkedFolders().length){
       <h3>On this device · Read-only</h3>
       @for(folder of linkedFolders();track folder.id){
@@ -633,25 +634,45 @@
       }
     }
     @if(bench.connected()){
-      <p>{{bench.capacity()}}</p>
+      @if(bench.full()){
+        <section class="project-limit" aria-label="Cloud project limit">
+          <strong>{{bench.limit()===1?'Your cloud project slot is in use.':'All '+bench.limit()+' cloud project slots are in use.'}}</strong>
+          <p>{{desktop.browser?'Open a project or compare plans for more space.':'You can still create a local project on this Mac.'}}</p>
+          @if(cloudGroups().length===1){
+            <button type="button" class="web-action existing" (click)="newGroup.close();chooseGroup(cloudGroups()[0].id)">
+              <gam-icon name="folder"/>Open {{cloudGroups()[0].name}}
+            </button>
+          }@else if(cloudGroups().length){
+            <select aria-label="Open an existing project" (change)="newGroup.close();chooseGroup($any($event.target).value)">
+              <option value="" selected disabled>Open an existing project…</option>
+              @for(g of cloudGroups();track g.id){<option [value]="g.id">{{g.name}}</option>}
+            </select>
+          }
+          <button type="button" class="web-action" (click)="newGroup.close();settings.openPlans()">View plans</button>
+        </section>
+      }@else{<p>{{bench.capacity()}}</p>}
       @if(!desktop.browser){
         <div class="row location-choice" role="group" aria-label="Project location">
           <button type="button" class="web-action" [attr.aria-pressed]="!newLocal()" [disabled]="bench.full()" (click)="newLocal.set(false)"><gam-icon name="cloud"/>Cloud</button>
           <button type="button" class="web-action" [attr.aria-pressed]="newLocal()" (click)="newLocal.set(true)"><gam-icon name="hard-drive"/>Local</button>
         </div>
       }
-      <p>{{newLocal()?'Keep this project on this device. You can move it to Cloud later.':'Access this project on Web and Desktop. Game folders stay on this device.'}}</p>
+      @if(!bench.full()){
+        <p>{{newLocal()?'Keep this project on this device. You can move it to Cloud later.':'Access this project on Web and Desktop. Game folders stay on this device.'}}</p>
+      }
     }
     @let atLimit=bench.full()&&!newLocal();
     <div class="starts">
-      <button type="button" [disabled]="atLimit" (click)="newGroup.close();foundry.show(projectName.value,undefined,undefined,undefined,newLocal()||!bench.connected())"><gam-icon name="mountain"/><span>Start a Godot foundation<small>Five playable starting points · Editable source</small></span></button>
-      <button type="button" [disabled]="atLimit" (click)="newGroup.close();pickGame(true)"><gam-icon name="folder-plus"/><span>Connect a Godot project<small>Choose the folder with project.godot</small></span></button>
+      @if(!atLimit){
+        <button type="button" (click)="newGroup.close();foundry.show(projectName.value,undefined,undefined,undefined,newLocal()||!bench.connected())"><gam-icon name="mountain"/><span>Start a Godot foundation<small>Five playable starting points · Editable source</small></span></button>
+        <button type="button" (click)="newGroup.close();pickGame(true)"><gam-icon name="folder-plus"/><span>Connect a Godot project<small>Choose the folder with project.godot</small></span></button>
+      }
       @if(webMember()){<button type="button" (click)="newGroup.close();starterPanel?.open()"><gam-icon name="box"/>Make a prop with Copper</button>}
     </div>
-    <h3>Blank project</h3>
-    <input #projectName aria-label="Project name" [attr.autofocus]="tourOffer()?null:''" required maxlength="64" placeholder="Project name" (input)="importError.set('')">
+    @if(!atLimit){<h3>Blank project</h3>}
+    <input #projectName aria-label="Project name" [hidden]="atLimit" [disabled]="atLimit" [attr.autofocus]="tourOffer()||atLimit?null:''" required maxlength="64" placeholder="Project name" (input)="importError.set('')">
     @if(importError()){<p role="alert">{{importError()}}</p>}
-    <div class="row"><span class="space"></span><button type="button" (click)="newGroup.close()">Explore Studio</button><button class="web-action primary" [disabled]="creating()||atLimit">Create project</button></div>
+    <div class="row"><span class="space"></span><button type="button" (click)="newGroup.close()">Explore Studio</button>@if(!atLimit){<button class="web-action primary" [disabled]="creating()">Create project</button>}</div>
   </form>
 </dialog>
 <dialog #drive class="install" aria-labelledby="drive-title">

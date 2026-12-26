@@ -18,7 +18,8 @@ export function hosted(value,logo){
       <label id="test-address" hidden>Internal test address<input type="email" autocomplete="email" maxlength="80" placeholder="support+tour@aethercode.com"></label>
       <button id="email-login" type="submit" disabled>Continue with email</button>
     </form>
-    <p class="help">Use your invited email as your username. Choose an email code first. After verification, use Forgot password to set or reset a password.</p>
+    <p class="help">First visit? On the next screen, enter your full invited email under <strong>Username</strong>, even if it says “With existing account.” Choose an email code to verify it. After verification, use <strong>Forgot password</strong> to set or reset your password.</p>
+    <a class="support" href="mailto:support@aethercode.com">Get sign-in help</a>
     <a id="back-to-login" href="/studio" hidden>Back to sign-in</a>
     <button id="link-login" disabled>Link another sign-in method</button><button id="cancel-link" hidden>Cancel linking</button>`:'';
   const styles=`body{min-width:0;margin:0;background:#111417;color:#f5f1e9;font:15px/1.6 system-ui,sans-serif}
@@ -32,6 +33,8 @@ export function hosted(value,logo){
 .pilot-login button:disabled{cursor:wait;opacity:.6}
 .pilot-login #apple,.pilot-login #email-login{background:#f5f1e9}
 .pilot-login #email-form{margin-top:10px}
+.pilot-login .support{color:#ffaf78;font-size:14px;display:block;margin-bottom:6px}
+.pilot-login .help strong{color:#f5f1e9}
 .pilot-login #back-to-login{color:#ffaf78}
 .pilot-login #link-login:not(.next),.pilot-login #cancel-link{background:transparent;color:#ffb98a;text-decoration:underline;text-underline-offset:4px;padding:5px}
 .pilot-login #test-address input{display:block;box-sizing:border-box;width:100%;padding:12px;margin:8px 0 16px;border-radius:9px;background:#25292d;border:1px solid #828785;color:white}

@@ -8,7 +8,7 @@ import {bodies,motions,motionPose,skeleton,type Joint} from './motion-library';
 import {StudioLibrary,type CreditDraft,type StudioKind} from './studio-library';
 import {bundle,type AssetResolver,type ComponentRef as Part} from './contribution';
 import {starterAssets,palettes,keys,type Theme} from './foundation';
-import {account,memberRequest} from './pilot';
+import {memberRequest} from './pilot';
 import {openRender,renderEntries,cues,cueId,type Starter,type PrivateModel,type Cue} from './reuse';
 import {stock} from './stock.generated';
 import {getProp} from './reuse-match';
@@ -151,7 +151,8 @@ export class Community implements OnDestroy{
   assets=input.required<Asset[]>();
   browse=output<BrowseItem>();
   online=input(false);
-  hosted=computed(()=>this.online()&&account()?.communityMode==='full');
+  communityMode=input('starters');
+  hosted=computed(()=>this.online()&&['catalog','full'].includes(this.communityMode()));
   recipe=input<Recipe>();
   openCopy=output<File>();
   toTop(){this.scroller().nativeElement.scrollTop=0;}

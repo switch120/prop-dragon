@@ -22,7 +22,7 @@ async function run(){
   const page=await browser.newPage({viewport:{width:1400,height:920}});
   page.setDefaultTimeout(8500);
   page.on('pageerror',e=>errors.push(e.message));
-  const member={memberId:'sample',communityMode:process.env.PD_FULL_CATALOG?'full':'starters',folders:false,plan:'Community',hasModel:false,optedIn:false,
+  const member={memberId:'sample',communityMode:process.env.PD_FULL_CATALOG?'full':process.env.PD_CATALOG_ONLY?'catalog':'starters',folders:false,plan:'Community',hasModel:false,optedIn:false,
     usage:{agent:{issued:60,remaining:60},bonus:{issued:0,remaining:0},render:{issued:50,remaining:50},monthlyReset:'2027-01-01'}};
   const button=name=>page.getByRole('button',{name,exact:true});
   const headers={'access-control-allow-origin':p.origin,'access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'};
@@ -433,7 +433,7 @@ async function run(){
     const exchange=page.locator('pd-exchange');
     await exchange.getByText(/Foundation collection · 60 models/).waitFor();
     assert.equal(await exchange.locator('article').count(),60);
-    if(!process.env.PD_FULL_CATALOG)for(const name of ['Share a model','Wildlife','Game assets','Create profile'])assert.equal(await button(name).count(),0);
+    if(member.communityMode==='starters')for(const name of ['Share a model','Wildlife','Game assets','Create profile'])assert.equal(await button(name).count(),0);
     if(process.env.PD_REVIEW_FIXTURE){
       await button('Feedback queue').click();
       await page.getByRole('button',{name:/^Optimizations/}).click();
@@ -447,11 +447,21 @@ async function run(){
       await queue.getByRole('button',{name:'Compare A/B'}).first().waitFor();
       await button('Community').click();
     }
-    if(process.env.PD_FULL_CATALOG){
+    if(member.communityMode==='catalog'){
+      for(const name of ['Share a model','Create profile','Following','Saved','Creators'])assert.equal(await exchange.getByRole('button',{name,exact:true}).count(),0);
+    }
+    if(member.communityMode!=='starters'){
     await button('Game assets').click();
     const field=page.locator('pd-field-library');
     await field.locator('article').first().waitFor();
     assert.equal(await field.locator('article').count(),103);
+    if(member.communityMode==='catalog'){
+      await field.getByText(/Clearance pending/).waitFor();
+      await button('Godot scenes · 18').click();
+      await field.getByText('Manor hearth').waitFor();
+      assert.equal(await field.locator('article').count(),18);
+      await button('All assets · 103').click();
+    }
     if(process.env.PD_FIELD_ROOT){
       const grab=async control=>{
         const file=page.waitForEvent('download');
@@ -532,7 +542,7 @@ async function run(){
       assert.equal(await panel.locator('option').count(),items.filter(i=>i.type!=='review').length);
       if(process.env.REUSE_SHOT)await page.screenshot({path:process.env.REUSE_SHOT});
       await button('Try as foundation pilot').click();
-      const game=page.locator('pd-foundation dialog');
+      const game=page.locator('pd-foundation dialog[aria-labelledby="foundation-title"]');
       await game.locator('.score').filter({hasText:'Click to play'}).waitFor();
       assert.equal(await game.getByText('Save changes').count(),0);
       const {unzipSync}=require('three/examples/jsm/libs/fflate.module.js');

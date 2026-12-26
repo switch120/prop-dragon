@@ -125,7 +125,7 @@ Forgetting a folder leaves game files intact. See the [full optimization and LOD
 - Check **Usage** on Web Studio or connected Desktop for your own credits. See [personal spending controls and owner reporting](docs/metrics.md).
 - **[Studio → Sound](docs/sound-studio.md)** records, imports or synthesizes takes. Trim, split and compare them, then save a WAV or attach the sound with trigger notes in **Models → Sounds**.
 - **Studio → Animation** saves videos and directions for later fitting. **Studio → Rigging** turns a sketch or photo into an editable 2D joint suggestion. Start with a blank skeleton or select a model first.
-- **[Community](docs/community.md)** includes 60 built-in Foundation models. Hosted collections, member publishing and reuse are paused for the beta. **My renders** and contribution drafts stay private. [Automatic hosted reuse](docs/generated-assets.md) remains disabled.
+- **[Community](docs/community.md)** includes 60 built-in Foundation models. Invited members can browse hosted collections for private review while clearance is pending. Member publishing and social features remain paused. **My renders** and contribution drafts stay private. [Automatic hosted reuse](docs/generated-assets.md) remains disabled.
 - **Animation or Rigging → [Perform](docs/perform.md)** compares a video take with the selected model. Mark two or more poses for a bone to export an animated GLB. Save a local copy or download your work before leaving.
 
 ## Data boundaries and rollout

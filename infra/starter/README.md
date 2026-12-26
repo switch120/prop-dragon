@@ -6,9 +6,9 @@
 
 - Manage reservations and pause admissions through the [member operator command](../members/README.md#invite-only-beta). The mailing preference link uses the same gate.
 - Keep `Enabled=yes` for normal access. Set the stack parameter `GenerationEnabled=no` to pause new hosted Copper requests while retaining workspace, export, account and preference access. Already reserved background work can settle. This switch does not stop an independent provider account. The broad `Enabled=no` switch interrupts the service.
-- Keep `CommunityMode=starters` during beta. The server denies all hosted Community operations. Web Studio shows the built-in collection unless the service explicitly returns `full`. Desktop defaults to starters. Switching to full would reopen all hosted collections and member sharing. Add per-version controls before any partial rollout.
+- Set `CommunityMode=catalog` for private invited review. Allow browse, resource and wildlife requests only. Browse returns the caller’s allowance and receipts with an empty social feed. Set `starters` to pause all hosted catalog operations. Unknown modes default to starters. Reserve `full` for a separate decision to enable member sharing and the broader reuse terms.
 - When updating a switch, preserve other stack parameters and tags. Review the change set before execution. Verify active Lambda settings after deployment and check both a returning user and an unlisted login.
-- Run `node preview/recordings.smoke.cjs` against the hosted build with Playwright and fake media. Run `node preview/starter.smoke.cjs` in default mode and with `PD_FULL_CATALOG=1` to exercise both simulated responses.
+- Run `node preview/recordings.smoke.cjs` against the hosted build with Playwright and fake media. Run `node preview/starter.smoke.cjs` in default mode, with `PD_CATALOG_ONLY=1` and with `PD_FULL_CATALOG=1` to exercise all three simulated responses.
 
 See the [beta operations guide](../../docs/beta-operations.md) for optional recovery settings, alarms and the isolated export and deletion rehearsal.
 

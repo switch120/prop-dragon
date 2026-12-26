@@ -2,7 +2,7 @@
 
 ## Invite-only beta
 
-Only the built-in Foundation collection is available in Explore. Hosted originals, member profiles, member downloads and publishing are paused by the Starter service. Private renders, earlier starters and local drafts remain available. The following describes the wider pilot when enabled.
+In catalog mode, active invited members can open Community → Explore → Game assets or Wildlife. The Godot scenes filter includes Manor hearth. Downloads are for private review while clearance is pending. Keep the version hashes and credits with each copy for reconciliation. Member profiles, social activity and publishing remain paused. The following describes the wider pilot when enabled.
 
 ## Member pilot · December 2026
 

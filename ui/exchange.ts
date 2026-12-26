@@ -27,7 +27,7 @@ function image(p:Post){
 }
 @Component({selector:'pd-exchange',imports:[Icon,Wildlife,FieldLibrary],templateUrl:'./exchange.html',styleUrl:'./exchange.css'})
 export class Exchange implements OnDestroy{
- online=input(false);project=input('');recipe=input<Recipe>();openCopy=output<File>();
+ sharing=input(false);online=input(false);project=input('');recipe=input<Recipe>();openCopy=output<File>();
  top=output<void>();
  wildlifeImage=wildlifePictures['grove-azure-kingfisher'];
  wildlifeSearch='';

@@ -35,6 +35,15 @@ export class FoundationPanel {
   pilot=signal<PrivateModel|undefined>(undefined);
   slots=computed(()=>catalog(this.recipe()));
   dirty=computed(()=>JSON.stringify(this.record()?.foundation)!==JSON.stringify(this.recipe()));
+  private startingRecipe=initial;
+  requestClose(confirm:HTMLDialogElement){
+    if(this.busy())return;
+    // A fresh random layout or an untouched Community preview isn't a user edit.
+    const edited=JSON.stringify(this.startingRecipe)!==JSON.stringify(this.recipe());
+    if(this.open()&&!this.pilot()&&this.dirty()&&(edited||(!this.record()&&this.name().trim()))){
+      confirm.showModal();
+    }else this.dialog().nativeElement.close();
+  }
   previous=signal<Recipe|null>(null);
   muted=signal(false);
   status=signal('');error=signal('');note=signal('');busy=signal(false);
@@ -109,7 +118,7 @@ export class FoundationPanel {
     this.record.set(row);this.name.set(name);this.status.set('');
     const r=preview??row?.foundation??{...initial,seed:1+Math.floor(Math.random()*99999)};
     if(!valid(r)){this.error.set('This recipe needs a newer version of Studio.');}
-    else{this.recipe.set(r);this.open.set(true);}
+    else{this.startingRecipe=r;this.recipe.set(r);this.open.set(true);}
     this.dialog().nativeElement.showModal();
     if(row&&!preview&&valid(r))void this.run(()=>this.inventory({project:row.key,id:row.rev,recipe:r,name:row.name,updated:Date.now()}));
   }
@@ -151,6 +160,7 @@ export class FoundationPanel {
         if(row.description!==brief(row.foundation))data.description=row.description;
       }
       const saved=await this.bench().saveBrief(row?.key??'pd-'+crypto.randomUUID(),row?.rev??'',data,this.local());
+      this.startingRecipe=foundation;
       this.record.set(saved);this.saved.emit(saved);
       await this.inventory({project:saved.key,id:saved.rev,name,recipe:foundation,updated:Date.now()});
       this.note.set('Foundation saved. Play here or download and open project.godot in Godot.');

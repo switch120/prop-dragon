@@ -29,7 +29,7 @@ async function credentials(values:Record<string,string>){
   if(!tokens.id_token)throw Error('Sign in again.');
   bearer=tokens.id_token;refresh=tokens.refresh_token??refresh;until=Date.now()+(tokens.expires_in-90)*1000;
 }
-export type Account={memberId:string;communityMode?:'starters'|'full';plan:string;folders:boolean;optedIn:boolean;hasModel:boolean;
+export type Account={memberId:string;communityMode?:'starters'|'catalog'|'full';plan:string;folders:boolean;optedIn:boolean;hasModel:boolean;
   usage:Pick<Usage,'owner'|'monthlyReset'|'weeklyReset'|'agent'|'render'|'bonus'>};
 export const account=signal<Account|undefined>(undefined);
 export const liveConnected=signal(false);
@@ -46,7 +46,7 @@ export function liveUpdates(id:string,notify:(notice:Notice)=>void){
   return ()=>{stop?.();liveConnected.set(false);};
 }
 export let billingIntent:string|undefined;
-const planIntent=(value:unknown)=>typeof value==='string'&&/^(?:(?:Creator|Workshop|Studio)-(?:monthly|annual)|Community-monthly|plans|return)$/.test(value)?value:undefined;
+const planIntent=(value:unknown)=>typeof value==='string'&&/^(?:(?:Creator|Workshop|Studio)-(?:monthly|annual)|Community-monthly|plans(?:-annual)?|return)$/.test(value)?value:undefined;
 export let updatesOnly=false;
 export let ownerPanel:'cloud-metrics'|'beta-invites'|undefined;
 export const browserScope=()=>account()&&!account()!.folders?account()!.memberId:'';
@@ -87,7 +87,7 @@ export async function enter(){
   const testSignup=location.hash==='#test-signup';
   const manage=location.hash==='#link-method';
   const updates=params.get('updates')==='1';
-  let billing=planIntent(location.hash==='#plans'?'plans':params.get('plan'));
+  let billing=planIntent(['#plans','#plans-annual'].includes(location.hash)?location.hash.slice(1):params.get('plan'));
   const panel=location.hash==='#cloud-metrics'?'cloud-metrics':location.hash==='#beta-invites'?'beta-invites':undefined;
   history.replaceState({},'', '/studio');
   const status=document.querySelector<HTMLElement>('#login-status')!;
@@ -97,7 +97,10 @@ export async function enter(){
   const email=document.querySelector<HTMLButtonElement>('#email-login');
   const apple=document.querySelector<HTMLButtonElement>('#apple');
   const google=document.querySelector<HTMLButtonElement>('#google')!;
-  if(billing)status.textContent='Sign in with your invited account to review '+(billing.includes('-')?billing.replace('-',' · '):'membership plans')+'. No payment is taken at sign-in.';
+  if(billing){
+    const label=billing==='plans-annual'?'annual plans':billing.includes('-')?billing.replace('-',' · '):'membership plans';
+    status.textContent='Sign in with your invited account to review '+label+'. No payment is taken at sign-in.';
+  }
   if(updates)status.textContent='Sign in to choose whether to receive Prop Dragon news. Email updates are optional.';
   type Proof={member:string;secret:string};
   const begin=async(provider?:string,linking?:'first'|'second',proof?:Proof)=>{

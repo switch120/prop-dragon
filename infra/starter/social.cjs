@@ -61,7 +61,7 @@ function social({wildlife,parts,original,catalog,read,rows,transaction,S,N,fail,
  const blocked=()=>fail(403,'You do not have access to this action.');
  const memberActive=async id=>(await read({TableName:MEMBERS,Key:{id:S(id)},ProjectionExpression:'#s',ExpressionAttributeNames:{'#s':'status'}}))?.status?.S==='active';
  const publicProfile=(obj,row)=>({id:obj.id,name:obj.name,bio:obj.bio,avatar:obj.avatar,followers:Number(row.amount.N)});
- return async(r,actor,member)=>{
+ return async(r,actor,member,catalogOnly)=>{
   const own='HOSTED#'+actor.id,privateKey=sk=>catalog(own,'SOCIAL#'+sk);
   const ref=privateKey('IDENTITY'),link=await read(ref),me=link?.creator.S;
   const mine=me?await read(meta('C',me)):null;
@@ -120,9 +120,10 @@ function social({wildlife,parts,original,catalog,read,rows,transaction,S,N,fail,
   if(operation==='browse'){
    // Small beta catalog. Keep heavy previews, private edges and model data
    // out of the metadata query. Always recheck entitlement at delivery.
-   const records=await rows(base,'META#'),edges=await rows(own,'SOCIAL#EDGE#');
    const receipts=r.page===0?await rows(own,'SOCIAL#RECEIVED#','sk'):[];
    const downloads=r.page===0?{...await allowance(),received:receipts.map(x=>x.sk.S.slice('SOCIAL#RECEIVED#'.length))}:undefined;
+   if(catalogOnly)return ok({me:'',moderator:false,paid:unlimited,downloads,profiles:[],items:[],more:false});
+   const records=await rows(base,'META#'),edges=await rows(own,'SOCIAL#EDGE#');
    const pins=new Set(edges.map(x=>x.sk.S.slice('SOCIAL#EDGE#'.length)));
    const people=records.filter(x=>x.sk.S.startsWith('META#C#'));
    const profiles=[];

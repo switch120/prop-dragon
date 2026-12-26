@@ -21,6 +21,8 @@ function fileOf(row:Entry,bytes:Uint8Array){
 @Component({selector:'pd-field-library',imports:[FeedbackModel,Icon],templateUrl:'./field-library.html',
  styleUrls:['./exchange.css','./wildlife.css','./field-library.css']})
 export class FieldLibrary{
+ reviewOnly=input(false);
+ usage=(license:string)=>this.reviewOnly()?'Private beta review only. Clearance pending. Do not distribute or publish.':license;
  downloads=input<Downloads>();online=input(false);initial=input('');
  top=output<void>();openCopy=output<File>();refresh=output<void>();
  pictures=fieldPictures;
@@ -123,10 +125,10 @@ export class FieldLibrary{
       files[(scene?'assets/':'')+row.original]=await this.fetch(row);
     }
     if(this.stopped)return;
-    const assets=rows.map(({peaks,parts,...r})=>({...r,sha256:r.version}));
+    const assets=rows.map(({peaks,parts,...r})=>({...r,license:this.usage(r.license),sha256:r.version}));
     files['PROVENANCE.json']=encode(JSON.stringify({format:'pd-field/1',terms,assets,
       ...(scene?{scene:{name:scene.title,origin:scene.origin,scripts}}:{})},null,2));
-    files['CREDITS.txt']=encode([rows[0].license,scene?'Aethercode · '+scene.title+' · '+scene.origin:'',
+    files['CREDITS.txt']=encode([this.usage(rows[0].license),scene?'Aethercode · '+scene.title+' · '+scene.origin:'',
       ...rows.map(r=>[r.original+' — '+r.byline,r.origin,r.ref,'SHA-256 '+r.version].join('\n'))].join('\n\n')+'\n');
     const archive=zipSync(files,{level:1});
     const link=document.createElement('a');

@@ -1,12 +1,23 @@
 <div class="heading">
   <div><strong>Membership</strong> · {{active()}}
+    @if(show()&&email()){<small>Signed in as <bdi>{{email()}}</bdi></small>}
     @if(status().subscribed){<small>Test subscription · {{status().cycle}} @if(status().renewal;as end){ · {{status().ending?'Ends':'Renews'}} {{end*1000|date:'mediumDate'}}}</small>}
   </div>
   @if(status().subscribed){<button (click)="request('manage')" [disabled]="busy()">Manage billing</button>}
+  @if(desktop()){<a class="web" [href]="'https://propdragon.aethercode.com/studio#plans'+(cycle()==='annual'?'-annual':'')" target="_blank" rel="noopener">Open plans in Web Studio ↗</a>}
   <button (click)="toggle()" [attr.aria-expanded]="show()">{{show()?'Hide plans':'Plans & upgrades'}}</button>
 </div>
 @if(show()){
-  <p>Every plan includes Copper for concepts, edits and reviews. Choose capacity for your projects. Local previews and GLB exports use no credits. Optional Meshy builds use your own Meshy account and credits.</p>
+  <p role="status">
+    @if(busy()){Checking Stripe availability…}
+    @else if(message()){ {{message()}} }
+    @else if(desktop()){To check upgrade availability, open Web Studio and sign in with this account.}
+    @else if(!status().enabled){Preview prices only. Checkout is closed for this account. You can keep using your current plan.}
+    @else if(status().pending){Payment pending. Resolve it under Manage billing before upgrading.}
+    @else if(status().ending){Use Manage billing to resume your subscription before upgrading.}
+    @else if(status().subscribed){Test mode · Stripe shows the prorated amount before you confirm an upgrade. Manage billing to cancel at period end.}
+    @else{Test mode · Review your total or enter a promotion code in Stripe Checkout. Subscriptions renew automatically until canceled.}
+  </p>
   <div class="chooser">
     <div role="group" aria-label="Billing frequency">
       @for(c of ['monthly','annual'];track c){
@@ -22,32 +33,23 @@
         <small>{{p.audience}}</small>
         <span class="rate">${{price(p,cycle())}}<small> / mo</small></span>
         <small>{{!p.monthly?'Free':cycle()==='annual'?'$'+p.annual+' billed yearly':'Billed monthly'}}</small>
-        <ul>
-          <li>{{p.agent.toLocaleString('en-US')}} Agent</li>
-          <li>{{p.render.toLocaleString('en-US')}} Render</li>
-          <li>{{p.bonus?'+'+p.bonus+' Agent on Mondays':'No weekly bonus'}}</li>
-          <li>{{projects(p)}}</li>
-          <li>{{p.storage}} project storage</li>
-        </ul>
-        @if(!status().subscribed&&promotion(p,cycle());as offer){<p>{{offer}}</p>}
         @if(i===rank()){<b>Current plan</b>}
         @else if(i>rank()&&rank()>=0&&status().enabled&&!status().pending&&!status().ending){
           <button class="primary" [disabled]="busy()" (click)="request('choose',p)">{{status().subscribed?'Upgrade to ':'Choose '}}{{p.name}}</button>
         }@else if(selected()===p.name){<b>Your selection</b>}
+        <ul>
+          <li>{{projects(p)}}</li>
+          <li>{{p.agent.toLocaleString('en-US')}} Agent</li>
+          <li>{{p.render.toLocaleString('en-US')}} Render</li>
+          <li>{{p.bonus?'+'+p.bonus+' Agent on Mondays':'No weekly bonus'}}</li>
+          <li>{{p.storage}} project storage</li>
+        </ul>
+        @if(!status().subscribed&&promotion(p,cycle());as offer){<p>{{offer}}</p>}
       </div>
     }
   </div>
+  <p>Every plan includes Copper for concepts, edits and reviews. Local previews and GLB exports use no credits. Optional Meshy builds use your own Meshy account and credits.</p>
   @if(status().enabled&&!status().pending&&!status().ending){
     <p>New monthly credits are prorated through the end of this UTC month. Higher weekly bonuses start next Monday. Save your work before leaving Studio.</p>
   }
-  <p role="status">
-    @if(busy()){Checking Stripe availability…}
-    @else if(message()){ {{message()}} }
-    @else if(desktop()){Use the same invited Prop Dragon account in Web Studio to review billing. <a href="https://propdragon.aethercode.com/studio#plans" target="_blank" rel="noopener">Open plans in Web Studio ↗</a>}
-    @else if(!status().enabled){Preview prices only. Checkout is closed for this account.}
-    @else if(status().pending){Payment pending. Resolve it under Manage billing before upgrading.}
-    @else if(status().ending){Use Manage billing to resume your subscription before upgrading.}
-    @else if(status().subscribed){Test mode · Stripe shows the prorated amount before you confirm an upgrade. Manage billing to cancel at period end.}
-    @else{Test mode · Review your total or enter a promotion code in Stripe Checkout. Subscriptions renew automatically until canceled.}
-  </p>
 }

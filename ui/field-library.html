@@ -32,7 +32,7 @@
      <button class="primary" [disabled]="blocked()" (click)="save([r])">Download original + credits</button>
      @if(r.kind==='texture'&&!preview()){<button [disabled]="blocked()" (click)="get(r)">Load original PNG</button>}
    }
-   <h3>Credit & use</h3><b>{{r.byline}}</b><p>{{r.license}}</p>
+   <h3>Credit & use</h3><b>{{r.byline}}</b><p>{{usage(r.license)}}</p>
    <details open><summary>Provenance</summary><p>{{r.origin}} · {{r.proof}}</p>
     <small>Original</small><code>{{r.file}}</code><small>Source record</small><code>{{r.ref}}</code>
     <small>SHA-256</small><code>{{r.version}}</code></details>
@@ -52,7 +52,7 @@
   <select aria-label="Source game" [value]="game()" (change)="stop();game.set($any($event.target).value)"><option value="">Both games</option><option>Gumleaf Grove</option><option>Broadcast Zed</option></select>
  </div>
  @if(!online()){<p>Sign in to play sounds and get originals or projects.</p>}
- @else{<p class="policy">Community pilot · Use and adapt in games with credit. No standalone redistribution. Sounds and textures use no model slots.</p>}
+ @else{<p class="policy">{{usage('Community pilot · Use and adapt in games with credit. No standalone redistribution.')}} Sounds and textures use no model slots.</p>}
 }
 @if(pending()||notice()){<div class="delivery" role="status">{{pending()?'Verifying '+pending()+'…':notice()}}</div>}
 @if(!current()){

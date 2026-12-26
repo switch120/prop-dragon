@@ -19,6 +19,8 @@ const receipt=(row:Animal)=>row.id+'#'+row.version;
 @Component({selector:'pd-wildlife',imports:[Icon,FeedbackModel],templateUrl:'./wildlife.html',
   styleUrls:['./exchange.css','./wildlife.css']})
 export class Wildlife{
+ reviewOnly=input(false);
+ usage=(license:string)=>this.reviewOnly()?'Private beta review only. Clearance pending. Do not distribute or publish.':license;
   downloads=input<Downloads>();online=input(false);project=input('');initial=input('');
   top=output<void>();openCopy=output<File>();refresh=output<void>();
   pictures=wildlifePictures;
@@ -66,12 +68,12 @@ export class Wildlife{
     try{
       const bytes=new Uint8Array(await copy.file.arrayBuffer());
       if(this.closed||copy!==this.copy())return;
-      const provenance={format:'pd-wildlife/1',...row,sha256:row.version,terms:copy.terms,
+      const provenance={format:'pd-wildlife/1',...row,license:this.usage(row.license),sha256:row.version,terms:copy.terms,
         receivedAt:new Date(copy.at).toISOString()};
       const encode=(s:string)=>new TextEncoder().encode(s);
       const archive=zipSync({[row.original]:bytes,
         'PROVENANCE.json':encode(JSON.stringify(provenance,null,2)),
-        'CREDITS.txt':encode([row.name+' — '+row.byline,row.origin,row.license,
+        'CREDITS.txt':encode([row.name+' — '+row.byline,row.origin,this.usage(row.license),
           'Model SHA-256 '+row.version,'Source scene '+row.scene,'Source SHA-256 '+row.sourceHash,
           'Animations · '+row.clips.join(', ')].join('\n')+'\n')},{level:1});
       const a=document.createElement('a');

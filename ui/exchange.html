@@ -3,24 +3,24 @@
    <button [disabled]="busy()" (click)="page()==='Model'?go(last):tab('Discover')"><gam-icon name="chevron-left"/>{{page()==='Model'?last:'Discover'}}</button>
  }@else{
    @for(tabName of pages;track tabName){
-    @if(online()||tabName==='Discover'){<button [disabled]="busy()" [attr.aria-pressed]="page()===tabName" (click)="tab(tabName)">{{tabName}}</button>}
+    @if(tabName==='Discover'||(online()&&(sharing()||tabName==='Game assets'||tabName==='Wildlife'))){<button [disabled]="busy()" [attr.aria-pressed]="page()===tabName" (click)="tab(tabName)">{{tabName}}</button>}
    }
  }
  <span class="space"></span>
  @if(online()){
    @if(page()!=='Share'&&page()!=='Edit'&&page()!=='Model'){
     <button [disabled]="busy()" aria-label="Refresh community" title="Refresh community" (click)="refresh()"><gam-icon name="refresh-cw"/></button>
-    <button [disabled]="busy()" (click)="own()?profile(feed().me):edit()"><gam-icon name="user-round"/>{{own()?'My profile':'Create profile'}}</button>
-    <button class="primary" [disabled]="busy()" (click)="share()"><gam-icon name="plus"/>Share a model</button>
+    @if(sharing()){<button [disabled]="busy()" (click)="own()?profile(feed().me):edit()"><gam-icon name="user-round"/>{{own()?'My profile':'Create profile'}}</button>
+    <button class="primary" [disabled]="busy()" (click)="share()"><gam-icon name="plus"/>Share a model</button>}@else{<small>Private beta · Member sharing is paused</small>}
    }
  }@else{<small>Beta · First-party starters only. Member sharing is paused.</small>}
 </nav>
 @if(message()||busy()){<p class="notice" role="status">{{busy()?'Working…':message()}}</p>}
 @if(page()==='Game assets'){
- <pd-field-library [initial]="query()" [online]="online()" [downloads]="feed().downloads"
+ <pd-field-library [initial]="query()" [online]="online()" [reviewOnly]="!sharing()" [downloads]="feed().downloads"
     (top)="top.emit()" (refresh)="refresh()" (openCopy)="openCopy.emit($event)"/>
 }@else if(page()==='Wildlife'){
- <pd-wildlife [initial]="wildlifeSearch" [online]="online()" [downloads]="feed().downloads" [project]="project()"
+ <pd-wildlife [initial]="wildlifeSearch" [online]="online()" [reviewOnly]="!sharing()" [downloads]="feed().downloads" [project]="project()"
     (top)="top.emit()" (refresh)="refresh()" (openCopy)="openCopy.emit($event)"/>
 }@else if(page()==='Edit'){
  <div class="editor">
@@ -101,7 +101,7 @@
        <div class="actions">
         <button class="primary" [disabled]="busy()" (click)="export('studio')"><gam-icon name="box"/>Open in Models</button>
         <button [disabled]="busy()" (click)="export('model')"><gam-icon name="download"/>GLB + credits</button>
-        @if(online()&&config()){<button [disabled]="busy()" (click)="share(true)">Remix & share</button>}
+        @if(online()&&sharing()&&config()){<button [disabled]="busy()" (click)="share(true)">Remix & share</button>}
        </div>
        <small>Open a temporary copy for {{project()}}. Your source folder stays untouched.</small>
        <hr><h3>Try in a playable project</h3>
@@ -138,7 +138,7 @@
    @if(page()!=='Creators'){
    <select aria-label="Foundation" [value]="filter()" (change)="filter.set($any($event.target).value)">
     <option value="">All foundations</option>@for(g of genres;track g){<option [value]="g">{{modes[g][0]}}</option>}</select>
-   @if(online()){<button [attr.aria-pressed]="reusable()" (click)="reusable.set(!reusable())">Reusable only</button>}}
+   @if(online()&&sharing()){<button [attr.aria-pressed]="reusable()" (click)="reusable.set(!reusable())">Reusable only</button>}}
  </div>
  @if(online()&&page()==='Discover'&&fieldMatches()&&!filter()){
    <p><button (click)="go('Game assets')">See {{fieldMatches()}} matching game assets <gam-icon name="chevron-right"/></button></p>

@@ -1,5 +1,7 @@
 # Test Prop Dragon Desktop
 
+Before a major release, run the [computer-use rehearsal](beta-computer-use.md) for the mixed invite cohort. It includes uncoached tasks, the local test runner, optional Stripe sandbox coverage and the release decision.
+
 ## Cloud uploads in Brave
 
 After building the pilot, run `PW_CHROMIUM="/Applications/Brave Browser.app/Contents/MacOS/Brave Browser" node preview/picker.smoke.cjs` with Playwright available. This uses a temporary browser profile and a simulated cloud API. It checks picker cancellation, multiple selection, disk files dropped on both targets, byte integrity and rejected drops. The browser automation supplies the files. Native macOS dialogs and extension permissions require separate verification.

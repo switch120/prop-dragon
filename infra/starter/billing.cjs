@@ -122,7 +122,9 @@ function service({catalog,stripe,read,transaction,table,key,respond,fail,enabled
     }}]);
   }
   async function run(r,actor,member){
-    const closed=()=>r.action==='status'?ok({enabled:false}):fail(403,'Checkout closed.');
+    // Only the authenticated member's own status view identifies the billing account.
+    const status=data=>ok({...data,email:actor.email});
+    const closed=()=>r.action==='status'?status({enabled:false}):fail(403,'Checkout closed.');
     if(!enabled||member.owner||member.check.ConditionCheck.ExpressionAttributeValues[':role'].S!=='member')return closed();
     const cfg=await load(),id=actor.id;
     if(!allowed(cfg,id))return closed();
@@ -130,7 +132,7 @@ function service({catalog,stripe,read,transaction,table,key,respond,fail,enabled
     if(!row.customer&&member.plan!=='Community')return closed();
     const api=stripe.client(cfg.secret);
     if(!row.customer){
-      if(r.action==='status')return ok({enabled:true});
+      if(r.action==='status')return status({enabled:true});
       if(r.action!=='choose')return closed();
       const customer=(await api('customers',{'metadata[app]':'prop-dragon-'+catalog.version},'pd-customer-'+id)).id;
       const reverse=index(customer);
@@ -140,7 +142,7 @@ function service({catalog,stripe,read,transaction,table,key,respond,fail,enabled
     const sub=await subscription(api,row.customer,cfg,catalog);
     if(r.action==='status'){
       await sync(id,row,sub);
-      return ok({enabled:true,subscribed:!!sub,cycle:sub?.cycle,plan:entitlement(row,sub),
+      return status({enabled:true,subscribed:!!sub,cycle:sub?.cycle,plan:entitlement(row,sub),
         pending:sub?.pending,ending:sub?.ending,renewal:sub?.renewal});
     }
     if(!sub){
