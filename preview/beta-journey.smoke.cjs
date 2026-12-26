@@ -89,7 +89,11 @@ async function run(){
     const mac=await browser.newPage({viewport:{width:1050,height:710},serviceWorkers:'block'});
     check(mac);
     // Same packaged renderer, substitute preload/IPC and file service only.
-    await mac.exposeFunction('meter',async()=>offline?{error:'Could not sync usage.'}:{value:await env.meter()});
+    const firstUsage=Promise.withResolvers();
+    await mac.exposeFunction('meter',async()=>{
+      await firstUsage.promise;
+      return offline?{error:'Could not sync usage.'}:{value:await env.meter()};
+    });
     await mac.exposeFunction('briefs',async r=>{
       if(r.op==='reportBug'){submitted.Desktop.push(r);return {value:ack};}
       assert(['workspace','projectSync','history','gallery','community'].includes(r.op));
@@ -115,6 +119,21 @@ async function run(){
       return route.abort();
     });
     await mac.goto(desktop);
+    await mac.locator('select[aria-label=Project] option').filter({hasText:title}).first().waitFor({state:'attached'});
+    await button(mac,'New project').click();
+    const limit=mac.getByRole('region',{name:'Cloud project limit'});
+    await button(limit,'View plans').waitFor();
+    assert(await inView(button(limit,'View plans')));
+    await shot(mac,'desktop-project-limit');
+    await button(limit,'View plans').click();
+    await mac.getByRole('region',{name:'Credit usage'}).waitFor();
+    // Cold Desktop may have no usage snapshot until after the dialog opens.
+    firstUsage.resolve();
+    await button(mac,'Hide plans').waitFor();
+    assert(await inView(mac.getByRole('link',{name:/Open plans in Web Studio/})));
+    assert.equal(await button(mac,'Choose Creator').count(),0);
+    await button(mac,'Hide plans').click();
+    await button(mac,'Close settings').click();
     await report(mac,'Desktop');
     await usage(mac).click();
     await plans(mac).waitFor();
@@ -292,7 +311,11 @@ async function run(){
     await button(page,'Close settings').click();
     await page.setViewportSize({width:390,height:844});
     await button(page,'New project').click();
-    await button(page,'View plans').click();
+    const limit=page.getByRole('region',{name:'Cloud project limit'});
+    await limit.getByText('Creator includes 10 cloud projects.').waitFor();
+    assert(await inView(button(limit,'View plans')));
+    await shot(page,'web-project-limit-390');
+    await button(limit,'View plans').click();
     await status.waitFor();
     assert(await inView(status),'Narrow Web should show availability from the full-project dialog');
     await shot(page,'web-390');

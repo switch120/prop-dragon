@@ -1,3 +1,4 @@
+import {plans} from '../shared/membership';
 import {WorkspaceFrame} from './frame';
 import {HostListener,ChangeDetectorRef,Component,ElementRef,effect,computed,inject,input,output,signal,viewChild} from '@angular/core';
 import {DatePipe} from '@angular/common';
@@ -42,6 +43,12 @@ export class Workbench {
   syncAvailable=signal(false);
   count=computed(()=>this.projects().filter(p=>!p.local&&p.key!=='workshop').length);
   full=computed(()=>this.limit()!==null&&this.count()>=this.limit()!);
+  largerPlan=computed(()=>{
+    const limit=this.limit();
+    if(limit===null)return;
+    const current=plans.findIndex(p=>p.name===(account()?.plan||this.desktop.member()?.plan));
+    return plans.find((p,i)=>i>current&&(p.projects===null||p.projects>Math.max(limit,this.count())));
+  });
   capacity=computed(()=>this.count()+(this.count()===1?' cloud project':' cloud projects')+(this.limit()===null?' · Unlimited':' · '+this.limit()+' included'));
   target=computed(()=>this.projects().find(p=>p.key===this.projectKey()&&p.key!=='workshop'));
   onDevice=computed(()=>!this.connected()||!!this.target()?.local||

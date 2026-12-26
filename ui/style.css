@@ -586,9 +586,12 @@ pd-settings{display:contents}
 .location-choice button[aria-pressed=true]{border-color:var(--copper);color:var(--copper);background:#382b23}
 .project-limit{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0;padding:14px;border:1px solid #654634;background:#2b241f;border-radius:10px}
 .project-limit strong{width:100%;color:var(--copper)}
-.install .project-limit p{margin:0 0 6px;font-size:14px}
-.project-limit .existing{min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left}
-.project-limit+.location-choice{margin-bottom:12px}
+.project-limit .existing{width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.project-limit select{min-width:0;margin-bottom:0}
+.project-limit .more-slots{width:100%;display:flex;align-items:center;flex-wrap:wrap;gap:10px;border-top:1px solid #654634;margin-top:5px;padding-top:12px}
+.project-limit .more-slots p{flex:1 1 145px;margin:0;font-size:14px;line-height:1.4}
+.project-limit .primary{flex:auto;justify-content:center;min-height:42px}
+.install p+.location-choice{margin-bottom:12px}
 .project-files-action{gap:6px;background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:13px}
 .project-files-action gam-icon{color:var(--copper)}
 .project-files-action small{color:var(--mint);max-width:145px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

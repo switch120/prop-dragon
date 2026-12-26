@@ -1,5 +1,5 @@
 import {WorkspaceFrame} from './frame';
-import {Component, computed, output, DestroyRef, ElementRef, HostListener, inject, signal, ViewChild, afterNextRender, Injector} from '@angular/core';
+import {Component, computed, output, DestroyRef, ElementRef, HostListener, inject, signal, ViewChild, viewChild, afterRenderEffect} from '@angular/core';
 import {DatePipe,DecimalPipe,CurrencyPipe} from '@angular/common';
 import {Icon} from './icon';
 import {Desktop, Preferences, type ChatProvider, type GenerationPreference, type Page, type Profile, type Report} from './desktop';
@@ -19,8 +19,8 @@ function nameError(value:string,limit:number){
 })
 export class Settings {
   @ViewChild('modal') modal!:ElementRef<HTMLDialogElement>;
-  @ViewChild(Membership) membership?:Membership;
-  private injector=inject(Injector);
+  private membership=viewChild(Membership);
+  private plansRequested=signal(false);
   frame=inject(WorkspaceFrame);
   desktop=inject(Desktop);
   webAccount=account;
@@ -86,6 +86,21 @@ export class Settings {
   canSave=computed(()=>this.unsaved()&&!this.displayError()&&!this.studioError()&&!this.saving()&&!this.desktop.accountBusy());
   maximum(report:Report){return Math.max(...report.results.flatMap(row=>row.samples));}
   constructor(){
+    // On a cold Desktop launch the membership panel arrives with the first usage response.
+    afterRenderEffect(()=>{
+      if(!this.plansRequested())return;
+      const dialog=this.modal.nativeElement;
+      if(!this.showing()||!dialog.open||this.page()!=='Usage'){
+        this.plansRequested.set(false);
+        return;
+      }
+      const panel=this.membership();
+      if(!panel)return;
+      this.plansRequested.set(false);
+      dialog.scrollTop=0;
+      dialog.querySelector('.content')?.scrollTo(0,0);
+      panel.expand();
+    });
     const off=this.desktop.api?.settings(tab=>this.open(tab));
     if(off)inject(DestroyRef).onDestroy(off);
   }
@@ -102,13 +117,7 @@ export class Settings {
   }
   openPlans(){
     this.open('Usage');
-    afterNextRender(()=>{
-      const dialog=this.modal.nativeElement;
-      if(!dialog.open||this.page()!=='Usage')return;
-      dialog.scrollTop=0;
-      dialog.querySelector('.content')?.scrollTo(0,0);
-      this.membership?.expand();
-    },{injector:this.injector});
+    this.plansRequested.set(true);
   }
   open(tab:Page='General'){
     if(tab==='Performance'&&this.desktop.browser)return;
