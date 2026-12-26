@@ -1,3 +1,4 @@
+import {buildAdvice} from './build-advice';
 import {ReuseMatch} from './reuse-match';
 import {Component,ElementRef,afterRenderEffect,computed,inject,input,output,signal,viewChild} from '@angular/core';
 import {MeshyPlugin} from './meshy-plugin';
@@ -63,7 +64,7 @@ export class ConceptGallery {
     });
   }
   private cancel(){
-    this.phase.set('');this.maximum.set(false);this.meshMode.set('joined');this.rounds.set(2);this.retained.set('');this.weathered.set(false);this.generation++;this.loading.clear();clearTimeout(this.timer);this.entries.set([]);this.details.set({});
+    this.phase.set('');this.meshMode.set('joined');this.rounds.set(1);this.retained.set('');this.weathered.set(false);this.generation++;this.loading.clear();clearTimeout(this.timer);this.entries.set([]);this.details.set({});
     this.selected.set('');this.side.set('');this.page.set(0);this.error.set('');this.busy.set(false);
   }
   close(){this.visibleDialog.set(false);this.cancel();this.prompt.set('');this.key.set('');}
@@ -146,7 +147,7 @@ export class ConceptGallery {
   }
   paginate(delta:number){this.page.update(n=>n+delta);void this.loadVisible();}
   select(id:string){
-    this.selection++;this.retained.set('');this.maximum.set(false);
+    this.selection++;this.retained.set('');this.rounds.set(1);
     if(id!==this.selected())this.weathered.set(!!this.entries().find(e=>e.id===id)?.weathered);
     this.selected.set(id);this.side.set('');this.error.set('');void this.loadVisible();
   }
@@ -160,11 +161,11 @@ export class ConceptGallery {
       this.entries.update(list=>list.map(i=>i.id===item.id?item:i));
     });
   }
-  submit(type:Study['type']){
+  submit(type:Study['type'],maximum=false){
     if(this.waiting())return;
     void this.task(async()=>{
       const run=this.generation,id=crypto.randomUUID(),key=this.key(),sources=[this.selected(),this.side()].filter(Boolean);
-      const request={op:'generateArt',type,key,id,sources,...(this.takeMaximum()&&type!=='image'?{maximum:true}:{})};
+      const request={op:'generateArt',type,key,id,sources,...(maximum&&type!=='image'?{maximum:true}:{})};
       const extra=type==='image'?{prompt:this.prompt().trim()}:type==='mesh'?{}:{render:(await import('./sculpture')).evidence([this.mesh()!],this.weathered(),this.meshMode())};
       let item:Study;
       try{({item}=await memberRequest({...request,...extra}));}
@@ -175,14 +176,12 @@ export class ConceptGallery {
       this.timer=window.setTimeout(()=>this.refresh(),2200);
     });
   }
-  maximum=signal(false);
-  // Capture the opt-in once. Only this action's steps may share it.
-  private takeMaximum(){
-    const selected=this.maximum();
-    this.maximum.set(false);
-    return selected;
-  }
-  rounds=signal(2);
+  rounds=signal(1);
+  advice=computed(()=>{
+    const current=this.current(),mesh=!!this.mesh(),winner=this.verdict()?.winner;
+    return buildAdvice(current?.prompt||'',mesh,winner==='tie'||winner==='original',
+      !!current&&!mesh&&this.related(current.id).length>0);
+  });
   progress(job:Study){
     const seconds=Math.max(0,Math.floor((Date.now()-job.created)/1000));
     return (job.progress||(job.status==='queued'?'Queued':'Starting'))+' · '+Math.floor(seconds/60)+'m '+seconds%60+'s elapsed';
@@ -199,7 +198,7 @@ export class ConceptGallery {
     if(!current||this.waiting()||this.busy())return;
     if(build?(current.type!=='image'||!current.approved):(!mesh||!this.ready()))return;
     const key=this.key(),run=this.generation,total=this.rounds()===2?2:1;
-    const maximum=this.takeMaximum(),mode=this.meshMode();
+    const mode=this.meshMode();
     const detail=checkOnly?!!current.weathered:this.weathered();
     const active=()=>run===this.generation&&this.visibleDialog()&&this.dialog().nativeElement.open;
     const ensure=()=>{if(!active())throw Error('Review closed.');};
@@ -216,24 +215,17 @@ export class ConceptGallery {
       const step=async(type:'mesh'|'refine'|'judge',source:string,render?:string,feedback?:string)=>{
         ensure();
         const id=crypto.randomUUID();
-        const {item:queued}=await memberRequest({op:'generateArt',key,id,type,sources:[source],...(maximum?{maximum:true}:{}),...(render?{render}:{}),
+        const {item:queued}=await memberRequest({op:'generateArt',key,id,type,sources:[source],...(render?{render}:{}),
           ...(type==='refine'?{weathered:detail}:{}),...(feedback?{feedback}:{})});
         ensure();
         if(queued)this.entries.update(list=>[queued,...list.filter(e=>e.id!==id)]);
         // Allow the queued worker to finish its full reasoning and settlement window.
-        const until=Date.now()+(maximum?3840000:575000);
+        const until=Date.now()+575000;
         let delay=1600;
         while(Date.now()<until){
           await new Promise(done=>setTimeout(done,delay));
           ensure();delay=4000;
-          let list:Study[];
-          try{list=(await memberRequest({op:'gallery',key})).items;}
-          catch(e){
-            ensure();
-            if(!maximum)throw e;
-            this.entries.update(all=>all.map(j=>j.id===id?{...j,progress:'Reconnecting'}:j));
-            delay=10000;continue;
-          }
+          const list:Study[]=(await memberRequest({op:'gallery',key})).items;
           ensure();this.entries.set(list);
           const item=list.find(e=>e.id===id);
           if(!item)throw Error('Review unavailable. Reopen the gallery to check saved work.');

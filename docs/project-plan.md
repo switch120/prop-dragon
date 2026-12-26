@@ -8,6 +8,12 @@ Lead with this line wherever we introduce Prop Dragon. Follow it with something 
 
 Use the same test when choosing what to build. Can someone try an idea, understand what changed and take the next step on their own? Give them a playable starting point, let them experiment safely and leave them with an editable game they can keep. Copper should help them learn enough to make their own choices.
 
+## Copper's role in the game
+
+Copper should understand the game well enough to explain why an asset works in one scene and fails in another. Start with the creator's intent, the art direction, how the asset is used, the camera and the target device. Turn that understanding into strong concepts, competent first models and precise edits to existing assets. Preserve the original, show the change at game scale and let the creator decide what to apply.
+
+Measure success by assets creators keep in playable scenes, time to a satisfactory change and whether the change preserves existing behavior. Matching a specialist's monthly generation count is outside the product goal. Keep [Meshy](meshy-roadmap.md) optional for assets whose visible detail warrants another build. A partnership and training a model are both exploratory and neither blocks beta.
+
 ## Initial release · invite-only Web Studio beta
 
 A tester should be able to open Studio, try a built-in model, create a playable Foundation and take an editable Godot project away without connecting a provider. Keep the public tour open and connected Desktop enrollment separate.

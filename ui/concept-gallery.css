@@ -50,13 +50,11 @@ button.primary{background:var(--copper);color:#27180e}
 summary{cursor:pointer;font-size:13px}
 .board{align-self:start;position:sticky;top:0;min-width:0}
 @media(max-width:810px){.board{position:static}}
+.guidance{display:grid;gap:5px;border-left:2px solid var(--copper);padding:4px 0 4px 12px}
+.guidance strong{font-size:15px}
 .quality{border-block:1px solid var(--line);padding:10px 0}
-.quality label{display:flex;gap:8px;align-items:center;font-weight:600}
-.quality input{width:auto;accent-color:var(--copper)}
-.quality p{margin:5px 0 0}
-.quality strong,.quality b{color:var(--ink);font-variant-numeric:tabular-nums}
-.quality details{margin-top:7px}
-.quality summary{color:var(--copper)}
+.quality p,.quality button{margin-top:8px}
+.quality summary{color:#b8c1cd}
 .note progress{width:100%;accent-color:var(--copper)}
 .loop select{max-width:100%;min-width:108px}
 .loop select.geometry{width:170px}

@@ -55,34 +55,12 @@
                 @if(details()[e.id]?.image){<img [src]="details()[e.id].image" alt="">}
                 <span>{{e.approved?'✓ ':''}}{{images().length-page()*6-i}}</span>
               </button>
-              @if(image&&selected()!==e.id){<button class="link" [disabled]="busy()" (click)="maximum.set(false);side.set(side()===e.id?'':e.id)">{{side()===e.id?'Remove':'Compare'}}</button>}
+              @if(image&&selected()!==e.id){<button class="link" [disabled]="busy()" (click)="side.set(side()===e.id?'':e.id)">{{side()===e.id?'Remove':'Compare'}}</button>}
             </div>
           }
         </div>
       </section>
       <aside>
-        @if((mesh()||(image&&c?.approved&&!comparison()))&&!phase()&&!waiting()){
-          <div class="quality">
-            <label><input type="checkbox" [checked]="maximum()" [disabled]="busy()" aria-describedby="effort-note" (change)="maximum.set($any($event.target).checked)"> Maximum reasoning</label>
-            <p id="effort-note" aria-live="polite">
-              @if(maximum()){
-                <strong>Astra Max</strong> · Next action only, including its review rounds. Then back to High.
-              }@else{
-                <strong>Astra High</strong> · Default for 3D builds and reviews.
-              }
-            </p>
-            <p>Max raises the output limit <b>2.67×</b> for geometry and <b>4×</b> for reviews. Pilot credit prices stay the same.</p>
-            @if(maximum()){
-              <p>Up to an hour per step. OpenAI stores responses temporarily. Copper requests deletion after retrieval.</p>
-            }
-            <details>
-              <summary>How many tokens?</summary>
-              <p>High → Max per step, including reasoning</p>
-              <p>Build or refine · 24,576 → 65,536<br>Review · 4,096 → 16,384</p>
-              <p>One test with the same art and brief used 16,262 output tokens on High and 59,318 on Max (3.65×). Actual use varies.</p>
-            </details>
-          </div>
-        }
         @if(waiting();as job){
           @if(job.maximum){
             <div class="note" role="status">
@@ -98,6 +76,20 @@
             <button (click)="dialog.close()">Stop and close</button></div>
         }@else if(waiting()&&!waiting()?.maximum){<p role="status" class="note">Copper is working on your {{waiting()?.type}}. You can leave and return to this project.</p>}
         @if(c){<small>{{c.created|date:'MMM d · h:mm a'}} {{c.approved?'· APPROVED':''}}</small><p class="brief">{{c.prompt}}</p>}
+        @let buildSource=mesh()?source():image&&c?.approved&&!comparison()?c?.id:'';
+        @if(buildSource&&details()[buildSource]?.image){
+          <section class="guidance" aria-label="Copper build advice">
+            <small>COPPER SUGGESTS</small>
+            <strong>{{advice().title}}</strong>
+            <p>{{advice().next}}</p>
+            @if(advice().alternative){<p>{{advice().alternative}}</p>}
+          </section>
+          @if(advice().alternative){
+            @for(id of [buildSource];track id){
+              <pd-meshy [project]="key()" [concept]="id" (inspect)="inspect.emit($event);dialog.close()"/>
+            }
+          }
+        }
         @if(mesh();as m){
           <h3>{{m.title}}</h3>
           <p>{{m.surfaces.length}} surfaces @if(ready()){· {{triangles().toLocaleString()}} triangles} · Drag to orbit. Scroll to zoom.</p>
@@ -149,13 +141,6 @@
           <button [disabled]="!ready()||busy()||waiting()" (click)="submit('review')">Compare with Copper · 2 Agent</button>
           <p>Feedback only. Sends four clay views, two shaded views and the concept to OpenAI.</p>
           @if(message()){<p class="note">{{message()}}</p>}
-          @if(details()[source()]?.image){
-            <p>Shape or texture still off? Try a separate build from the approved image. Your Copper versions stay here.</p>
-            @for(id of [source()];track id){
-              <pd-meshy [project]="key()" [concept]="id" (inspect)="inspect.emit($event);dialog.close()"/>
-            }
-          }
-          <button [disabled]="busy()" (click)="select(source())">Back to approved art</button>
         }@else{
           @if(image&&c){
             <div class="bar">
@@ -167,11 +152,8 @@
               @else{
                 @if(related(c.id).length){<p>Saved meshes · reopen for zero credits</p>}
                 @for(m of related(c.id);track m.id;let i=$index){<button [disabled]="busy()" (click)="select(m.id)">View mesh {{related(c.id).length-i}} · {{m.created|date:'shortTime'}}</button>}
-                <button class="primary" [disabled]="busy()||waiting()" (click)="submit('mesh')">Build 3D · 4 Agent + 10 Render</button>
-                <p>Copper builds an editable mesh. Check the silhouette against your art, then refine details or export a GLB.</p>
-                @for(id of [c.id];track id){
-                  <pd-meshy [project]="key()" [concept]="id" (inspect)="inspect.emit($event);dialog.close()"/>
-                }
+                <button [class.primary]="!related(c.id).length" [disabled]="busy()||waiting()" (click)="submit('mesh')">{{related(c.id).length?'Build another Copper mesh':'Build with Copper'}} · 4 Agent + 10 Render</button>
+                <p>Standard reasoning · editable mesh from your approved image.</p>
                 <details class="build-loop">
                   <summary>Build with visual review</summary>
                   <div class="loop">
@@ -189,6 +171,29 @@
               }
             }
           }
+        }
+        @if(buildSource){
+          @if(!advice().alternative&&details()[buildSource]?.image){
+            @for(id of [buildSource];track id){
+              <pd-meshy [project]="key()" [concept]="id" (inspect)="inspect.emit($event);dialog.close()"/>
+            }
+          }
+          @if(!phase()&&!waiting()){
+            <details class="quality">
+              <summary>Advanced · one-time Max reasoning</summary>
+              <p>Use Max for a complex {{mesh()?'comparison':'shape'}}. Extra reasoning won’t increase texture resolution. The pilot charges the same credits as the regular action.</p>
+              <p>Up to one hour. OpenAI stores the response temporarily. Copper requests deletion after retrieval. Only this step uses Max.</p>
+              @if(mesh()){
+                <button [disabled]="!ready()||busy()" (click)="submit('review',true)">Compare once with Max · 2 Agent</button>
+              }@else{
+                <button [disabled]="busy()" (click)="submit('mesh',true)">Build once with Max · 4 Agent + 10 Render</button>
+              }
+            </details>
+          }
+        }
+        @if(mesh()){
+          <button [disabled]="busy()" (click)="select(source())">Back to approved art</button>
+        }@else{
           <label>{{comparison()?'Blend these two designs':image?'Ask Copper for a revision':'Describe your asset'}}
             <textarea maxlength="900" rows="4" [disabled]="busy()" [value]="prompt()" (input)="prompt.set($any($event.target).value)" [placeholder]="image?'Keep the silhouette. Use worn brass and a soft amber lens.':'A mountain rescue robot with swept fins and oversized copper boots'"></textarea>
           </label>

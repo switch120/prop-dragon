@@ -50,6 +50,8 @@ const {pilot}=JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]);
   await button('Upgrade to Workshop').waitFor();
   await page.setViewportSize({width:390,height:844});
   const panel=page.locator('pd-membership');
+  await panel.getByText(/Optional Meshy builds use your own Meshy account/).waitFor();
+  await panel.getByText('Design and refine assets for your game.').waitFor();
   assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/usage-mobile.png'});
   await button('Upgrade to Workshop').click();

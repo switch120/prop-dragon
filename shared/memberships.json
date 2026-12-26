@@ -1,10 +1,10 @@
 {
   "version": "pd1",
   "plans": [
-    {"name":"Community","monthly":0,"annual":0,"agent":60,"render":50,"bonus":0,"projects":1,"storage":"256 MiB","audience":"Try a first playable idea."},
-    {"name":"Creator","monthly":19,"annual":190,"agent":600,"render":500,"bonus":50,"projects":10,"storage":"5 GiB","audience":"Build a game on your own."},
-    {"name":"Workshop","monthly":49,"annual":490,"agent":1800,"render":1500,"bonus":100,"projects":30,"storage":"20 GiB","audience":"Iterate across multiple games."},
-    {"name":"Studio","monthly":119,"annual":1190,"agent":5000,"render":4000,"bonus":200,"projects":null,"storage":"50 GiB","audience":"Run a high-volume asset pipeline."}
+    {"name":"Community","monthly":0,"annual":0,"agent":60,"render":50,"bonus":0,"projects":1,"storage":"256 MiB","audience":"Try a concept in a playable scene."},
+    {"name":"Creator","monthly":19,"annual":190,"agent":600,"render":500,"bonus":50,"projects":10,"storage":"5 GiB","audience":"Design and refine assets for your game."},
+    {"name":"Workshop","monthly":49,"annual":490,"agent":1800,"render":1500,"bonus":100,"projects":30,"storage":"20 GiB","audience":"Review more changes across projects."},
+    {"name":"Studio","monthly":119,"annual":1190,"agent":5000,"render":4000,"bonus":200,"projects":null,"storage":"50 GiB","audience":"Manage a large game library and frequent revisions."}
   ],
   "campaigns": []
 }

@@ -25,13 +25,17 @@ These are snapshots of different products and campaigns. They show a common sale
 
 Creator is the suggested starting point for a solo developer. Workshop adds 3× Creator's monthly credits and projects at about 2.6× the price. Studio supports many parallel projects without a seat minimum. Annual billing costs ten monthly payments. Project storage covers synced project assets. The separate My Creations revision limits still apply.
 
-One web prop uses 4 Agent and 5 Render. A Sol question uses 2 Agent. Creator could fund 100 web props or 300 Sol questions before bonuses, assuming available hosted capacity. Actual mixes share the pools. See [the action rates](usage.md#prop-dragon-ai-rates).
+Plans differ by workspace capacity and hosted usage. Every member can use Copper to develop a concept, inspect the first mesh and refine the result in context. Show the cost of each action, including a feedback-only comparison, instead of advertising a monthly number of models. Local previews and GLB exports use no credits. [Meshy](meshy-roadmap.md) is optional and billed through the creator’s own Meshy account. No referral income or bundled Meshy access is assumed. The [pilot rates](usage.md#prop-dragon-ai-rates) are separate from paid launch economics.
 
 ### Margin check before launch
 
 The earlier $1.19 aggregate divided a $2.38388 pilot commitment by two successful calls. It mixed a timeout reservation, a completed High build, an incomplete revision and a critique. Using it as the cost of one sculpt would misprice the feature.
 
 ### Reasoning effort
+
+Initial mesh builds now use medium reasoning. Refinements and visual checks use high. Maximum reasoning is a one-time choice for a single build or comparison, with the same pilot debit. Review the cost of failures, retries and full use before enabling paid sales.
+
+#### Earlier two-level comparison
 
 The matched Rowan initial builds used the same Astra model, high image detail, byte-identical concept and brief. Each column represents one successful build. The estimates use the pilot rates of $10 per million input tokens and $40 per million output tokens, without a cache discount. Reasoning is already included in output.
 

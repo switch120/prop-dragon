@@ -103,7 +103,7 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
     if(broken==='lost')throw Error('Timeout');
     const props=data.text?.format?.schema?.properties;
     if(props?.surfaces||props?.edits||props?.winner){
-      assert.equal(data.reasoning.effort,'high');
+      assert.equal(data.reasoning.effort,props.surfaces?'medium':'high');
       assert.equal(data.model,'gpt-6.3-astra');
       assert.equal(data.max_output_tokens,props.winner?4096:24576);
       assert.ok(data.input[0].content.slice(1).every(part=>part.detail==='high'));
