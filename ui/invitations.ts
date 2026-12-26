@@ -61,6 +61,17 @@ export class Invitations {
       if(this.generation===current)this.busy.set(false);
     }
   }
+  invitation(){
+    const timing=this.accepting()?'Your spot is ready.':'Your spot is reserved. I’ll let you know when sign-in opens.';
+    const instruction=this.accepting()?'Open':'Once it opens, visit';
+    return [
+      'You’re invited to the Prop Dragon beta!',
+      timing+' '+instruction+' https://propdragon.app/studio and sign in with '+this.address()+'.',
+      ...(this.emailLogin?['Choose Continue with email and enter the invited address as your username. Use the newest code within three minutes or choose Try another way to use your password.']:[]),
+      'For a first build, try a prop small enough to fit in a backpack. What would your character never leave home without?',
+      'See you in the workshop,\nThe Prop Dragon team'
+    ].join('\n\n');
+  }
   async copy(field:HTMLTextAreaElement){
     const current=this.generation;
     try{

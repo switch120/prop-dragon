@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 import provision as p
+from email_brand import verification
 
 
 def plan(info, client, trigger, sender, apple=False):
@@ -49,9 +50,7 @@ def plan(info, client, trigger, sender, apple=False):
                 AccountRecoverySetting={"RecoveryMechanisms": [{"Priority": 1, "Name": "verified_email"}]},
                 EmailConfiguration={"EmailSendingAccount": "DEVELOPER", "From": f"Prop Dragon <{sender}>",
                                     "SourceArn": f"arn:aws:ses:{p.REGION}:{p.ACCOUNT}:identity/{sender}"},
-                VerificationMessageTemplate={"DefaultEmailOption": "CONFIRM_WITH_CODE",
-                                             "EmailSubject": "Your Prop Dragon verification code",
-                                             "EmailMessage": "Your Prop Dragon code is {####}. Never share this code."})
+                VerificationMessageTemplate=verification())
     providers = ["Google", "COGNITO"] + (["SignInWithApple"] if apple else [])
     if not (client["UserPoolId"] == pool_id and client["ClientName"] == p.CLIENT and not client.get("ClientSecret") and
             client["CallbackURLs"] == [p.CALLBACK] and client["LogoutURLs"] == [p.LOGOUT] and
