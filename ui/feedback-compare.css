@@ -46,3 +46,12 @@ output{min-width:54px}
   .readout b{font-size:10px}.sound-head button{margin-left:0}
   .transport input{order:-1;flex-basis:75%}.transport output{order:-1}
 }
+:host{max-width:none;margin:0}
+.change{margin:10px 0;padding:9px 12px;font-size:13px}
+.sound-head{margin-top:12px}
+.lane{padding:9px 13px}
+.trace{height:clamp(48px,7vh,92px)}
+.brief{margin:6px 0;padding:0;border:0}
+.decision{position:sticky;bottom:0;margin:10px 0 0;padding:12px 0 16px;background:var(--surface);box-shadow:0 -8px 10px -10px #0007}
+.decision button{min-height:36px}
+.decision{bottom:0;box-shadow:0 25px 0 0 var(--surface),0 -8px 12px -10px #0008}

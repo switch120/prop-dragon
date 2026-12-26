@@ -47,9 +47,31 @@ function merge(prior, input, now) {
 // PILOT1 has always contained personal-provider and local stages. Treat its
 // history as estimates, including reports sent by older desktop versions.
 // Only the separate, server-written hosted ledger can reduce a grant.
-function allowance(plan, owner, local, now, hosted={}) {
+// A paid upgrade unlocks only the remaining fraction of this UTC month's
+// difference. Balances already spent are never reset. The Monday grant
+// changes on the next Monday and earlier weeks keep the amount they had.
+function upgradeGrant(from,to,previous,now){
+  const month=date(now).slice(0,7),week=monday(now);
+  const start=Date.parse(month+'-01T00:00:00Z'),next=new Date(start);
+  next.setUTCMonth(next.getUTCMonth()+1);
+  const left=(+next-now)/(+next-start);
+  const base=plans[from],target=plans[to],old=previous?.plan===from?previous:undefined;
+  const current=old?.month===month?old.pools:base;
+  const pools=target.slice(0,2).map((n,i)=>n<=base[i]?n:current[i]+Math.floor((n-base[i])*left));
+  const bonuses={};
+  for(let i=0;i<=5;i++){
+    const w=monday(now-i*7*day);
+    bonuses[w]=old?.bonuses[w]??base[2];
+  }
+  return {plan:to,month,pools,bonuses};
+}
+function allowance(plan, owner, local, now, hosted={}, grant) {
   if (!Object.hasOwn(plans,plan)) throw Error('Unknown membership.');
-  const [agent,render,weekly]=owner?[100000,100000,200]:plans[plan];
+  const appliedGrant=!owner&&grant?.plan===plan?grant:undefined;
+  const rates=owner?[100000,100000,200]:plans[plan];
+  const [agent,render]=appliedGrant?.month===date(now).slice(0,7)?appliedGrant.pools:rates;
+  const bonusFor=key=>appliedGrant?.bonuses[key]??rates[2];
+  const weekly=bonusFor(monday(now));
   const paid=owner||plan!=='Community';
   const month=date(now).slice(0,7), week=monday(now);
   const estimate=slot();
@@ -73,7 +95,7 @@ function allowance(plan, owner, local, now, hosted={}) {
   // Previous-month days in the same ISO week use up the bonus first.
   for (const d of Object.keys(days).sort()) {
     const key=monday(Date.parse(d));
-    const remaining=bonuses[key]??weekly;
+    const remaining=bonuses[key]??bonusFor(key);
     const bonus=Math.min(remaining,sum(days[d].slice(0,4)));
     bonuses[key]=remaining-bonus;
     if (d.startsWith(month)) {
@@ -92,4 +114,4 @@ function allowance(plan, owner, local, now, hosted={}) {
     breakdown:breakdown(used),equivalent};
 }
 
-module.exports={report,merge,allowance};
+module.exports={report,merge,allowance,upgradeGrant};

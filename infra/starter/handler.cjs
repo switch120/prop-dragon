@@ -3,7 +3,7 @@ const {DynamoDBClient,QueryCommand,GetItemCommand,UpdateItemCommand,TransactWrit
 const {quote,infer,providerKey,submit,poll,discard,parseResponse}=require('./openai.cjs');
 const schemas=require('./schemas.cjs');
 const {identity,uuid}=require('../community/identity.cjs');
-const {allowance}=require('../community/allowance.cjs');
+const {allowance,upgradeGrant}=require('../community/allowance.cjs');
 const {design,glb,system,fitted,guided}=require('./model.cjs');
 const {ORIGIN,MEMBERS,CATALOG,ENABLED}=process.env;
 const db=new DynamoDBClient({maxAttempts:1});
@@ -15,12 +15,21 @@ const catalog=(pk,sk)=>({TableName:CATALOG,Key:{pk:S(pk),sk:S(sk)}});
 async function read(key){return (await db.send(new GetItemCommand({...key,ConsistentRead:true}))).Item;}
 const transaction=TransactItems=>db.send(new TransactWriteItemsCommand({TransactItems}));
 const live=require('./live.cjs');
+const health=require('./health.cjs');
+const monitoring=process.env.OPERATIONS==='yes';
+const storageFail=monitoring?health.storageFailure(console.warn,fail):fail;
 const meterTraffic=require('./traffic.cjs')({db,UpdateItemCommand,catalog,N});
 async function progress(owner,key){
   if(!process.env.EVENT_HOST)return;
   const sent=await live.publish(owner,{kind:'gallery',key});
   await meterTraffic(owner,{events:sent,eventFailures:1-sent});
 }
+const {admit,inviteKey}=require('../admission.cjs');
+const invitations=require('./invitations.cjs');
+const memberships=require('../../shared/memberships.json');
+const subscriptions=require('./billing.cjs');
+const billing=subscriptions.service({catalog:memberships,stripe:require('./stripe.cjs'),read,transaction,
+  table:MEMBERS,key:catalog,respond,fail,upgradeGrant,enabled:process.env.BILLING==='test'&&MEMBERS?.endsWith('-sandbox')});
 const active='#s=:active AND email=:email AND userName=:u';
 async function membership(actor,r){
   const key={TableName:MEMBERS,Key:{id:S(actor.id)}};
@@ -40,13 +49,15 @@ async function membership(actor,r){
       v[':choice']=bool(r.enabled);v[':source']=S('web-product-updates-v1');
       set='marketingOptIn=:choice,marketingUpdatedAt=:now,marketingSource=:source';
     }
-    row=(await db.send(new UpdateItemCommand({...key,ConditionExpression:join?'attribute_not_exists(id) OR ('+active+')':active,
-      UpdateExpression:'SET '+set,ExpressionAttributeValues:v,ExpressionAttributeNames:fields,ReturnValues:'ALL_NEW'}))).Attributes;
+    const update={...key,ConditionExpression:active,UpdateExpression:'SET '+set,
+      ExpressionAttributeValues:v,ExpressionAttributeNames:fields};
+    row=join?await admit(db,{UpdateItemCommand,TransactWriteItemsCommand,GetItemCommand},update,actor.email):
+      (await db.send(new UpdateItemCommand({...update,ReturnValues:'ALL_NEW'}))).Attributes;
   }else row=await read(key);
   if(row?.status?.S!=='active'||row.email?.S!==actor.email||row.userName?.S!==actor.userName)return;
   const plan=row.plan.S;
   const owner=row.role.S==='global-admin'&&(await read({TableName:MEMBERS,Key:{id:S('!owner')}}))?.memberId?.S===actor.id;
-  return {plan,owner,creator:{displayName:row.displayName?.S||'',studioName:row.studioName?.S||'',avatar:'initials',role:'',experience:'',bio:'',...JSON.parse(row.creatorBio?.S||'{}')},optedIn:row.marketingOptIn?.BOOL===true,check:{ConditionCheck:{...key,
+  return {plan,owner,grant:row.billingGrant?.S?JSON.parse(row.billingGrant.S):undefined,creator:{displayName:row.displayName?.S||'',studioName:row.studioName?.S||'',avatar:'initials',role:'',experience:'',bio:'',...JSON.parse(row.creatorBio?.S||'{}')},optedIn:row.marketingOptIn?.BOOL===true,check:{ConditionCheck:{...key,
     ConditionExpression:active+' AND #p=:plan AND #r=:role',ExpressionAttributeNames:{...names,'#p':'plan','#r':'role'},
     ExpressionAttributeValues:{...values,':plan':S(plan),':role':row.role}}}};
 }
@@ -86,7 +97,7 @@ async function workspace(r,actor,member,state,desktop=false){
   const raw=r.key===legacy&&old?state.lastModel.S:(await read(art(actor.id,r.key)))?.design?.S;
   if(!raw)return fail(404,'Creation unavailable.');
   if(r.op==='reference')return ok({key:r.key,reference:JSON.parse(raw)});
-  return versions({r,original:raw,desktop,member,pk,db,QueryCommand,catalog,read,transaction,design,output,ok,fail,S});
+  return versions({r,original:raw,desktop,member,pk,db,QueryCommand,catalog,read,transaction,design,output,ok,fail:storageFail,S});
  }
  if(r.op==='saveCreator'){
   const {displayName,studioName,...details}=r.data;
@@ -98,7 +109,7 @@ async function workspace(r,actor,member,state,desktop=false){
  }
  return projectsRoute(r,actor,member,desktop,ok);
 }
-const limits=member=>member.owner||member.plan==='Studio'?null:({Community:1,Creator:10,Workshop:30})[member.plan];
+const limits=member=>member.owner?null:memberships.plans.find(p=>p.name===member.plan)?.projects;
 const projectId=s=>typeof s==='string'&&(s==='workshop'||s.startsWith('pd-')&&uuid(s.slice(3)));
 const meshy=require('./meshy.cjs');
 const projectOps=['gallery','artwork','approveArt','generateArt','deleteProject'];
@@ -158,7 +169,7 @@ const summary=item=>JSON.parse(item.study.S);
 const {backgroundMs,meshMs,workerSeconds,claimMs,projectMs}=require('./study-timeouts.cjs');
 const activeJob=j=>['queued','working'].includes(j.status)&&Date.now()-j.created<projectMs(j);
 const projectSync=require('./project-sync.cjs');
-const syncService=projectSync.service({catalog,read,rows,db,QueryCommand,transaction,S,N,guard,loadProjects,respond,fail,
+const syncService=projectSync.service({catalog,read,rows,db,QueryCommand,transaction,S,N,guard,loadProjects,respond,fail:storageFail,
   limits:require('../community/folders.cjs').limits});
 async function purge(pk,key,member){
  await syncService.purge(pk,key,member);
@@ -366,7 +377,7 @@ async function worker(event){
  }
  await transaction(finish('failed',null,error));
 }
-const pilotLimit=9700000;
+const pilotLimit=require('./pilot-limit.cjs');
 async function cloudMetrics(){
   // Only this fixed partition holds service-wide aggregates. Never read member receipts.
   const {Items}=await db.send(new QueryCommand({TableName:CATALOG,ConsistentRead:true,
@@ -400,6 +411,8 @@ function valid(r,desktop){
     projectId(r.key)&&r.key!=='workshop'&&valid({op:'chat',id:r.id,kind:r.kind,prompt:r.prompt},false);
   if(r.op==='projectSync')return projectId(r.key)&&r.key!=='workshop'&&projectSync.valid(r);
   if(r.op==='community')return community.valid(r);
+  if(r.op==='billing')return !desktop&&subscriptions.valid(r,memberships);
+  if(r.op==='betaInvite')return !desktop&&invitations.valid(r);
   if(r.op==='cloudMetrics')return !desktop&&Object.keys(r).length===1;
   if(r.op==='meshy')return meshy.valid(r,projectId,uuid);
   if(validWorkspace(r))return true;
@@ -451,8 +464,9 @@ async function handle(event){
   }
   if(!valid(r,desktop))return fail(400,r?.op==='community'?'Check the model or profile fields. Use plain text without links or email addresses.':'Use a short prompt of at least three characters.');
   const member=await membership(actor,r);
-  if(!member)return fail(403,'Account unavailable.');
-  const result=await execute(r,actor,member,desktop);
+  if(!member)return fail(403,r.op==='join'?'invitation_required':'Account unavailable.');
+  const run=()=>execute(r,actor,member,desktop);
+  const result=await (monitoring?health.save(r,run,console.warn):run());
   if(process.env.EVENT_HOST){
     const notice=live.change(r,result);
     const events=await live.publish(actor.id,notice);
@@ -463,6 +477,12 @@ async function handle(event){
   return result;
 }
 async function execute(r,actor,member,desktop){
+  if(r.op==='community'&&process.env.COMMUNITY_MODE!=='full')
+    return fail(403,'The beta includes the built-in starter collection only.');
+  if(r.op==='generateArt'&&process.env.GENERATION!=='yes')
+    return fail(503,'Copper generation is paused. Your saved work is available.');
+  if(r.op==='billing')return billing.run(r,actor,member);
+  if(r.op==='betaInvite')return invitations.run(r,actor,member,{MEMBERS,inviteKey,read,transaction,respond,fail});
   if(r.op==='cloudMetrics')return member.owner?cloudMetrics():fail(403,'Owner access required.');
   if(r.op==='projectChat'){
     const {projects}=await loadProjects('HOSTED#'+actor.id);
@@ -495,8 +515,8 @@ async function billed(actor,member,desktop,r,study){
   if(!study&&validWorkspace(r))return workspace(r,actor,member,state,desktop);
   const tuning=r.op==='tune',batch=r.op==='organize'||tuning;
   const counters=state?JSON.parse(state.counters.S):{};
-  const totals=()=>allowance(plan,owner,{},now,counters);
-  const profile=()=>({memberId:actor.id,plan,folders:owner,optedIn,usage:totals(),hasModel:!!state?.lastModel});
+  const totals=()=>allowance(plan,owner,{},now,counters,member.grant);
+  const profile=()=>({memberId:actor.id,plan,communityMode:process.env.COMMUNITY_MODE==='full'?'full':'starters',folders:owner,optedIn,usage:totals(),hasModel:!!state?.lastModel});
   if(['join','account','updates'].includes(r.op))return respond(200,profile());
   if(r.op==='restore'){
     if(!state?.lastModel)return fail(404,'No model saved.');
@@ -514,6 +534,8 @@ async function billed(actor,member,desktop,r,study){
   const background=study?.job.maximum;
   const receipt=catalog('STARTER#'+actor.id,'REQUEST#'+r.id);
   const saved=background&&study.resume?await read(receipt):undefined;
+  if(!saved&&process.env.GENERATION!=='yes')
+    return fail(503,'Copper generation is paused. Your saved work is available.');
   if(saved){
     if(saved.settledMicros)return fail(409,'Already settled.');
     Object.assign(price,JSON.parse(saved.rate.S));
@@ -524,7 +546,6 @@ async function billed(actor,member,desktop,r,study){
     return fail(429,'Insufficient pilot credits. Local work remains free.');
   const user='STARTER#'+actor.id,lock=catalog(user,'ACTIVE');
   // A single non-renewing pilot across accounts, clients and model revisions.
-  // Keep $0.30 of the original $10 outside public dispatch for setup/probes.
   const budget=catalog('STARTER#GLOBAL','AI-PILOT');
   const ceiling={Update:{...budget,UpdateExpression:'ADD committedMicros :hold, attempts :one',
     ConditionExpression:'attribute_not_exists(committedMicros) OR committedMicros <= :available',
@@ -582,11 +603,19 @@ async function billed(actor,member,desktop,r,study){
   }catch{result=null;}
   // A lost response might still have been billed. Retain the full reservation.
   const cost=meter.total??(meter.sent?hold:0);
-  const stats=catalog('STARTER#GLOBAL','COST#'+task);
+  // New visual cohorts stay separate from older mixed attempts. Keep the
+  // aggregate charge (including failures) and clean samples in one write.
+  const visual=kind==='mesh'||kind==='review';
+  const cohort=visual?task+' · '+price.effort:task;
+  const stats=catalog('STARTER#GLOBAL','COST#'+cohort);
+  const sample=visual&&result&&meter.usage;
+  const measured=sample?', measuredJobs :one, measuredMicros :cost, measuredInput :i, measuredOutput :o, measuredReasoning :reasoning':'';
+  const counts={':cost':N(cost),':one':N(1),':ok':N(result?1:0),':i':N(meter.usage?.input||0),':o':N(meter.usage?.output||0)};
+  if(sample)counts[':reasoning']=N(sample.reasoning||0);
   const reconcile=[
     {Update:{...budget,UpdateExpression:'ADD committedMicros :delta',ExpressionAttributeValues:{':delta':N(cost-hold)}}},
-    {Update:{...stats,UpdateExpression:'ADD committedMicros :cost, attempts :one, completedJobs :ok, inputTokens :i, outputTokens :o',
-      ExpressionAttributeValues:{':cost':N(cost),':one':N(1),':ok':N(result?1:0),':i':N(meter.usage?.input||0),':o':N(meter.usage?.output||0)}}},
+    {Update:{...stats,UpdateExpression:'ADD committedMicros :cost, attempts :one, completedJobs :ok, inputTokens :i, outputTokens :o'+measured,
+      ExpressionAttributeValues:counts}},
     {Update:{...receipt,ConditionExpression:'attribute_not_exists(settledMicros)',UpdateExpression:'SET settledMicros=:cost, outcome=:outcome, usageJson=:usage',
       ExpressionAttributeValues:{':cost':N(cost),':outcome':S(result?'completed':meter.sent&&!meter.usage?'unknown':'failed'),':usage':S(JSON.stringify(meter.usage||{}))}}}];
   if(!result){
@@ -624,8 +653,13 @@ async function billed(actor,member,desktop,r,study){
 }
 exports.handler=async e=>{
   try{
+    if(e.routeKey==='POST /stripe-test'&&ENABLED==='yes')return await billing.webhook(e);
     if(e.routeKey==='POST /meshy-return'&&ENABLED==='yes')return await plugin.callback(e);
-    if(e.studioTick===true&&!e.routeKey)return await tick();
+    if(e.studioTick===true&&!e.routeKey){
+      await tick();
+      if(monitoring)await health.budget(()=>read(catalog('STARTER#GLOBAL','AI-PILOT')),pilotLimit,console.warn);
+      return;
+    }
     if(e.studioWorker===true&&!e.routeKey){
       const result=await worker(e);
       if(uuid(e.owner)&&projectId(e.key))await progress(e.owner,e.key);

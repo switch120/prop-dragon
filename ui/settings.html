@@ -8,7 +8,7 @@
     <div class="pages" role="group" aria-label="Settings sections">
       <button [attr.aria-pressed]="page()==='General'" (click)="page.set('General')"><gam-icon name="sliders-horizontal"/>General</button>
       @if(!desktop.browser){<button [attr.aria-pressed]="page()==='Performance'" (click)="page.set('Performance')"><gam-icon name="gauge"/>Performance</button>}
-      @if(desktop.hasUsage){
+      @if(desktop.hasUsage||webAccount()){
         <button [attr.aria-pressed]="page()==='Usage'" (click)="open('Usage')"><gam-icon name="coins"/>Usage</button>
       }
       @if(desktop.hasAccount){
@@ -64,21 +64,25 @@
           </div>
         }
       }@else if(page()==='Usage'){
-        <section class="usage" aria-label="Credit usage" [attr.aria-busy]="desktop.usageBusy()">
-          @let u=desktop.usage();
+        <section class="usage" aria-label="Credit usage" [attr.aria-busy]="usageBusy()">
+          @let u=desktop.usage()||webAccount()?.usage;
           <div class="section-head">
             <div>
-              <strong>{{u?.owner?'Owner pilot':u?u.plan+' plan':'Account credits'}}</strong>
+              <strong>{{u?.owner?'Owner pilot':u?(desktop.usage()?.plan||webAccount()?.plan)+' plan':'Account credits'}}</strong>
               @if(u){<p>Monthly credits renew {{u.monthlyReset+'T00:00:00Z'|date:'MMM d':'UTC'}} at 00:00 UTC.</p>}
             </div>
-            <button type="button" class="control" aria-label="Refresh usage" [disabled]="desktop.usageBusy()" (click)="desktop.syncUsage(true)">
-              <gam-icon name="refresh-cw"/>{{desktop.usageBusy()?'Syncing…':'Refresh'}}
+            @if(desktop.hasUsage){
+              <button class="control" (click)="aiMetrics.emit()"><gam-icon name="chart-column"/>AI metrics</button>
+            }
+            <button type="button" class="control" aria-label="Refresh usage" [disabled]="usageBusy()" (click)="refreshUsage(true)">
+              <gam-icon name="refresh-cw"/>{{usageBusy()?'Syncing…':'Refresh'}}
             </button>
           </div>
-          @if(desktop.usageError()){
-            <p role="alert" class="error">{{desktop.usageError()}} {{u?'Showing the last synced balance.':'Try again when connected.'}}</p>
+          @if(usageError()){
+            <p role="alert" class="error">{{usageError()}} {{u?'Showing the last synced balance.':'Try again when connected.'}}</p>
           }
           @if(u){
+            <pd-membership [current]="desktop.usage()?.plan||webAccount()?.plan||'Community'" [desktop]="desktop.hasUsage"/>
             <div class="pools">
               @for(p of pools;track p.key){
                 @let pool=u[p.key];
@@ -87,7 +91,7 @@
                   <div class="balance">{{pool.remaining|number}} <span>left</span></div>
                   <div class="capacity" aria-hidden="true"><i [style.width.%]="100*pool.remaining/pool.issued"></i></div>
                   <p>{{pool.issued-pool.remaining|number}} used of {{pool.issued|number}} monthly</p>
-                  @if(u.extra;as e){
+                  @if(desktop.usage()?.extra;as e){
                     <p>{{e.purchased[p.key]|number}} purchased · {{e.test[p.key]|number}} test</p>
                   }
                 </section>
@@ -101,7 +105,7 @@
                 <strong>{{u.bonus.remaining|number}} of {{u.bonus.issued|number}} left</strong>
               }@else{<p>Creator and higher plans include a weekly bonus of Agent credits.</p>}
             </div>
-            @if(u.extra;as e){
+            @if(desktop.usage()?.extra;as e){
               <details class="packs" (toggle)="refill.set(null)">
                 <summary>Credit refills <span>{{e.discount?e.discount+'% off':'Standard prices'}} · Preview</span></summary>
                 <p>Weekly and monthly credits go first. Refills carry over. Purchases are closed during the pilot.</p>
@@ -113,11 +117,11 @@
                       @if(refill();as order){
                         @if(order.pool===p.key){
                           <button class="control" (click)="refill.set(null)">Cancel</button>
-                          <button class="control" [disabled]="desktop.usageBusy()||!!desktop.usageError()||order.revision!==e.revision||order.cents!==e.prices[p.key]"
+                          <button class="control" [disabled]="usageBusy()||!!usageError()||order.revision!==e.revision||order.cents!==e.prices[p.key]"
                             (click)="desktop.testRefill(order);refill.set(null)">Confirm free test</button>
                         }
                       }@else{
-                        <button class="control" [disabled]="desktop.usageBusy()||!!desktop.usageError()"
+                        <button class="control" [disabled]="usageBusy()||!!usageError()"
                           (click)="desktop.refillNotice.set('');refill.set({pool:p.key,cents:e.prices[p.key],revision:e.revision})">Test {{p.name}} refill</button>
                       }
                     }
@@ -127,23 +131,25 @@
                 <p>Creator saves 10% · Workshop 20% · Studio 30%{{u.owner?' · Owner previews Studio pricing':''}}</p>
               </details>
             }
-            <div class="draw-title"><h3>Cloud equivalent</h3><span>{{u.equivalent.agent|number}} Agent · {{u.equivalent.render|number}} Render estimated</span></div>
+            @if(desktop.usage();as local){
+            <div class="draw-title"><h3>Cloud equivalent</h3><span>{{local.equivalent.agent|number}} Agent · {{local.equivalent.render|number}} Render estimated</span></div>
             <p>Personal AI and local tools cost 0 Prop Dragon credits. These estimates show what the same work would use in the cloud this month.</p>
             <div class="breakdown">
-              <div><span>Copper chats</span><b>{{u.equivalent.breakdown.discuss|number}}</b></div>
-              <div><span>Render baselines</span><b>{{u.equivalent.breakdown.baseline|number}}</b></div>
-              <div><span>Plans &amp; reviews</span><b>{{u.equivalent.breakdown.plan+u.equivalent.breakdown.review|number}}</b></div>
-              <div><span>Rendered edits</span><b>{{u.equivalent.breakdown.edit|number}}</b></div>
-              <div><span>AI labels</span><b>{{u.equivalent.breakdown.labels|number}}</b></div>
-              <div><span>Other renders</span><b>{{u.equivalent.breakdown.render|number}}</b></div>
+              <div><span>Copper chats</span><b>{{local.equivalent.breakdown.discuss|number}}</b></div>
+              <div><span>Render baselines</span><b>{{local.equivalent.breakdown.baseline|number}}</b></div>
+              <div><span>Plans &amp; reviews</span><b>{{local.equivalent.breakdown.plan+local.equivalent.breakdown.review|number}}</b></div>
+              <div><span>Rendered edits</span><b>{{local.equivalent.breakdown.edit|number}}</b></div>
+              <div><span>AI labels</span><b>{{local.equivalent.breakdown.labels|number}}</b></div>
+              <div><span>Other renders</span><b>{{local.equivalent.breakdown.render|number}}</b></div>
             </div>
             <details class="tariff">
               <summary>How credits work</summary>
-              <p>{{u.applied|number}} bonus credits covered Agent work this month.</p>
+              <p>{{local.applied|number}} bonus credits covered Agent work this month.</p>
               <p>We estimate a completed chat at 2 Agent credits, a plan 4, a review 3 and a batch of AI labels 1. A baseline counts as 1 Render credit and an edited or manual render as 5.</p>
               <p>Automatic local scans, previews, benchmarks and failed steps are free. Daily totals and a random installation ID sync to your account. Personal provider charges stay separate.</p>
-              <p>{{u.privateGeneration?'Your plan includes':'Creator and higher plans include'}} private hosted generation at launch. Community models cost no credits. {{u.communityModels?'Your plan includes unlimited downloads.':'Get five new hosted models each month and reopen prior copies for free.'}}</p>
+              <p>The beta includes the starter collection. Hosted Community downloads and paid credit refills are paused.</p>
             </details>
+            }
             <p class="pilot-note">Only compute paid for by Prop Dragon draws credits. Web and Desktop share the same balance. Your provider’s limits and fees still apply.</p>
           }
         </section>

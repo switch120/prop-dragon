@@ -1,0 +1,83 @@
+<button class="history" title="Run history" aria-label="Run history" (click)="show()"><gam-icon name="activity"/>
+  @if(active();as r){<span>{{r.fps===undefined?'Live':r.fps+' FPS'}}</span>}@else{<span>Run history</span>}
+</button>
+<dialog #dialog aria-labelledby="run-title" (close)="open.set(false)">
+  <div class="top">
+    <gam-icon name="activity"/><h2 id="run-title">Run history</h2><small>{{name()}}</small>
+    <button aria-label="Close run history" (click)="dialog.close()"><gam-icon name="x"/></button>
+  </div>
+  @if(message()){<p role="alert">{{message()}}</p>}
+  <div class="layout">
+    <div class="runs">
+      @for(run of all();track run.id){
+        <button [attr.aria-current]="current().id===run.id" (click)="select(run.id)" [disabled]="sending()">
+          <b>{{run.start|date:'MMM d, y · h:mm:ss a'}}</b>
+          <small>{{run.outcome||'Live'}} · {{run.playMs/1000|number:'1.1-1'}} s</small>
+          <span>{{run.samples?(run.mean|number:'1.0-1')+' FPS':'No FPS'}} @if(run.errors){ · {{run.errors}} {{run.errors===1?'error':'errors'}}}</span>
+        </button>
+      }
+      @if(cursor()){<button [disabled]="busy()||sending()" (click)="load(true)">Load earlier runs</button>}
+    </div>
+    <div class="report">
+      @if(current();as row){
+        <div class="top">
+          <h2>{{row.start|date:'MMM d · h:mm:ss a'}}</h2><small>{{row.outcome||desktop.game().phase}} @if(row.exit){ · {{row.exit}}}</small>
+          <button (click)="download(row)"><gam-icon name="download"/>Export JSON</button>
+        </div>
+        @if(row.git;as git){
+          <div class="revision"><b>{{git.branch}}</b> · <code [title]="git.commit">{{git.commit.slice(0,10)}}</code> · {{git.dirty?'Local changes at launch':'Clean at launch'}}</div>
+        }
+        @if(row.unsaved){<p role="alert">This run could not be saved. Export it before closing.</p>}
+        <div class="stats">
+          <div>Average FPS<b>{{row.samples?(row.mean|number:'1.0-1'):'—'}}</b></div>
+          <div>Lowest FPS<b>{{row.min??'—'}}</b></div>
+          <div>Import<b>{{row.importMs/1000|number:'1.1-1'}} s</b></div>
+          <div>Game open<b>{{row.playMs/1000|number:'1.1-1'}} s</b></div>
+        </div>
+        @if(row.samples){
+          <div class="chart">
+            <small>FPS · {{row.samples}} samples @if(row.stride>1){ · 1 in {{row.stride}} plotted}</small>
+            <div class="plot">
+            <div class="scale"><span>{{maxFps()}}</span><span>{{maxFps()/2|number:'1.0-1'}}</span><span>0</span></div>
+            <svg viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Godot FPS samples over time"><polyline [attr.points]="series()" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg></div>
+            <small>{{row.below30}} below 30 FPS · {{row.below60}} below 60 FPS · Low at {{(row.lowAtMs||0)/1000|number:'1.1-1'}} s</small>
+          </div>
+          @if(prior();as base){
+            @let delta=row.mean!-base.mean!;
+            <p class="delta">Average {{delta>0?'+':''}}{{delta|number:'1.1-1'}} FPS vs {{base.start|date:'MMM d, h:mm:ss a'}} · {{base.mean|number:'1.0-1'}} FPS</p>
+          }
+          <small>Godot reports periodic samples, including menus. Compare the same scene and settings. Short runs can be misleading.</small>
+        }@else{<p>No FPS samples yet. Startup, short runs and failed imports may have none.</p>}
+        <details [open]="row.errors>0">
+          <summary>Diagnostics · {{row.errors}} {{row.errors===1?'error':'errors'}} · {{row.warnings}} {{row.warnings===1?'warning':'warnings'}}</summary>
+          @for(issue of row.issues;track $index){
+            <p>{{issue.type}} · {{issue.phase}} +{{issue.atMs/1000|number:'1.1-1'}} s <code>{{issue.location}}</code></p>
+          }
+          <small>Up to 20 recent events. Console text is discarded.</small>
+        </details>
+        @if(row.analysis;as a){
+          <div class="answer"><b>Copper · {{a.provider==='propdragon'?'Prop Dragon AI':a.provider}}</b>
+          @if(a.baselineStart){<small>Compared with {{a.baselineStart|date:'medium'}}</small>}
+          <p>{{a.reply}}</p></div>
+        }
+        @if(!row.outcome){<p>Stop the game or close its window to finish this report.</p>}
+        @else if(row.outcome==='Interrupted'){<p>Last checkpoint only. The run ended before a final report was saved.</p>}
+        @else if(row.unsaved){<small>Analysis requires a saved report.</small>}
+        @else if(preview()){
+          <div class="consent">
+            <b>Review with Copper</b>
+            <p>Send these measurements to {{provider()==='propdragon'?'Prop Dragon AI · 2 Agent credits':provider()+' · provider usage applies'}}. File names, logs and project details stay local.</p>
+            <pre>{{ {run:row.metrics,previous:prior()?.metrics} | json }}</pre>
+            <div class="top">
+              <button (click)="preview.set(false)" [disabled]="sending()">Cancel</button>
+              <button class="primary" (click)="analyze()" [disabled]="sending()||busy()">{{sending()?'Analyzing…':'Send to Copper'}}</button>
+            </div>
+          </div>
+        }@else if(available()){
+          <button class="primary" [disabled]="busy()||sending()" (click)="review()"><gam-icon name="copper-chat"/>{{row.analysis?'Analyze again':'Analyze with Copper'}}</button>
+        }@else{<small>Connect your Copper provider for analysis.</small>}
+      }@else if(busy()){<p>Loading reports…</p>}
+      @else{<h2>No runs recorded</h2><p>Choose Play game in the header to capture a local report.</p>}
+    </div>
+  </div>
+</dialog>

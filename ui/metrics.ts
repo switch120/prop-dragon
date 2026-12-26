@@ -1,6 +1,6 @@
 import {Component,inject,ElementRef,signal,viewChild} from '@angular/core';
 import {DatePipe,DecimalPipe} from '@angular/common';
-import {account,memberRequest,refreshAccount} from './pilot';
+import {account,memberRequest} from './pilot';
 import {Desktop} from './desktop';
 import type {MetricsReport} from '../api/metrics-data';
 
@@ -18,6 +18,7 @@ export class MetricsPanel {
   failed=signal(false);
   private generation=0;
   open(){
+    if(this.desktop.browser&&!account()?.usage?.owner)return;
     this.sheet().nativeElement.showModal();
     void this.refresh();
   }
@@ -40,9 +41,10 @@ export class MetricsPanel {
         if(current===this.generation)this.ledger.set(ledger);
         return;
       }
-      if(!account()?.usage?.owner){await refreshAccount();return;}
+      const owner=account();
+      if(!owner?.usage?.owner)throw Error();
       const report:Report=await memberRequest({op:'cloudMetrics'});
-      if(current===this.generation)this.data.set(report);
+      if(current===this.generation&&account()?.memberId===owner.memberId&&account()?.usage?.owner)this.data.set(report);
     }catch{
       if(current===this.generation)this.failed.set(true);
     }finally{

@@ -48,7 +48,7 @@
       @if(local().length){<button [disabled]="!!activity()" (click)="review()">Review catalog</button>}
       @if(library.items().length){
         <select aria-label="Copy from Studio" (change)="studio($any($event.target).value);$any($event.target).selectedIndex=0">
-          <option selected disabled>Copy from Studio</option>
+          <option selected disabled>{{s.cloud?'Copy from Studio to Cloud…':'Copy from Studio'}}</option>
           @for(t of library.items();track t.id){@if(t.kind!=='model'&&(t.kind!=='sound'||t.blob)){<option [value]="t.id">{{t.title}}</option>}}
         </select>
       }

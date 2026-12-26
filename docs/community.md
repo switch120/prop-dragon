@@ -1,5 +1,9 @@
 # Community library decision
 
+## Invite-only beta
+
+Only the built-in Foundation collection is available in Explore. Hosted originals, member profiles, member downloads and publishing are paused by the Starter service. Private renders, earlier starters and local drafts remain available. The following describes the wider pilot when enabled.
+
 ## Member pilot · December 2026
 
 **Community → Explore** is the same screen on connected Desktop and Web Studio. Offline Studio includes the first-party collection without member actions. These assets ship with the app, so only use work approved for unrestricted client delivery. **Library** remains the earlier starter, sound and animation library. **Prepare to share** creates private credit drafts. It does not publish them.

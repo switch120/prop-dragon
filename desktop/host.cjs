@@ -16,6 +16,15 @@ function permits(page,boot,studio,online,action,arg,authenticated) {
   if(page===boot)return action==='start'?typeof arg==='boolean':arg===undefined && ['resume','cancel'].includes(action);
   if(page!==studio || authenticated!==true)return false;
   if(action==='consent'||action==='remember')return typeof arg==='boolean';
+  if(action==='playGame')return online&&typeof arg==='string'&&/^[0-9a-f]{16}$/.test(arg);
+  if(action==='stopGame')return arg===undefined;
+  if(action==='gameChanges'){
+    if(!online||!arg||typeof arg.project!=='string'||!/^[a-f0-9]{16}$/.test(arg.project))return false;
+    if(arg.action==='status'||arg.action==='undo')return Object.keys(arg).length===2;
+    return arg.action==='apply'&&Object.keys(arg).length===3&&Array.isArray(arg.items)&&arg.items.length>0&&arg.items.length<=8&&
+      arg.items.every(v=>v&&Object.keys(v).length===3&&typeof v.token==='string'&&/^[a-f0-9-]{36}$/.test(v.token)&&
+        [v.key,v.digest].every(h=>typeof h==='string'&&/^[a-f0-9]{64}$/.test(h)));
+  }
   if(action==='foundation')return online&&!!arg&&Object.keys(arg).length===2&&typeof arg.name==='string'&&
     !!arg.name.trim()&&arg.name.length<=80&&arg.recipe?.v===1&&JSON.stringify(arg).length<1024;
   if(action==='workspace')return online&&!!arg&&['library','creation','history','rollback','revise','getPieces','projectChat','projectSync','putPieces','editFolder','editFiles','workspace','saveCreator','saveProject','organize','tune','kits','concept','reference','generateArt','gallery','artwork','approveArt','deleteProject','meshy','community'].includes(arg.op)&&JSON.stringify(arg).length<=(arg.op==='community'?410000:['putPieces','projectSync'].includes(arg.op)?2900000:arg.op==='generateArt'?195000:arg.op==='revise'?24000:12000);
@@ -105,6 +114,8 @@ function sourceLink(href){
     return !url.hash&&params.size===7&&Object.entries(expected).every(([k,v])=>params.get(k)===v)&&
       ['state','code_challenge'].every(k=>/^[\w-]{43}$/.test(params.get(k)||''));
   }
+  if(href==='https://propdragon.aethercode.com/studio#plans')return true;
+  if(href==='https://propdragon.aethercode.com/studio#cloud-metrics'||href==='https://propdragon.aethercode.com/studio#beta-invites')return true;
   if(['https://docs.openverse.org/terms_of_service','https://freesound.org/help/tos_web/'].includes(href))return true;
   const match=/^https:\/\/freesound\.org\/people\/([^/?#]+)\/sounds\/[1-9][0-9]{0,9}\/$/.exec(href);
   if(!match)return false;

@@ -1,0 +1,162 @@
+'use strict';
+// Exercise the built UI and native service against a private disposable game.
+// Simulate only the provider, desktop bridge and the user's dialog choices.
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {join}=require('node:path');
+const {randomUUID}=require('node:crypto');
+const {service}=require('../desktop/native.cjs');
+const {permits}=require('../desktop/host.cjs');
+const {gameChanges}=require('../dist/api/game-changes');
+const {render}=require('../dist/api/feedback-render');
+async function main(){
+  const tmp=fs.realpathSync(fs.mkdtempSync(join(require('node:os').tmpdir(),'pd-review-')));
+  const home=join(tmp,'home'),game=join(tmp,'game'),file=join(game,'foot.wav');
+  const port=19372,origin='http://127.0.0.1:'+port;
+  let browser,page,calls=0;
+  const operation=['fade',30,75];
+  const api=service(process.cwd(),home,tmp,port,undefined,async message=>{
+    assert.equal(message.task,'discuss');assert.deepEqual(message.images,[]);
+    if(message.prompt.includes('Game run')){
+      assert.match(message.prompt,/averageFps/);assert.match(message.prompt,/previous/);
+      assert.doesNotMatch(message.prompt,/foot.wav|Footsteps|secret|res:\/\/|private|branch|abcdef/);
+      calls++;
+      return {output:{reply:'Compare the same scene again with the same frame cap.'}};
+    }
+    assert.match(message.prompt,/Fade the footstep/);
+    return {output:{reply:JSON.stringify({1:operation,2:operation})}};
+  });
+  try{
+    for(const path of [home,game])fs.mkdirSync(path,{mode:0o700});
+    fs.writeFileSync(join(game,'project.godot'),'config_version=5\n[application]\nconfig/name="Footsteps"\n');
+    const b=Buffer.alloc(44+6400,1);
+    b.write('RIFF');b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);
+    b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);
+    b.writeUInt32LE(32000,24);b.writeUInt32LE(64000,28);b.writeUInt16LE(2,32);
+    b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(b.length-44,40);
+    for(let i=0;i<3200;i++)b.writeInt16LE(Math.round(Math.sin(i*0.3)*Math.sin(i*0.005)*18000*(1-i/3900)),44+2*i);
+    fs.writeFileSync(file,b);
+    const second=join(game,'slide.wav');
+    fs.writeFileSync(second,b);
+    fs.writeFileSync(join(home,'projects.json'),'{}');
+    const project=await api.add(game);
+    const dir=join(home,'game-runs',project);
+    fs.mkdirSync(dir,{recursive:true,mode:0o700});
+    for(const [i,mean] of [60,52].entries()){
+      const start=Date.now()-300000*(2-i),id=start+'-'+randomUUID();
+      const report={id,project,start,outcome:'Stopped',importMs:850,playMs:50000,mean,min:mean-7,below30:0,below60:12,
+        samples:50,stride:1,series:Array.from({length:50},(_,j)=>mean+Math.round(7*Math.sin(j))),lowAtMs:4500,
+        git:{branch:'secret',commit:'a'.repeat(40),dirty:true},warnings:1,errors:0,
+        issues:[{type:'WARNING',phase:'running',atMs:111,location:'res://private.gd:3'}]};
+      fs.writeFileSync(join(dir,id+'.json'),JSON.stringify(report));
+    }
+    await api.start();
+    const headers={'X-Desktop-Session':api.key};
+    const get=async path=>{
+      const res=await fetch(origin+path,{headers,redirect:'error'});
+      assert(res.ok,path+' '+res.status);return res.json();
+    };
+    const doc=await get('/api/projects/'+project),asset=doc.assets.find(a=>a.path==='foot.wav');
+    assert(asset);
+    const row={asset:asset.id,id:randomUUID(),name:'Footstep',kind:'sound',path:asset.path,version:asset.version,
+      dependencies:asset.referenceVersions??{},capture:{},use:'Walking',note:'Fade the footstep from 30 to 75 ms.',
+      state:'queued',updated:new Date().toISOString()};
+    browser=await chromium.launch({headless:true,executablePath:process.env.PW_CHROMIUM});
+    page=await browser.newPage({viewport:{width:1170,height:820}});
+    page.setDefaultTimeout(12000);
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.route('**/*',route=>new URL(route.request().url()).origin===origin?
+      route.continue({headers:{...route.request().headers(),...headers}}):route.abort());
+    const confirmations=[];
+    await page.exposeFunction('change',async request=>{
+      assert(permits(origin+'/','boot',origin+'/',true,'gameChanges',request,true));
+      return {value:await gameChanges(home,request,({key})=>get('/api/copper/library/'+project+'/feedback/approved/'+key),
+        async(title,details)=>{
+          assert(details.includes(game)&&details.includes('foot.wav'));
+          confirmations.push(title);
+          return confirmations.length>1;
+        },()=>api.online())};
+    });
+    const other=doc.assets.find(a=>a.path==='slide.wav');
+    const slide={...row,asset:other.id,id:randomUUID(),name:'Slide',path:other.path,version:other.version,
+      dependencies:other.referenceVersions??{},note:'Fade the tail to leave space for the next footfall.',use:'Slide along the floor'};
+    await page.addInitScript(({project,row,slide})=>{
+      localStorage.setItem('project',project);
+      localStorage.setItem('pd.feedback.v1.'+JSON.stringify(['local',project]),JSON.stringify({pass:0,passes:[[row,slide]]}));
+      window.dragon={gameChanges:window.change,progress:()=>()=>{},settings:()=>()=>{},
+        playGame:async()=>({value:{phase:'running',project}}),stopGame:async()=>({value:{phase:'idle'}}),
+        status:async()=>({value:{native:true,godot:true,reports:{},version:'test'}})};
+    },{project,row,slide});
+    const button=name=>page.getByRole('button',{name,exact:true});
+    await page.goto(origin+'/');
+    await button('Feedback queue').click();
+    const shot=async name=>{if(process.env.SHOTS)await page.screenshot({path:join(process.env.SHOTS,name+'.png')});};
+    await button('AI sync · 2').click();
+    await button('Generate copies').click();
+    await button('Edit note').click();
+    await page.locator('pd-feedback textarea').first().waitFor();
+    await button('Cancel').click();
+    await button('Approve & next').click();
+    await page.getByRole('heading',{name:'Slide',exact:true}).waitFor();
+    await button('Approve copy').waitFor();
+    await button('Apply to game · 1').waitFor();
+    await shot('review');
+    await button('Approve copy').click();
+    await button('Apply to game · 2').waitFor();
+    const box=page.getByRole('checkbox',{name:'Apply Slide'});
+    await box.uncheck();await button('Apply to game · 1').waitFor();
+    await box.check();
+    assert.deepEqual(fs.readFileSync(file),b);
+    await button('Apply to game · 2').click();
+    await page.getByText('Cancelled. No game files changed.').waitFor();
+    assert.deepEqual(fs.readFileSync(file),b);
+    await button('Apply to game · 2').click();
+    await button('Undo last batch').waitFor();
+    assert.deepEqual(fs.readFileSync(file),render(b,operation).candidate);
+    assert.deepEqual(fs.readFileSync(second),render(b,operation).candidate);
+    await page.getByText('Applied',{exact:true}).first().waitFor();
+    await button('Play game').click();
+    await button('Stop game').waitFor();
+    assert(await button('Undo last batch').isDisabled());
+    await button('Stop game').click();
+    await button('Run history').click();
+    await button('Analyze with Copper').click();
+    await button('Send to Copper').waitFor();
+    assert(!(await page.locator('pd-run-history pre').innerText()).includes('secret'));
+    await shot('consent');
+    assert.equal(calls,0);
+    await button('Send to Copper').click();
+    const advice=page.getByText('Compare the same scene again with the same frame cap.');
+    await advice.waitFor();
+    await shot('history');
+    await button('Close run history').click();
+    await button('Run history').click();
+    await advice.waitFor();
+    await page.getByText('secret',{exact:true}).waitFor();
+    assert.equal(calls,1);
+    await button('Close run history').click();
+    await button('Undo last batch').click();
+    await page.getByText(/Restored 2 files/).waitFor();
+    assert.deepEqual(fs.readFileSync(file),b);
+    assert.deepEqual(fs.readFileSync(second),b);
+    await page.setViewportSize({width:1050,height:710});
+    await shot('compact');
+    assert(await page.locator('header').first().evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await button('Previous item').click();
+    await page.getByRole('heading',{name:'Footstep',exact:true}).waitFor();
+    await page.setViewportSize({width:1750,height:960});
+    await shot('wide');
+    assert.equal(confirmations.length,3);
+    assert.deepEqual(errors,[]);
+    console.log('Passed inline feedback, two approvals, selection, cancellation, apply, play/stop interlock, project reports, saved Copper comparison, privacy and byte-identical undo.');
+  }catch(error){
+    if(page&&process.env.SHOTS)await page.screenshot({path:join(process.env.SHOTS,'failure.png')});
+    if(page)console.error((await page.locator('body').innerText()).slice(0,1000));
+    throw error;
+  }finally{
+    await browser?.close();await api.stop();fs.rmSync(tmp,{recursive:true,force:true});
+  }
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1,0 +1,49 @@
+<dialog #sheet aria-labelledby="invite-title" (close)="close()">
+  <div class="row">
+    <h2 id="invite-title">Beta invites</h2>
+    <span class="space"></span>
+    <button (click)="sheet.close()">Close</button>
+  </div>
+  @if(accepting()===false){
+    <p class="gate paused">Admissions paused. You can reserve an address now. New members can sign in once admissions resume.</p>
+  }@else if(accepting()){
+    <p class="gate">Admissions open to reserved Google addresses only.</p>
+  }@else if(!busy()){
+    <button (click)="request('status')">Refresh status</button>
+  }
+  <p>Use the Google address the person will sign in with. Check the member directory first for accounts that predate the beta. Prop Dragon sends no email.</p>
+  <form (submit)="$event.preventDefault();request('check')">
+    <label for="invite-email">Google email address</label>
+    <div class="row">
+      <input id="invite-email" #email type="email" required maxlength="254" autocomplete="off" spellcheck="false"
+        [value]="address()" (input)="reset(email.value)" [disabled]="busy()" placeholder="name@example.com">
+      <button class="primary" [disabled]="busy()||!address().trim()">Check address</button>
+    </div>
+  </form>
+  @if(busy()){<p role="status">Checking invitation…</p>}
+  @if(error()){<p role="alert">{{error()}}</p>}
+  @if(notice()){<p role="status">{{notice()}}</p>}
+  @if(pending();as action){
+    <p>{{action==='reserve'?'Reserve a beta spot for':'Revoke the unused invite for'}} <b>{{address()}}</b>?</p>
+    <div class="row">
+      <button (click)="pending.set(null)">Cancel</button>
+      <button class="primary" (click)="request(action)">{{action==='reserve'?'Confirm invite':'Confirm revocation'}}</button>
+    </div>
+  }@else{
+    @switch(seat()){
+      @case('available'){
+        <p>No pending invitation for this address.</p>
+        <button class="primary" (click)="pending.set('reserve')">Create invite</button>
+      }
+      @case('claimed'){<p>Already claimed. Manage the existing account in Desktop under Manage members.</p>}
+      @case('reserved'){
+        <label for="invite-copy">Reserved · Invitation to share</label>
+        <textarea id="invite-copy" #message readonly rows="5" [value]="'You’re invited to the Prop Dragon beta. '+(accepting()?'':'I’ll let you know when sign-in opens. ')+'Go to https://propdragon.aethercode.com/studio and choose Continue with Google using '+address()+'.'"></textarea>
+        <div class="row">
+          <button class="primary" (click)="copy(message)">Copy invitation</button>
+          <button (click)="notice.set('');pending.set('revoke')">Revoke invite</button>
+        </div>
+      }
+    }
+  }
+</dialog>

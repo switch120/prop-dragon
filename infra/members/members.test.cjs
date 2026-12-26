@@ -39,6 +39,7 @@ function fixture(...answers){
     sdk[name+'Command']=class {constructor(input){this.name=name;this.input=input;}};
   }
   new Function('require','exports','process',js)(lib=>{
+    if(lib==='node:crypto')return require(lib);
     assert.equal(lib,'@aws-sdk/client-dynamodb');return sdk;
   },exports,{env});
   async function call(routeKey='GET /me',patch,claims={},extra={}){
@@ -90,7 +91,7 @@ test('GET /me handles common Gateway claim shapes, defaults only once and expose
     assert.equal(req.ExpressionAttributeValues[':off'].BOOL,false);
     for(const name of ['#role','#status','#plan','marketingOptIn']) assert.ok(req.UpdateExpression.includes(name+'=if_not_exists('));
     assert.doesNotMatch(req.UpdateExpression,/displayName|studioName|notifyReviews/);
-    assert.match(req.ConditionExpression,/attribute_not_exists\(id\).*#status = :active AND email = :email/);
+    assert.equal(req.ConditionExpression,'#status = :active AND email = :email AND userName = :username');
   }
 });
 
@@ -270,4 +271,17 @@ test('bootstrap fails closed on wrong account, subject, address, Cognito status 
     assert.throws(()=>bootstrap({...config,...args},aws));
     assert.ok(!calls.some(c=>c.action==='transact-write-items'));
   }
+});
+
+test('first Desktop membership requires a claim against the shared email and admission rows',async()=>{
+  const absent=Object.assign(Error(),{name:'ConditionalCheckFailedException'});
+  const denied=Object.assign(Error(),{name:'TransactionCanceledException',CancellationReasons:[{Code:'ConditionalCheckFailed'}]});
+  assert.deepEqual(await fixture(absent,denied,{}).call(),{status:403,error:'invitation_required'});
+  const {call,calls}=fixture(absent,{},{Attributes:member});
+  assert.equal((await call()).status,200);
+  const [gate,claim,create]=calls[1].input.TransactItems;
+  assert.equal(gate.ConditionCheck.Key.id.S,'!admission');
+  assert.equal(claim.Update.Key.id.S,require('../admission.cjs').inviteKey(email));
+  assert.equal(claim.Update.ExpressionAttributeValues[':id'].S,subject);
+  assert.equal(create.Update.ConditionExpression,'attribute_not_exists(id)');
 });

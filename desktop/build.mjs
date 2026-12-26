@@ -22,7 +22,7 @@ try {
   buildFoundation(join(client,'foundation-game.cjs'));
   const {devDependencies,...manifest} = info;
   await writeFile(join(client,'package.json'),JSON.stringify(manifest));
-  for (const file of ['index.html','style.css','desktop.js','preload.cjs','main.cjs','host.cjs','native.cjs',
+  for (const file of ['index.html','style.css','desktop.js','preload.cjs','main.cjs','host.cjs','game-runner.cjs','native.cjs',
     'dragon.svg','provider.cjs',...(localOnly?[]:['auth.cjs','live.cjs','browser-login.cjs','session-store.cjs','installation.cjs','identity.json'])])
     await copyFile(join(here,file),join(client,file));
   // Include only fixed production entry points. No local profile or development tree.

@@ -6,7 +6,7 @@ const assert=require('node:assert/strict');
 async function run(){
   const html=readFileSync('dist/pilot/index.html','utf8');
   const {pilot:p}=JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]);
-  let projects=[];
+  let projects=[],denied=true;
   const wildlife=require('../shared/wildlife.json'),bird=wildlife.find(a=>a.id==='grove-azure-kingfisher');
   const original=process.env.PD_WILDLIFE_FIXTURE?readFileSync(process.env.PD_WILDLIFE_FIXTURE):null;
   const downloads={month:new Date().toISOString().slice(0,7),remaining:5,limit:5,received:[]};
@@ -22,8 +22,8 @@ async function run(){
   const page=await browser.newPage({viewport:{width:1400,height:920}});
   page.setDefaultTimeout(8500);
   page.on('pageerror',e=>errors.push(e.message));
-  const member={memberId:'sample',folders:false,plan:'Community',hasModel:false,optedIn:false,
-    usage:{agent:{remaining:60},bonus:{remaining:0},render:{remaining:50},monthlyReset:'2027-01-01'}};
+  const member={memberId:'sample',communityMode:process.env.PD_FULL_CATALOG?'full':'starters',folders:false,plan:'Community',hasModel:false,optedIn:false,
+    usage:{agent:{issued:60,remaining:60},bonus:{issued:0,remaining:0},render:{issued:50,remaining:50},monthlyReset:'2027-01-01'}};
   const button=name=>page.getByRole('button',{name,exact:true});
   const headers={'access-control-allow-origin':p.origin,'access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'};
   try{
@@ -50,6 +50,10 @@ async function run(){
       if(url.href===p.starter+'/starter'){
         assert.equal(r.headers().authorization,'Bearer sample');
         const data=r.postDataJSON();
+        if(denied){
+          assert.equal(data.op,'join');
+          return route.fulfill({headers,status:403,json:{error:'invitation_required'}});
+        }
         if(data.op==='community'&&data.action==='browse')return send({workspace:true,items:[],profiles:[],me:'',downloads});
         if(data.op==='community'&&process.env.PD_FIELD_ROOT&&['resource','wildlife'].includes(data.action)){
           const row=require('../shared/field.json').find(r=>r.id===data.id||r.parts.some(p=>p.version===data.version));
@@ -150,13 +154,21 @@ async function run(){
       await page.getByText(/Return to the Meshy panel/).waitFor();
       assert.equal(page.url(),p.origin+'/meshy.html');
     }
-    await page.goto(studio);
+    for(const entry of [studio,studio+'?updates=1']){
+      await page.goto(entry);
+      await button('Continue with Google').click();
+      await page.getByText(/This beta is invite-only/).waitFor();
+      assert.equal(await page.locator('gam-metrics').count(),0);
+    }
+    denied=false;
+    await page.goto(studio+'#beta-invites');
     assert.equal(ops.length,0);
     await button('Continue with Google').click();
     await button('Make a prop with Copper').click();
     await page.getByText('Make your first prop').waitFor();
     assert.equal(page.url(),studio);
-    assert.equal(await page.locator('gam-metrics').count(),1);
+    assert.equal(await page.locator('gam-metrics,pd-invitations').count(),0);
+    assert.equal(await page.locator('#profile-menu').getByText(/AI metrics|Beta invites/).count(),0);
     assert.equal(await page.locator('#profile-menu').getByText('Cloud metrics').count(),0);
     await button('Email updates').click();
     const consent=page.getByLabel(/Email me Prop Dragon/);
@@ -202,6 +214,16 @@ async function run(){
     await button('Make a prop').click();
     await button('Start with reference art').click();
     await button('Close concept art').click();
+    await page.setViewportSize({width:390,height:844});
+    await page.locator('.rail .usage-link').click();
+    await page.getByText('6 used of 60 monthly').waitFor();
+    await button('Refresh usage').click();
+    assert.ok((await page.locator('.rail').boundingBox()).height<=112);
+    assert.equal(await page.locator('.usage').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+    if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/regular.png'});
+    await button('Close settings').click();
+    assert.ok(!ops.includes('cloudMetrics')&&!ops.includes('betaInvite'));
+    await page.setViewportSize({width:1400,height:920});
     if(fixture){
       await button('Account menu').click();
       await button(/App settings/).click();
@@ -325,12 +347,20 @@ async function run(){
     await page.getByLabel('Review rounds').selectOption('1');
     const maxMode=page.getByRole('checkbox',{name:'Maximum reasoning'});
     assert.equal(await maxMode.isChecked(),false);
+    await dialog.getByText(/Max raises the output limit/).waitFor();
+    await dialog.getByText('How many tokens?').click();
+    await dialog.getByText(/59,318 on Max/).waitFor();
     await maxMode.check();
+    await dialog.getByText(/Next action only/).waitFor();
+    if(process.env.EFFORT_SHOT)await dialog.locator('.quality').screenshot({path:process.env.EFFORT_SHOT});
     await button('Build & refine · 10 Agent + 20 Render max').click();
     await page.getByRole('progressbar',{name:'Waiting for Copper'}).waitFor();
     if(process.env.PROGRESS_SHOT)await dialog.locator('.note').filter({hasText:'Astra Max'}).screenshot({path:process.env.PROGRESS_SHOT});
     await button('Mesh 5').waitFor({timeout:28000});
     assert.deepEqual(maxSteps,['mesh','refine','judge']);
+    await maxMode.waitFor();
+    assert.equal(await maxMode.isChecked(),false);
+    await dialog.getByText(/Default for 3D builds/).waitFor();
     await dialog.getByText('Revision preferred',{exact:true}).waitFor();
     await button('Weathered metal · Off').waitFor();
     await button('Inspect in Models').click();
@@ -339,9 +369,10 @@ async function run(){
     const exchange=page.locator('pd-exchange');
     await exchange.getByText(/Foundation collection · 60 models/).waitFor();
     assert.equal(await exchange.locator('article').count(),60);
-    assert.equal(await button('Share a model').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 175, 120)');
+    if(!process.env.PD_FULL_CATALOG)for(const name of ['Share a model','Wildlife','Game assets','Create profile'])assert.equal(await button(name).count(),0);
     if(process.env.PD_REVIEW_FIXTURE){
       await button('Feedback queue').click();
+      await page.getByRole('button',{name:/^Optimizations/}).click();
       const queue=page.locator('pd-optimization-queue');
       await queue.locator('input[type=file]').setInputFiles(process.env.PD_REVIEW_FIXTURE);
       await queue.getByRole('button',{name:'Compare A/B'}).first().click();
@@ -352,6 +383,7 @@ async function run(){
       await queue.getByRole('button',{name:'Compare A/B'}).first().waitFor();
       await button('Community').click();
     }
+    if(process.env.PD_FULL_CATALOG){
     await button('Game assets').click();
     const field=page.locator('pd-field-library');
     await field.locator('article').first().waitFor();
@@ -416,6 +448,7 @@ async function run(){
       assert.equal(await button('Download GLB + credits').count(),0);
     }
     await button('Discover').click();
+    }
     await button('Explore all 12').click();
     await exchange.getByText(/Foundation collection · 12 models/).waitFor();
     assert.equal(await exchange.locator('article').count(),12);

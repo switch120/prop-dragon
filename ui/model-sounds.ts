@@ -60,12 +60,16 @@ export class ModelSounds {
   async update(link:StudioItem,s?:Sound){
     if(this.saving())return;
     const notes=this.notes().trim();
+    if(notes===link.notes){this.cancel();return;}
     if(s&&linkExists(this.library.items(),this.model().id,s,notes,link.id)){
       this.status.set('Already attached with that cue.');return;
     }
     await this.change(async()=>{
-      await this.library.save({id:link.id,kind:'sound',title:link.title,modelId:link.modelId,meta:link.meta,notes});
-      if(this.editing()===link.id)this.cancel();
+      const saved=await this.library.save({id:link.id,kind:'sound',title:link.title,modelId:link.modelId,meta:link.meta,notes});
+      if(this.editing()===link.id){
+        this.cancel();
+        if(saved.id!==link.id)this.status.set('Saved a local cue. The synced cue is unchanged.');
+      }
     });
   }
   cancel(){this.editing.set('');this.notes.set('');this.status.set('');}

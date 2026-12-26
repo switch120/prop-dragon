@@ -36,6 +36,47 @@ async function run(){
     });
     assert.match(result.message,/another window/);
     assert.deepEqual({...result,message:''},{dirty:true,attached:'lamp.blend',message:'',memory:3,saved:3,removed:true,version:2});
+    const recordings=await page.evaluate(async()=>{
+      const library=new Fixture.StudioLibrary(),modelId='private-lamp';
+      const ref={key:'private-key',revision:{version:1,parts:[]}};
+      await library.open('member','media');
+      await library.hydrate(modelId,ref);
+      const audio=await library.save({kind:'sound',title:'Voice',notes:'',blob:new Blob(['private audio'])});
+      await library.save({kind:'sound',title:'Voice',modelId,notes:'trigger',meta:{soundId:audio.id}});
+      await library.save({kind:'animation',title:'Take',modelId,notes:'local',blob:new Blob(['private video'])});
+      const after=new Fixture.StudioLibrary();
+      await after.open('member','media');
+      const linked=after.linked(modelId).length,dirty=after.dirty(modelId);
+      await after.hydrate(modelId,{...ref,revision:{version:2,parts:[]}},true);
+      const count=after.items().length;
+      const file=new File([JSON.stringify({format:'perform/1',duration:1,tracks:[],direction:[{phase:'Before',text:'approved'}]})],'Explicit.json');
+      await after.attach(modelId,[file]);
+      return {linked,dirty,count,attached:after.linked(modelId).map(i=>i.notes)};
+    });
+    assert.deepEqual(recordings,{linked:0,dirty:false,count:3,attached:['approved']});
+    console.log('Model history excludes local takes after restart, preserves them on refresh and includes explicit attachments.');
+    const soundEdit=await page.evaluate(async()=>{
+      const lib=new Fixture.StudioLibrary(),id='bell';
+      const ref={key:'sound-key',revision:{version:1,parts:[]}};
+      await lib.open('member','sound-notes');
+      await lib.hydrate(id,ref);
+      await lib.attach(id,[new File(['RIFF0000WAVE'+'0'.repeat(32)],'bell.wav')]);
+      const before=lib.linked(id),link=before.find(item=>item.modelId===id);
+      const edited=await lib.save({...link,notes:'local cue'});
+      const second=await lib.save({...edited,notes:'revised local cue'});
+      const reopened=new Fixture.StudioLibrary();
+      await reopened.open('member','sound-notes');
+      const synced=reopened.linked(id);
+      const preserved=before.length===2&&synced.length===2&&
+        before.every(i=>synced.some(j=>j.id===i.id&&j.updated===i.updated&&j.notes===i.notes));
+      await reopened.hydrate(id,{...ref,revision:{version:2,parts:[]}},true);
+      const local=reopened.items().find(i=>i.id===edited.id);
+      return {preserved,separate:edited.id!==link.id,stable:second.id===edited.id,
+        notes:local?.notes,playable:reopened.items().some(i=>i.id===local?.meta.soundId&&!!i.blob),
+        linked:reopened.linked(id).length};
+    });
+    assert.deepEqual(soundEdit,{preserved:true,separate:true,stable:true,notes:'revised local cue',playable:true,linked:0});
+    console.log('Sound note edits preserve the synced pair and keep the private cue playable after refresh.');
     const isolation=await page.evaluate(async()=>{
       const {ProjectFiles,ProjectTree}=Fixture;
       const key='pd-'+crypto.randomUUID(),owner='one',remote=crypto.randomUUID();

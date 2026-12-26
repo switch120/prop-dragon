@@ -92,6 +92,14 @@ test('desktop actions are bound to exact pages, service state and allowed argume
 
 test('sound references are allowlisted and approved media never forwards local credentials',()=>{
   const {sourceLink,previewHeaders}=require('../host.cjs');
+  const metrics='https://propdragon.aethercode.com/studio#cloud-metrics';
+  assert.ok(sourceLink(metrics));
+  assert.ok(sourceLink('https://propdragon.aethercode.com/studio#plans'));
+  assert.ok(!sourceLink('https://propdragon.aethercode.com/studio#plans?redirect=other'));
+  assert.ok(sourceLink('https://propdragon.aethercode.com/studio#beta-invites'));
+  assert.ok(!sourceLink('https://propdragon.aethercode.com/studio#beta-invites?address=other'));
+  assert.ok(!sourceLink(metrics+'?other=1'));
+  assert.ok(!sourceLink(metrics.replace('com/','com.example.org/')));
   assert.ok(sourceLink('https://docs.openverse.org/terms_of_service'));
   assert.ok(sourceLink('https://freesound.org/people/some%20author/sounds/795/'));
   for(const url of ['file:///tmp/x','https://freesound.org.evil.com/people/a/sounds/7/',

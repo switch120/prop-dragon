@@ -54,6 +54,9 @@ summary{cursor:pointer;font-size:13px}
 .quality label{display:flex;gap:8px;align-items:center;font-weight:600}
 .quality input{width:auto;accent-color:var(--copper)}
 .quality p{margin:5px 0 0}
+.quality strong,.quality b{color:var(--ink);font-variant-numeric:tabular-nums}
+.quality details{margin-top:7px}
+.quality summary{color:var(--copper)}
 .note progress{width:100%;accent-color:var(--copper)}
 .loop select{max-width:100%;min-width:108px}
 .loop select.geometry{width:170px}

@@ -14,11 +14,22 @@ const number=field=>Number(field?.N||0);
 const usd=micros=>'$'+(micros/1e6).toFixed(6);
 const committed=number(total?.committedMicros);
 const stages=Items.filter(x=>x.sk.S.startsWith('COST#'));
-console.log('Nonrenewing hosted allowance $9.70. Setup reserve $0.30.');
-console.log('Committed (including holds)',usd(committed),'Available',usd(Math.max(0,9700000-committed)));
+const limit=require('./pilot-limit.cjs');
+console.log('Nonrenewing hosted allowance',usd(limit));
+console.log('Committed (including holds)',usd(committed),'Available',usd(Math.max(0,limit-committed)));
 console.log('Unreconciled attempts',number(total?.attempts)-stages.reduce((n,v)=>n+number(v.attempts),0));
 console.table(stages.map(row=>({
   task:row.sk.S.slice(5),attempts:number(row.attempts),completed:number(row.completedJobs),
   input:number(row.inputTokens),output:number(row.outputTokens),committed:usd(number(row.committedMicros)),
-  perCompletion:number(row.completedJobs)?usd(number(row.committedMicros)/number(row.completedJobs)):'—'
+  includingFailuresPerCompletion:number(row.completedJobs)?usd(number(row.committedMicros)/number(row.completedJobs)):'—'
 })));
+
+const visual=stages.filter(row=>number(row.measuredJobs));
+if(visual.length){
+  console.log('Successful metered 3D calls only. Reasoning is included in output.');
+  console.table(visual.map(row=>{
+    const samples=number(row.measuredJobs),mean=field=>Math.round(number(field)/samples);
+    return {task:row.sk.S.slice(5),samples,meanInput:mean(row.measuredInput),meanOutput:mean(row.measuredOutput),
+      meanReasoning:mean(row.measuredReasoning),meanCost:usd(number(row.measuredMicros)/samples)};
+  }));
+}

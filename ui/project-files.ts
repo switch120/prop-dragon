@@ -104,6 +104,32 @@ export class ProjectFiles{
     const range=IDBKeyRange.bound(this.scope,[...this.scope,[]]);
     const list:Cached[]=await result((await db()).transaction('assets').objectStore('assets').getAll(range));
     this.rows.set(new Map(list.map(r=>[r.entry.id,r])));
+    // Old clients queued even subsequently removed recordings. Retire those
+    // project transfers on both foreground and background resume. Leave the
+    // original Studio library and any previously committed cloud version alone.
+    if(this.cloud){
+      const stale=list.filter(r=>r.studio&&r.pending&&r.send&&r.pending.entry.source==='studio'&&
+        ['sound','animation'].includes(r.pending.entry.kind));
+      if(stale.length){
+        const tx=(await db()).transaction('assets','readwrite'),store=tx.objectStore('assets');
+        await new Promise<void>((ok,no)=>{
+          tx.oncomplete=()=>ok();tx.onabort=()=>no(Error('Reopen this project to check pending work.'));
+          for(const row of stale){
+            const key=[...this.scope,row.entry.id],check=store.get(key);
+            check.onsuccess=()=>{
+              if(check.result?.token!==row.token){tx.abort();return;}
+              store.delete(key);
+            };
+          }
+        });
+        this.revision='';
+        this.rows.update(current=>{
+          const next=new Map(current);
+          for(const row of stale)next.delete(row.entry.id);
+          return next;
+        });
+      }
+    }
   };
   private write=async(changes:Cached[])=>{
     if(!changes.length)return;
@@ -130,8 +156,16 @@ export class ProjectFiles{
     const pause=this.next-Date.now();
     if(pause>0)await new Promise(resolve=>setTimeout(resolve,pause));
     if(this.stopped)throw Error('Project closed. Pending work will resume when reopened.');
-    this.next=Date.now()+550;
-    return this.request({op:'projectSync',action,key:this.key,...payload});
+    for(let attempt=0;;attempt++){
+      this.next=Date.now()+550;
+      try{return await this.request({op:'projectSync',action,key:this.key,...payload});}
+      catch(error){
+        // Retry just the throttled block, never a provider or billing operation.
+        if(!(error instanceof Error)||error.message!=='Project transfer throttled.'||attempt>=4)throw error;
+        await new Promise(resolve=>setTimeout(resolve,700*2**attempt+Math.random()*500));
+        if(this.stopped||!navigator.onLine)throw Error('Transfer paused. Open this project online to resume.');
+      }
+    }
   };
   // Cloud downloads can be evicted without losing local drafts or originals.
   clearDownloads(){

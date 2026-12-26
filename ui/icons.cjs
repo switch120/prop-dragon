@@ -3,7 +3,7 @@ const icons = ['heart','bookmark','cloud','coins','plus','scan-search','folder-p
   'bell','search','mountain','boxes','folder','box','audio-lines','clapperboard','file-code','chevrons-up-down',
   'circle-check','refresh-cw','triangle-alert','x','lock-keyhole','database','activity','check',
   'chevron-down','pencil-off','layers','hard-drive','expand','shrink','rotate-ccw','axis-3d','move-3d',
-  'play','pause','volume-2','eye','waypoints','grid-3x3','mouse','orbit','circle-dot','image',
+  'play','pause','square','volume-2','eye','waypoints','grid-3x3','mouse','orbit','circle-dot','image',
   'panel-right','network','panels-top-left','list-filter','copy','cpu','clock','sun','moon','book-open',
   'users-round','rows-2','pen-line','chart-column','chevron-left','chevron-right','download'];
 const symbols=icons.map(id => {

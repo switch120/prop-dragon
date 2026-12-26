@@ -2,6 +2,26 @@
 
 The desktop signs in through Cognito. API Gateway validates the Cognito ID token for the configured issuer and client on every route. The Lambda function requires an ID token with verified email and a Google federated identity. It uses the immutable Cognito subject as the member key. Only the AWS operator bootstrap command can grant the first global administrator role. There is no registration-order or client-side shortcut.
 
+## Invite-only beta
+
+The [owner workflow](../../docs/beta-operations.md#owner-invitations) checks, reserves and revokes one address through Web Studio. The operation does not send messages or toggle the gate. A web-revoked row retains the address hash with `invited=false` and no claim. Both tools allow a new reservation for that state.
+
+The rendered membership and Starter handlers share [admission.cjs](../admission.cjs). Deploy both. A missing or false admission flag closes new membership. Existing members still need a matching active identity. A Google login alone never reserves a seat. A new membership requires an enabled gate and an unused reservation for the exact verified address (trimmed, lowercase). One transaction checks the flag, claims the reservation and creates the member. Consent starts off. Control records have no role and are filtered from directory listings.
+
+Use an independently verified account and stack. This operator command neither sends mail nor changes the Google audience.
+
+```sh
+beta_control() {
+  node infra/members/beta.cjs --profile "$AWS_PROFILE" --region "$AWS_REGION" \
+    --account "$EXPECTED_ACCOUNT" --stack prop-dragon-members "$@"
+}
+beta_control status
+```
+
+- Use `pause` to stop new admissions immediately. Use `resume` only after approval to admit reserved addresses. Neither operation changes existing memberships.
+- After approval, supply one address on standard input, for example `beta_control allow < "$PRIVATE_ADDRESS_FILE"`. Use `check` or `revoke` with the same input. Revoke only removes an unused reservation. Suspend existing members through the admin controls. Check state before retrying after a timeout.
+- Treat the address, its deterministic hash and claimed identity as private data. Include reservations in access and deletion reviews. Keep evidence outside the repository. A fresh installation must reserve the first owner address and briefly allow admissions before owner bootstrap.
+
 ## Installation enrollment
 
 Pilot access requires both Cognito and an operator-approved installation. The [shared HTTP gate](../installation.cjs) verifies a signature over the API host, method, path, query, authorization, body, timestamp and random nonce. Each successful proof consumes a conditional write in the separate Proofs table. Requests have 60 seconds of clock tolerance. Nonces become eligible for TTL cleanup after five minutes. No member data or tokens are written there.
@@ -55,7 +75,7 @@ The script checks STS identity, stack outputs, the current member row, and the l
 
 ## Data and controls
 
-- `GET /me` creates or refreshes the account after successful authentication. A verified address change requires reconciliation by an operator before further use. Both `GET /me` and `PATCH /me` return the caller's own `member` object with private settings. Admin responses omit these settings.
+- `GET /me` claims an eligible invitation or refreshes the account after successful authentication. A verified address change requires reconciliation by an operator before further use. Both `GET /me` and `PATCH /me` return the caller's own `member` object with private settings. Admin responses omit these settings.
 - An active member can send `PATCH /me` with any nonempty subset of `{"displayName":"Sky","studioName":"Sun","notifyReviews":false}`. The service trims names, rejects control characters and allows up to 60 Unicode code points for the display name and 80 for the studio name. Both names default to empty strings. Send an empty string to clear either. The boolean `notifyReviews` defaults to true and controls desktop notifications when reviews finish. Omitted settings keep their previous values. Editing settings leaves sign-in details, access and marketing consent unchanged.
 - Send marketing choices separately using `PATCH /me` with only `{"marketingOptIn":true}` or `{"marketingOptIn":false}`. The default is off. Each explicit decision saves a timestamp and the desktop disclosure version.
 - `GET /admin/members` serves up to 50 scanned records at a time. Pass the returned opaque cursor as the `cursor` query parameter until it is null. Each request reads the caller's live role and status.

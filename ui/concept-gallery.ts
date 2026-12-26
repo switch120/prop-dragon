@@ -146,7 +146,7 @@ export class ConceptGallery {
   }
   paginate(delta:number){this.page.update(n=>n+delta);void this.loadVisible();}
   select(id:string){
-    this.selection++;this.retained.set('');
+    this.selection++;this.retained.set('');this.maximum.set(false);
     if(id!==this.selected())this.weathered.set(!!this.entries().find(e=>e.id===id)?.weathered);
     this.selected.set(id);this.side.set('');this.error.set('');void this.loadVisible();
   }
@@ -164,7 +164,7 @@ export class ConceptGallery {
     if(this.waiting())return;
     void this.task(async()=>{
       const run=this.generation,id=crypto.randomUUID(),key=this.key(),sources=[this.selected(),this.side()].filter(Boolean);
-      const request={op:'generateArt',type,key,id,sources,...(this.maximum()&&type!=='image'?{maximum:true}:{})};
+      const request={op:'generateArt',type,key,id,sources,...(this.takeMaximum()&&type!=='image'?{maximum:true}:{})};
       const extra=type==='image'?{prompt:this.prompt().trim()}:type==='mesh'?{}:{render:(await import('./sculpture')).evidence([this.mesh()!],this.weathered(),this.meshMode())};
       let item:Study;
       try{({item}=await memberRequest({...request,...extra}));}
@@ -176,6 +176,12 @@ export class ConceptGallery {
     });
   }
   maximum=signal(false);
+  // Capture the opt-in once. Only this action's steps may share it.
+  private takeMaximum(){
+    const selected=this.maximum();
+    this.maximum.set(false);
+    return selected;
+  }
   rounds=signal(2);
   progress(job:Study){
     const seconds=Math.max(0,Math.floor((Date.now()-job.created)/1000));
@@ -193,7 +199,7 @@ export class ConceptGallery {
     if(!current||this.waiting()||this.busy())return;
     if(build?(current.type!=='image'||!current.approved):(!mesh||!this.ready()))return;
     const key=this.key(),run=this.generation,total=this.rounds()===2?2:1;
-    const maximum=this.maximum(),mode=this.meshMode();
+    const maximum=this.takeMaximum(),mode=this.meshMode();
     const detail=checkOnly?!!current.weathered:this.weathered();
     const active=()=>run===this.generation&&this.visibleDialog()&&this.dialog().nativeElement.open;
     const ensure=()=>{if(!active())throw Error('Review closed.');};
