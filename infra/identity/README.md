@@ -6,6 +6,15 @@ For the existing beta use the [in-place sign-in rollout](rollout.md). The origin
 
 Use Python 3.9+ and AWS CLI v2 on macOS. Use the expected AWS account, IAM operator and CLI profile in `us-east-1`. Run the commands from the repository root. Keep the AWS CLI history setting off. The provisioner checks the identity, ownership tags and pool configuration before proceeding.
 
+## Account email
+
+The [message templates](../email/messages.cjs) share the Prop Dragon wordmark and colors with Weekly. The [CustomMessage trigger](https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-lambda-custom-message.html) returns HTML to Cognito. It has no AWS data access or logging policy. Cognito owns code replacement and delivery through the existing SES sender. Administrative invitation delivery remains suppressed. See [communication examples](../../docs/communication.md) for owner-sent replies.
+
+1. Run the identity tests and `node --test infra/newsletter/messages.test.cjs`. Use `node infra/identity/messages.cjs` to render the dedicated `prop-dragon-identity-mail` CloudFormation stack. Bind `Pool` to the existing Members and Starter pool after checking both outputs. Review the change set. Keep the invocation permission limited to this account and pool.
+2. Use the stack’s `Trigger` output. Verify its resource policy and invoke with synthetic `CustomMessage_Authentication`, `CustomMessage_ForgotPassword` and `CustomMessage_VerifyUserAttribute` events with `request.codeParameter` set to `{####}` and an empty response. Require exactly one placeholder, the intended subject, and no links or user input in the body.
+3. For initial attachment or a changed verification fallback, save a private DescribeUserPool snapshot and rollback payload. Review [message_update](email_brand.py) with the live description and verified trigger ARN. Send the **complete** validated result through [UpdateUserPool](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_UpdateUserPool.html) after rechecking drift. Never run the sign-in upgrade for a message change. Compare every setting afterward, especially admission, recovery, SES and the pre-token hook. Leave clients and domains untouched.
+4. On an authorized test inbox, request one sign-in code and inspect the delivered subject, code layout and authentication. Keep the code out of screenshots and logs. For rollback, restore the previous template and trigger settings on a current full pool description. Verify detachment before removing the formatter. A formatter outage can interrupt code delivery.
+
 ## Create or verify the user pool
 
 ```sh

@@ -3,8 +3,9 @@ const {chromium}=require('playwright');
 const {readFileSync}=require('node:fs');
 const assert=require('node:assert/strict');
 async function run(){
-  const origin='https://propdragon.aethercode.com', html=readFileSync('dist/pilot/index.html','utf8');
+  const html=readFileSync('dist/pilot/index.html','utf8');
   const {model,pilot}=JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]);
+  const origin=pilot.origin;
   const bytes=Buffer.from(model,'base64');
   const browser=await chromium.launch({executablePath:process.env.PW_CHROMIUM||undefined,args:['--enable-unsafe-swiftshader']});
   try{
@@ -94,7 +95,11 @@ async function run(){
     await button('Confirm invite').click();
     await button('Copy invitation').click();
     await sheet.getByText(/Invitation copied/).waitFor();
-    assert.match(await page.evaluate(()=>window.copied),/studio.*guest@example.test/);
+    const invitation=await page.evaluate(()=>window.copied);
+    assert.match(invitation,/studio.*guest@example.test/);
+    assert.match(invitation,/spot is reserved/);
+    assert.match(invitation,/The Prop Dragon team/);
+    if(pilot.emailLogin)assert.match(invitation,/Continue with email/);
     if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/invites.png'});
     await button('Revoke invite').click();
     await button('Confirm revocation').click();

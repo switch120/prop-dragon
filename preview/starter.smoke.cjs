@@ -222,7 +222,7 @@ async function run(){
     const consent=page.getByLabel(/Email me Prop Dragon/);
     assert.equal(await consent.isChecked(),false);
     await consent.click();
-    await page.getByText(/You’re subscribed/).waitFor();
+    await page.getByText(/Weekly readers need to confirm by email/).waitFor();
     assert.equal(await consent.isChecked(),true);
     await button('Make a prop').click();
     const free=page.waitForEvent('download');

@@ -235,9 +235,9 @@
           <div class="setting">
             <div>
               <strong>Product news and offers</strong>
-              <p id="marketing-summary">Get occasional emails about Prop Dragon features and offers. You can turn this off at any time.</p>
+              <p id="marketing-summary">Get occasional Prop Dragon news and offers. To join or rejoin Prop Dragon Weekly, open the link we email you and confirm within 24 hours. Turning this off also stops Weekly.</p>
               @if(account.marketingUpdatedAt){
-                <small>{{account.marketingOptIn?'Subscribed':'Unsubscribed'}} · {{account.marketingUpdatedAt | date:'MMM d, y, h:mm a'}}</small>
+                <small>{{account.marketingOptIn?'Product emails on':'Product emails off'}} · {{account.marketingUpdatedAt | date:'MMM d, y, h:mm a'}}</small>
               }
             </div>
             <button class="email-toggle" role="switch" aria-label="Product news and offers" aria-describedby="marketing-summary"

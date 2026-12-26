@@ -24,6 +24,10 @@ A tester should be able to open Studio, try a built-in model, create a playable 
 4. **Public information.** Keep the homepage, sign-in, Desktop availability and privacy notice aligned. Mark Drive as a test integration. Make providers optional for the first session.
 5. **Invitations remain on hold.** Use the [beta operations checklist](beta-operations.md) before the first wave. Verify deployed access with designated test accounts, confirm monitoring and budget headroom, and rehearse recovery, export and deletion with disposable projects. Obtain an explicit go-ahead before reserving addresses or sending invitations.
 
+## Prop Dragon Weekly
+
+See the [newsletter roadmap](newsletter.md), [communication guide](communication.md) and [operating guide](../infra/newsletter/README.md). Returning readers must confirm a fresh email before delivery resumes. Keep newsletter signup open to nonmembers and beta access invite-only. Store consent and withdrawals independently of the delivery provider. Review the free plan when the list reaches 250 active readers, or sooner if we need scheduling.
+
 ## Memberships before paid access
 
 Keep the invite-only beta free. [Membership pricing and Stripe sandbox](memberships.md) covers test checkout, prorated upgrades and promotions. Validate cost by generation quality, align renewal and credit dates, and rehearse billing recovery in an isolated environment before deciding on live sales. No paid plan is required for the first invitation.
