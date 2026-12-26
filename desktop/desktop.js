@@ -10,7 +10,7 @@ let attempt = 0;
 function ready(text) {
   // A late response from a cancelled attempt must not reset the next sign-in.
   attempt++;
-  intro.textContent = 'Sign in to open your local studio.';
+  intro.textContent = 'Using an email code? Open your inbox first. Enter the newest code within 3 minutes.';
   device.hidden = false;
   cancel.hidden = true;
   login.hidden = false;
@@ -21,14 +21,14 @@ function ready(text) {
 
 login.addEventListener('click', async () => {
   const current = ++attempt;
-  intro.textContent = 'Continue in your browser.';
+  intro.textContent = 'Finish in your browser within 5 minutes.';
   device.hidden = true;
   login.hidden = true;
   cancel.hidden = false;
   cancel.textContent = 'Cancel sign-in';
   cancel.disabled = false;
   cancel.focus();
-  message.textContent = 'Use the address on your invitation. Prop Dragon will return to the foreground when you’re ready.';
+  message.textContent = 'Use your invited email as Username. Enter a sign-in code within 3 minutes. If it expires, cancel here and start again.';
   try {
     const result = await signInBridge.start(device.querySelector('input').checked);
     if (current !== attempt) return;
@@ -74,7 +74,7 @@ if(signInBridge?.local){
   });
   const first = attempt;
   signInBridge.resume().then(result=>{
-    if(attempt===first&&!result?.value)ready(result?.error || 'Your browser will open. Sign in with the email address on your invitation.');
+    if(attempt===first&&!result?.value)ready(result?.error || 'Your browser will open. Use your full invited email as Username.');
   }).catch(()=>{if(attempt===first)ready('Could not check your saved sign-in. Please try again.');});
 } else {
   cancel.hidden = true;

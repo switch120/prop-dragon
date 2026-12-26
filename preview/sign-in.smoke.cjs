@@ -13,7 +13,7 @@ async function run(){
     page.setDefaultTimeout(8000);
     const {origin,domain,starter}=pilot;
     const calls=[],secret='a'.repeat(43),member='11111111-1111-4111-8111-111111111111';
-    const errors=[],registrations=[];
+    const errors=[],registrations=[],recoveries=[];
     page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/*',async route=>{
       const req=route.request(),url=new URL(req.url());
@@ -21,15 +21,30 @@ async function run(){
       const send=json=>route.fulfill({headers,json});
       if(req.method()==='OPTIONS')return send({});
       if(url.origin===origin)return route.fulfill({body:html,contentType:'text/html'});
-      if(url.origin===domain&&url.pathname==='/oauth2/authorize'){
+      if(url.origin===domain&&['/oauth2/authorize','/forgotPassword'].includes(url.pathname)){
         const q=url.searchParams;
         assert.equal(q.get('prompt'),'login');
         assert.equal(q.has('identity_provider'),false);
         assert.equal(q.get('code_challenge_method'),'S256');
+        if(url.pathname==='/forgotPassword'){
+          assert.equal(q.get('redirect_uri'),origin+'/studio');
+          assert.equal(q.get('client_id'),pilot.client);
+          assert.equal(q.has('nonce'),false);
+          assert.equal(q.get('response_type'),'code');
+          assert.match(q.get('state'),/^[\w-]{43}$/);
+          recoveries.push(q);
+          const response=recoveries.length===1?'error=access_denied':'code=recovered';
+          // Keep the next navigation inside the intercepted browser fixture.
+          return route.fulfill({contentType:'text/html',body:'<meta http-equiv="refresh" content="0;url='+origin+'/studio?'+response+'&amp;state='+q.get('state')+'">'});
+        }
         calls.push(q);
         return route.fulfill({contentType:'text/html',body:'<meta http-equiv="refresh" content="0;url='+origin+'/studio?code=fixture&amp;state='+q.get('state')+'">'});
       }
-      if(url.origin===domain&&url.pathname==='/oauth2/token')return send({id_token:'token'+calls.length,expires_in:1800});
+      if(url.origin===domain&&url.pathname==='/oauth2/token'){
+        const body=new URLSearchParams(req.postData());
+        if(body.get('code')==='recovered')assert.equal(createHash('sha256').update(body.get('code_verifier')).digest('base64url'),recoveries.at(-1).get('code_challenge'));
+        return send({id_token:'token'+calls.length,expires_in:1800});
+      }
       if(url.href===starter+'/test-signup'){
         registrations.push(req.postDataJSON());
         return route.fulfill({status:registrations.length===1?403:200,headers,json:{}});
@@ -48,7 +63,22 @@ async function run(){
     await page.goto(origin+'/studio');
     assert.equal(await page.locator('#apple').count(),pilot.appleLogin?1:0);
     assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
+    const reset=page.getByRole('button',{name:'Set or reset password'});
+    assert.equal(await page.getByRole('button',{name:'Continue with email'}).getAttribute('aria-describedby'),'email-help');
+    await page.getByText(/Username.*within 3 minutes.*expires/).waitFor();
+    await reset.click();
+    await page.getByText(/Sign-in cancelled/).waitFor();
+    assert.equal(await page.evaluate(()=>sessionStorage.getItem('pilot')),null);
+    await reset.click();
+    await page.getByText(/This beta is invite-only/).waitFor();
+    assert.equal(recoveries.length,2);
+    assert.notEqual(recoveries[0].get('state'),recoveries[1].get('state'));
+    assert.notEqual(recoveries[0].get('code_challenge'),recoveries[1].get('code_challenge'));
+    assert.deepEqual(registrations,[]);
+    assert.equal(await page.evaluate(()=>sessionStorage.getItem('pilot')),null);
     await click('Link another sign-in method');
+    assert.equal(await reset.count(),0);
+    assert.equal(await page.locator('#reset-help:visible').count(),0);
     await click('Verify original sign-in');
     await click('Verify and link new method');
     await page.getByText(/Sign-in methods linked/).waitFor();
@@ -61,7 +91,8 @@ async function run(){
     await page.goto(origin+'/studio#test-signup');
     const input=page.getByLabel('Internal test address');
     await input.waitFor();
-    assert.equal(await page.locator('#google:visible,#apple:visible,#link-login:visible').count(),0);
+    assert.equal(await page.locator('#google:visible,#apple:visible,#link-login:visible,#reset-login:visible,#reset-help:visible').count(),0);
+    await page.getByText(/within 3 minutes/).waitFor();
     await page.getByRole('link',{name:'Back to sign-in'}).click();
     await page.getByRole('button',{name:'Continue with Google'}).waitFor();
     assert.equal(await input.isVisible(),false);

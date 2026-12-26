@@ -95,6 +95,8 @@ export async function enter(){
   const disable=(value:boolean)=>buttons.forEach(b=>b.disabled=value);
   const link=document.querySelector<HTMLButtonElement>('#link-login');
   const email=document.querySelector<HTMLButtonElement>('#email-login');
+  const reset=document.querySelector<HTMLButtonElement>('#reset-login');
+  const resetHelp=document.querySelector<HTMLElement>('#reset-help');
   const apple=document.querySelector<HTMLButtonElement>('#apple');
   const google=document.querySelector<HTMLButtonElement>('#google')!;
   if(billing){
@@ -103,23 +105,25 @@ export async function enter(){
   }
   if(updates)status.textContent='Sign in to choose whether to receive Prop Dragon news. Email updates are optional.';
   type Proof={member:string;secret:string};
-  const begin=async(provider?:string,linking?:'first'|'second',proof?:Proof)=>{
+  const begin=async(provider?:'Google'|'SignInWithApple'|'recovery',linking?:'first'|'second',proof?:Proof)=>{
     disable(true);
     const state=random(),verifier=random();
     try{
       sessionStorage.setItem('pilot',JSON.stringify({state,verifier,updates,panel,billing,studio:true,linking,proof}));
       const query=new URLSearchParams({client_id:config.client,response_type:'code',
         scope:'openid email profile',state,redirect_uri,code_challenge_method:'S256',code_challenge:await challenge(verifier)});
-      if(provider)query.set('identity_provider',provider);
+      if(provider&&provider!=='recovery')query.set('identity_provider',provider);
       else query.set('prompt','login');
       if(proof)query.set('nonce',await challenge(proof.secret));
-      location.assign(config.domain+'/oauth2/authorize?'+query);
+      // Managed recovery returns to login with the same OAuth state and PKCE.
+      location.assign(config.domain+(provider==='recovery'?'/forgotPassword?':'/oauth2/authorize?')+query);
     }catch{
       disable(false);
       status.textContent='Allow session storage in this tab and try again.';
     }
   };
   google.onclick=()=>begin('Google');
+  if(reset)reset.onclick=()=>begin('recovery');
   if(email){
     // Following the test link from /studio changes only the fragment. Never
     // reload an open workspace or interrupt an in-flight authorization.
@@ -132,12 +136,14 @@ export async function enter(){
       google.hidden=true;
       if(apple)apple.hidden=true;
       if(link)link.hidden=true;
+      if(reset)reset.hidden=true;
+      if(resetHelp)resetHelp.hidden=true;
       document.querySelector<HTMLAnchorElement>('#back-to-login')!.hidden=false;
       field.hidden=false;
       input.required=true;
       status.textContent='Create an Aethercode test account with a new plus address for each scenario.';
-      document.querySelector<HTMLElement>('.pilot-login .help')!.textContent=
-        'On the next screen, enter the same address as your username. Choose Next to get a code by email. Google sign-in uses the original mailbox.';
+      document.querySelector<HTMLElement>('#email-help')!.textContent=
+        'Use the same address as Username. Choose Next and enter the newest email code within 3 minutes. If it expires, start sign-in again. Google uses the original mailbox.';
     }
     email.form!.onsubmit=async event=>{
       event.preventDefault();
@@ -159,7 +165,8 @@ export async function enter(){
   const showLinkStep=()=>{
     const cancel=document.querySelector<HTMLButtonElement>('#cancel-link')!;
     buttons.forEach(b=>b.hidden=b!==link&&b!==cancel);
-    document.querySelector<HTMLElement>('.pilot-login .help')!.hidden=true;
+    document.querySelector<HTMLElement>('#email-help')!.hidden=true;
+    if(resetHelp)resetHelp.hidden=true;
     link!.classList.add('next');
     cancel.onclick=()=>location.replace(redirect_uri);
   };
