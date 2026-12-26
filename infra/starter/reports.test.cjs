@@ -36,6 +36,8 @@ test('unconfirmed delivery keeps its lease, retries the same receipt and only qu
     },respond:code=>code,fail:code=>code
   });
   assert.equal(await call(),503);assert(!row.sent);
+  const legacy=JSON.stringify([report.message,report.blocked,report.area]);
+  assert.equal(row.fingerprint.S,require('node:crypto').createHash('sha256').update(legacy).digest('hex'));
   assert.equal(await call(),409);assert.equal(attempts.length,1);
   row.until.N='0';available=true;
   assert.equal(await call(),200);assert.equal(await call(),200);

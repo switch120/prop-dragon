@@ -39,7 +39,9 @@ async function submit(r,actor,member,desktop,{catalog,read,transaction,respond,f
   const event=sha([actor.id,r.id,client].join('/')).slice(0,32);
   const receipt='PD-'+event.slice(0,12).toUpperCase();
   const row=catalog('STARTER#BETA#REPORTS',event);
-  const fingerprint=sha(JSON.stringify([r.message,r.blocked,r.area,r.version]));
+  const fields=[r.message,r.blocked,r.area];
+  if(r.version!==undefined)fields.push(r.version);
+  const fingerprint=sha(JSON.stringify(fields));
   const ok=()=>respond(200,{workspace:true,receipt});
   const current=await read(row);
   if(current){
