@@ -68,7 +68,7 @@ async function setup(t,overrides={}){
     if(url.includes('/admin/members/'))return ok({member:{...other,...JSON.parse(options.body)}});
     return ok({members:[other],cursor:null});
   });
-  state.auth=createAuth({...config,communityUrl:state.communityUrl,starterUrl:state.starterUrl,pilotUrl:state.pilotUrl},{signRequest:state.signRequest,
+  state.auth=createAuth({...config,loginDomain:state.loginDomain,communityUrl:state.communityUrl,starterUrl:state.starterUrl,pilotUrl:state.pilotUrl},{signRequest:state.signRequest,
     store:state.store,
     jose:{...jose,createRemoteJWKSet:url=>{state.jwks=url.href;return state.verificationKey||publicKey;}},
     openExternal:async url=>{
@@ -105,6 +105,23 @@ test('Drive media accepts chunked downloads and caps the actual bytes even with 
   await assert.rejects(get(),/empty/i);
   await s.auth.cloud({op:'driveClose'});
   await assert.rejects(get(),/Connect Google Drive/);
+});
+
+test('the managed login alias keeps the issuer, client and local callback',async t=>{
+  const loginDomain='https://login.propdragon.app';
+  for(const bad of [null,'',loginDomain+'.example.org',loginDomain+'@example.org',loginDomain+'/path','http://login.propdragon.app']){
+    assert.throws(()=>createAuth({...config,loginDomain:bad},{}),/invalid/);
+  }
+  assert.throws(()=>createAuth({...config,domain:loginDomain,loginDomain},{}),/invalid/);
+  const s=await setup(t,{loginDomain});
+  assert.deepEqual(await s.auth.login(),me);
+  assert.equal(s.url.origin,loginDomain);
+  assert.equal(s.search.get('client_id'),config.clientId);
+  assert.equal(s.jwks,config.issuer+'/.well-known/jwks.json');
+  assert.equal(s.search.get('redirect_uri'),'http://localhost:42173/callback');
+  assert.equal(s.calls[0].url,loginDomain+'/oauth2/token');
+  await s.auth.signOut();
+  assert.equal(s.calls.at(-1).url,loginDomain+'/oauth2/revoke');
 });
 
 test('login only accepts the one-time loopback callback and sends PKCE with the code',async t=>{

@@ -30,6 +30,12 @@ class Upgrade(unittest.TestCase):
         self.assertEqual(client["SupportedIdentityProviders"], ["Google", "COGNITO"])
         self.assertIn("SignInWithApple", upgrade.plan(*self.args, apple=True)[1]["SupportedIdentityProviders"])
 
+    def test_domain_is_managed_separately(self):
+        self.pool["CustomDomain"] = "login.propdragon.app"
+        self.assertNotIn("CustomDomain", upgrade.plan(*self.args)[0])
+        self.pool["CustomDomain"] = "unexpected.example.org"
+        self.assertRaises(p.SetupError, upgrade.plan, *self.args)
+
     def test_refuses_drift(self):
         for extra in ({"AliasAttributes": ["email"]}, {"AdminCreateUserConfig": {}},
                       {"LambdaConfig": {"PreTokenGeneration": "other"}}, {"Unreviewed": True}):

@@ -27,3 +27,6 @@ class Branding(unittest.TestCase):
                 self.assertFalse(any(k.startswith("on") or "href" in k for k in element.attrib))
             if asset["Category"] == "FORM_LOGO":
                 self.assertEqual("".join(root.itertext()).strip(), "Prop Dragon")
+                width, height = int(root.attrib["width"]), int(root.attrib["height"])
+                self.assertEqual(root.attrib["viewBox"], f"0 0 {width} {height}")
+                self.assertTrue(1 <= width / height <= 4)

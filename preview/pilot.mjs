@@ -4,7 +4,8 @@ import {createHash} from 'node:crypto';
 export function hosted(value,logo){
   const {api,client,domain,origin}=value;
   if(!/^https:\/\/[a-z0-9]+\.execute-api\.us-east-1\.amazonaws\.com$/.test(api)||
-    !/^https:\/\/[a-z0-9-]+\.auth\.us-east-1\.amazoncognito\.com$/.test(domain)||
+    typeof domain!=='string'||(domain!=='https://login.propdragon.app'&&
+      !/^https:\/\/[a-z0-9-]+\.auth\.us-east-1\.amazoncognito\.com$/.test(domain))||
     !['https://propdragon.app','https://propdragon.aethercode.com'].includes(origin)||!/^[a-z0-9]+$/.test(client))throw Error('Invalid web configuration');
   if(value.starter!==undefined&&!/^https:\/\/[a-z0-9]+\.execute-api\.us-east-1\.amazonaws\.com$/.test(value.starter))throw Error('Invalid starter API');
   const events=value.eventHost;

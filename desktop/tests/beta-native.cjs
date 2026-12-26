@@ -95,6 +95,7 @@ function nativePilot({env,browser,shot,friction,title}){
   async function signIn(actor,remember){
     await login().waitFor();
     await page.getByText(/newest code within 3 minutes/).waitFor();
+    await page.getByText(/Try another way → Password/).waitFor();
     await update(actor);
     await page.getByRole('checkbox').setChecked(remember);
     await login().click();

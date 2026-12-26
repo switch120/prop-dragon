@@ -58,7 +58,10 @@ function cleanMember(data){
 function createAuth(config,{jose,openExternal,store,signRequest,onLive}){
   const {clientId}=config;
   const issuer=config.issuer?.replace(/\/$/,'');
-  const domain=config.domain?.replace(/\/$/,'');
+  // Keep the pool's original domain in the encrypted session binding.
+  // Only the signed build can opt into the verified alias for that pool.
+  const poolDomain=config.domain?.replace(/\/$/,'');
+  const domain=config.loginDomain??poolDomain;
   const api=config.apiUrl?.replace(/\/$/,'');
   // A missing or invalid optional endpoint disables this control without affecting sign-in.
   const community=typeof config.communityUrl==='string'?config.communityUrl.replace(/\/$/,''):'';
@@ -66,7 +69,8 @@ function createAuth(config,{jose,openExternal,store,signRequest,onLive}){
   const usageUrl=apiOrigin.test(community)?community+'/me/usage':null;
   const generationUrl=apiOrigin.test(community)?community+'/me/generation':null;
   if(!/^https:\/\/cognito-idp\.us-east-1\.amazonaws\.com\/us-east-1_[A-Za-z0-9]+$/.test(issuer)||
-      !/^https:\/\/[a-z0-9-]+\.auth\.us-east-1\.amazoncognito\.com$/.test(domain)||
+      !/^https:\/\/[a-z0-9-]+\.auth\.us-east-1\.amazoncognito\.com$/.test(poolDomain)||
+      (config.loginDomain!==undefined&&config.loginDomain!=='https://login.propdragon.app')||
       !apiOrigin.test(api)||
       typeof clientId!=='string'||!/^[a-zA-Z0-9]+$/.test(clientId))
     throw new AccountError('Prop Dragon account configuration is missing or invalid.');
