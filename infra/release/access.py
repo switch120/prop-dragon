@@ -1,6 +1,7 @@
 """Render the one-time IAM bootstrap from operator-supplied identifiers, outside Actions."""
 import json
 import os
+import re
 
 KEYS = ("drive.html", "meshy-client.json", "meshy.html", "studio/", "studio")
 FUNCTIONS = {"members": ("Handler",), "community": ("Privacy", "Usage", "Registrar"),
@@ -11,7 +12,21 @@ def allow(actions, resources):
     return {"Effect": "Allow", "Action": actions.split(), "Resource": resources}
 
 
-def render(account, subject, bucket, distribution, models):
+ROLE_PREFIXES = (
+    "prop-dragon-members-ExecutionRole", "prop-dragon-community-PrivacyRole",
+    "prop-dragon-community-UsageRole", "prop-dragon-community-RegistrarRole",
+    "prop-dragon-starter-Role", "prop-dragon-pilot-Role",
+)
+
+
+def render(account, subject, bucket, distribution, models, execution_roles):
+    # CloudFormation resolves Role.Arn even when the change set only touches Code.
+    expected = {f"arn:aws:iam::{account}:role/{prefix}" for prefix in ROLE_PREFIXES}
+    if (not isinstance(execution_roles, list) or len(execution_roles) != len(expected)
+            or not all(isinstance(role, str) and re.fullmatch(r"[A-Za-z0-9]+", role.rpartition("-")[2])
+                       for role in execution_roles)
+            or {role.rpartition("-")[0] for role in execution_roles} != expected):
+        raise ValueError("Provide one exact execution role ARN per hosted function")
     iam = "arn:aws:iam::" + account
     region = "us-east-1:" + account
     stacks = [f"arn:aws:cloudformation:{region}:stack/prop-dragon-{name}/*" for name in FUNCTIONS]
@@ -28,6 +43,7 @@ def render(account, subject, bucket, distribution, models):
               f"arn:aws:cloudfront::{account}:distribution/{distribution}"),
         allow("cloudformation:CreateChangeSet cloudformation:DescribeChangeSet "
               "cloudformation:ExecuteChangeSet cloudformation:DeleteChangeSet", stacks),
+        allow("iam:GetRole", sorted(execution_roles)),
         allow("lambda:GetFunction lambda:GetFunctionConfiguration lambda:ListTags "
               "lambda:UpdateFunctionCode", functions)
     ]
@@ -51,5 +67,5 @@ def render(account, subject, bucket, distribution, models):
 
 
 if __name__ == "__main__":
-    print(json.dumps(render(*(os.environ[key] for key in
-                              ("ACCOUNT", "SUB_PREFIX", "SITE", "DISTRIBUTION", "MODELS")))))
+    args = [os.environ[key] for key in ("ACCOUNT", "SUB_PREFIX", "SITE", "DISTRIBUTION", "MODELS")]
+    print(json.dumps(render(*args, json.loads(os.environ["EXECUTION_ROLES"]))))
