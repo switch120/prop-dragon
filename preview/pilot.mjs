@@ -18,9 +18,13 @@ export function hosted(value,logo){
       <label id="test-address" hidden>Internal test address<input type="email" autocomplete="email" maxlength="80" placeholder="support+tour@aethercode.com"></label>
       <button id="email-login" type="submit" aria-describedby="email-help" disabled>Continue with email</button>
     </form>
-    <p class="help" id="email-help">Use your full invited email as <strong>Username</strong>. First visit? Choose an email code. Have your inbox open and enter the newest code <strong>within 3 minutes</strong>. If it expires, start sign-in again.</p>
+    <p class="help" id="email-help">Use your full invited email as <strong>Username</strong>. Enter the newest sign-in code <strong>within 3 minutes</strong>. If it expires, start again.<br>Prefer a password? Choose <strong>Try another way → Password</strong>.</p>
     <button id="reset-login" aria-describedby="reset-help" disabled>Set or reset password</button>
     <p class="help" id="reset-help">For an email you’ve already verified with a code.</p>
+    <details id="vault-help"><summary>Using a password manager?</summary>
+      <p>Save your full invited email as the username for <bdi>${new URL(domain).hostname}</bdi>. In the same tab, choose <strong>Try another way → Password → Continue</strong>, then fill or save your password.</p>
+      <p>If there’s no save prompt, use your extension to update that login. Email codes are single-use.</p>
+    </details>
     <a class="support" href="mailto:support@aethercode.com">Get sign-in help</a>
     <a id="back-to-login" href="/studio" hidden>Back to sign-in</a>
     <button id="link-login" disabled>Link another sign-in method</button><button id="cancel-link" hidden>Cancel linking</button>`:'';
@@ -42,6 +46,9 @@ export function hosted(value,logo){
 .pilot-login #test-address input{display:block;box-sizing:border-box;width:100%;padding:12px;margin:8px 0 16px;border-radius:9px;background:#25292d;border:1px solid #828785;color:white}
 .pilot-login .help{font-size:14px;margin:16px 0 10px}
 .pilot-login #reset-help{margin:0 0 14px}
+.pilot-login #vault-help{font-size:14px;margin:0 auto 14px;overflow-wrap:anywhere;color:#f5f1e9}
+.pilot-login #vault-help summary{cursor:pointer;color:#ffb98a}
+.pilot-login #vault-help p{margin:10px 0;text-align:left}
 .pilot-login small{display:block;margin:22px 0;color:#a5afa9;text-transform:uppercase;font-size:11px;letter-spacing:2px}
 `;
   const login=`<div class="pilot-login"><article><img alt="" width="86" src="${logo}"><h1>Prop Dragon</h1><p id="login-status" role="status">Sign in with the address on your invitation. Existing members can sign in as usual.</p><button id="google" disabled>Continue with Google</button>${methods}<small>Invite-only beta · Free · No card required</small><p style="font-size:13px">We use your verified email and account ID to save membership, credits and email choices. Updates are optional. Cloud projects, versions and files you choose to upload are stored privately. Studio recordings stay local unless you copy them to Cloud or explicitly attach them to a synced creation. <a href="/#privacy" style="color:#ffaf78">Privacy &amp; data</a></p><a href="/" style="color:#ffaf78">← Explore Prop Dragon</a></article></div>`;

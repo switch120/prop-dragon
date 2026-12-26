@@ -109,6 +109,7 @@ export async function enter(){
   const email=document.querySelector<HTMLButtonElement>('#email-login');
   const reset=document.querySelector<HTMLButtonElement>('#reset-login');
   const resetHelp=document.querySelector<HTMLElement>('#reset-help');
+  const vaultHelp=document.querySelector<HTMLElement>('#vault-help');
   const apple=document.querySelector<HTMLButtonElement>('#apple');
   const google=document.querySelector<HTMLButtonElement>('#google')!;
   if(billing){
@@ -150,6 +151,7 @@ export async function enter(){
       if(link)link.hidden=true;
       if(reset)reset.hidden=true;
       if(resetHelp)resetHelp.hidden=true;
+      if(vaultHelp)vaultHelp.hidden=true;
       document.querySelector<HTMLAnchorElement>('#back-to-login')!.hidden=false;
       field.hidden=false;
       input.required=true;
@@ -179,6 +181,7 @@ export async function enter(){
     buttons.forEach(b=>b.hidden=b!==link&&b!==cancel);
     document.querySelector<HTMLElement>('#email-help')!.hidden=true;
     if(resetHelp)resetHelp.hidden=true;
+    if(vaultHelp)vaultHelp.hidden=true;
     link!.classList.add('next');
     cancel.onclick=()=>location.replace(redirect_uri);
   };

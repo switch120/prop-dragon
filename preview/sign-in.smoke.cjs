@@ -67,6 +67,17 @@ async function run(origin){
     const reset=page.getByRole('button',{name:'Set or reset password'});
     assert.equal(await page.getByRole('button',{name:'Continue with email'}).getAttribute('aria-describedby'),'email-help');
     await page.getByText(/Username.*within 3 minutes.*expires/).waitFor();
+    const help=page.locator('#vault-help');
+    assert.equal(await help.locator('bdi').isVisible(),false);
+    await page.setViewportSize({width:320,height:710});
+    await help.locator('summary').press('Enter');
+    await help.locator('bdi').waitFor();
+    assert.equal(await help.locator('bdi').textContent(),new URL(domain).hostname);
+    await help.getByText('Try another way → Password → Continue',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
+    assert.equal(await page.locator('input[type=password]').count(),0);
+    assert.equal(calls.length+recoveries.length+registrations.length,0);
+    await page.setViewportSize({width:390,height:844});
     await reset.click();
     await page.getByText(/Sign-in cancelled/).waitFor();
     assert.equal(await page.evaluate(()=>sessionStorage.getItem('pilot')),null);
@@ -79,6 +90,7 @@ async function run(origin){
     assert.equal(await page.evaluate(()=>sessionStorage.getItem('pilot')),null);
     await click('Link another sign-in method');
     assert.equal(await reset.count(),0);
+    assert.equal(await help.isVisible(),false);
     assert.equal(await page.locator('#reset-help:visible').count(),0);
     await click('Verify original sign-in');
     await click('Verify and link new method');
@@ -92,6 +104,7 @@ async function run(origin){
     await page.goto(origin+'/studio#test-signup');
     const input=page.getByLabel('Internal test address');
     await input.waitFor();
+    assert.equal(await help.isVisible(),false);
     assert.equal(await page.locator('#google:visible,#apple:visible,#link-login:visible,#reset-login:visible,#reset-help:visible').count(),0);
     await page.getByText(/within 3 minutes/).waitFor();
     await page.getByRole('link',{name:'Back to sign-in'}).click();
