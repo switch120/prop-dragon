@@ -50,6 +50,8 @@ At successful settlement, [render-receipt.cjs](render-receipt.cjs) adds a versio
 
 ### Maximum reasoning
 
+Ordinary first builds use Astra medium. Refinements and comparisons use high. Studio offers maximum only for a standalone build or comparison and defaults to one review round. Existing clients can still submit explicit per-step requests.
+
 An explicit `maximum: true` on a mesh, refinement or review opts into background processing. Geometry has a 65,536-token output limit. Review has a 16,384-token limit. Both use Astra at maximum effort. Other calls retain their existing limits and storage settings. The same pilot and member checks apply.
 
 Each maximum request writes a queue ticket in the same transaction as the study and project lock. A one-minute EventBridge rule sweeps tickets and recovers missed invokes. Each worker takes a conditional lease. The receipt reserves a single paid submission and stores its rates. Subsequent workers use the saved Responses ID to poll. A missing ID after reservation is treated as uncertain and cannot trigger a second submission. The response ID stays off the gallery API. Successful settlement stores the result with the charge. A separate cleanup ticket retries deletion of the stored response. The deadline is one hour with a three-minute settlement margin. Confirm the sweep rule and invoke permission when deploying. Investigate expired tickets or unmatched reservations before retrying.

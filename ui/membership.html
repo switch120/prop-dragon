@@ -6,6 +6,7 @@
   <button (click)="toggle()" [attr.aria-expanded]="show()">{{show()?'Hide plans':'Plans & upgrades'}}</button>
 </div>
 @if(show()){
+  <p>Every plan includes Copper for concepts, edits and reviews. Choose capacity for your projects. Local previews and GLB exports use no credits. Optional Meshy builds use your own Meshy account and credits.</p>
   <div class="chooser">
     <div role="group" aria-label="Billing frequency">
       @for(c of ['monthly','annual'];track c){
@@ -18,6 +19,7 @@
     @for(p of plans;track p.name;let i=$index){
       <div [class.selected]="selected()===p.name" [class.active]="p.name===active()">
         <strong>{{p.name}}</strong>
+        <small>{{p.audience}}</small>
         <span class="rate">${{price(p,cycle())}}<small> / mo</small></span>
         <small>{{!p.monthly?'Free':cycle()==='annual'?'$'+p.annual+' billed yearly':'Billed monthly'}}</small>
         <ul>

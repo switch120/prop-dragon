@@ -447,10 +447,11 @@ async function exercise(browser,compact){
       await compareMaterials(textured,fs.readFileSync(path.join(process.env.PROOF,'Weathered.glb')));
     }
     await button('Weathered metal · On').click();
-    assert.equal(await page.getByLabel('Review rounds').inputValue(),'2');
-    await button('Review & refine · 12 Agent + 20 Render max').click();
+    assert.equal(await page.getByLabel('Review rounds').inputValue(),'1');
+    await button('Review & refine · 6 Agent + 10 Render max').click();
     await button('Inspect alternate').waitFor({timeout:24000});
     assert.equal(await page.evaluate(()=>window.modelReviewJobs.length),2);
+    await gallery.getByText('Keep the preferred version').waitFor();
     await button('Inspect alternate').click();
     await gallery.getByText('Previous mesh preferred',{exact:true}).waitFor();
     await button('Close concept art').click();

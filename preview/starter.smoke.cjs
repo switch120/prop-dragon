@@ -17,7 +17,7 @@ async function run(){
   const bytes=glb(fitted('lantern','{"body":"CA773A","trim":"005354","accent":"FCE598","height":1.1}'));
   const fixture=process.env.MESHY_FIXTURE?readFileSync(process.env.MESHY_FIXTURE):null;
   let connected=false,builds=0;
-  const maxSteps=[];
+  const maxSteps=[],steps=[],meshyActions=[];
   const browser=await chromium.launch({executablePath:process.env.PW_CHROMIUM||undefined,args:['--enable-unsafe-swiftshader']});
   const page=await browser.newPage({viewport:{width:1400,height:920}});
   page.setDefaultTimeout(8500);
@@ -72,6 +72,7 @@ async function run(){
           return send({workspace:true,id:bird.id,version:bird.version,terms:data.consent,at:Date.now(),bytes:original.toString('base64')});
         }
         ops.push(data.op);
+        if(data.op==='meshy')meshyActions.push(data.action);
         if(['model','chat'].includes(data.op))assert.equal(data.provider,'propdragon-v1');
         if(data.op==='chat')assert.equal(data.kind,ops.filter(o=>o==='chat').length===1?'custom':'deep');
         if(data.op==='workspace')return send({workspace:true,projects});
@@ -108,6 +109,7 @@ async function run(){
         if(data.op==='gallery')return send({workspace:true,items});
         if(data.op==='generateArt'){
           assert.equal(data.key,projects[0].key);
+          steps.push(data.type);
           if(data.maximum)maxSteps.push(data.type);
           if(data.type==='mesh')assert.ok(items.find(i=>i.id===data.sources[0])?.approved);
           if(data.type==='review')assert.ok(data.render.startsWith('data:image/jpeg;base64,'));
@@ -250,7 +252,7 @@ async function run(){
     await button('Close concept art').click();
     await button('Concept art').click();
     await button('Approve this concept').waitFor();
-    await dialog.locator('textarea').fill('Keep the fins and add copper boots');
+    await dialog.locator('textarea').fill('Keep the fins and add copper boots for a cinematic close-up');
     await button('New version · 2 Agent + 5 Render').click();
     await button('Open concept 2').waitFor();
     await button('Compare').click();
@@ -258,6 +260,20 @@ async function run(){
     await button('Remove').click();
     assert.equal(await dialog.locator('pd-meshy').count(),0);
     await button('Approve this concept').click();
+    const advice=dialog.getByRole('region',{name:'Copper build advice'});
+    await advice.getByText(/consider a separate Meshy build/).waitFor();
+    // Only the fixture opened the plugin in Settings, before opening Concepts.
+    assert.deepEqual(meshyActions,fixture?['state']:[]);
+    assert.equal(await dialog.locator('details.quality').evaluate(d=>d.open),false);
+    if(process.env.ADVICE_SHOT){
+      for(const width of [1400,390]){
+        await page.setViewportSize({width,height:920});
+        await advice.scrollIntoViewIfNeeded();
+        assert(await dialog.locator('aside').evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+        await page.screenshot({path:process.env.ADVICE_SHOT+'-'+width+'.png'});
+      }
+      await page.setViewportSize({width:1400,height:920});
+    }
     if(fixture){
       const plugin=page.locator('pd-meshy');
       await plugin.locator('.toggle').click();
@@ -281,7 +297,7 @@ async function run(){
       console.log('Meshy plugin passed with a local GLB and simulated OAuth, confirmation, task and transfer.');
       return;
     }
-    await button('Build 3D · 4 Agent + 10 Render').click();
+    await button('Build with Copper · 4 Agent + 10 Render').click();
     await button('Compare with Copper · 2 Agent').waitFor();
     await dialog.locator('pd-meshy .toggle').waitFor();
     assert.equal(ops.includes('meshy'),false);
@@ -331,7 +347,8 @@ async function run(){
     await button('Compare with Copper · 2 Agent').click();
     await dialog.getByText('Shape reviewed').waitFor();
     await button('Weathered metal · Off').click();
-    assert.equal(await page.getByLabel('Review rounds').inputValue(),'2');
+    assert.equal(await page.getByLabel('Review rounds').inputValue(),'1');
+    await page.getByLabel('Review rounds').selectOption('2');
     await button('Review & refine · 12 Agent + 20 Render max').click();
     await button('Mesh 3').waitFor({timeout:35000});
     await button('Mesh 3').click({timeout:18000});
@@ -342,27 +359,28 @@ async function run(){
     await button('Mesh 3').click();
     await button('Weathered metal · On').waitFor();
     await button('Back to approved art').click();
+    await advice.getByText('Reopen a saved mesh first').waitFor();
     await dialog.getByText('Build with visual review',{exact:true}).click();
-    assert.equal(await page.getByLabel('Review rounds').inputValue(),'2');
-    await page.getByLabel('Review rounds').selectOption('1');
-    const maxMode=page.getByRole('checkbox',{name:'Maximum reasoning'});
-    assert.equal(await maxMode.isChecked(),false);
-    await dialog.getByText(/Max raises the output limit/).waitFor();
-    await dialog.getByText('How many tokens?').click();
-    await dialog.getByText(/59,318 on Max/).waitFor();
-    await maxMode.check();
-    await dialog.getByText(/Next action only/).waitFor();
-    if(process.env.EFFORT_SHOT)await dialog.locator('.quality').screenshot({path:process.env.EFFORT_SHOT});
+    assert.equal(await page.getByLabel('Review rounds').inputValue(),'1');
+    await dialog.locator('details.quality summary').click();
+    await button('Build once with Max · 4 Agent + 10 Render').waitFor();
+    assert.deepEqual(maxSteps,[]);
     await button('Build & refine · 10 Agent + 20 Render max').click();
-    await page.getByRole('progressbar',{name:'Waiting for Copper'}).waitFor();
-    if(process.env.PROGRESS_SHOT)await dialog.locator('.note').filter({hasText:'Astra Max'}).screenshot({path:process.env.PROGRESS_SHOT});
     await button('Mesh 5').waitFor({timeout:28000});
-    assert.deepEqual(maxSteps,['mesh','refine','judge']);
-    await maxMode.waitFor();
-    assert.equal(await maxMode.isChecked(),false);
-    await dialog.getByText(/Default for 3D builds/).waitFor();
+    assert.deepEqual(maxSteps,[]);
     await dialog.getByText('Revision preferred',{exact:true}).waitFor();
     await button('Weathered metal · Off').waitFor();
+    await button('Back to approved art').click();
+    await dialog.locator('details.quality summary').click();
+    if(process.env.EFFORT_SHOT)await dialog.locator('.quality').screenshot({path:process.env.EFFORT_SHOT});
+    await button('Build once with Max · 4 Agent + 10 Render').click();
+    await page.getByRole('progressbar',{name:'Waiting for Copper'}).waitFor();
+    if(process.env.PROGRESS_SHOT)await dialog.locator('.note').filter({hasText:'Astra Max'}).screenshot({path:process.env.PROGRESS_SHOT});
+    await button('Mesh 6').waitFor();
+    assert.equal(await dialog.locator('details.quality').evaluate(d=>d.open),false);
+    await button('Compare with Copper · 2 Agent').click();
+    await dialog.getByText('Shape reviewed').waitFor();
+    assert.deepEqual(maxSteps,['mesh']);
     await button('Inspect in Models').click();
     await page.getByRole('heading',{name:/\.glb$/}).first().waitFor();
     await button('Community').click();
@@ -504,7 +522,8 @@ async function run(){
     await page.goto(studio+'?updates=1');
     await button('Continue with Google').click();
     await page.getByRole('heading',{name:'Prop Dragon updates'}).waitFor();
-    assert.equal(ops.filter(x=>x==='generateArt').length,11);
+    assert.deepEqual(steps,['image','image','mesh','review','refine','judge','refine','judge',
+      'mesh','refine','judge','mesh','review']);
     assert.deepEqual(ops.filter(op=>!['workspace','account','history','artwork','approveArt','generateArt','gallery'].includes(op)),['join','updates','model','chat','chat','restore','updates','tune','saveProject','deleteProject','join']);
     assert.deepEqual(errors,[]);
     console.log('New member callback, opt-in/out, GLB download, chat, recovery and mailing link passed.');

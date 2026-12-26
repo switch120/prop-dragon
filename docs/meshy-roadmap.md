@@ -4,7 +4,13 @@ A creator likes the sketch but the model loses the silhouette. Keep the sketch a
 
 This is an independent integration proposal. No commercial agreement, endorsement, promotional credits or free downloads are assumed.
 
-## What to borrow from Meshy
+## When to offer Meshy
+
+For a pickup seen from across a room, first test the silhouette, materials and scale in the actual camera. For the same prop held close to the camera, inspect where the silhouette or surface breaks down. If the creator already likes the shape, preserve it and try an edit. If a new interpretation would help, offer a separately priced Meshy build from approved art. Never route an ordinary edit to a paid rebuild automatically.
+
+Keep game context inside Copper. Show the exact outgoing reference and the provider's terms before upload. Preserve the existing model and its uses. On return, inspect the source at full detail and make a separate runtime copy. Check scale, pivot, sockets, collisions, materials and performance in the intended scene before offering to apply a change. Flag anything that needs to be rebound. These checks describe the proposed workflow.
+
+## Workflow references
 
 | Observation | Prop Dragon decision |
 | --- | --- |
@@ -19,13 +25,4 @@ In a connected project, open **Concepts**. Approve a concept, build with Copper 
 
 Local and offline preview can inspect an independently downloaded GLB. They need no Prop Dragon sign-in or hidden service connection. See [plugin configuration and test limits](../infra/starter/README.md#meshy-3d-plugin).
 
-## Pilot sequence
-
-1. **Prove delivery.** Use an authorized test account and a fixed spend ceiling. Verify OAuth return and revocation on web and Mac, actual model eligibility, changing prices, insufficient downloads, interrupted transfer and single-charge recovery. Stop on any surprise charge, unintended upload, data exposure or duplicate job. Fixtures cover the basic flow. Live billing and quality remain unverified.
-2. **Compare like for like.** Prepare six original props with permission, including a thin handle, asymmetry and a painted face. Compare approved art, Copper and Meshy with matched front, side and rear cameras and neutral lighting. Preserve originals and label source and cost. Record silhouette, markings, GLB import, scale, triangles, time and which version the creator kept. Try a second reference only if the selected model and consent support it. For good geometry with a poor finish, evaluate a separately quoted texture-only path after confirming input compatibility.
-3. **Ask for a bounded partner trial.** Use [Meshy's official contact guide](https://help.meshy.ai/en/articles/16729408-how-to-get-support-from-meshy) to route an integration request to Sales and partnerships. Bring a short before-and-after Godot demo, the observed quality differences and the failed cases. Propose 20 opt-in creators, one capped build and one eligible GLB download each, with an expiry, no automatic paid rollover and clear support ownership. Agree on eligible plans, credit source, abuse controls, attribution, permitted use, deletion and failed-job remedies in writing. Keep the existing personal-account path if no subsidy is available.
-4. **Decide on expansion.** Proposed thresholds for 20 trials are at least 16 usable Godot imports, at least 10 creators choosing the new result and zero unapproved charges. Count failed imports and early exits. Compare cost per kept model and time to first usable prop with Copper alone. Collect feedback voluntarily and share only aggregate counts. Do not add tracking to Local or infer creator preference from a download. If transfer fails, fix delivery first. If creators keep Copper, prioritize its refinement tools.
-
-### Conversation opener
-
-> We're testing a Godot workflow for creators who love their concept art but lose important details in 3D. They can already request a separate Meshy interpretation from an approved image and bring a GLB back into the same project. Would your integrations team be open to a small trial covering a generation and a download per creator? We'd compare which models people actually keep in a playable scene and share the aggregate results.
+The [current request](../infra/starter/meshy.cjs) targets 30,000 triangles with T3 Preview and N1. Verify supported geometry and texture options, price and delivery before describing a higher-detail mode. A denser mesh cannot fix every material or shading problem.

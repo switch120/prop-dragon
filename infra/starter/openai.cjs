@@ -16,7 +16,7 @@ function quote(task,body,maximum=false){
   const visual=['mesh','refine','comparison'].includes(task);
   const useMax=visual&&maximum===true;
   const max=useMax?(task==='comparison'?16384:65536):standard;
-  const effort=visual?(useMax?'max':'high'):'low',detail=visual?'high':'low';
+  const effort=useMax?'max':task==='mesh'?'medium':visual?'high':'low',detail=visual?'high':'low';
   // Worst case one text token per UTF-8 byte, plus wrapper and
   // a larger allowance for high-detail images. No tools, history retrieval or retries.
   const overhead=4096+(visual?8192:4096)*body.images.length;
