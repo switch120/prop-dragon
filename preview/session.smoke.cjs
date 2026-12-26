@@ -55,6 +55,28 @@ async function run(){
     });
     assert.deepEqual(recordings,{linked:0,dirty:false,count:3,attached:['approved']});
     console.log('Model history excludes local takes after restart, preserves them on refresh and includes explicit attachments.');
+    const soundEdit=await page.evaluate(async()=>{
+      const lib=new Fixture.StudioLibrary(),id='bell';
+      const ref={key:'sound-key',revision:{version:1,parts:[]}};
+      await lib.open('member','sound-notes');
+      await lib.hydrate(id,ref);
+      await lib.attach(id,[new File(['RIFF0000WAVE'+'0'.repeat(32)],'bell.wav')]);
+      const before=lib.linked(id),link=before.find(item=>item.modelId===id);
+      const edited=await lib.save({...link,notes:'local cue'});
+      const second=await lib.save({...edited,notes:'revised local cue'});
+      const reopened=new Fixture.StudioLibrary();
+      await reopened.open('member','sound-notes');
+      const synced=reopened.linked(id);
+      const preserved=before.length===2&&synced.length===2&&
+        before.every(i=>synced.some(j=>j.id===i.id&&j.updated===i.updated&&j.notes===i.notes));
+      await reopened.hydrate(id,{...ref,revision:{version:2,parts:[]}},true);
+      const local=reopened.items().find(i=>i.id===edited.id);
+      return {preserved,separate:edited.id!==link.id,stable:second.id===edited.id,
+        notes:local?.notes,playable:reopened.items().some(i=>i.id===local?.meta.soundId&&!!i.blob),
+        linked:reopened.linked(id).length};
+    });
+    assert.deepEqual(soundEdit,{preserved:true,separate:true,stable:true,notes:'revised local cue',playable:true,linked:0});
+    console.log('Sound note edits preserve the synced pair and keep the private cue playable after refresh.');
     const isolation=await page.evaluate(async()=>{
       const {ProjectFiles,ProjectTree}=Fixture;
       const key='pd-'+crypto.randomUUID(),owner='one',remote=crypto.randomUUID();

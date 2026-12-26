@@ -135,7 +135,7 @@ export class StudioLibrary {
         const {items,extras}=c.revision.work?await download(c.key,c.revision.work,scope.project,id,verify):{items:[],extras:empty()};
         for(const item of items)item.cloudAttachment=true;
         const remove=this.items().filter(i=>i.modelId===id&&i.kind!=='model'&&this.included(i,id)||prior?.managed.includes(i.id)&&
-          !this.items().some(x=>x.modelId!==id&&x.meta?.['soundId']===i.id));
+          !this.items().some(x=>x.meta?.['soundId']===i.id&&(x.modelId!==id||!this.included(x,id))));
         await this.write(id,{...session,extras,managed:items.filter(i=>!i.modelId).map(i=>i.id),stamp:stamp(items)},items,remove,verify);
       }
       if(scope===this.scope)this.errors.update(map=>{const next=new Map(map);next.delete(id);return next;});
@@ -271,9 +271,9 @@ export class StudioLibrary {
     if(!project||('project' in input&&input.project!==project))throw Error('Reopen this item in its original project.');
     const media=input.kind==='sound'||input.kind==='animation';
     const prior=input.id&&this.items().find(i=>i.id===input.id);
-    // Editing a synced video creates a private local take, preserving the
+    // Editing a synced sound link or video creates a local copy, preserving the
     // existing attachment when another device refreshes the model.
-    const fork=prior&&prior.kind==='animation'&&prior.modelId&&this.included(prior,prior.modelId);
+    const fork=media&&prior&&prior.kind===input.kind&&prior.modelId&&this.included(prior,prior.modelId);
     const item={...input,...media?{cloudAttachment:false}:{},id:fork||!input.id?crypto.randomUUID():input.id,project,updated:Date.now()};
     if(await this.change('items',item.id,item)){
       this.items.update(list=>[item,...list.filter(i=>i.id!==item.id)]);

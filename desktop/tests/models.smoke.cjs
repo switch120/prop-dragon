@@ -319,19 +319,13 @@ async function exercise(browser,compact){
     await button('Community',rail).click();
     await page.locator('pd-community').waitFor();
     await shot('community');
-    await button('Game assets',page.locator('pd-community')).click();
-    const fieldGallery=page.locator('pd-field-library');
-    await fieldGallery.locator('article').first().waitFor();
-    assert.equal(await fieldGallery.locator('article').count(),103);
-    await button('Godot scenes · 18',fieldGallery).click();
-    await fieldGallery.locator('.projects article').first().waitFor();
-    assert.equal(await fieldGallery.locator('article').count(),18);
-    await shot('scenes');
-    await button('Wildlife',page.locator('pd-community')).click();
-    await page.locator('pd-wildlife').getByText(/40 models · Aethercode/i).waitFor();
-    await button('View Azure kingfisher').click();
-    await page.getByText('Sign in to Web Studio or connected Desktop to get the original.').waitFor();
-    assert.equal(await button('Get a copy').count(),0);
+    const exchange=page.locator('pd-community pd-exchange');
+    await exchange.getByText(/First-party starters only/).waitFor();
+    await exchange.getByRole('heading',{name:'Foundation collection · 60 models'}).waitFor();
+    assert.equal(await exchange.locator('article').count(),60);
+    for(const name of ['Game assets','Wildlife','Share a model','Create profile','Get a copy']){
+      assert.equal(await button(name,exchange).count(),0);
+    }
     await button('Library',page.locator('pd-community')).click();
     await page.getByRole('searchbox',{name:'Search starters'}).fill('Biped');
     await page.locator('pd-community').getByText('Biped',{exact:true}).click();
