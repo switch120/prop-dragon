@@ -56,7 +56,7 @@ export class CloudStarter {
       const result=await starter(op==='updates'?{op,enabled}:op==='restore'?{op}:
         {op,id:crypto.randomUUID(),kind:op==='model'?this.kind():this.deep()?'deep':'custom',prompt:(op==='model'?this.prompt():this.question()).trim()});
       this.stale.set(false);
-      if(op==='updates')this.notice.set(enabled?'You’re subscribed to Prop Dragon updates.':'You’re unsubscribed.');
+      if(op==='updates')this.notice.set(enabled?'Preference saved. New and returning Weekly readers need to confirm by email.':'You’re unsubscribed. Weekly delivery will also stop.');
       else if(op==='chat')this.answer.set(result.answer||'');
       else if(result.bytes&&result.name){
         this.created.emit(cloudFile({...result,bytes:result.bytes,name:result.name}));

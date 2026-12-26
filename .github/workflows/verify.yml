@@ -63,5 +63,5 @@ jobs:
           trap 'docker stop pd-ledger' EXIT
           npm install --prefix "$RUNNER_TEMP/ledger" --ignore-scripts --no-audit --no-fund --no-save @aws-sdk/client-dynamodb@3.1197.0
           curl --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 --max-time 4 http://127.0.0.1:48181/ -o /dev/null
-          PD_LOCAL_DYNAMO=1 NODE_PATH="$RUNNER_TEMP/ledger/node_modules" node --test infra/starter/*.test.cjs
+          PD_LOCAL_DYNAMO=1 NODE_PATH="$RUNNER_TEMP/ledger/node_modules" node --test infra/starter/*.test.cjs infra/newsletter/*.test.cjs
           node infra/starter/template.cjs > "$RUNNER_TEMP/prop-dragon-starter.json"
