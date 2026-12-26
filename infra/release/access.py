@@ -19,7 +19,7 @@ ROLE_PREFIXES = (
 )
 
 
-def render(account, subject, bucket, distribution, models, execution_roles):
+def render(account, subject, bucket, distribution, models, execution_roles, live_api, sweep_rule):
     # CloudFormation resolves Role.Arn even when the change set only touches Code.
     expected = {f"arn:aws:iam::{account}:role/{prefix}" for prefix in ROLE_PREFIXES}
     if (not isinstance(execution_roles, list) or len(execution_roles) != len(expected)
@@ -29,6 +29,18 @@ def render(account, subject, bucket, distribution, models, execution_roles):
         raise ValueError("Provide one exact execution role ARN per hosted function")
     iam = "arn:aws:iam::" + account
     region = "us-east-1:" + account
+    api_prefix = f"arn:aws:appsync:{region}:apis/"
+    if not live_api.startswith(api_prefix) or not re.fullmatch(r"[a-z0-9]{26}", live_api[len(api_prefix):]):
+        raise ValueError("Expected the exact Starter Live API ARN")
+    if not re.fullmatch(r"prop-dragon-starter-StudySweep-[a-zA-Z0-9]+", sweep_rule):
+        raise ValueError("Expected the exact Starter StudySweep rule name")
+    starter_role = next(role for role in execution_roles if ":role/prop-dragon-starter-Role-" in role)
+    starter = f"arn:aws:lambda:{region}:function:prop-dragon-starter"
+
+    def via_stack(actions, resource, **extra):
+        condition = {"aws:CalledViaLast": "cloudformation.amazonaws.com", **extra}
+        return {**allow(actions, resource), "Condition": {"StringEquals": condition}}
+
     stacks = [f"arn:aws:cloudformation:{region}:stack/prop-dragon-{name}/*" for name in FUNCTIONS]
     functions = [f"arn:aws:lambda:{region}:function:prop-dragon-{name}" for name in
                  ("members-members", "community-privacy", "community-usage",
@@ -47,6 +59,17 @@ def render(account, subject, bucket, distribution, models, execution_roles):
         allow("lambda:GetFunction lambda:GetFunctionConfiguration lambda:ListTags "
               "lambda:UpdateFunctionCode", functions)
     ]
+    # CloudFormation replays configuration before uploading code even for
+    # code-only updates. Limit these extra operations to Starter via the stack.
+    writes.extend([
+        via_stack("appsync:GetApi", live_api),
+        via_stack("events:DescribeRule events:ListTagsForResource events:ListTargetsByRule",
+                  f"arn:aws:events:{region}:rule/{sweep_rule}"),
+        via_stack("iam:ListAttachedRolePolicies iam:ListRolePolicies iam:GetRolePolicy", starter_role),
+        via_stack("lambda:GetFunctionCodeSigningConfig lambda:GetFunctionRecursionConfig "
+                  "lambda:GetRuntimeManagementConfig lambda:UpdateFunctionConfiguration", starter),
+        via_stack("iam:PassRole", starter_role, **{"iam:PassedToService": "lambda.amazonaws.com"}),
+    ])
     resources = {}
     for name, suffix, rules in (
             ("Check", "ref:refs/heads/main", read),
@@ -68,4 +91,5 @@ def render(account, subject, bucket, distribution, models, execution_roles):
 
 if __name__ == "__main__":
     args = [os.environ[key] for key in ("ACCOUNT", "SUB_PREFIX", "SITE", "DISTRIBUTION", "MODELS")]
-    print(json.dumps(render(*args, json.loads(os.environ["EXECUTION_ROLES"]))))
+    print(json.dumps(render(*args, json.loads(os.environ["EXECUTION_ROLES"]),
+                            os.environ["STARTER_LIVE_API"], os.environ["STARTER_SWEEP_RULE"])))

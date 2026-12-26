@@ -18,7 +18,11 @@ The dedicated prop-dragon-hosted-actions stack in us-east-1 uses the existing Gi
 
 Pass EXECUTION_ROLES to access.py as a JSON array of the six current execution role ARNs. Use the Role field from GetFunctionConfiguration for each of the six functions listed in access.py. Keep these identifiers in the operator environment. Refresh the list and review a new access stack change set if a role is replaced.
 
-CloudFormation resolves role ARNs even for code-only Lambda changes. Only Publish gets iam:GetRole on those six exact resources. Neither role can pass or modify IAM roles. If a stack update fails, inspect its events privately, wait for a stable state and rerun the complete release plan after correcting the cause.
+CloudFormation resolves role ARNs even for code-only Lambda changes. Only Publish gets iam:GetRole on those six exact resources. Provide STARTER_LIVE_API and STARTER_SWEEP_RULE from the physical resource IDs of Live (full ARN) and StudySweep (rule name) on the Starter stack.
+
+For Starter, CloudFormation replays the Lambda configuration during a code update. Publish can perform the extra lookups, update that function's configuration and pass its existing execution role to Lambda only through CloudFormation. Neither Actions role can edit IAM roles. The template comparison and change set checks must still reject any direct configuration change. Other services have no configuration replay grant. Review their dependencies separately before releasing code changes there.
+
+If a stack update fails, inspect its events privately, wait for a stable state and rerun the complete release plan after correcting the cause.
 
 Store Check output in repository secret HOSTED_CHECK_ROLE. Store Publish output and private bucket name in environment secrets HOSTED_PUBLISH_ROLE and HOSTED_MODELS. HOSTED_ENDPOINTS is a repository variable containing only the six public [Studio endpoints and identifiers](../pilot/README.md). No long-lived AWS keys or provider tokens are needed. To disable writes, revoke the Publish role trust before changing environment protections.
 

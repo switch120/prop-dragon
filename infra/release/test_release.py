@@ -12,6 +12,10 @@ from backend import changes, parse, settings, update_request, validate
 import release
 
 
+API = "arn:aws:appsync:us-east-1:123:apis/" + "a" * 26
+RULE = "prop-dragon-starter-StudySweep-ABC123"
+
+
 def candidate(name):
     raw = subprocess.check_output(["node", f"infra/{name}/template.cjs"], text=True)
     return parse(name, raw)
@@ -77,11 +81,18 @@ class Hosted(TestCase):
                     [roles[0] + "*", *roles[1:]], [roles[0].replace("123:", "456:"), *roles[1:]],
                     ["arn:aws:iam::123:role/other-ABC123", *roles[1:]]]:
             with self.assertRaises(ValueError):
-                render("123", "repo:test", "site", "id", "models", bad)
+                render("123", "repo:test", "site", "id", "models", bad, API, RULE)
+
+    def test_reject_wider_starter_dependencies(self):
+        roles = ["arn:aws:iam::123:role/" + prefix + "-ABC123" for prefix in ROLE_PREFIXES]
+        for api, rule in [(API[:-1] + "*", RULE), (API.replace(":123:", ":456:"), RULE),
+                          (API, RULE + "*"), (API, "other-rule")]:
+            with self.assertRaises(ValueError):
+                render("123", "repo:test", "site", "id", "models", roles, api, rule)
 
     def test_trust_and_write_limits(self):
         execution = ["arn:aws:iam::123:role/" + prefix + "-ABC123" for prefix in ROLE_PREFIXES]
-        roles = render("123", "repo:test", "site", "id", "models", execution)["Resources"]
+        roles = render("123", "repo:test", "site", "id", "models", execution, API, RULE)["Resources"]
         for name, role in roles.items():
             props = role["Properties"]
             claims = props["AssumeRolePolicyDocument"]["Statement"][0]["Condition"]["StringEquals"]
@@ -94,9 +105,30 @@ class Hosted(TestCase):
                 continue
             self.assertEqual(claims["token.actions.githubusercontent.com:sub"],
                              "repo:test:environment:hosted-production")
-            self.assertEqual({a for a in actions if a.startswith("lambda:Update")}, {"lambda:UpdateFunctionCode"})
-            iam = [r for r in rules if any(a.startswith("iam:") for a in r["Action"])]
+            restricted = [r for r in rules if "Condition" in r]
+            self.assertEqual(len(restricted), 5)
+            role = "arn:aws:iam::123:role/prop-dragon-starter-Role-ABC123"
+            function = "arn:aws:lambda:us-east-1:123:function:prop-dragon-starter"
+            timer = "arn:aws:events:us-east-1:123:rule/" + RULE
+            for rule in restricted:
+                condition = {"aws:CalledViaLast": "cloudformation.amazonaws.com"}
+                if "iam:PassRole" in rule["Action"]:
+                    condition["iam:PassedToService"] = "lambda.amazonaws.com"
+                self.assertEqual(rule["Condition"], {"StringEquals": condition})
+            extra = {action: r["Resource"] for r in restricted for action in r["Action"]}
+            self.assertEqual(extra, {
+                "iam:PassRole": role, "iam:GetRolePolicy": role, "iam:ListRolePolicies": role,
+                "iam:ListAttachedRolePolicies": role, "appsync:GetApi": API,
+                "events:DescribeRule": timer, "events:ListTagsForResource": timer,
+                "events:ListTargetsByRule": timer, "lambda:GetFunctionCodeSigningConfig": function,
+                "lambda:GetRuntimeManagementConfig": function, "lambda:GetFunctionRecursionConfig": function,
+                "lambda:UpdateFunctionConfiguration": function})
+            direct = [r for r in rules if "Condition" not in r]
+            self.assertFalse(any(a in extra for r in direct for a in r["Action"]))
+            iam = [r for r in direct if any(a.startswith("iam:") for a in r["Action"])]
             self.assertEqual(iam, [{"Effect": "Allow", "Action": ["iam:GetRole"], "Resource": sorted(execution)}])
+            self.assertEqual({a for a in actions if a.startswith("lambda:Update")},
+                             {"lambda:UpdateFunctionCode", "lambda:UpdateFunctionConfiguration"})
             self.assertFalse(any(a.startswith("ssm:") or "DeleteObject" in a for a in actions))
             self.assertEqual([r["Resource"] for r in rules if r["Action"] == ["s3:PutObject"]],
                              [["arn:aws:s3:::site/" + key for key in KEYS]])
