@@ -27,7 +27,7 @@ For development run `npm run build` before `npm --prefix desktop start`. The dev
 
 ## Workspace and settings
 
-Switch between **Models**, **Environments**, **Studio**, **Community**, **Checks** and **Project** on the left. The project menu and **New project** button at the top change or register projects. **Render GLB** opens a native file picker for a standalone Blender render.
+Switch between **Models**, **Environments**, **Studio**, **Community**, **Checks** and **Project** on the left. Choose **Open project** at the top to see cloud and local projects. Select a name to switch projects, or **Play & edit** to reopen a saved game and download its Godot ZIP. The arrows beside the current project still switch projects directly. Use **New project** to start something new. **Render GLB** opens a native file picker for a standalone Blender render.
 
 **Models** keeps the entire catalog searchable by type. Open **Copper · Project chat** above the search field or select a file to discuss that asset. The bottom drawer lets you choose a conversation and switch between **Model**, **Split** and **Chat**. The right panel icon beside the filename toggles details independently. Collapsing Copper preserves your draft. Enter sends the displayed action and Shift+Enter starts a new line. Save important notes before quitting or reloading.
 

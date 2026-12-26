@@ -158,11 +158,38 @@ async function checkEarlyNotification(browser){
     await page.waitForFunction(()=>window.refreshed);
   }finally{await page.close();}
 }
+async function checkProjectSearch(browser){
+  const more=Array.from({length:6},(_,i)=>({name:'Cloud city '+i,key:'pd-'+randomUUID(),rev:'test'}));
+  const page=await setup(browser,true,async r=>r.op==='workspace'?{workspace:true,projectSync:1,projects:more}:sync(r));
+  try{
+    await button(page,'Project settings').click();
+    await button(page,'Open project').click();
+    const list=page.getByRole('dialog',{name:'Open project'});
+    const input=list.getByRole('searchbox');
+    await input.fill('CITY 4');
+    await button(list,'Open Cloud city 4').waitFor();
+    assert.equal(await button(list,'Open Cloud city 3').count(),0);
+    await input.fill('Does not exist');
+    await list.getByText(/No matching projects/).waitFor();
+    await page.keyboard.press('Escape');
+    if(await list.isVisible())await page.keyboard.press('Escape');
+    await button(page,'Open project').click();
+    await button(list,'Open Scratch').waitFor();
+    assert.equal(await input.inputValue(),'');
+    await button(list,'Close project list').click();
+  }finally{await page.close();}
+}
 async function checkLocalReopen(browser){
   const page=await setup(browser,true);
   try{
     const picker=page.getByLabel('Project',{exact:true});
-    await picker.selectOption(scratch);
+    await button(page,'Open project').click();
+    const list=page.getByRole('dialog',{name:'Open project'});
+    await list.getByText('Local projects',{exact:true}).waitFor();
+    if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/local-project-list.png'});
+    await button(list,'Open Scratch').click();
+    await page.locator('.switch span').filter({hasText:/^Scratch$/}).waitFor();
+    assert.equal(await picker.inputValue(),scratch);
     const saved=await page.evaluate(()=>localStorage.getItem('pd.local.projects'));
     assert.equal(await page.evaluate(()=>localStorage.getItem('project')),'cloud-'+scratch);
     await page.reload();
@@ -196,6 +223,7 @@ async function run(){
   try{
     await checkEarlyNotification(browser);
     await checkLocalReopen(browser);
+    await checkProjectSearch(browser);
     d=await setup(browser,true);
     await button(d,'Project assets').waitFor();
     await button(d,'Project settings').click();
@@ -214,7 +242,14 @@ async function run(){
     assert.ok(history[0].preview);
     assert.equal(history[0].uses,1);
     w=await setup(browser,false);
-    await w.locator('.switch select').selectOption(project);
+    await button(w,'Open project').focus();
+    await w.keyboard.press('Enter');
+    const list=w.getByRole('dialog',{name:'Open project'});
+    await list.getByText('Cloud projects',{exact:true}).waitFor();
+    assert.equal(await button(list,'Open Scratch').count(),0);
+    await button(list,'Open Harbor').click();
+    await w.locator('.switch span').filter({hasText:/^Harbor$/}).waitFor();
+    assert.equal(await w.locator('.switch select').inputValue(),project);
     await w.locator('.asset').filter({hasText:'Catalog only'}).click();
     await panel(w).getByLabel('Tags',{exact:true}).fill('Machine, Harbor');
     await panel(w).getByLabel('Collections',{exact:true}).fill('Docks, Machinery');

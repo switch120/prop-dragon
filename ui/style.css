@@ -87,13 +87,16 @@ header button:disabled,.lib-base button:disabled{opacity:.47;cursor:default}
 header,footer {grid-column:1 / -1;background:var(--base);padding:0 20px;}
 header {gap:18px;border-bottom:1px solid var(--line)}
 .brand {font-size:20px;font-weight:720;letter-spacing:-.8px;gap:8px;white-space:nowrap}
-.switch {position:relative;border-radius:8px;font-weight:570;min-height:34px;gap:9px;padding:7px 11px 7px 12px;background:var(--raised);min-width:182px;max-width:36vw;}
-.switch:hover {background:#2a3036}
-.switch span {flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.switch gam-icon:first-child {color:var(--copper)}
-.switch gam-icon:last-of-type {color:var(--muted)}
-.switch select {opacity:0;inset:0;position:absolute;width:100%;height:100%}
-.switch:focus-within {outline:2px solid var(--copper)}
+.switch {border-radius:9px;font-weight:570;gap:0;background:var(--raised);min-width:152px;max-width:36vw}
+.switch .open-project{flex:1;min-width:0;padding:5px 9px;text-align:left;border-radius:9px 0 0 9px}
+.open-project b{flex:1;min-width:0;line-height:1.2;font-weight:620}
+.open-project small,.open-project span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.open-project small{color:var(--copper);font-size:11px;letter-spacing:.1px}
+.open-project gam-icon{color:var(--copper)}
+.quick-switch{position:relative;align-self:stretch;display:grid;place-items:center;border-left:1px solid #3b4148;width:32px;flex:none;color:var(--muted);border-radius:0 9px 9px 0}
+.switch select{opacity:0;inset:0;position:absolute;width:100%;height:100%}
+.quick-switch:focus-within{outline:2px solid var(--copper)}
+.open-project:hover:enabled,.quick-switch:hover{background:#30363e}
 .line {width:1px;height:16px;background:var(--line)}
 .tag,.status {color:var(--muted);font-size:13px;gap:7px}
 .tag gam-icon svg,.status gam-icon svg {width:14px;height:14px}
@@ -223,7 +226,7 @@ pre {background:var(--base);padding:15px;border-radius:8px}
 }
 
 /* Art workspaces reuse the same viewport as the catalog. */
-header .switch {max-width:min(22vw,325px);min-width:135px}
+header .switch {max-width:min(22vw,325px);min-width:146px}
 header .tag,header .status {white-space:nowrap;flex-shrink:0}
 @media(max-width:1250px){
   header {gap:14px;padding-inline:15px}
@@ -484,7 +487,7 @@ body:has(.workspace.browser){min-width:0}
 @media(max-width:980px){
   .browser .shell>.library{height:420px}
   .browser header{flex-wrap:wrap;height:auto;padding-block:7px}
-  .browser header .switch{order:5;max-width:none;flex:1 1 calc(100% - 146px);height:35px}
+  .browser header .switch{order:5;max-width:none;flex:1 1 calc(100% - 146px);height:40px}
   .browser header .register{order:6}
 }
 @media(max-height:760px) and (min-width:981px){
@@ -524,7 +527,7 @@ body:has(.workspace.browser){min-width:0}
 .cloud-panel .row{gap:8px}
 .cloud-panel .cloud-rows .row{flex-wrap:nowrap}
 .cloud-panel .cloud-entry small{text-transform:capitalize}
-@media(max-width:660px){.browser header:has(pd-starter) :is(.desktop-link,.brand,.line){display:none}.browser header:has(pd-starter) .switch{min-width:55px}}
+@media(max-width:660px){.browser header:has(pd-starter) :is(.desktop-link,.brand,.line){display:none}.browser header:has(pd-starter) .switch{min-width:145px}}
 
 .browser .rail .destination[aria-label="Environments"]{min-width:82px}
 .browser.compact .rail .destination[aria-label="Environments"]{min-width:0}
@@ -618,10 +621,37 @@ header .game-toggle:hover:enabled{border-color:currentColor}
 @media(max-width:1320px){
   header:has(.game-toggle){gap:10px;padding-inline:12px}
   header:has(.game-toggle) .tag,header:has(.game-toggle) .line{display:none}
-  header:has(.game-toggle) .switch{min-width:135px;max-width:21vw}
+  header:has(.game-toggle) .switch{min-width:146px;max-width:21vw}
 }
 
 .meet-copper{display:flex;align-items:flex-start;gap:12px;padding-bottom:18px;border-bottom:1px solid var(--line)}
 .meet-copper h2{color:var(--copper);font-size:22px}
 .install .meet-copper p{margin:6px 0 14px;line-height:1.45}
 .meet-copper .row{gap:16px;flex-wrap:wrap}
+
+.project-list[open]{display:flex;flex-direction:column;gap:16px;width:min(520px,94vw);max-height:85dvh;padding:clamp(14px,4vw,24px)}
+.project-list h2{font-size:21px}
+.project-list .row>button:not(.register){color:var(--muted);width:32px;height:32px;border-radius:7px}
+.project-list input{background:var(--base);border:1px solid #444b54;padding:10px 12px;border-radius:8px;width:100%}
+.project-list p{color:var(--muted)}
+.project-list .retry-list{color:var(--copper);text-decoration:underline}
+.project-rows{overflow:auto;min-height:0;padding:2px}
+.project-rows section{margin:0;padding:0;border:0}
+.project-rows section+section{margin-top:20px}
+.project-rows h3{display:flex;gap:8px;align-items:center;margin:0 0 9px;letter-spacing:1px}
+.project-entry{display:flex;align-items:center;gap:4px;padding:5px;border:1px solid #353b42;border-radius:10px;background:var(--raised)}
+.project-entry+.project-entry{margin-top:7px}
+.project-entry button{min-height:40px;border-radius:7px;padding:7px 9px}
+.project-entry button:first-child{flex:1;min-width:0;justify-content:flex-start;text-align:left}
+.project-entry strong{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:610}
+.project-entry gam-icon{color:var(--muted)}
+.project-entry small{color:var(--mint)}
+.project-entry button:hover:enabled,.project-list .row>button:not(.register):hover{background:#30363d;color:var(--ink)}
+.project-entry button:disabled{opacity:.5;cursor:wait}
+.project-entry .resume-game{background:#3b2d24;color:var(--copper);font-size:13px;font-weight:650}
+.project-entry .resume-game gam-icon,.project-entry button>gam-icon:first-child{color:var(--copper)}
+.project-list-footer{border-top:1px solid var(--line);padding-top:14px}
+@media(max-width:480px){
+  .project-entry{flex-direction:column;align-items:stretch}
+  .project-entry button:first-child{flex:auto}
+}

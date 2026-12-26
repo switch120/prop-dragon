@@ -93,6 +93,7 @@ export class Workbench {
   private cacheKey(){return 'pd.cloud.projects.'+(account()?.memberId||'desktop');}
   private lastRead=0;
   private known=false;
+  projectListState=signal<'loading'|'ready'|'offline'>('loading');
   async ngOnInit(){
     if(this.connected()){
       try{
@@ -128,6 +129,11 @@ export class Workbench {
     }
     this.changed.emit(rows);
   }
+  async retryProjectList(){
+    if(this.busy()||this.projectListState()!=='offline')return;
+    this.projectListState.set('loading');
+    try{await this.load();}catch{/* load reports the failure and keeps the cache available. */}
+  }
   async reloadProjects(){
     if(!this.busy())await this.load();
   }
@@ -136,15 +142,17 @@ export class Workbench {
     // Wait to advance the sequence until the writer has applied that response.
     while(this.pendingSave)await this.pendingSave.catch(()=>{});
     const seq=++this.sequence;
-    if(!this.connected()){this.update(this.localRows());return;}
+    if(!this.connected()){this.projectListState.set('ready');this.update(this.localRows());return;}
     this.lastRead=Date.now();
     let info;
     try{info=await memberRequest({op:'workspace'});}
     catch(e){
+      if(seq===this.sequence)this.projectListState.set('offline');
       if(this.mode()==='Project settings'&&(this.known||this.localRows().some(p=>p.key===this.projectKey())))return;
       throw e;
     }
     if(seq!==this.sequence)return;
+    this.projectListState.set('ready');
     this.desktopCommunity.set(info.communityMode??'starters');
     this.known=true;this.syncAvailable.set(info.projectSync===1);
     if(info.live===true)liveConnected.set(true);
