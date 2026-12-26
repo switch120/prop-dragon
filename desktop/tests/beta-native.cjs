@@ -94,9 +94,12 @@ function nativePilot({env,browser,shot,friction,title}){
   }
   async function signIn(actor,remember){
     await login().waitFor();
+    await page.getByText(/newest code within 3 minutes/).waitFor();
     await update(actor);
     await page.getByRole('checkbox').setChecked(remember);
     await login().click();
+    await page.getByText(/Finish in your browser within 5 minutes/).waitFor();
+    await page.getByRole('status').filter({hasText:/within 3 minutes.*cancel here/}).waitFor();
     const url=await external();
     assert.equal(new URL(url).origin,'http://localhost:42173');
     await callback.goto(url,{timeout:15000});

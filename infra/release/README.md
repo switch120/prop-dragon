@@ -20,6 +20,8 @@ Pass EXECUTION_ROLES to access.py as a JSON array of the six current execution r
 
 CloudFormation resolves role ARNs even for code-only Lambda changes. Only Publish gets iam:GetRole on those six exact resources. Provide STARTER_LIVE_API and STARTER_SWEEP_RULE from the physical resource IDs of Live (full ARN) and StudySweep (rule name) on the Starter stack.
 
+Set `STARTER_HTTP_API_ID` to the physical ID of the existing `Api` resource on that same stack. Check that it matches the first label of the Endpoint hostname. CloudFormation reads the HTTP API to resolve the Endpoint output even on a code-only update. Only Publish gets [GET on that API](https://docs.aws.amazon.com/service-authorization/latest/reference/list_apigatewayv2.html) via CloudFormation. The ARN has an empty account field and no trailing slash. Do not grant collection, route, stage or write access. For an existing installation compare the rendered template to the deployed one and require a single in-place Publish policy change. Keep Check and both trust policies unchanged.
+
 For Starter, CloudFormation replays the Lambda configuration during a code update. Publish can perform the extra lookups, update that function's configuration and pass its existing execution role to Lambda only through CloudFormation. Neither Actions role can edit IAM roles. The template comparison and change set checks must still reject any direct configuration change. Other services have no configuration replay grant. Review their dependencies separately before releasing code changes there.
 
 If a stack update fails, inspect its events privately, wait for a stable state and rerun the complete release plan after correcting the cause.
