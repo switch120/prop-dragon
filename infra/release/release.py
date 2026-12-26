@@ -13,7 +13,8 @@ import tempfile
 from access import FUNCTIONS, KEYS
 from backend import changes, parse, require, settings, update_request, validate
 
-ORIGIN = "https://propdragon.aethercode.com"
+ORIGIN = "https://propdragon.app"
+LEGACY = "https://propdragon.aethercode.com"
 BUILD = Path("dist/hosted")
 CACHE = "max-age=0,s-maxage=60,must-revalidate"
 STABLE = ("CREATE_COMPLETE", "UPDATE_COMPLETE", "UPDATE_ROLLBACK_COMPLETE")
@@ -71,7 +72,7 @@ def web_files():
                                        rb"/Users/|sourceMappingURL=|client_secret\s*[:=]", data),
                 "Unexpected content in " + file)
         payload[key] = data
-    require(json.loads(payload["meshy-client.json"])["redirect_uris"] == [ORIGIN + "/meshy.html"],
+    require(json.loads(payload["meshy-client.json"])["redirect_uris"] == [LEGACY + "/meshy.html"],
             "Unexpected Meshy redirect")
     return payload
 
@@ -106,10 +107,19 @@ def backup(key, body):
 
 
 def check_public(config, members, bucket, files):
+    for origin in (LEGACY, ORIGIN):
+        check_pages(origin, files)
+    check_access(config, members, bucket)
+
+
+def check_pages(origin, files):
     for path, body in files.items():
         result = subprocess.run(["curl", "-fsS", "--compressed", "--max-time", "30",
-                                 ORIGIN + "/" + path], capture_output=True)
+                                 origin + "/" + path], capture_output=True)
         require(result.returncode == 0 and result.stdout == body, "Public bytes differ for " + path)
+
+
+def check_access(config, members, bucket):
     for url, method, status in (
             (config["api"] + "/sync", "POST", "401"),
             (config["starter"] + "/starter", "POST", "401"),

@@ -29,3 +29,5 @@ If a stack update fails, inspect its events privately, wait for a stable state a
 Store Check output in repository secret HOSTED_CHECK_ROLE. Store Publish output and private bucket name in environment secrets HOSTED_PUBLISH_ROLE and HOSTED_MODELS. HOSTED_ENDPOINTS is a repository variable containing only the six public [Studio endpoints and identifiers](../pilot/README.md). No long-lived AWS keys or provider tokens are needed. To disable writes, revoke the Publish role trust before changing environment protections.
 
 Run `python3 -B -m unittest discover -s infra/release` after npm ci. The fixtures run without credentials. The hosted workflow additionally runs the normal Linux verification suite, the selected builds and live read-only checks.
+
+For the one-time hostname and browser configuration transition, follow the [domain runbook](domain.md). The routine release checks the five public objects on both Studio origins and keeps the registered Meshy callback on the legacy host.

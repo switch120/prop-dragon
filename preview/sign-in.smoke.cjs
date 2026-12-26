@@ -5,13 +5,13 @@ const assert=require('node:assert/strict');
 const {createHash}=require('node:crypto');
 const html=require('node:fs').readFileSync('dist/pilot/index.html','utf8');
 const {pilot}=JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]);
-async function run(){
+async function run(origin){
   if(!pilot.emailLogin)return;
   const browser=await chromium.launch({executablePath:process.env.PW_CHROMIUM||undefined});
   try{
     const page=await browser.newPage({viewport:{width:390,height:844}});
     page.setDefaultTimeout(8000);
-    const {origin,domain,starter}=pilot;
+    const {domain,starter}=pilot;
     const calls=[],secret='a'.repeat(43),member='11111111-1111-4111-8111-111111111111';
     const errors=[],registrations=[],recoveries=[];
     page.on('pageerror',e=>errors.push(e.message));
@@ -23,11 +23,11 @@ async function run(){
       if(url.origin===origin)return route.fulfill({body:html,contentType:'text/html'});
       if(url.origin===domain&&['/oauth2/authorize','/forgotPassword'].includes(url.pathname)){
         const q=url.searchParams;
+        assert.equal(q.get('redirect_uri'),origin+'/studio');
         assert.equal(q.get('prompt'),'login');
         assert.equal(q.has('identity_provider'),false);
         assert.equal(q.get('code_challenge_method'),'S256');
         if(url.pathname==='/forgotPassword'){
-          assert.equal(q.get('redirect_uri'),origin+'/studio');
           assert.equal(q.get('client_id'),pilot.client);
           assert.equal(q.has('nonce'),false);
           assert.equal(q.get('response_type'),'code');
@@ -42,6 +42,7 @@ async function run(){
       }
       if(url.origin===domain&&url.pathname==='/oauth2/token'){
         const body=new URLSearchParams(req.postData());
+        assert.equal(body.get('redirect_uri'),origin+'/studio');
         if(body.get('code')==='recovered')assert.equal(createHash('sha256').update(body.get('code_verifier')).digest('base64url'),recoveries.at(-1).get('code_challenge'));
         return send({id_token:'token'+calls.length,expires_in:1800});
       }
@@ -116,4 +117,4 @@ async function run(){
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 }
-run().catch(e=>{console.error(e);process.exitCode=1;});
+run('https://propdragon.app').then(()=>run('https://propdragon.aethercode.com')).catch(e=>{console.error(e);process.exitCode=1;});

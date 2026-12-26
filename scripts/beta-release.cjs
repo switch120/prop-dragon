@@ -83,7 +83,7 @@ function snapshot(){
     if(fs.existsSync(modules))fs.symlinkSync(path.resolve(modules),path.join(src,modules),'dir');
   }
   env.PD_WEB_CONFIG=path.join(run,'pilot.json');
-  fs.writeFileSync(env.PD_WEB_CONFIG,JSON.stringify({client:'fixture',emailLogin:true,origin:'https://propdragon.aethercode.com',
+  fs.writeFileSync(env.PD_WEB_CONFIG,JSON.stringify({client:'fixture',emailLogin:true,origin:'https://propdragon.app',
     api:'https://fixtureapi.execute-api.us-east-1.amazonaws.com',starter:'https://fixturestarter.execute-api.us-east-1.amazonaws.com',
     domain:'https://fixture.auth.us-east-1.amazoncognito.com'}));
   if(flags['stripe-test']){

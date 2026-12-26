@@ -45,7 +45,7 @@ const {join}=require('node:path');
     await page.reload();
     await button('Account menu').click();
     await page.getByRole('link',{name:/Beta invites/}).waitFor();
-    assert.equal(await page.getByRole('link',{name:/Cloud metrics/}).getAttribute('href'),'https://propdragon.aethercode.com/studio#cloud-metrics');
+    assert.equal(await page.getByRole('link',{name:/Cloud metrics/}).getAttribute('href'),'https://propdragon.app/studio#cloud-metrics');
     await page.keyboard.press('Escape');
     await page.locator('.rail .usage-link').click();
     await page.getByText('50 used of 400 monthly').waitFor();

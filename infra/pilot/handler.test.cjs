@@ -23,11 +23,11 @@ function fixture(role='global-admin',status='active'){
  const out={};
  new Function('exports','require','process','fetch',code)(out,mock,{env:{ORIGIN,OWNER,ISSUER,WEB:'web',DESKTOP:'desktop',MEMBERS:'members',STATE:'state'}},
    async()=>({ok:true,json:()=>({access_token:'fake',scope:'https://www.googleapis.com/auth/drive.readonly',expires_in:3600})}));
- return async(body,c={},routeKey='POST /sync')=>{
+ return async(body,c={},routeKey='POST /sync',origin=ORIGIN)=>{
    const claims={iss:ISSUER,sub:OWNER,aud:'web',token_use:'id',email_verified:true,email:'demo@example.org',
      'cognito:username':'Google_123',identities:[{providerName:'Google',providerType:'Google',userId:'123'}],...c};
    const authorization='Bearer header.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.signature';
-   const res=await out.entry({routeKey,headers:{origin:ORIGIN,authorization},requestContext:{authorizer:{jwt:{claims}}},body:JSON.stringify(body)});
+   const res=await out.entry({routeKey,headers:{origin,authorization},requestContext:{authorizer:{jwt:{claims}}},body:JSON.stringify(body)});
    return {status:res.statusCode,...JSON.parse(res.body)};
  };
 }
@@ -132,4 +132,24 @@ test('deployed Lambda source accepts each Studio kind and preserves file content
    assert.equal((await api({...part,op:'write',bytes:bytes.toString('base64')})).status,200);
    assert.equal((await api({...part,op:'read'})).bytes,bytes.toString('base64'));
  }
+});
+
+test('both Studio hosts use the same client, only the registered Drive origin accepts grants',async()=>{
+ const old='https://propdragon.aethercode.com',site='https://propdragon.app';
+ const {Api,Browser,Edge}=template.Resources;
+ assert.deepEqual(Edge.Properties.DistributionConfig.Aliases,['propdragon.aethercode.com','propdragon.app','www.propdragon.app']);
+ const allowed=[old,site];
+ for(const api of [Api,require('../starter/template.cjs').Resources.Api]){
+   assert.deepEqual(api.Properties.CorsConfiguration.AllowOrigins,allowed);
+ }
+ for(const key of ['CallbackURLs','LogoutURLs']){
+   assert.deepEqual(Browser.Properties[key],allowed.flatMap(x=>[x+'/',x+'/studio']));
+ }
+ const call=fixture();
+ assert.equal((await call({op:'list'},{},'POST /sync',site)).status,200);
+ for(const other of [null,'https://www.propdragon.app',site+'.test','http://propdragon.app']){
+   assert.equal((await call({op:'list'},{},'POST /sync',other)).status,403);
+ }
+ assert.equal((await call({op:'list'},{aud:'desktop'},'POST /sync',site)).status,403);
+ assert.equal((await call({state:'x',code:'y'},{},'POST /callback',site)).status,403);
 });

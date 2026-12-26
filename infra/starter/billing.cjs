@@ -4,7 +4,7 @@ const cycles=['monthly','annual'];
 const valid=(r,catalog)=>r.op==='billing'&&(
   (['status','manage'].includes(r.action)&&Object.keys(r).length===2)||
   (r.action==='choose'&&Object.keys(r).length===4&&cycles.includes(r.cycle)&&catalog.plans.some(p=>p.monthly&&p.name===r.plan)));
-const finish='https://propdragon.aethercode.com/studio?plan=return';
+const finish='https://propdragon.app/studio?plan=return';
 function checkPrice(price,cfg,catalog){
   for(const p of catalog.plans.slice(1))for(const cycle of cycles){
     if(price.id===cfg.prices[p.name][cycle]&&price.currency==='usd'&&price.livemode===false&&
