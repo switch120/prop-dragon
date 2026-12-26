@@ -16,6 +16,10 @@ Use the run summary and CloudFormation status to determine which writes succeede
 
 The dedicated prop-dragon-hosted-actions stack in us-east-1 uses the existing GitHub OIDC provider. From a trusted operator checkout render access.py with ACCOUNT, SUB_PREFIX (the repo's immutable GitHub OIDC sub_claim_prefix), SITE, DISTRIBUTION and MODELS. Review the two-role IAM change set locally. The trust binds the numeric repo and owner actor, main ref, exact subject and workflow name. Keep the workflow name and environment name in sync with trust. The production environment requires a main branch policy, owner review, no admin bypass and self-review enabled. Keep these controls in place while trust exists.
 
+Pass EXECUTION_ROLES to access.py as a JSON array of the six current execution role ARNs. Use the Role field from GetFunctionConfiguration for each of the six functions listed in access.py. Keep these identifiers in the operator environment. Refresh the list and review a new access stack change set if a role is replaced.
+
+CloudFormation resolves role ARNs even for code-only Lambda changes. Only Publish gets iam:GetRole on those six exact resources. Neither role can pass or modify IAM roles. If a stack update fails, inspect its events privately, wait for a stable state and rerun the complete release plan after correcting the cause.
+
 Store Check output in repository secret HOSTED_CHECK_ROLE. Store Publish output and private bucket name in environment secrets HOSTED_PUBLISH_ROLE and HOSTED_MODELS. HOSTED_ENDPOINTS is a repository variable containing only the six public [Studio endpoints and identifiers](../pilot/README.md). No long-lived AWS keys or provider tokens are needed. To disable writes, revoke the Publish role trust before changing environment protections.
 
 Run `python3 -B -m unittest discover -s infra/release` after npm ci. The fixtures run without credentials. The hosted workflow additionally runs the normal Linux verification suite, the selected builds and live read-only checks.

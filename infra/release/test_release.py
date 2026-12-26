@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 from unittest import TestCase, mock
 
-from access import FUNCTIONS, KEYS, render
+from access import FUNCTIONS, KEYS, ROLE_PREFIXES, render
 from backend import changes, parse, settings, update_request, validate
 import release
 
@@ -71,8 +71,17 @@ class Hosted(TestCase):
             with self.assertRaises(RuntimeError):
                 validate("starter", ["Starter"], dict(Changes=good))
 
+    def test_reject_role_broadening(self):
+        roles = ["arn:aws:iam::123:role/" + prefix + "-ABC123" for prefix in ROLE_PREFIXES]
+        for bad in [roles[:-1], roles + [roles[0]], [roles[0]] * len(roles),
+                    [roles[0] + "*", *roles[1:]], [roles[0].replace("123:", "456:"), *roles[1:]],
+                    ["arn:aws:iam::123:role/other-ABC123", *roles[1:]]]:
+            with self.assertRaises(ValueError):
+                render("123", "repo:test", "site", "id", "models", bad)
+
     def test_trust_and_write_limits(self):
-        roles = render("123", "repo:test", "site", "id", "models")["Resources"]
+        execution = ["arn:aws:iam::123:role/" + prefix + "-ABC123" for prefix in ROLE_PREFIXES]
+        roles = render("123", "repo:test", "site", "id", "models", execution)["Resources"]
         for name, role in roles.items():
             props = role["Properties"]
             claims = props["AssumeRolePolicyDocument"]["Statement"][0]["Condition"]["StringEquals"]
@@ -86,7 +95,9 @@ class Hosted(TestCase):
             self.assertEqual(claims["token.actions.githubusercontent.com:sub"],
                              "repo:test:environment:hosted-production")
             self.assertEqual({a for a in actions if a.startswith("lambda:Update")}, {"lambda:UpdateFunctionCode"})
-            self.assertFalse(any(a.startswith(("iam:", "ssm:")) or "DeleteObject" in a for a in actions))
+            iam = [r for r in rules if any(a.startswith("iam:") for a in r["Action"])]
+            self.assertEqual(iam, [{"Effect": "Allow", "Action": ["iam:GetRole"], "Resource": sorted(execution)}])
+            self.assertFalse(any(a.startswith("ssm:") or "DeleteObject" in a for a in actions))
             self.assertEqual([r["Resource"] for r in rules if r["Action"] == ["s3:PutObject"]],
                              [["arn:aws:s3:::site/" + key for key in KEYS]])
 
