@@ -105,7 +105,9 @@ async function setup(browser,desktop,workspace=sync){
       if(path.endsWith('/file'))return route.fulfill({body:glb});
       if(path.endsWith('/thumbnail'))return route.fulfill({body:Buffer.from(thumb.split(',')[1],'base64'),contentType:'image/png'});
       if(path.endsWith('/tags'))return send({byId:{fixture:['Machine']},revision:'1',count:0,enabled:false});
-      if(path==='/api/projects')return send([doc,...handoffs.length?[{...doc,id:handOff}]:[]]);
+      const workshop={...doc,id:'workshop',name:'Workshop',assets:[],total:0};
+      if(path==='/api/projects')return send([workshop,doc,...handoffs.length?[{...doc,id:handOff}]:[]]);
+      if(path==='/api/projects/workshop')return send(workshop);
       if(path.endsWith(handOff))return send({...doc,id:handOff});
       return send(path.endsWith(root)?doc:[]);
     }
@@ -156,11 +158,44 @@ async function checkEarlyNotification(browser){
     await page.waitForFunction(()=>window.refreshed);
   }finally{await page.close();}
 }
+async function checkLocalReopen(browser){
+  const page=await setup(browser,true);
+  try{
+    const picker=page.getByLabel('Project',{exact:true});
+    await picker.selectOption(scratch);
+    const saved=await page.evaluate(()=>localStorage.getItem('pd.local.projects'));
+    assert.equal(await page.evaluate(()=>localStorage.getItem('project')),'cloud-'+scratch);
+    await page.reload();
+    await page.locator('.switch span').filter({hasText:/^Scratch$/}).waitFor();
+    for(const [restore,raw] of [[false,saved],[true,'[]'],[true,'['],[true,'[null]']]){
+      await page.evaluate(({restore,raw,member,scratch})=>{
+        localStorage.setItem('project','cloud-'+scratch);
+        localStorage.setItem('pd.welcome.'+member.id,'seen');
+        localStorage.setItem('prop-dragon:local:preferences',JSON.stringify({restore}));
+        localStorage.setItem('pd.local.projects',raw);
+      },{restore,raw,member,scratch});
+      await page.reload();
+      await page.locator('.switch span').filter({hasText:/^Workshop$/}).waitFor();
+      await button(page,'New project').click();
+      if(!restore)assert.equal(await picker.locator('option[value="'+scratch+'"]').count(),1);
+      if(raw==='['||raw==='[null]'){
+        await page.getByRole('alert').filter({hasText:'Existing data was left untouched'}).waitFor();
+        await button(page,'Local').click();
+        await page.getByRole('dialog').getByLabel('Project name',{exact:true}).fill('Should not overwrite');
+        await button(page,'Create project').click();
+        await page.locator('dialog[open] input + [role=alert]').filter({hasText:'Existing data was left untouched'}).waitFor();
+      }
+      assert.equal(await page.evaluate(()=>localStorage.getItem('pd.local.projects')),raw);
+    }
+    console.log('PASS · Local restart, opt-out, missing project and damaged project list');
+  }finally{await page.close();}
+}
 async function run(){
   const browser=await chromium.launch({executablePath:process.env.PW_CHROMIUM,args:['--enable-unsafe-swiftshader']});
   let d,w;
   try{
     await checkEarlyNotification(browser);
+    await checkLocalReopen(browser);
     d=await setup(browser,true);
     await button(d,'Project assets').waitFor();
     await button(d,'Project settings').click();

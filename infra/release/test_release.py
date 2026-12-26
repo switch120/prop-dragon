@@ -56,6 +56,12 @@ class Hosted(TestCase):
         self.assertEqual(request["Tags"], state["Tags"])
         self.assertEqual(request["ChangeSetType"], "UPDATE")
         self.assertTrue(all(p["UsePreviousValue"] and "ParameterValue" not in p for p in request["Parameters"]))
+        state["Parameters"][1]["ParameterValue"] = "catalog"
+        self.assertEqual(settings(state)[0]["CommunityMode"], "catalog")
+        state["Parameters"][1]["ParameterValue"] = "full"
+        with self.assertRaises(RuntimeError):
+            settings(state)
+        state["Parameters"][1]["ParameterValue"] = "starters"
         for invalid in (dict(RoleARN="x"), dict(Parameters=[dict(ParameterKey="Billing", ParameterValue="test")])):
             with self.assertRaises(RuntimeError):
                 settings({**state, **invalid})

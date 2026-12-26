@@ -1,5 +1,5 @@
 import {WorkspaceFrame} from './frame';
-import {Component, computed, output, DestroyRef, ElementRef, HostListener, inject, signal, ViewChild} from '@angular/core';
+import {Component, computed, output, DestroyRef, ElementRef, HostListener, inject, signal, ViewChild, afterNextRender, Injector} from '@angular/core';
 import {DatePipe,DecimalPipe,CurrencyPipe} from '@angular/common';
 import {Icon} from './icon';
 import {Desktop, Preferences, type ChatProvider, type GenerationPreference, type Page, type Profile, type Report} from './desktop';
@@ -19,6 +19,8 @@ function nameError(value:string,limit:number){
 })
 export class Settings {
   @ViewChild('modal') modal!:ElementRef<HTMLDialogElement>;
+  @ViewChild(Membership) membership?:Membership;
+  private injector=inject(Injector);
   frame=inject(WorkspaceFrame);
   desktop=inject(Desktop);
   webAccount=account;
@@ -97,6 +99,16 @@ export class Settings {
   }
   backdrop(event:MouseEvent) {
     if(event.target===this.modal.nativeElement)this.modal.nativeElement.close();
+  }
+  openPlans(){
+    this.open('Usage');
+    afterNextRender(()=>{
+      const dialog=this.modal.nativeElement;
+      if(!dialog.open||this.page()!=='Usage')return;
+      dialog.scrollTop=0;
+      dialog.querySelector('.content')?.scrollTo(0,0);
+      this.membership?.expand();
+    },{injector:this.injector});
   }
   open(tab:Page='General'){
     if(tab==='Performance'&&this.desktop.browser)return;

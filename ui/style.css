@@ -572,6 +572,11 @@ pd-settings{display:contents}
 .shell button.feedback-link{flex:none;font-size:13px;color:var(--copper);font-weight:600;gap:3px;padding:5px 0}
 .shell button.feedback-link:hover{text-decoration:underline}
 .location-choice button[aria-pressed=true]{border-color:var(--copper);color:var(--copper);background:#382b23}
+.project-limit{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0;padding:14px;border:1px solid #654634;background:#2b241f;border-radius:10px}
+.project-limit strong{width:100%;color:var(--copper)}
+.install .project-limit p{margin:0 0 6px;font-size:14px}
+.project-limit .existing{min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.project-limit+.location-choice{margin-bottom:12px}
 .project-files-action{gap:6px;background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:13px}
 .project-files-action gam-icon{color:var(--copper)}
 .project-files-action small{color:var(--mint);max-width:145px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

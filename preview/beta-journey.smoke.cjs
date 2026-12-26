@@ -1,0 +1,380 @@
+'use strict';
+// See docs/beta-computer-use.md. Use role/name checks after the unaided pass.
+// All browser traffic, including Stripe destinations, ends inside this test.
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {createHash}=require('node:crypto');
+const {chromium}=require('playwright');
+const {unzipSync}=require('three/examples/jsm/libs/fflate.module.js');
+const {sandbox}=require('./beta-sandbox.cjs');
+const {sourceLink}=require('../desktop/host.cjs');
+const html=fs.readFileSync(process.env.PD_BETA_HTML||'dist/pilot/index.html','utf8');
+const {pilot}=JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]);
+const web=path.resolve(process.env.WEB||'dist/web/browser');
+const stripeTest=process.argv.includes('--stripe-test');
+const useNative=process.argv.includes('--native');
+assert(process.argv.slice(2).every(a=>['--stripe-test','--strict-ux','--native'].includes(a)),'Unknown test option');
+const studio=pilot.origin+'/studio';
+const desktop='http://127.0.0.1:19150';
+const title='Sky Orchard';
+const button=(p,name)=>p.getByRole('button',{name,exact:true});
+const usage=p=>button(p.getByRole('navigation',{name:'Workspace'}),'Usage');
+const plans=p=>button(p,'Plans & upgrades');
+const shot=async(p,name)=>{
+  if(process.env.SHOTS)await p.screenshot({path:path.join(process.env.SHOTS,name+'.png')});
+};
+const hash=data=>createHash('sha256').update(data).digest('hex');
+async function inView(locator){
+  return locator.evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+  });
+}
+async function run(){
+  assert(pilot.emailLogin&&pilot.starter,'Rebuild the pilot with email and Starter enabled.');
+  assert.equal(studio,'https://propdragon.aethercode.com/studio');
+  const index=fs.readFileSync(path.join(web,'index.html'),'utf8');
+  const entry=index.match(/src="(main-[\w-]+\.js)"/)[1];
+  console.log('Studio SHA-256',hash(html),'Desktop',entry,hash(fs.readFileSync(path.join(web,entry))));
+  const env=await sandbox(pilot.origin,stripeTest);
+  const [maker,neighbor,outsider]=env.actors;
+  let browser,native,owner=maker,stage='launch',offline=false,choices=0,seenCheckout=0,seenPortal=0;
+  const errors=[],friction=[];
+  const step=s=>{stage=s;console.log('•',s);};
+  const check=p=>{
+    p.setDefaultTimeout(12000);
+    p.on('pageerror',e=>errors.push(e.name));
+  };
+  const account=async()=>{
+    const result=await env.request(maker,{op:'account'});
+    assert.equal(result.status,200);
+    return result.json;
+  };
+  async function desktopPage(){
+    const mac=await browser.newPage({viewport:{width:1050,height:710},serviceWorkers:'block'});
+    check(mac);
+    // Same packaged renderer, substitute preload/IPC and file service only.
+    await mac.exposeFunction('meter',async()=>offline?{error:'Could not sync usage.'}:{value:await env.meter()});
+    await mac.exposeFunction('briefs',async r=>{
+      assert(['workspace','projectSync','history','gallery','community'].includes(r.op));
+      assert(!r.action||['list','browse','history'].includes(r.action));
+      const reply=await env.request(maker,r);
+      return reply.status===200?{value:reply.json}:{error:'Fixture read failed.'};
+    });
+    await mac.addInitScript(actor=>{
+      window.dragon={progress:()=>()=>{},settings:()=>()=>{},remembered:async()=>({value:true}),
+        status:async()=>({value:{version:'test',native:true,reports:{}}}),
+        member:async()=>({value:{...actor,plan:'Community',role:'member',status:'active',marketingOptIn:false}}),
+        usage:window.meter,workspace:window.briefs};
+    },maker);
+    await mac.context().routeWebSocket('**/*',ws=>ws.close());
+    await mac.context().route('**/*',route=>{
+      const req=route.request(),url=new URL(req.url()),p=url.pathname;
+      if(url.origin===desktop&&req.method()==='GET'){
+        if(p.startsWith('/api/'))return route.fulfill({json:p.endsWith('/report')?{}:[]});
+        const file=path.resolve(web,'.'+(p==='/'?'/index.html':p));
+        if(file.startsWith(web+path.sep)&&fs.existsSync(file)&&fs.statSync(file).isFile())return route.fulfill({path:file});
+      }
+      errors.push('Unexpected Desktop request');
+      return route.abort();
+    });
+    await mac.goto(desktop);
+    await usage(mac).click();
+    await plans(mac).waitFor();
+    await shot(mac,'desktop-usage');
+    const link=mac.getByRole('link',{name:/Open plans in Web Studio/});
+    assert(await inView(link),'Desktop should offer the Web link before expanding plans');
+    await plans(mac).click();
+    await link.waitFor();
+    const href=await link.getAttribute('href');
+    assert.equal(href,studio+'#plans');
+    assert(sourceLink(href));
+    assert.equal(await button(mac,'Choose Creator').count(),0);
+    for(const [width,height] of [[1050,710],[1440,940]]){
+      await mac.setViewportSize({width,height});
+      const visible=await inView(link);
+      if(!visible)friction.push('Desktop '+width+' handoff below fold');
+      console.log('Desktop',width,'×',height,'handoff in view before scrolling:',visible);
+      await shot(mac,'desktop-'+width);
+    }
+    await link.scrollIntoViewIfNeeded();
+    await shot(mac,'desktop-link');
+    await button(mac,'Annual · 2 months free').click();
+    await mac.getByText('$190 billed yearly',{exact:true}).waitFor();
+    const annual=await link.getAttribute('href');
+    assert.equal(annual,studio+'#plans-annual');
+    assert(sourceLink(annual));
+    await button(mac,'Monthly').click();
+    await mac.getByText('Billed monthly',{exact:true}).first().waitFor();
+    // Follow the exact href in an isolated web profile. Never open the system browser.
+    return {mac,href,annual};
+  }
+  try{
+    browser=await chromium.launch({executablePath:process.env.PW_CHROMIUM,
+      args:['--enable-unsafe-swiftshader','--host-resolver-rules=MAP localhost 127.0.0.1, MAP * ~NOTFOUND']});
+    const page=await browser.newPage({viewport:{width:1280,height:800},serviceWorkers:'block'});
+    check(page);
+    await page.routeWebSocket('**/*',ws=>ws.close());
+    const headers={'access-control-allow-origin':pilot.origin,'access-control-allow-headers':'authorization,content-type',
+      'access-control-allow-methods':'POST,OPTIONS'};
+    await page.route('**/*',async route=>{
+      const req=route.request(),url=new URL(req.url());
+      const send=(json,status=200)=>route.fulfill({headers,json,status});
+      // An HTTP redirect can follow the original request without another route
+      // callback. Start a fresh intercepted navigation for each synthetic login.
+      const redirect=location=>route.fulfill({contentType:'text/html',
+        body:'<meta http-equiv="refresh" content="0;url='+location.replaceAll('&','&amp;')+'">'});
+      if(req.method()==='OPTIONS')return send({});
+      if(url.origin===pilot.origin&&url.pathname==='/studio')return route.fulfill({contentType:'text/html',body:html});
+      if(url.origin===pilot.domain){
+        if(url.pathname==='/logout')return redirect(studio);
+        if(url.pathname==='/oauth2/authorize'&&url.searchParams.get('prompt')==='login')
+          return redirect(studio+'?code=fixture&state='+encodeURIComponent(url.searchParams.get('state')));
+        if(url.pathname==='/oauth2/token')return send({id_token:owner.id,expires_in:3600});
+      }
+      if(req.url()===pilot.starter+'/starter'){
+        const actor=env.actors.find(a=>req.headers().authorization==='Bearer '+a.id);
+        if(!actor)return send({},401);
+        const r=req.postDataJSON();
+        if(r.op==='billing'&&r.action==='choose')choices++;
+        const result=await env.request(actor,r);
+        return send(result.json,result.status);
+      }
+      if(stripeTest&&url.origin==='https://checkout.stripe.com'&&url.pathname===new URL(env.checkout().url).pathname){
+        seenCheckout++;
+        return route.fulfill({contentType:'text/html',body:'<p>Test Checkout handoff</p>'});
+      }
+      if(stripeTest&&url.origin==='https://billing.stripe.com'&&url.pathname===new URL(env.portal().url).pathname){
+        seenPortal++;
+        return route.fulfill({contentType:'text/html',body:'<p>Test portal handoff</p>'});
+      }
+      errors.push('Unexpected Web request');
+      return route.abort();
+    });
+    async function login(actor,url=studio){
+      owner=actor;
+      // A Desktop handoff opens a new document. Changing just the hash on
+      // the currently signed-in Studio would leave the old app running.
+      if(url.includes('#'))await page.goto('about:blank');
+      await page.goto(url);
+      await button(page,'Continue with email').click();
+    }
+    async function logout(){
+      await button(page,'Account menu').click();
+      await button(page,'Sign out').click();
+      await button(page,'Continue with email').waitFor();
+    }
+    step('Unreserved email, then invited first claim via simulated verified-email callback');
+    await login(outsider,studio+'?plan=Creator-monthly');
+    await page.getByText(/This beta is invite-only/).waitFor();
+    assert.equal(await env.member(outsider),undefined);
+    assert.equal(choices,0);
+    await login(maker);
+    await button(page,'Take the tour').waitFor();
+    if(!await button(page,'Take the tour').evaluate(el=>el===document.activeElement))friction.push('Tour lacks initial focus');
+    await shot(page,'welcome');
+    const first=await env.member(maker);
+    assert.equal(first.role.S,'member');
+    assert.equal(first.marketingOptIn.BOOL,false);
+    assert.equal(first.plan.S,'Community');
+    const before=await account();
+    assert.deepEqual([before.usage.agent.remaining,before.usage.render.remaining],[60,50]);
+    step('Create, export editable project, sign out and verify separation and persistence');
+    await button(page,/Start a Godot foundation/).click();
+    await page.getByPlaceholder('Name your game').fill(title);
+    await page.getByText(/Preview only.*Create foundation/).waitFor();
+    await button(page,'Copper canyon').click();
+    await page.keyboard.press('Escape');
+    await button(page,'Keep editing').click();
+    assert.equal(await page.getByPlaceholder('Name your game').inputValue(),title);
+    assert.equal(await button(page,'Copper canyon').getAttribute('aria-pressed'),'true');
+    await button(page,'Create foundation').click();
+    const download=page.waitForEvent('download');
+    await button(page,'Download Godot ZIP').click();
+    const data=fs.readFileSync(await (await download).path());
+    const files=unzipSync(data);
+    assert(Buffer.from(files['project.godot']).toString().includes(title));
+    const recipe=JSON.parse(Buffer.from(files['foundation.json'])).recipe;
+    if(process.env.SHOTS)fs.writeFileSync(path.join(process.env.SHOTS,'sky-orchard.zip'),data);
+    await button(page,'Close foundation').click();
+    const projects=async actor=>(await env.request(actor,{op:'workspace'})).json.projects;
+    const saved=await projects(maker);
+    assert.equal(saved.length,1);
+    assert.deepEqual(saved[0].foundation,recipe);
+    await logout();
+    await login(neighbor);
+    await button(page,'Skip tour').click();
+    await button(page,'New project').click();
+    await button(page,/Start a Godot foundation/).click();
+    await button(page,'Copper canyon').click();
+    await button(page,'Close foundation').click();
+    await button(page,'Discard draft').click();
+    await page.getByPlaceholder('Name your game').waitFor({state:'hidden'});
+    assert.deepEqual(await projects(neighbor),[]);
+    assert.equal(await page.getByText(title,{exact:true}).count(),0);
+    await logout();
+    await login(maker);
+    step('At the Community limit, open the existing project and find the plan comparison');
+    await page.setViewportSize({width:1050,height:710});
+    await button(page,'New project').click();
+    await page.getByText('Your cloud project slot is in use.').waitFor();
+    assert.equal(await button(page,'Create project').count(),0);
+    assert.equal(await page.getByLabel('Project name',{exact:true}).isVisible(),false);
+    await shot(page,'web-project-limit');
+    await button(page,'Open '+title).click();
+    await button(page,'Play & edit foundation').click();
+    await button(page,'Download Godot ZIP').waitFor();
+    await shot(page,'reopen');
+    await button(page,'Close foundation').click();
+    assert.deepEqual((await account()).usage,before.usage);
+    assert.deepEqual((await env.meter()).agent,before.usage.agent);
+    await usage(page).click();
+    await plans(page).click();
+    await page.getByText(stripeTest?/Test mode · Review/:/Preview prices only/).waitFor();
+    await shot(page,'web-usage');
+    const status=page.getByRole('status').filter({hasText:/Preview prices only|Test mode · Review/});
+    await page.setViewportSize({width:1050,height:710});
+    if(!await inView(status))friction.push('Web 1050 availability below fold');
+    await shot(page,'web-1050');
+    await status.scrollIntoViewIfNeeded();
+    await shot(page,'web-availability');
+    await button(page,'Hide plans').click();
+    await button(page,'Close settings').click();
+    await page.setViewportSize({width:390,height:844});
+    await button(page,'New project').click();
+    await button(page,'View plans').click();
+    await status.waitFor();
+    assert(await inView(status),'Narrow Web should show availability from the full-project dialog');
+    await shot(page,'web-390');
+    assert.equal(choices,0);
+    assert.deepEqual(await projects(maker),saved);
+    await page.setViewportSize({width:1280,height:800});
+    step('Connected Desktop renderer → Web plans with the same account');
+    const renderer=await desktopPage();
+    if(useNative){
+      step('Electron development shell with temporary native database and fixture identity');
+      native=require('../desktop/tests/beta-native.cjs').nativePilot({env,browser,shot,friction,title});
+    }
+    const {mac,href}=native?await native.begin():renderer;
+    assert.equal(href,renderer.href);
+    if(!stripeTest){
+      await login(maker,renderer.annual);
+      await status.waitFor();
+      await page.getByText('$190 billed yearly',{exact:true}).waitFor();
+      await page.getByText(maker.email,{exact:true}).waitFor();
+      assert.equal(choices,0);
+    }
+    await login(maker,href);
+    if(!stripeTest){
+      await page.getByText(/Preview prices only/).waitFor();
+      assert.equal(await button(page,'Choose Creator').count(),0);
+      assert.equal(choices,0);
+    }else{
+      step('Test Checkout, cancel and retry without creating a second checkout');
+      await button(page,'Choose Creator').click();
+      await page.getByText('Test Checkout handoff').waitFor();
+      const session=env.checkout();
+      await login(maker,session.cancel_url);
+      await page.getByText(/No active subscription yet/).waitFor();
+      assert.equal((await account()).plan,'Community');
+      await button(page,'Choose Creator').click();
+      await page.getByText('Test Checkout handoff').waitFor();
+      assert.equal(seenCheckout,2);
+      assert.equal(choices,2);
+      assert.equal(env.sessionCount(),1);
+      step('Settle by Stripe test API, reconcile on return, verify both surfaces');
+      const subscription=await env.payByTestApi();
+      await login(maker,session.success_url);
+      await button(page,'Upgrade to Workshop').waitFor();
+      await page.getByText('Creator plan',{exact:true}).waitFor();
+      const paid=await account();
+      assert.equal(paid.plan,'Creator');
+      assert.equal(paid.memberId,maker.id);
+      assert.deepEqual(await projects(maker),saved);
+      assert.equal((await env.member(neighbor)).plan.S,'Community');
+      const desktopUsage=await env.meter();
+      for(const key of ['plan','agent','render','bonus','monthlyReset'])assert.deepEqual(desktopUsage[key],paid.usage[key]);
+      await shot(page,'paid');
+      await native?.update();
+      await button(mac,'Refresh usage').click();
+      await mac.getByText('Creator plan',{exact:true}).waitFor();
+      for(const pool of ['agent','render']){
+        const balance=paid.usage[pool].remaining.toLocaleString('en-US')+' left';
+        for(const surface of [page,mac])await surface.getByText(balance,{exact:true}).first().waitFor();
+      }
+      console.log('Confirmed issued Agent / Render',paid.usage.agent.issued,paid.usage.render.issued);
+      await button(page,'Upgrade to Workshop').click();
+      await page.getByText('Test portal handoff').waitFor();
+      assert.equal(seenPortal,1);
+      assert.equal(env.portal().flow.subscription_update_confirm.subscription,subscription);
+      await login(maker,studio+'?plan=return');
+      await button(page,'Manage billing').waitFor();
+      assert.deepEqual((await account()).usage,paid.usage);
+      step('Confirm Workshop by test API and compare the invoice, balances and project');
+      await env.upgradeByTestApi();
+      await login(maker,studio+'?plan=return');
+      await page.getByText('Workshop plan',{exact:true}).waitFor();
+      await button(page,'Upgrade to Studio').waitFor();
+      const upgraded=await account();
+      assert.equal(upgraded.plan,'Workshop');
+      assert.deepEqual(await projects(maker),saved);
+      assert.equal((await env.member(neighbor)).plan.S,'Community');
+      const meter=await env.meter();
+      await native?.update();
+      await button(mac,'Refresh usage').click();
+      await mac.getByText('Workshop plan',{exact:true}).waitFor();
+      for(const pool of ['agent','render']){
+        assert.deepEqual(meter[pool],upgraded.usage[pool]);
+        assert(meter[pool].issued>paid.usage[pool].issued);
+        const balance=meter[pool].remaining.toLocaleString('en-US')+' left';
+        for(const surface of [page,mac])await surface.getByText(balance,{exact:true}).first().waitFor();
+      }
+      console.log('Workshop issued Agent / Render',meter.agent.issued,meter.render.issued);
+      await shot(mac,'desktop-workshop');
+      await shot(page,'workshop');
+      step('Verify Manage billing handoff, schedule test cancellation, resume and rule out duplicate grants');
+      await button(page,'Manage billing').click();
+      await page.getByText('Test portal handoff').waitFor();
+      assert.equal(seenPortal,2);
+      for(const ending of [true,false]){
+        const renewal=await env.setEnding(ending);
+        await login(maker,studio+'?plan=return');
+        await page.getByText(ending?/Test subscription.*Ends/:/Test subscription.*Renews/).waitFor();
+        const status=await env.request(maker,{op:'billing',action:'status'});
+        assert.equal(status.json.renewal,renewal);
+        assert.equal(status.json.ending,ending);
+        assert.equal(status.json.plan,'Workshop');
+        assert.equal(await button(page,'Upgrade to Studio').count(),ending?0:1);
+        assert.deepEqual((await account()).usage,upgraded.usage);
+        await shot(page,ending?'ending':'resumed');
+      }
+    }
+    step('Offline refresh preserves the last balance, reconnect clears the warning');
+    offline=true;
+    await native?.offline(true);
+    await button(mac,'Refresh usage').click();
+    const warning=mac.getByRole('alert').filter({hasText:/last synced balance/});
+    await warning.waitFor();
+    await shot(mac,'stale');
+    offline=false;
+    await native?.offline(false);
+    await button(mac,'Refresh usage').click();
+    await warning.waitFor({state:'hidden'});
+    if(native){
+      step('Sign out, check a different local catalog, return, and restart without remembering');
+      await native.finish();
+    }
+    assert.deepEqual(errors,[]);
+    for(const finding of friction)console.warn('UX review:',finding);
+    if(process.argv.includes('--strict-ux'))assert.deepEqual(friction,[]);
+    console.log('PASS',stripeTest?'Stripe test API and intercepted redirects':'billing disabled, no external API calls');
+  }catch(e){
+    // Never log redirect URLs, raw page dumps, test IDs or credentials.
+    console.error('FAIL at',stage,e.name,e.code||'',e.stack?.split('\n').find(line=>/beta-(journey.smoke|native|sandbox)\.cjs:\d+/.test(line))?.trim());
+    process.exitCode=1;
+  }finally{
+    try{await native?.close();}finally{try{await browser?.close();}finally{await env.cleanup();}}
+  }
+}
+run().catch(e=>{console.error('Check local database, test profile and cleanup.',e.name,e.code||'');process.exitCode=1;});

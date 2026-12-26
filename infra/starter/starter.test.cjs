@@ -288,6 +288,18 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal((await webCall('publish',{...listing,model:{...listing.model,pack:350}})).code,400);
   const live=await webCall('publish',listing),id=live.id,version=live.version;
   assert.equal(live.code,200,JSON.stringify(live));
+  env.COMMUNITY_MODE='catalog';
+  assert.equal((await call(join)).communityMode,'catalog');
+  assert.equal((await call({op:'workspace'},{...second,aud:'desktop'},true)).communityMode,'catalog');
+  const limited=await view();
+  assert.deepEqual(limited.items,[]);
+  assert.deepEqual(limited.profiles,[]);
+  assert.equal(limited.me,'');
+  assert.equal(limited.downloads.remaining,5);
+  assert.equal((await desktopCall('publish',listing)).code,403);
+  assert.equal((await webCall('profile',publicBio)).code,403);
+  assert.equal((await webCall('reuse',{id,version,consent})).code,403);
+  env.COMMUNITY_MODE='full';
   const result=await view();
   assert.equal(result.items.length,1);
   assert.equal(JSON.stringify(result).includes(sub),false);
@@ -321,6 +333,7 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal((await webCall('hide')).code,200);
   assert.deepEqual((await view()).profiles,[]);
   const audio={version:sampleVersion,consent:'community-beta-1'};
+  env.COMMUNITY_MODE='catalog';
   const sent=await desktopCall('resource',audio);
   assert.equal(sent.code,200,sent.error);
   assert.ok(sent.bytes===sample.toString('base64'));
@@ -354,6 +367,7 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal(await remaining(),0);
   assert.equal((await getAnimal(5)).code,429);
   assert.equal((await getAnimal(1)).code,200);
+  env.COMMUNITY_MODE='full';
   const setPlan=async plan=>db.send(new sdk.UpdateItemCommand({TableName:env.MEMBERS,Key:{id:{S:second.sub}},
     UpdateExpression:'SET #p=:p',ExpressionAttributeNames:{'#p':'plan'},ExpressionAttributeValues:{':p':{S:plan}}}));
   for(const [n,plan] of ['Creator','Workshop','Studio'].entries()){

@@ -84,7 +84,7 @@
             <p role="alert" class="error">{{usageError()}} {{u?'Showing the last synced balance.':'Try again when connected.'}}</p>
           }
           @if(u){
-            <pd-membership [current]="desktop.usage()?.plan||webAccount()?.plan||'Community'" [desktop]="desktop.hasUsage"/>
+            <pd-membership [current]="desktop.usage()?.plan||webAccount()?.plan||'Community'" [desktop]="desktop.hasUsage" [desktopEmail]="desktop.member()?.email"/>
             <div class="pools">
               @for(p of pools;track p.key){
                 @let pool=u[p.key];

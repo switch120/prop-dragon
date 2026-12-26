@@ -95,6 +95,8 @@ test('sound references are allowlisted and approved media never forwards local c
   const metrics='https://propdragon.aethercode.com/studio#cloud-metrics';
   assert.ok(sourceLink(metrics));
   assert.ok(sourceLink('https://propdragon.aethercode.com/studio#plans'));
+  assert.ok(sourceLink('https://propdragon.aethercode.com/studio#plans-annual'));
+  assert.ok(!sourceLink('https://propdragon.aethercode.com/studio#plans-annual?redirect=other'));
   assert.ok(!sourceLink('https://propdragon.aethercode.com/studio#plans?redirect=other'));
   assert.ok(sourceLink('https://propdragon.aethercode.com/studio#beta-invites'));
   assert.ok(!sourceLink('https://propdragon.aethercode.com/studio#beta-invites?address=other'));

@@ -3,11 +3,13 @@ import {Component,computed,input,signal} from '@angular/core';
 import {plans,price,promotion,projectCount, type Cycle, type Plan} from '../shared/membership';
 import {billingIntent,memberRequest,refreshAccount} from './pilot';
 
-type Status={enabled:boolean;subscribed?:boolean;cycle?:Cycle;plan?:string;pending?:boolean;ending?:boolean;renewal?:number};
+type Status={enabled:boolean;email?:string;subscribed?:boolean;cycle?:Cycle;plan?:string;pending?:boolean;ending?:boolean;renewal?:number};
 @Component({selector:'pd-membership',imports:[DatePipe],templateUrl:'./membership.html',styleUrl:'./membership.css'})
 export class Membership {
   current=input.required<string>();
   desktop=input.required<boolean>();
+  desktopEmail=input<string>();
+  email=computed(()=>this.desktop()?this.desktopEmail():this.status().email);
   plans=plans;
   price=price;
   promotion=promotion;
@@ -21,6 +23,9 @@ export class Membership {
   active=computed(()=>this.status().plan||this.current());
   rank=computed(()=>plans.findIndex(p=>p.name===this.active()));
   ngOnInit(){if(billingIntent)void this.request('status');}
+  expand(){
+    if(!this.show())this.toggle();
+  }
   toggle(){
     this.show.update(v=>!v);
     if(this.show()&&!this.desktop())void this.request('status');

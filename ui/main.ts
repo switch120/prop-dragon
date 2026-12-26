@@ -142,12 +142,28 @@ class Workspace implements OnDestroy {
     this.briefs.set(rows);this.resumeUploads();
     if(this.checkedWelcome)return;
     this.checkedWelcome=true;
+    // Folderless Desktop projects are stored in the active member's Workbench.
+    // Resolve the saved key only after its registry has loaded.
+    const restore=this.restoreLocal;
+    if(restore&&rows.some(row=>row.local&&row.key===restore)){
+      afterNextRender(()=>{
+        if(!this.epoch&&!this.frame.page()&&this.briefs().some(row=>row.local&&row.key===restore))
+          this.chooseGroup(restore);
+      },{injector:this.injector});
+    }
     const member=account(),key='pd.welcome.'+(member?.memberId||this.desktop.member()?.id);
     if(ownerPanel||billingIntent||updatesOnly||rows.length||member?.hasModel||(!member&&!this.desktop.api?.workspace)||localStorage.getItem(key))return;
     if(this.newGroup&&!document.querySelector('dialog[open]')){
       this.tourOffer.set(true);
-      this.newGroup.nativeElement.showModal();
-      localStorage.setItem(key,'seen');
+      // Let Angular render the welcome actions before the dialog chooses focus.
+      afterNextRender(()=>{
+        if(!this.newGroup||document.querySelector('dialog[open]')){
+          this.tourOffer.set(false);
+          return;
+        }
+        this.newGroup.nativeElement.showModal();
+        localStorage.setItem(key,'seen');
+      },{injector:this.injector});
     }
   }
   @ViewChild(ProjectAssets) projectPanel?:ProjectAssets;
@@ -284,10 +300,20 @@ class Workspace implements OnDestroy {
     return [project.name,project.genre,project.platform,project.description.slice(0,180),project.directions.slice(0,200),...summary].filter(Boolean).join(' | ').slice(0,950);
   });
   newLocal=signal(false);
+  openNewProject(input:HTMLInputElement,dialog:HTMLDialogElement){
+    input.value='';
+    this.newLocal.set(!this.desktop.browser&&!!this.bench?.full());
+    this.importError.set('');
+    // Apply the location and enabled controls before showModal chooses focus.
+    afterNextRender(()=>{
+      if(!document.querySelector('dialog[open]'))dialog.showModal();
+    },{injector:this.injector});
+  }
   cloudProject=computed(()=>this.briefs().find(p=>p.key===this.projectKey()&&!p.local&&p.key!=='workshop'));
   cloudGroup(id:string){
     return this.briefs().some(p=>p.key===this.sharedKey(id)&&!p.local&&p.key!=='workshop');
   }
+  cloudGroups=computed(()=>this.groups().filter(g=>this.cloudGroup(g.id)));
   groupNames=computed(()=>this.groups().map(g=>g.name));
   foundation=computed(()=>this.briefs().find(p=>p.key===this.projectKey()&&p.foundation));
   private building=0;
@@ -859,7 +885,7 @@ class Workspace implements OnDestroy {
   reconnect=signal('');
   creating=signal(false);
   async newProject(name:string,dialog:HTMLDialogElement){
-    if(this.creating())return;
+    if(this.creating()||this.bench?.full()&&!this.newLocal())return;
     name=name.trim();
     if(!name||this.groups().some(g=>g.name.toLowerCase()===name.toLowerCase())){
       this.importError.set('Use a unique project name.');return;
@@ -1255,7 +1281,16 @@ class Workspace implements OnDestroy {
     return options.find(a=>a.id===this.key())??options.find(a=>a.id===last)??options[0];
   }
   projects=signal<Project[]>([]);
-  project=signal(this.desktop.browser?'cloud-browser':this.preferences.restore() ? localStorage.getItem('project') ?? 'workshop' : 'workshop');
+  private restoreLocal?:string;
+  private initialProject(){
+    if(this.desktop.browser)return 'cloud-browser';
+    if(!this.preferences.restore())return 'workshop';
+    const id=localStorage.getItem('project')||'workshop';
+    if(!id.startsWith('cloud-'))return id;
+    this.restoreLocal=id.slice(6);
+    return 'workshop';
+  }
+  project=signal(this.initialProject());
   doc=signal<Snapshot|null>(null);
   report=signal<Report>({});
   key=signal('');
@@ -1507,7 +1542,8 @@ class Workspace implements OnDestroy {
     this.studioStart.set('');this.studioModel.set('');this.contribution.set('');
     if(!this.projectChat())this.layout.set('preview');
     this.preview.transport.clear();this.epoch++;
-    if(!id.startsWith('cloud-')&&!id.startsWith('drive-'))localStorage.setItem('project',id);
+    const localGroup=!this.desktop.browser&&this.briefs().some(row=>row.local&&'cloud-'+row.key===id);
+    if(localGroup||(!id.startsWith('cloud-')&&!id.startsWith('drive-')))localStorage.setItem('project',id);
     this.unload();this.doc.set(null);this.project.set(id);
     this.tagGeneration++;clearTimeout(this.tagTimer);this.tags.set(null);this.brief.set('');
     this.query.set('');this.filter.set('');this.tagSet.set([]);this.key.set('');this.stale.set(false);

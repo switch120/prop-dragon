@@ -22,7 +22,7 @@ async function run(){
   const page=await browser.newPage({viewport:{width:1400,height:920}});
   page.setDefaultTimeout(8500);
   page.on('pageerror',e=>errors.push(e.message));
-  const member={memberId:'sample',communityMode:process.env.PD_FULL_CATALOG?'full':'starters',folders:false,plan:'Community',hasModel:false,optedIn:false,
+  const member={memberId:'sample',communityMode:process.env.PD_FULL_CATALOG?'full':process.env.PD_CATALOG_ONLY?'catalog':'starters',folders:false,plan:'Community',hasModel:false,optedIn:false,
     usage:{agent:{issued:60,remaining:60},bonus:{issued:0,remaining:0},render:{issued:50,remaining:50},monthlyReset:'2027-01-01'}};
   const button=name=>page.getByRole('button',{name,exact:true});
   const headers={'access-control-allow-origin':p.origin,'access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'};
@@ -168,9 +168,11 @@ async function run(){
     await button('Continue with Google').click();
     if(process.env.PD_TOUR_CHECK){
       const tour=page.locator('pd-tour dialog[open]');
-      await button('Take the tour').click();
+      await button('Take the tour').waitFor();
+      assert.ok(await button('Take the tour').evaluate(el=>el===document.activeElement));
+      await page.keyboard.press('Enter');
       await tour.getByText('Start with a playable game').waitFor();
-      await button('Next →').click();
+      await page.keyboard.press('Enter');
       await tour.getByText('Make a prop together').waitFor();
       await button('Back').click();
       await button('Skip tour').click();
@@ -178,19 +180,36 @@ async function run(){
       await page.getByRole('button',{name:/^App settings/}).click();
       await button('Replay tour').click();
       await tour.waitFor();
-      for(let i=0;i<8;i++){
-        await page.waitForTimeout(110);
-        const bounds=await tour.locator('section').boundingBox();
-        assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.x+bounds.width<=1400&&bounds.y+bounds.height<=920);
-        if(i===1)await page.screenshot({path:process.env.PD_TOUR_CHECK+'/tour.png'});
-        if(await button('Finish').isVisible())break;
-        await button('Next →').click();
+      await page.keyboard.press('Escape');
+      await tour.waitFor({state:'hidden'});
+      const labels=['New project','Copper Cloud','Concept art','Models','My Creations','Usage','Account menu'];
+      for(const [width,height] of [[320,650],[390,844],[1400,920]]){
+        await page.setViewportSize({width,height});
+        await button('Account menu').click();
+        await page.getByRole('button',{name:/^App settings/}).click();
+        await button('Replay tour').click();
+        await tour.waitFor();
+        for(const [i,label] of labels.entries()){
+          await tour.getByText((i+1)+' / 7').waitFor();
+          await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+          const card=await tour.locator('section').boundingBox();
+          const ring=await tour.locator('.ring').boundingBox();
+          const target=await page.locator('.workspace button[aria-label="'+label+'"]').boundingBox();
+          assert.ok(card.x>=0&&card.y>=0&&card.x+card.width<=width&&card.y+card.height<=height,label+' at '+width);
+          assert.ok(Math.abs(ring.x-target.x+4)<1&&Math.abs(ring.y-target.y+4)<1,label);
+          if(i===1)await page.screenshot({path:process.env.PD_TOUR_CHECK+(width===1400?'/tour.png':'/tour-'+width+'.png')});
+          await button(i===6?'Finish':'Next →').click();
+        }
+        await tour.waitFor({state:'hidden'});
       }
-      await button('Finish').click();
+      await page.reload();
+      await button('Continue with Google').click();
       await button('New project').click();
       assert.equal(await button('Take the tour').count(),0);
+      assert.ok(await page.getByRole('textbox',{name:'Project name'}).evaluate(el=>el===document.activeElement));
       await button('Explore Studio').click();
-      console.log('Copper tour, skip, settings replay, bounds and completion passed.');
+      assert.deepEqual(errors,[]);
+      console.log('Copper tour, skip, keyboard, replay, bounds, completion and return visit passed.');
       return;
     }
     await button('Make a prop with Copper').click();
@@ -414,7 +433,7 @@ async function run(){
     const exchange=page.locator('pd-exchange');
     await exchange.getByText(/Foundation collection · 60 models/).waitFor();
     assert.equal(await exchange.locator('article').count(),60);
-    if(!process.env.PD_FULL_CATALOG)for(const name of ['Share a model','Wildlife','Game assets','Create profile'])assert.equal(await button(name).count(),0);
+    if(member.communityMode==='starters')for(const name of ['Share a model','Wildlife','Game assets','Create profile'])assert.equal(await button(name).count(),0);
     if(process.env.PD_REVIEW_FIXTURE){
       await button('Feedback queue').click();
       await page.getByRole('button',{name:/^Optimizations/}).click();
@@ -428,11 +447,21 @@ async function run(){
       await queue.getByRole('button',{name:'Compare A/B'}).first().waitFor();
       await button('Community').click();
     }
-    if(process.env.PD_FULL_CATALOG){
+    if(member.communityMode==='catalog'){
+      for(const name of ['Share a model','Create profile','Following','Saved','Creators'])assert.equal(await exchange.getByRole('button',{name,exact:true}).count(),0);
+    }
+    if(member.communityMode!=='starters'){
     await button('Game assets').click();
     const field=page.locator('pd-field-library');
     await field.locator('article').first().waitFor();
     assert.equal(await field.locator('article').count(),103);
+    if(member.communityMode==='catalog'){
+      await field.getByText(/Clearance pending/).waitFor();
+      await button('Godot scenes · 18').click();
+      await field.getByText('Manor hearth').waitFor();
+      assert.equal(await field.locator('article').count(),18);
+      await button('All assets · 103').click();
+    }
     if(process.env.PD_FIELD_ROOT){
       const grab=async control=>{
         const file=page.waitForEvent('download');
@@ -513,7 +542,7 @@ async function run(){
       assert.equal(await panel.locator('option').count(),items.filter(i=>i.type!=='review').length);
       if(process.env.REUSE_SHOT)await page.screenshot({path:process.env.REUSE_SHOT});
       await button('Try as foundation pilot').click();
-      const game=page.locator('pd-foundation dialog');
+      const game=page.locator('pd-foundation dialog[aria-labelledby="foundation-title"]');
       await game.locator('.score').filter({hasText:'Click to play'}).waitFor();
       assert.equal(await game.getByText('Save changes').count(),0);
       const {unzipSync}=require('three/examples/jsm/libs/fflate.module.js');

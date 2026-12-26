@@ -36,6 +36,8 @@ export class Workbench {
   cleanup=output<string[]>();
   confirmation=signal('');deleting=signal(false);
   limit=signal<number|null>(null);
+  desktopCommunity=signal('starters');
+  communityMode=computed(()=>account()?.communityMode??(this.desktop.api?.workspace?this.desktopCommunity():'starters'));
   syncAvailable=signal(false);
   count=computed(()=>this.projects().filter(p=>!p.local&&p.key!=='workshop').length);
   full=computed(()=>this.limit()!==null&&this.count()>=this.limit()!);
@@ -43,17 +45,27 @@ export class Workbench {
   target=computed(()=>this.projects().find(p=>p.key===this.projectKey()&&p.key!=='workshop'));
   onDevice=computed(()=>!this.connected()||!!this.target()?.local||
     (!this.target()&&!this.desktop.browser&&this.projectKey()!=='workshop'));
+  localProblem=signal('');
   private localRows():ProjectBrief[]{
     // Connected Desktop already isolates localStorage by verified member partition.
     // Never mix the hosted browser's different signed-in users.
     if(this.desktop.browser&&this.connected())return [];
-    const rows=JSON.parse(localStorage.getItem('pd.local.projects')||'[]');
-    if(!Array.isArray(rows))throw Error('Local project list unavailable. Existing data was left untouched.');
+    let rows;
+    try{rows=JSON.parse(localStorage.getItem('pd.local.projects')??'[]');}catch{rows=null;}
+    if(!Array.isArray(rows)||rows.some(r=>typeof r?.key!=='string'||typeof r.name!=='string'||typeof r.rev!=='string')){
+      this.localProblem.set('Local project list unavailable. Existing data was left untouched.');
+      throw Error(this.localProblem());
+    }
+    this.localProblem.set('');
     return rows.map((r:ProjectBrief)=>({...r,local:true}));
   }
   private combine(cloud:ProjectBrief[]){
     const keys=new Set(cloud.map(p=>p.key));
-    return [...cloud,...this.localRows().filter(p=>!keys.has(p.key))];
+    // A damaged local list must not hide cloud projects or veto a completed
+    // server save. Local writes still require a successful localRows() read.
+    let local:ProjectBrief[];
+    try{local=this.localRows();}catch{return cloud;}
+    return [...cloud,...local.filter(p=>!keys.has(p.key))];
   }
   changed=output<ProjectBrief[]>();
   sheet=viewChild.required<ElementRef<HTMLDialogElement>>('sheet');
@@ -93,7 +105,12 @@ export class Workbench {
         }
       }catch{/* A fresh server read can repair a bad cache. */}
     }
-    try{await this.load();}catch{if(!this.known&&!this.desktop.browser)this.update(this.localRows());}
+    try{await this.load();}catch{
+      if(!this.known&&!this.desktop.browser){
+        try{this.update(this.localRows());}
+        catch(e){this.error.set(e instanceof Error?e.message:'Local project list unavailable.');}
+      }
+    }
   }
   @HostListener('window:online')
   @HostListener('window:focus')
@@ -127,6 +144,7 @@ export class Workbench {
       throw e;
     }
     if(seq!==this.sequence)return;
+    this.desktopCommunity.set(info.communityMode??'starters');
     this.known=true;this.syncAvailable.set(info.projectSync===1);
     if(info.live===true)liveConnected.set(true);
     this.limit.set(info.limit??null);

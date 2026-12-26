@@ -13,7 +13,7 @@ async function run(){
     page.setDefaultTimeout(8000);
     const {origin,domain,starter}=pilot;
     const calls=[],secret='a'.repeat(43),member='11111111-1111-4111-8111-111111111111';
-    const errors=[];
+    const errors=[],registrations=[];
     page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/*',async route=>{
       const req=route.request(),url=new URL(req.url());
@@ -30,6 +30,10 @@ async function run(){
         return route.fulfill({contentType:'text/html',body:'<meta http-equiv="refresh" content="0;url='+origin+'/studio?code=fixture&amp;state='+q.get('state')+'">'});
       }
       if(url.origin===domain&&url.pathname==='/oauth2/token')return send({id_token:'token'+calls.length,expires_in:1800});
+      if(url.href===starter+'/test-signup'){
+        registrations.push(req.postDataJSON());
+        return route.fulfill({status:registrations.length===1?403:200,headers,json:{}});
+      }
       if(url.href===starter+'/starter'){
         const r=req.postDataJSON();
         assert.equal(req.headers().authorization,'Bearer token'+calls.length);
@@ -53,6 +57,31 @@ async function run(){
     assert.equal(await page.evaluate(()=>sessionStorage.getItem('pilot')),null);
     await click('Continue with email');
     await page.getByText(/This beta is invite-only/).waitFor();
+    assert.deepEqual(registrations,[]);
+    await page.goto(origin+'/studio#test-signup');
+    const input=page.getByLabel('Internal test address');
+    await input.waitFor();
+    assert.equal(await page.locator('#google:visible,#apple:visible,#link-login:visible').count(),0);
+    await page.getByRole('link',{name:'Back to sign-in'}).click();
+    await page.getByRole('button',{name:'Continue with Google'}).waitFor();
+    assert.equal(await input.isVisible(),false);
+    await page.goto('about:blank');
+    await page.goto(origin+'/studio#test-signup');
+    await input.fill('invalid');
+    await input.press('Enter');
+    assert.equal(await input.evaluate(el=>el.validity.valid),false);
+    assert.deepEqual(registrations,[]);
+    const email='support+pd-fixture@aethercode.com';
+    await input.fill(email.toUpperCase());
+    await input.press('Enter');
+    await page.getByText(/Test registration unavailable/).waitFor();
+    assert.deepEqual(registrations,[{email}]);
+    assert.equal(calls.length,3);
+    await click('Continue with email');
+    await page.getByText(/This beta is invite-only/).waitFor();
+    assert.deepEqual(registrations,[{email},{email}]);
+    assert.equal(calls.length,4);
+    assert.equal(await input.isVisible(),false);
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 }

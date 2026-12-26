@@ -74,7 +74,7 @@ if(signInBridge?.local){
   });
   const first = attempt;
   signInBridge.resume().then(result=>{
-    if(attempt===first&&!result?.value)ready(result?.error || 'Google sign-in opens in your browser.');
+    if(attempt===first&&!result?.value)ready(result?.error || 'Your browser will open. Sign in with the email address on your invitation.');
   }).catch(()=>{if(attempt===first)ready('Could not check your saved sign-in. Please try again.');});
 } else {
   cancel.hidden = true;

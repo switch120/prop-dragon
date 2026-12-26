@@ -13,18 +13,58 @@ async function run(){
   page.on('request',r=>{if(/^https?:/.test(r.url()))errors.push(r.url());});
   page.setDefaultTimeout(9000);
   const button=name=>page.getByRole('button',{name,exact:true});
-  const panel=page.locator('pd-foundation dialog');
+  const panel=page.getByRole('dialog',{name:/Start a playable project|Cloud Pavilion/});
   const score=panel.locator('.score');
   const game=panel.locator('canvas');
   try{
     await page.goto(pathToFileURL('dist/preview/index.html').href);
+    for(const [width,height] of [[1050,710],[390,844]]){
+      await page.setViewportSize({width,height});
+      await button('New project').click();
+      await button(/Start a Godot foundation/).click();
+      const name=panel.getByPlaceholder('Name your game');
+      assert.equal(await name.inputValue(),'');
+      await name.fill('Unfinished');
+      await button('Copper canyon').click();
+      await panel.getByText(/Preview only.*Create foundation/).waitFor();
+      assert.equal(await panel.getByText(/Saved on this device/).count(),0);
+      await page.keyboard.press('Escape');
+      const confirm=page.getByRole('dialog',{name:'Discard this draft?'});
+      await confirm.waitFor();
+      assert(await button('Keep editing').evaluate(el=>el===document.activeElement));
+      assert(await confirm.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/discard-'+width+'.png'});
+      await page.keyboard.press('Enter');
+      await confirm.waitFor({state:'hidden'});
+      assert.equal(await name.inputValue(),'Unfinished');
+      assert.equal(await button('Copper canyon').getAttribute('aria-pressed'),'true');
+      await button('Close foundation').click();
+      await confirm.waitFor();
+      await page.keyboard.press('Escape');
+      await confirm.waitFor({state:'hidden'});
+      assert.equal(await name.inputValue(),'Unfinished');
+      await button('Close foundation').click();
+      await button('Discard draft').click();
+      await panel.waitFor({state:'hidden'});
+      assert.equal(await page.getByRole('option',{name:'Unfinished'}).count(),0);
+    }
+    await page.setViewportSize({width:1360,height:900});
     await button('New project').click();
     await button(/Start a Godot foundation/).click();
+    await button('Saved kits').click();
+    await panel.getByText('Save a foundation to keep its assets here.').waitFor();
+    await button('Back to preview').click();
     await panel.getByPlaceholder('Name your game').fill('Cloud Pavilion');
     await score.filter({hasText:'Click to play'}).waitFor();
     if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/project.png'});
     await button('Create foundation').click();
     await button('Download Godot ZIP').waitFor();
+    await panel.getByText(/Saved on this device/).waitFor();
+    await button('Copper canyon').click();
+    await panel.getByText(/Unsaved changes/).waitFor();
+    await button('Close foundation').click();
+    await button('Keep editing').click();
+    assert.equal(await button('Copper canyon').getAttribute('aria-pressed'),'true');
     for(const mode of ['adventure','rpg','sim','platform','shooter']){
       await panel.locator('select').selectOption(mode);
       await game.click();
@@ -96,7 +136,7 @@ async function run(){
     await button('Download Pickup').click();
     assert.deepEqual(readFileSync(await (await wav).path()),Buffer.from(data['sounds/pickup.wav']));
     assert.deepEqual(errors,[]);
-    console.log('PASS · five modes, shooter hit, local edit, fit, project export, reload and narrow panel');
+    console.log('PASS · draft protection, five modes, shooter hit, local edit, fit, project export, reload and narrow panel');
   }catch(e){
     console.log(errors);
     if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/failure.png'});

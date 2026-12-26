@@ -88,7 +88,7 @@
   </div>
   <p>Stills clear when you switch models or leave the asset viewer.</p>
   <dialog #compare class="compare-shots">
-    <div class="row"><h2>Compare stills</h2><div class="space"></div><button class="clear-stills" (click)="shots.set([]);compare.close()">Clear stills</button><button class="icon" (click)="compare.close()" aria-label="Close comparison"><gam-icon name="x"/></button></div>
+    <div class="row"><h2>Compare stills</h2><div class="space"></div><button class="clear-stills" (click)="shots.set([]);compare.close()">Clear stills</button><button class="icon" autofocus (click)="compare.close()" aria-label="Close comparison"><gam-icon name="x"/></button></div>
     <div class="frames">
       @for(shot of shots();track $index){
         <div><img [src]="shot.image" [alt]="shot.label"><div class="row"><b>{{labels[$index]}}</b> {{shot.label}}<div class="space"></div>

@@ -41,7 +41,7 @@ def settings(stack):
     require(not stack.get("RoleARN"), "Unexpected stack service role")
     parameters = {p["ParameterKey"]: p["ParameterValue"] for p in stack["Parameters"]}
     if stack["StackName"] == "prop-dragon-starter":
-        require(parameters["Billing"] == "off" and parameters["CommunityMode"] == "starters",
+        require(parameters["Billing"] == "off" and parameters["CommunityMode"] in ("starters", "catalog"),
                 "Review billing and community settings separately")
     return parameters, {tag["Key"]: tag["Value"] for tag in stack.get("Tags", [])}
 

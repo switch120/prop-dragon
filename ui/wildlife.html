@@ -36,7 +36,7 @@
     <h3>Included animations</h3>
     <ul>@for(clip of row.clips;track $index){<li>{{clip}}</li>}</ul>
     <h3>Credit & use</h3>
-    <p>{{row.license}}</p>
+    <p>{{usage(row.license)}}</p>
     <details><summary>View provenance</summary><p>{{row.origin}}</p>
      <small>Original file</small><b>{{row.original}}</b><code>{{row.version}}</code>
      <small>Source scene</small><b>{{row.scene}}</b><code>{{row.sourceHash}}</code>

@@ -21,6 +21,9 @@ class Upgrade(unittest.TestCase):
         self.assertEqual(pool["UserPoolId"], self.pool["Id"])
         self.assertTrue(pool["AdminCreateUserConfig"]["AllowAdminCreateUserOnly"])
         self.assertEqual(pool["Policies"]["SignInPolicy"]["AllowedFirstAuthFactors"], ["PASSWORD", "EMAIL_OTP"])
+        self.assertEqual(pool["AccountRecoverySetting"]["RecoveryMechanisms"],
+                         [{"Priority": 1, "Name": "verified_email"}])
+        self.assertEqual(pool["UserAttributeUpdateSettings"]["AttributesRequireVerificationBeforeUpdate"], ["email"])
         self.assertEqual(pool["LambdaConfig"]["PreTokenGeneration"], self.trigger)
         self.assertEqual(client["ClientId"], "desktop")
         self.assertEqual(client["RefreshTokenValidity"], 30)

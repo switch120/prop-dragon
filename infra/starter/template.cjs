@@ -77,7 +77,7 @@ const template={AWSTemplateFormatVersion:'2010-09-09',Parameters:{DesktopClient:
   CommunityBucket:{Type:'String',AllowedPattern:'prop-dragon-community-objects-[a-z0-9]+'},
   Billing:{Type:'String',AllowedValues:['off','test'],Default:'off'},
   GenerationEnabled:{Type:'String',AllowedValues:['no','yes'],Default:'yes'},
-  CommunityMode:{Type:'String',AllowedValues:['starters','full'],Default:'starters'},
+  CommunityMode:{Type:'String',AllowedValues:['starters','catalog','full'],Default:'starters'},
   Enabled:{Type:'String',AllowedValues:['no','yes'],Default:'no'}},Resources:resources,Outputs:{EventHost:{Value:att('Live','Dns.Http')},Endpoint:{Value:att('Api','ApiEndpoint')}}};
 require('./operations.cjs')(template);
 template.Conditions.TestBilling={'Fn::Equals':[ref('Billing'),'test']};

@@ -108,9 +108,15 @@ test('signed checkout, retry, renewal, past due and cancellation through compile
   const account=()=>request({op:'account'});
   const event=signed({type:'invoice.paid',livemode:false,data:{object:{customer}}});
   assert.equal((await request(choose)).code,403);
+  assert.equal((await request(status)).email,undefined);
   await db.send(new sdk.PutItemCommand({TableName:env.MEMBERS,Item:member}));
   assert.equal((await request(status)).enabled,true);
-  cfg.testMembers=[];assert.equal((await request(choose)).code,403);cfg.testMembers=[id];
+  assert.equal((await request(status)).email,claims.email);
+  cfg.testMembers=[];
+  const closed=await request(status);
+  assert.equal(closed.enabled,false);
+  assert.equal(closed.email,claims.email);
+  assert.equal((await request(choose)).code,403);cfg.testMembers=[id];
   assert.equal((await request(choose)).url,'https://checkout.stripe.com/test');
   assert.equal((await request(choose)).url,'https://checkout.stripe.com/test');
   assert.equal(checkouts,1);

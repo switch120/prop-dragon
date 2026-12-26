@@ -6,7 +6,7 @@ const {pilot}=JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]);
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.PW_CHROMIUM||undefined});
  try{
-  const page=await browser.newPage({viewport:{width:1320,height:870}});
+  const page=await browser.newPage({viewport:{width:1050,height:710}});
   page.setDefaultTimeout(6500);
   const calls=[],errors=[];
   let paid=false,disabled=false,denied=false;
@@ -25,7 +25,7 @@ const {pilot}=JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]);
     const r=request.postDataJSON();
     if(r.op==='billing'){
       calls.push(r);
-      if(r.action==='status')return send({workspace:true,enabled:!disabled,...(paid?{subscribed:true,plan:'Creator',cycle:'monthly'}:{})});
+      if(r.action==='status')return send({workspace:true,email:'member@example.test',enabled:!disabled,...(paid?{subscribed:true,plan:'Creator',cycle:'monthly'}:{})});
       return send({workspace:true,url:'https://'+(paid?'billing':'checkout')+'.stripe.com/test'});
     }
     if(r.op==='workspace')return send({workspace:true,projects:[]});
@@ -41,7 +41,14 @@ const {pilot}=JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]);
   await button('Choose Workshop').waitFor().catch(async e=>{console.error((await page.locator('body').innerText()).slice(0,850),calls);throw e;});
   assert.deepEqual(calls,[{op:'billing',action:'status'}]);
   await page.locator('pd-membership .selected').getByText('$490 billed yearly').waitFor();
+  await page.locator('pd-membership').getByText('member@example.test').waitFor();
   if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/usage.png'});
+  for(const name of ['Choose Creator','Choose Workshop']){
+    assert.ok(await button(name).evaluate(el=>{
+      const {left,width,top,bottom}=el.getBoundingClientRect();
+      return [top+2,bottom-2].every(y=>document.elementFromPoint(left+width/2,y)===el);
+    }),name+' must be usable without scrolling');
+  }
   await button('Choose Workshop').click();
   await page.waitForURL('https://checkout.stripe.com/test');
   assert.deepEqual(calls.at(-1),{op:'billing',action:'choose',plan:'Workshop',cycle:'annual'});

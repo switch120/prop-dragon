@@ -1,9 +1,9 @@
-<dialog #sheet aria-labelledby="foundation-title" (close)="close()" (cancel)="busy()?$event.preventDefault():null">
+<dialog #sheet aria-labelledby="foundation-title" (close)="close()" (cancel)="$event.preventDefault();requestClose(discard)">
   <div class="top">
     <gam-icon name="mountain"/><div><small>GODOT 4 · FOUNDATION</small>
     <h2 id="foundation-title">{{record()?.name||'Start a playable project'}}</h2></div>
     @if(!pilot()){<button style="margin-left:auto" [disabled]="busy()" (click)="library()?library.set(false):libraryView()">{{library()?'Back to preview':'Saved kits'}}</button>}@else{<small style="margin-left:auto">Private copy</small>}
-    <button class="dismiss" [disabled]="busy()" aria-label="Close foundation" (click)="sheet.close()"><gam-icon name="x"/></button>
+    <button class="dismiss" [disabled]="busy()" aria-label="Close foundation" (click)="requestClose(discard)"><gam-icon name="x"/></button>
   </div>
   @if(library()){
     <div class="kitlist">
@@ -104,8 +104,11 @@
         <p>Private preview only. Download a playable copy with your fitted model. Nothing is saved to your project or shared.</p>
         <button class="primary" [disabled]="busy()" (click)="download()">Download Godot ZIP</button>
       }@else{
-      <p>{{local()?'Saved on this device.':'Private settings sync across devices.'}} Downloads are separate copies.
-        @if(record()&&dirty()){<br>Changes are unsaved. Closing discards them.}</p>
+      <p role="status">
+        @if(!record()){Preview only. Choose Create foundation to save {{local()?'on this device':'to your cloud projects'}}.}
+        @else if(dirty()){Unsaved changes. A download won’t update your saved project.}
+        @else{ {{local()?'Saved on this device.':'Saved to your cloud projects.'}} Downloads are separate copies.}
+      </p>
       @if(record()&&bench().desktop.api?.foundation){
         <button [disabled]="busy()||dirty()" (click)="createGame()" title="Save changes first. Creates a new folder and attaches it read-only.">Create local game</button>
       }
@@ -113,4 +116,13 @@
       <button class="primary" [disabled]="busy()||!dirty()||!name().trim()" (click)="save()">{{busy()?'Working…':!record()?'Create foundation':dirty()?'Save changes':'Saved'}}</button>}
     </div>
   }
+</dialog>
+<dialog #discard class="discard" aria-labelledby="discard-title" aria-describedby="discard-detail">
+  <h2 id="discard-title">{{record()?'Discard changes?':'Discard this draft?'}}</h2>
+  <p id="discard-detail">{{name().trim()||'This preview'}} has unsaved changes.
+    {{record()?'Your last saved version will stay intact.':'Choose Keep editing, then Create foundation to save it.'}}</p>
+  <div class="actions">
+    <button autofocus class="primary" (click)="discard.close()">Keep editing</button>
+    <button (click)="discard.close();sheet.close()">{{record()?'Discard changes':'Discard draft'}}</button>
+  </div>
 </dialog>
