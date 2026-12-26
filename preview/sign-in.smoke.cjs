@@ -75,6 +75,21 @@ async function run(origin){
     assert.equal(await help.locator('bdi').textContent(),new URL(domain).hostname);
     await help.getByText('Try another way → Password → Continue',{exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
+    // Font metrics vary between local macOS and hosted Linux. Exercise wider text as well.
+    assert(await page.locator('.pilot-login article').evaluate(article=>{
+      const fits=()=>{
+        const box=article.getBoundingClientRect();
+        return box.left>=0&&box.right<=document.documentElement.clientWidth&&document.body.scrollWidth<=innerWidth&&
+          [...article.querySelectorAll('button,summary,h1')].every(el=>el.scrollWidth<=el.clientWidth+1);
+      };
+      if(!fits())return false;
+      const nodes=[article,...article.querySelectorAll('*')];
+      const styles=nodes.map(el=>el.style.cssText);
+      try{
+        for(const el of nodes){el.style.letterSpacing='0.12em';el.style.wordSpacing='0.16em';}
+        return fits();
+      }finally{nodes.forEach((el,i)=>el.style.cssText=styles[i]);}
+    }),'Sign-in controls should fit without clipping');
     assert.equal(await page.locator('input[type=password]').count(),0);
     assert.equal(calls.length+recoveries.length+registrations.length,0);
     await page.setViewportSize({width:390,height:844});
