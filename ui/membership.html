@@ -12,7 +12,7 @@
     @if(busy()){Checking Stripe availability…}
     @else if(message()){ {{message()}} }
     @else if(desktop()){To check upgrade availability, open Web Studio and sign in with this account.}
-    @else if(!status().enabled){Preview prices only. Checkout is closed for this account. You can keep using your current plan.}
+    @else if(!status().enabled){Preview prices only. Paid upgrades are paused for this account. Your current plan stays active.}
     @else if(status().pending){Payment pending. Resolve it under Manage billing before upgrading.}
     @else if(status().ending){Use Manage billing to resume your subscription before upgrading.}
     @else if(status().subscribed){Test mode · Stripe shows the prorated amount before you confirm an upgrade. Manage billing to cancel at period end.}

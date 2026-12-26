@@ -205,6 +205,15 @@ function nativePilot({env,browser,shot,friction,title}){
     await signIn(maker,true);
     await projects().filter({hasText:title}).first().waitFor({state:'attached'});
     await button(page,'New project').click();
+    const limit=page.getByRole('region',{name:'Cloud project limit'});
+    await limit.getByText('Creator includes 10 cloud projects.').waitFor();
+    await shot(page,'native-project-limit');
+    await button(limit,'View plans').click();
+    await button(page,'Hide plans').waitFor();
+    assert.equal(await button(page,'Choose Creator').count(),0);
+    await button(page,'Hide plans').click();
+    await button(page,'Close settings').click();
+    await button(page,'New project').click();
     await page.getByText('You can still create a local project on this Mac.').waitFor();
     assert(await button(page,'Cloud').isDisabled());
     assert.equal(await button(page,'Local').getAttribute('aria-pressed'),'true');

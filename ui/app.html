@@ -692,7 +692,6 @@
       @if(bench.full()){
         <section class="project-limit" aria-label="Cloud project limit">
           <strong>{{bench.limit()===1?'Your cloud project slot is in use.':'All '+bench.limit()+' cloud project slots are in use.'}}</strong>
-          <p>{{desktop.browser?'Open a project or compare plans for more space.':'You can still create a local project on this Mac.'}}</p>
           @if(cloudGroups().length===1){
             <button type="button" class="web-action existing" (click)="newGroup.close();chooseGroup(cloudGroups()[0].id)">
               <gam-icon name="folder"/>Open {{cloudGroups()[0].name}}
@@ -703,10 +702,18 @@
               @for(g of cloudGroups();track g.id){<option [value]="g.id">{{g.name}}</option>}
             </select>
           }
-          <button type="button" class="web-action" (click)="newGroup.close();settings.openPlans()">View plans</button>
+          <div class="more-slots">
+            @if(bench.largerPlan();as plan){
+              <p>{{plan.name}} includes {{plan.projects??'unlimited'}} cloud projects.</p>
+            }
+            <button type="button" class="web-action primary" (click)="newGroup.close();settings.openPlans()">
+              View plans <gam-icon name="chevron-right"/>
+            </button>
+          </div>
         </section>
       }@else{<p>{{bench.capacity()}}</p>}
       @if(!desktop.browser){
+        @if(bench.full()){<p>You can still create a local project on this Mac.</p>}
         <div class="row location-choice" role="group" aria-label="Project location">
           <button type="button" class="web-action" [attr.aria-pressed]="!newLocal()" [disabled]="bench.full()" (click)="newLocal.set(false)"><gam-icon name="cloud"/>Cloud</button>
           <button type="button" class="web-action" [attr.aria-pressed]="newLocal()" (click)="newLocal.set(true)"><gam-icon name="hard-drive"/>Local</button>
