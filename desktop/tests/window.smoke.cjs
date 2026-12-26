@@ -79,9 +79,9 @@ async function smoke() {
     async function signIn() {
       console.log('Finish signing in to Prop Dragon in your browser.');
       await login.click();
-      // Wait for the three-minute user interaction window plus local startup.
+      // Wait for the five-minute browser handoff plus local startup.
       // A cancellation or a returned error restores the login button immediately.
-      await page.locator('.surface canvas, #login:not([hidden])').first().waitFor({timeout:330000});
+      await page.locator('.surface canvas, #login:not([hidden])').first().waitFor({timeout:450000});
       if(page.url()!==url)throw Error('Sign-in did not open Studio. '+await page.getByRole('status').textContent());
       await single();
       assert.equal((await fetch(url+'api/projects',{redirect:'error'})).status,403);

@@ -122,7 +122,8 @@ test('app cancellation after the callback closes the response and rules out a la
 test('a stalled verification finishes the page once and rejects late confirmation',async t=>{
   t.mock.timers.enable({apis:['setTimeout']});
   const {send,pending,state,controller}=setup(t);
-  t.mock.timers.tick(179000);
+  // Reading email or finishing password recovery can take most of five minutes.
+  t.mock.timers.tick(299999);
   const page=send();
   const {finishBrowser}=await pending;
   t.mock.timers.tick(119999);
@@ -137,7 +138,9 @@ test('a stalled verification finishes the page once and rejects late confirmatio
 test('unanswered requests expire and a pre-cancelled login never opens a browser',async t=>{
   t.mock.timers.enable({apis:['setTimeout']});
   const {pending,controller,server}=setup(t);
-  t.mock.timers.tick(180000);
+  t.mock.timers.tick(299999);
+  assert.equal(server.closed,undefined);
+  t.mock.timers.tick(1);
   await assert.rejects(pending,/timed out/);
   assert.equal(server.closed,true);
   assert.equal(getEventListeners(controller.signal,'abort').length,0);

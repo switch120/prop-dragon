@@ -164,7 +164,9 @@ function authorize(domain,clientId,openExternal,signal){
       fail('Sign-in cancelled.');
       server.closeAllConnections();
     }
-    let timer=setTimeout(()=>fail('Sign-in timed out. Try again.'),180000);
+    // Starts before the browser opens. Leave time for choosing a method and
+    // reading mail. Cognito independently enforces its challenge lifetime.
+    let timer=setTimeout(()=>fail('Sign-in timed out. Start again and use the newest code.'),300000);
     signal.addEventListener('abort',abort,{once:true});
     server.once('error',()=>fail('Could not open the local sign-in port. Close other sign-in windows and retry.'));
     server.listen(port,'127.0.0.1',async()=>{

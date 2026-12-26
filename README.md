@@ -17,7 +17,7 @@ Start with a playable game. Turn up the speed, shuffle the platforms and try the
 
 Web Studio is in an invite-only beta. See the [project plan](docs/project-plan.md) for release checks and the first feature cycle.
 
-1. Open [Web Studio](https://propdragon.aethercode.com/studio) and sign in with your invited or existing Google account.
+1. Open [Web Studio](https://propdragon.aethercode.com/studio) and choose **Continue with email**. Enter your full invited address as **Username**, or use your existing Google sign-in. Have your inbox open and enter the newest sign-in code within three minutes. If it expires, start sign-in again. Once verified by email, you can choose **Set or reset password**.
 2. Choose **Lantern** in Copper Cloud. Try “A tall copper lantern with dark teal trim and warm amber light”.
 3. Select **Create model**, orbit the result and choose **Save local copy**. Drag the GLB into a Godot project.
 
@@ -42,7 +42,7 @@ A shared browser and desktop studio for Godot projects. The game folders stay re
 
 ## Choose a workspace
 
-- **[Web Studio](https://propdragon.aethercode.com/studio)** offers invited members Google sign-in, simple GLB generation and questions with [Copper Cloud](infra/starter/README.md).
+- **[Web Studio](https://propdragon.aethercode.com/studio)** offers invited members email and Google sign-in, simple GLB generation and questions with [Copper Cloud](infra/starter/README.md).
 
 - **Browser preview** runs the same Angular app with local GLB inspection, Studio, model checks, starter assets and on-device Copper when supported. Run `npm run build:preview` after packaging either desktop edition, then open `dist/preview/index.html`. No service or sign-in is needed.
 - **Prop Dragon Local** is the self-hosted build. It works without a Prop Dragon account, AWS infrastructure or production settings. See [local build instructions and the browser roadmap](docs/workspaces.md).
