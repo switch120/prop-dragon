@@ -308,7 +308,7 @@ class Workspace implements OnDestroy {
     this.importError.set('');
     // Apply the location and enabled controls before showModal chooses focus.
     afterNextRender(()=>{
-      if(!document.querySelector('dialog[open]'))dialog.showModal();
+      if(!document.querySelector('dialog:modal'))dialog.showModal();
     },{injector:this.injector});
   }
   cloudProject=computed(()=>this.briefs().find(p=>p.key===this.projectKey()&&!p.local&&p.key!=='workshop'));
@@ -316,6 +316,30 @@ class Workspace implements OnDestroy {
     return this.briefs().some(p=>p.key===this.sharedKey(id)&&!p.local&&p.key!=='workshop');
   }
   cloudGroups=computed(()=>this.groups().filter(g=>this.cloudGroup(g.id)));
+  projectListOpen=signal(false);
+  projectSearch=signal('');
+  savedProjects=computed(()=>this.groups()
+    .filter(g=>!['browser','workshop','creations'].includes(g.id))
+    .map(g=>{
+      const row=this.briefs().find(p=>p.key===this.sharedKey(g.id));
+      return {id:g.id,name:g.name,cloud:this.cloudGroup(g.id)||!!(!row&&g.remote),game:row?.foundation?row:undefined};
+    }));
+  projectSections=computed(()=>{
+    const query=this.projectSearch().trim().toLowerCase();
+    const matches=this.savedProjects().filter(p=>p.name.toLowerCase().includes(query));
+    return [
+      {name:'Cloud projects',icon:'cloud',items:matches.filter(p=>p.cloud)},
+      {name:this.desktop.browser?'On this device':'Local projects',icon:'hard-drive',items:matches.filter(p=>!p.cloud)}
+    ].filter(section=>section.items.length);
+  });
+  openSavedProjects(dialog:HTMLDialogElement){
+    this.projectSearch.set('');
+    this.projectListOpen.set(true);
+    afterNextRender(()=>{
+      if(!document.querySelector('dialog:modal'))dialog.showModal();
+      else this.projectListOpen.set(false);
+    },{injector:this.injector});
+  }
   groupNames=computed(()=>this.groups().map(g=>g.name));
   foundation=computed(()=>this.briefs().find(p=>p.key===this.projectKey()&&p.foundation));
   private building=0;

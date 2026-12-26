@@ -252,6 +252,17 @@ async function run(){
     assert.equal(await page.getByText(title,{exact:true}).count(),0);
     await logout();
     await login(maker);
+    step('Return straight to the saved game without opening New project');
+    await page.setViewportSize({width:390,height:844});
+    await button(page,'Open project').click();
+    const savedGames=page.getByRole('dialog',{name:'Open project'});
+    const playSaved=button(savedGames,'Play & edit '+title);
+    await playSaved.waitFor();
+    assert(await inView(playSaved));
+    await shot(page,'saved-games');
+    await playSaved.click();
+    await button(page,'Download Godot ZIP').waitFor();
+    await button(page,'Close foundation').click();
     step('At the Community limit, open the existing project and find the plan comparison');
     await page.setViewportSize({width:1050,height:710});
     await button(page,'New project').click();

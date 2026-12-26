@@ -7,6 +7,7 @@
 
 <pd-foundation #foundry [bench]="bench" [names]="groupNames()" (saved)="foundationSaved($event)" (created)="attachFoundation($event)"/>
 <input #gameFilesInput type="file" webkitdirectory multiple hidden (change)="importRoot(gameFilesInput)">
+@let switchingBlocked=bench.busy()||(frame.page()==='Concepts'&&bench.gallery().busy());
 <div class="workspace" [class.browser]="desktop.browser" [attr.data-edition]="desktop.edition" [class.compact]="preferences.compact()" [class.focused]="full()">
   <nav class="rail" aria-label="Workspace">
     <div class="mark"><img [src]="dragon" width="38" height="38" alt="Prop Dragon"></div>
@@ -120,9 +121,12 @@
       <input #importer type="file" [accept]="accept" hidden (change)="importAsset(importer)">
     }
     <div class="switch">
-      <gam-icon name="folder"/>
-        <span>{{projectTitle()}}</span><gam-icon name="chevrons-up-down"/>
-        <select aria-label="Project" [disabled]="bench.busy()||(frame.page()==='Concepts'&&bench.gallery().busy())" [value]="group()?.id" (change)="chooseGroup($any($event.target).value)">
+      <button class="open-project" aria-label="Open project" [attr.aria-description]="'Current project: '+projectTitle()" aria-haspopup="dialog" [disabled]="switchingBlocked"
+        [title]="'Open project · Current project: '+projectTitle()" (click)="openSavedProjects(projectList)">
+        <gam-icon name="folder"/><b><small>Open project</small><span>{{projectTitle()}}</span></b>
+      </button>
+      <label class="quick-switch" title="Switch project"><gam-icon name="chevrons-up-down"/>
+        <select aria-label="Project" [disabled]="switchingBlocked" [value]="group()?.id" (change)="chooseGroup($any($event.target).value)">
           @for(cloud of [true,false];track cloud){
             <optgroup [label]="cloud?'Cloud projects':desktop.browser?'On this device':'Local projects'">
               @for(p of groups();track p.id){
@@ -131,6 +135,7 @@
             </optgroup>
           }
         </select>
+      </label>
     </div>
     <button class="register" title="New project" aria-label="New project" (click)="openNewProject(projectName,newGroup)"><gam-icon name="plus"/>New project</button>
     @if(files();as fs){
@@ -620,6 +625,51 @@
 </div>
 </div>
 <input #picker type="file" webkitdirectory multiple hidden (change)="linkFolder(picker)">
+<dialog #projectList class="project-list" aria-labelledby="open-title" (close)="projectListOpen.set(false)">
+  @if(projectListOpen()){
+    <div class="row">
+      <h2 id="open-title">Open project</h2><div class="space"></div>
+      <button aria-label="Close project list" (click)="projectList.close()"><gam-icon name="x"/></button>
+    </div>
+    @if(savedProjects().length>5||projectSearch()){
+      <input type="search" aria-label="Find a project" placeholder="Find a project" [value]="projectSearch()" (input)="projectSearch.set($any($event.target).value)">
+    }
+    @if(bench.localProblem()){<p role="alert">{{bench.localProblem()}}</p>}
+    @if(bench.projectListState()==='loading'){<p role="status">Checking for projects…</p>}
+    @if(bench.projectListState()==='offline'){
+      <p role="status">Couldn’t refresh cloud projects. <button class="retry-list" [disabled]="bench.busy()" (click)="bench.retryProjectList()">Try again</button></p>
+    }
+    <div class="project-rows scroll">
+      @for(section of projectSections();track section.name){
+        <section>
+          <h3><gam-icon [name]="section.icon"/>{{section.name}}</h3>
+          @for(item of section.items;track item.id){
+            <div class="project-entry">
+              <button [attr.aria-label]="'Open '+item.name" [disabled]="switchingBlocked"
+                (click)="projectList.close();chooseGroup(item.id)">
+                <gam-icon name="folder"/><strong dir="auto">{{item.name}}</strong>
+                @if(group()?.id===item.id){<small>Current</small>}
+                <gam-icon name="chevron-right"/>
+              </button>
+              @if(item.game;as game){
+                <button class="resume-game" [attr.aria-label]="'Play & edit '+item.name" [disabled]="switchingBlocked"
+                  (click)="projectList.close();chooseGroup(item.id);foundry.show(game.name,game)">
+                  <gam-icon name="play"/>Play &amp; edit
+                </button>
+              }
+            </div>
+          }
+        </section>
+      }@empty{
+        @if(projectSearch()){<p>No matching projects. Try a different name.</p>}
+        @else if(bench.projectListState()==='ready'&&!bench.localProblem()){<p>Your saved projects will appear here.</p>}
+      }
+    </div>
+    <div class="row project-list-footer">
+      <button (click)="projectList.close();openNewProject(projectName,newGroup)" class="register"><gam-icon name="plus"/>New project</button>
+    </div>
+  }
+</dialog>
 <dialog #newGroup (close)="tourOffer.set(false)" class="install" aria-labelledby="new-title">
   <form (submit)="$event.preventDefault();newProject(projectName.value,newGroup)">
     @if(tourOffer()){

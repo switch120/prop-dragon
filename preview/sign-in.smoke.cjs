@@ -9,11 +9,20 @@ async function run(origin){
   if(!pilot.emailLogin)return;
   const browser=await chromium.launch({executablePath:process.env.PW_CHROMIUM||undefined});
   try{
+    // The embedded login markup may paint before the main bundle arrives.
+    const first=await browser.newPage({javaScriptEnabled:false});
+    await first.route('**/*',route=>route.fulfill({body:html,contentType:'text/html'}));
+    await first.goto(origin+'/studio?code=sample');
+    assert.equal(await first.locator('#login-actions').isHidden(),true);
+    assert.equal(await first.locator('#login-status').textContent(),'Opening Prop Dragon…');
+    await first.close();
     const page=await browser.newPage({viewport:{width:390,height:844}});
     page.setDefaultTimeout(8000);
     const {domain,starter}=pilot;
     const calls=[],secret='a'.repeat(43),member='11111111-1111-4111-8111-111111111111';
     const errors=[],registrations=[],recoveries=[];
+    let hold=false,exchanges=0,joins=0;
+    const token=Promise.withResolvers(),memberCheck=Promise.withResolvers();
     page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/*',async route=>{
       const req=route.request(),url=new URL(req.url());
@@ -41,6 +50,7 @@ async function run(origin){
         return route.fulfill({contentType:'text/html',body:'<meta http-equiv="refresh" content="0;url='+origin+'/studio?code=fixture&amp;state='+q.get('state')+'">'});
       }
       if(url.origin===domain&&url.pathname==='/oauth2/token'){
+        if(hold){exchanges++;await token.promise;}
         const body=new URLSearchParams(req.postData());
         assert.equal(body.get('redirect_uri'),origin+'/studio');
         if(body.get('code')==='recovered')assert.equal(createHash('sha256').update(body.get('code_verifier')).digest('base64url'),recoveries.at(-1).get('code_challenge'));
@@ -54,6 +64,7 @@ async function run(origin){
         const r=req.postDataJSON();
         assert.equal(req.headers().authorization,'Bearer token'+calls.length);
         if(r.op==='startLink')return send({member,secret,method:'Google'});
+        if(hold&&r.op==='join'){joins++;await memberCheck.promise;}
         if(r.op==='join')return route.fulfill({status:403,headers,json:{error:'invitation_required'}});
         assert.deepEqual(r,{op:'finishLink',member,secret});
         return send({linked:true});
@@ -142,6 +153,43 @@ async function run(origin){
     assert.deepEqual(registrations,[{email},{email}]);
     assert.equal(calls.length,4);
     assert.equal(await input.isVisible(),false);
+    // Simulate a slow return from the hosted provider. A second keypress
+    // must not start another flow or navigate away while membership loads.
+    hold=true;
+    await page.setViewportSize({width:320,height:710});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const posting=path=>page.waitForRequest(r=>r.method()==='POST'&&new URL(r.url()).pathname===path);
+    const exchanging=posting('/oauth2/token');
+    await click('Continue with email');
+    await exchanging;
+    const pending=async()=>{
+      const login=page.locator('.pilot-login');
+      await login.getByRole('status').filter({hasText:/Opening your private workspace/}).waitFor();
+      const state=await login.evaluate(el=>({
+        disabled:[...el.querySelectorAll('button')].every(button=>button.disabled),
+        interactive:[...el.querySelectorAll('a,summary,button:enabled,input:enabled')].filter(
+          node=>node.getClientRects().length&&!node.closest('[inert]')).map(node=>node.textContent.trim()),
+        fits:document.body.scrollWidth<=innerWidth
+      }));
+      assert.deepEqual(state,{disabled:true,interactive:[],fits:true});
+      assert.equal(await page.locator('#login-actions').isHidden(),true);
+      await login.getByRole('status').dblclick();
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Enter');
+      assert.equal(await page.evaluate(()=>document.activeElement.closest('.pilot-login')===null),true);
+      assert.equal(calls.length,5);
+    };
+    try{
+      await pending();
+      const joining=posting(new URL(starter+'/starter').pathname);
+      token.resolve();
+      await joining;
+      await pending();
+    }finally{token.resolve();memberCheck.resolve();}
+    await page.getByText(/This beta is invite-only/).waitFor();
+    assert.equal(await reset.isEnabled(),true);
+    assert.equal(await page.getByRole('button',{name:'Continue with email'}).isVisible(),true);
+    assert.deepEqual([calls.length,exchanges,joins],[5,1,1]);
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 }

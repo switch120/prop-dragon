@@ -175,6 +175,12 @@ function nativePilot({env,browser,shot,friction,title}){
     const names=await projects().allTextContents();
     assert(names.includes(title)&&names.includes(localTitle));
     if(first)await shot(page,'native-return');
+    await button(page,'Open project').click();
+    const list=page.getByRole('dialog',{name:'Open project'});
+    await button(list,'Open '+title).waitFor();
+    await button(list,'Open '+localTitle).waitFor();
+    if(first)await shot(page,'native-project-list');
+    await page.keyboard.press('Escape');
     if((await picker.locator('option:checked').textContent())!==localTitle){
       if(first)friction.push('Desktop restart requires reselecting the last local project');
       await picker.selectOption({label:localTitle});
@@ -259,6 +265,10 @@ function nativePilot({env,browser,shot,friction,title}){
     await button(page,'Skip tour').click();
     await projects().first().waitFor({state:'attached'});
     assert(!(await projects().allTextContents()).some(name=>name.includes(title)));
+    await button(page,'Open project').click();
+    const list=page.getByRole('dialog',{name:'Open project'});
+    assert(!(await list.innerText()).includes(title));
+    await page.keyboard.press('Escape');
     await shot(page,'native-neighbor');
     await signOut();
     await signIn(maker,false);
