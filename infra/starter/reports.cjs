@@ -6,7 +6,9 @@ const sha=value=>createHash('sha256').update(value).digest('hex');
 const areas=['Studio','Project','Feedback','Usage','Assets','Concepts','Creations','Drive'];
 const endpoint=/^https:\/\/([a-f0-9]{32})@(o\d+\.ingest(?:\.(?:us|de))?\.sentry\.io)\/(\d+)$/;
 function valid(r){
-  return !!r&&r.op==='reportBug'&&Object.keys(r).length===5&&typeof r.id==='string'&&
+  return !!r&&r.op==='reportBug'&&typeof r.id==='string'&&
+    (r.version===undefined?Object.keys(r).length===5:
+      Object.keys(r).length===6&&r.area!==null&&typeof r.version==='string'&&/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(r.version))&&
     /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(r.id)&&
     typeof r.blocked==='boolean'&&(r.area===null||areas.includes(r.area))&&
     typeof r.message==='string'&&r.message.length<=1500&&r.message.trim().length>=3&&
@@ -18,6 +20,7 @@ async function deliver(dsn,data,send=fetch){
   const [,key,host,project]=match;
   const tags={client:data.client,blocked:String(data.blocked),receipt:data.receipt};
   if(data.area)tags.area=data.area;
+  if(data.version)tags.studio_version=data.version;
   const event={event_id:data.event,type:'feedback',timestamp:data.time/1000,platform:'javascript',
     environment:'beta',tags,contexts:{feedback:{message:data.message,source:'custom'}}};
   const body=[{event_id:data.event,sent_at:new Date().toISOString()},{type:'feedback'},event].map(v=>JSON.stringify(v)).join('\n')+'\n';
@@ -36,7 +39,7 @@ async function submit(r,actor,member,desktop,{catalog,read,transaction,respond,f
   const event=sha([actor.id,r.id,client].join('/')).slice(0,32);
   const receipt='PD-'+event.slice(0,12).toUpperCase();
   const row=catalog('STARTER#BETA#REPORTS',event);
-  const fingerprint=sha(JSON.stringify([r.message,r.blocked,r.area]));
+  const fingerprint=sha(JSON.stringify([r.message,r.blocked,r.area,r.version]));
   const ok=()=>respond(200,{workspace:true,receipt});
   const current=await read(row);
   if(current){
@@ -46,7 +49,7 @@ async function submit(r,actor,member,desktop,{catalog,read,transaction,respond,f
   }
   const dsn=(await read(catalog('STARTER#BETA#CONFIG','feedback')))?.dsn?.S;
   if(!dsn||!endpoint.test(dsn))return fail(503,'Reporting unavailable.');
-  const data={client,event,receipt,message:r.message,blocked:r.blocked,area:r.area,time:now};
+  const data={client,event,receipt,message:r.message,blocked:r.blocked,area:r.area,version:r.version,time:now};
   const lease=randomUUID();
   const quota=catalog('STARTER#BETA#LIMIT#'+actor.id,String(Math.floor(seconds/86400)));
   // Reserve before transmission. A retry retains its event ID even after an ambiguous timeout.

@@ -109,6 +109,9 @@ async function main(){
     await button('Changes').click();
     await changes.getByText('Current review pass · 2').waitFor();
     await changes.getByText('Game files · 0').waitFor();
+    const readable=async()=>assert(await changes.locator('.change-entry').evaluateAll(rows=>rows.length===2&&
+      rows.every(row=>row.clientWidth>220&&row.scrollHeight<=row.clientHeight+1&&row.scrollWidth<=row.clientWidth+1)));
+    await readable();
     await shot('proposals');
     await button('Close changes').click();
     const box=page.getByRole('checkbox',{name:'Apply Slide'});
@@ -126,6 +129,7 @@ async function main(){
     await button('Changes').click();
     await changes.getByText('Game files · 2').waitFor();
     assert.equal(await changes.getByText('Applied',{exact:true}).count(),2);
+    await readable();
     await shot('applied');
     await button('Close changes').click();
     await button('Play game').click();

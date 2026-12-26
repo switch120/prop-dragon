@@ -1,4 +1,5 @@
 import {Component,ElementRef,inject,signal,viewChild} from '@angular/core';
+import {version} from '../desktop/package.json';
 import {Desktop} from './desktop';
 import {memberRequest} from './pilot';
 import {WorkspaceFrame} from './frame';
@@ -12,6 +13,7 @@ export class BugReport {
   private previous='';
   private requestId='';
   client=this.desktop.browser?'Web':'Desktop';
+  version=version;
   area='Studio';
   message=signal('');
   details=signal(true);
@@ -42,7 +44,7 @@ export class BugReport {
     if(this.busy()||this.receipt()||!this.preview())return;
     this.error.set('');this.busy.set(true);
     try{
-      const data={message:this.message().trim(),blocked:this.blocked(),area:this.details()?this.area:null};
+      const data={message:this.message().trim(),blocked:this.blocked(),area:this.details()?this.area:null,...(this.details()?{version:this.version}:{})};
       const key=JSON.stringify(data);
       if(this.previous!==key){this.requestId=crypto.randomUUID();this.previous=key;}
       const result=await memberRequest({op:'reportBug',id:this.requestId,...data});

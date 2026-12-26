@@ -61,7 +61,7 @@ async function run(){
     await button(p,'Preview report').click();
     await p.getByText(/Remove links/).waitFor();
     await draft.fill('The scene stopped when rotating the cube.');
-    await p.getByLabel('Include screen name').uncheck();
+    await p.getByLabel('Include screen name and Studio version').uncheck();
     await p.getByLabel('This stopped me from continuing').check();
     await button(p,'Preview report').click();
     assert.equal(submitted[client].length,before);

@@ -15,11 +15,11 @@
       }@else if(snapshot();as data){
         <h4>Current review pass · {{data.proposals.length}}</h4>
         @for(row of data.proposals;track $index){
-          <div class="line"><div><b>{{row.path}}</b><p>{{row.summary}}</p></div><span [class.warn]="row.state==='Needs review'">{{row.state}}</span></div>
+          <div class="change-entry"><div><b>{{row.path}}</b><p>{{row.summary}}</p></div><span [class.warn]="row.state==='Needs review'">{{row.state}}</span></div>
         }@empty{<p>No outstanding approvals in this pass.</p>}
         <h4>Game files · {{data.files.length}}</h4>
         @for(row of data.files;track row.path){
-          <div class="line"><b>{{row.path}}</b><span [class.warn]="row.state!=='Applied'">{{row.state}}</span></div>
+          <div class="change-entry"><b>{{row.path}}</b><span [class.warn]="row.state!=='Applied'">{{row.state}}</span></div>
         }@empty{<p>No recorded writes for this game.</p>}
         <p>Only files written by Feedback are listed. Applied files match the latest replacement. Original means the file matches its contents before that edit. Review changed or missing files before applying or undoing a batch.</p>
       }
@@ -30,7 +30,7 @@
     @if(files();as fs){
       <h4>Project assets · {{fs.status()}}</h4>
       @for(row of fs.pending();track row.entry.id){
-        <div class="line"><b>{{row.entry.name}}</b><span [class.warn]="!!row.conflict">{{row.conflict?'Conflict':row.paused?'Paused':'Pending'}}</span></div>
+        <div class="change-entry"><b>{{row.entry.name}}</b><span [class.warn]="!!row.conflict">{{row.conflict?'Conflict':row.paused?'Paused':'Pending'}}</span></div>
       }@empty{<p>No pending asset updates on this device.</p>}
       <footer><button (click)="close();assets.emit()">Open project assets</button></footer>
     }

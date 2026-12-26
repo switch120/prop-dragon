@@ -537,10 +537,12 @@ body:has(.workspace.browser){min-width:0}
   .browser .rail .destination span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .browser .rail .destination[aria-label="Environments"] span{font-size:10px}
   .browser #profile-menu{top:107px}
-  .browser:not(.focused) .rail:has([aria-label="Concept art"]):has(.usage-link){grid-template-columns:repeat(6,minmax(0,1fr))}
+  .browser:not(.focused) .rail:has([aria-label="Concept art"]):has(.usage-link){grid-template-columns:0.9fr 1.24fr 0.82fr 1fr 1.05fr 1.1fr}
   .browser .rail .destination[aria-label="Report a bug"] span{font-size:10px;letter-spacing:-.25px}
   .browser .rail .destination:is([aria-label="Report a bug"],[aria-label="Community"],[aria-label="Environments"]){padding-inline:0}
   .browser .rail .destination[aria-label="Environments"] span{letter-spacing:-.45px}
+  .browser .rail .destination[aria-label="Community"] span{font-size:10px;letter-spacing:-.3px}
+  .browser .rail .destination{padding-inline:0}
   .browser .shell:not(.full)>header{order:-2}
   .browser .shell:not(.full)>main{order:-1;height:clamp(410px,57dvh,600px)}
 }
