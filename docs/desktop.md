@@ -25,6 +25,10 @@ macOS uses the app’s [designated requirement](https://developer.apple.com/libr
 
 For development run `npm run build` before `npm --prefix desktop start`. The development server uses the same native profile. The visual Workshop examples are prepared during packaging.
 
+## Private beta distribution
+
+Use the [Mac release checklist](mac-beta.md) for another person’s Mac. The connected beta command has its own Developer ID Application pin and output directory. Local signing and enrollment stay independent.
+
 ## Workspace and settings
 
 Switch between **Models**, **Environments**, **Studio**, **Community**, **Checks** and **Project** on the left. The project menu and **New project** button at the top change or register projects. **Render GLB** opens a native file picker for a standalone Blender render.
