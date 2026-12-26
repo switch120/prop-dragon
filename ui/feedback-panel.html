@@ -49,6 +49,7 @@
         }
         @if(installable()){
           <div class="batch lineup" role="region" aria-label="Game changes">
+            <button (click)="inspectChanges.emit()" [disabled]="busy()">Changes</button>
             @if(undoFiles().length){
               <button (click)="changeGame('undo')" [title]="undoFiles().join(' · ')" [disabled]="busy()||unavailable()||desktop.playing()"><gam-icon name="rotate-ccw"/>Undo last batch</button>
             }

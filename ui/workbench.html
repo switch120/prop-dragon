@@ -67,6 +67,7 @@
     </fieldset>
   }@else{
     <div class="actions"><strong>{{capacity()}}</strong>
+      <button (click)="inspectChanges.emit()" [disabled]="busy()"><gam-icon name="file-code"/>Changes</button>
       @if(connected()&&target()&&!target()?.local){<button (click)="startReference()">Concept art</button>}
     </div>
     @let ai=organizer();

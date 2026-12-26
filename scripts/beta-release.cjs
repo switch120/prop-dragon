@@ -34,7 +34,7 @@ function cards(){
   const intro=guide.match(/^> (.+)$/m)?.[1];
   const rows=[...guide.matchAll(/^\| (\d{2}) \| ([^|]+) \| “([^|]+)” \|$/gm)];
   const record=guide.match(/```text\n([\s\S]+?)\n```/)?.[1];
-  if(!intro||!record||rows.length!==14)throw Error('Review the mission card format before running the rehearsal.');
+  if(!intro||!record||rows.length!==15)throw Error('Review the mission card format before running the rehearsal.');
   fs.mkdirSync(path.join(run,'cards'));
   const sheet=['# Computer-use observations','',new Date().toISOString()+' · Base '+head,'',
     'Give the tester only the selected card, a safe starting profile and the approved files. Record the first attempt before revealing any help. Keep credentials, private links and personal files out of the record.','',
@@ -126,6 +126,7 @@ async function main(){
     if(!check('native-build',['run','build:api'],{},'npm'))throw Error('Native API build failed.');
   }
   const strict=flags['strict-ux']?['--strict-ux']:[];
+  if(flags.native)check('feedback-changes',['preview/feedback.smoke.cjs']);
   check('keyboard',['preview/beta-keyboard.smoke.cjs',...strict]);
   const container=exec('docker','run','--rm','-d','-p','127.0.0.1::8000',image,'-jar','DynamoDBLocal.jar','-inMemory','-sharedDb');
   try{

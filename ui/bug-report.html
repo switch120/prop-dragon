@@ -1,0 +1,31 @@
+<dialog #dialog aria-labelledby="bug-title" (cancel)="$event.preventDefault();close()">
+  <header><gam-icon name="flag"/><h2 id="bug-title">{{receipt()?'Report received':preview()?'Check your report':'Report a bug'}}</h2>
+    <button aria-label="Close report" [disabled]="busy()" (click)="close()"><gam-icon name="x"/></button>
+  </header>
+  @if(receipt()){
+    <p role="status">Thanks for helping us improve Prop Dragon. Keep this reference for follow-up.</p>
+    <strong>{{receipt()}}</strong>
+    <footer><button class="primary" (click)="close()">Done</button></footer>
+  }@else{
+    @if(!preview()){
+      <label for="bug-text">What went wrong?</label>
+      <textarea autofocus id="bug-text" maxlength="1500" placeholder="What did you try? What did you expect instead?" [value]="message()" (input)="message.set($any($event.target).value);error.set('')"></textarea>
+      <small>Leave out names, passwords, codes and private project information.</small>
+      <label><input type="checkbox" [checked]="blocked()" (change)="blocked.set(!blocked())">This stopped me from continuing</label>
+      <label><input type="checkbox" [checked]="details()" (change)="details.set(!details())">Include screen name</label>
+    }@else{
+      <div class="report">{{message().trim()}}</div>
+    }
+    <div class="meta">Prop Dragon {{client}} @if(details()){ · {{area}}} · {{blocked()?'Blocked':'Can continue'}}</div>
+    <p>Sentry receives this report and a reference number. A private copy is available for on-device AI triage for 14 days. No screenshots, account details or files are attached.</p>
+    @if(error()){<p role="alert">{{error()}}</p>}
+    <footer>
+      @if(preview()){
+        <button [disabled]="busy()" (click)="preview.set(false);error.set('')">Edit report</button>
+        <button class="primary" [disabled]="busy()" (click)="send()">{{busy()?'Sending…':error()?'Retry':'Send report'}}</button>
+      }@else{
+        <button (click)="close()">Cancel</button><button class="primary" (click)="review()">Preview report</button>
+      }
+    </footer>
+  }
+</dialog>

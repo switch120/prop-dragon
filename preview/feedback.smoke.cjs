@@ -105,6 +105,12 @@ async function main(){
     await shot('review');
     await button('Approve copy').click();
     await button('Apply to game · 2').waitFor();
+    const changes=page.getByRole('dialog',{name:'Changes',exact:true});
+    await button('Changes').click();
+    await changes.getByText('Current review pass · 2').waitFor();
+    await changes.getByText('Game files · 0').waitFor();
+    await shot('proposals');
+    await button('Close changes').click();
     const box=page.getByRole('checkbox',{name:'Apply Slide'});
     await box.uncheck();await button('Apply to game · 1').waitFor();
     await box.check();
@@ -117,6 +123,11 @@ async function main(){
     assert.deepEqual(fs.readFileSync(file),render(b,operation).candidate);
     assert.deepEqual(fs.readFileSync(second),render(b,operation).candidate);
     await page.getByText('Applied',{exact:true}).first().waitFor();
+    await button('Changes').click();
+    await changes.getByText('Game files · 2').waitFor();
+    assert.equal(await changes.getByText('Applied',{exact:true}).count(),2);
+    await shot('applied');
+    await button('Close changes').click();
     await button('Play game').click();
     await button('Stop game').waitFor();
     assert(await button('Undo last batch').isDisabled());

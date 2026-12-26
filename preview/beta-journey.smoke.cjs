@@ -51,12 +51,47 @@ async function run(){
     assert.equal(result.status,200);
     return result.json;
   };
+  const submitted={Web:[],Desktop:[]};
+  const ack={workspace:true,receipt:'PD-0123ABCDEF45'};
+  async function report(p,client){
+    const before=submitted[client].length;
+    await button(p,'Report a bug').click();
+    const draft=p.getByLabel('What went wrong?');
+    await draft.fill('Bad address private@example.test');
+    await button(p,'Preview report').click();
+    await p.getByText(/Remove links/).waitFor();
+    await draft.fill('The scene stopped when rotating the cube.');
+    await p.getByLabel('Include screen name').uncheck();
+    await p.getByLabel('This stopped me from continuing').check();
+    await button(p,'Preview report').click();
+    assert.equal(submitted[client].length,before);
+    await shot(p,client+'-preview');
+    await button(p,'Send report').click();
+    if(client==='Web'){
+      await button(p,'Retry').click();
+    }
+    await p.getByText(ack.receipt).waitFor();
+    if(client==='Web')assert.deepEqual(submitted.Web[0],submitted.Web[1]);
+    const {id,...data}=submitted[client][before];
+    assert.match(id,/^[0-9a-f-]{36}$/);
+    assert.deepEqual(data,{op:'reportBug',area:null,message:'The scene stopped when rotating the cube.',blocked:true});
+    await button(p.getByRole('dialog',{name:'Report received'}),'Done').click();
+    await button(p,'Report a bug').click();
+    assert.equal(await draft.inputValue(),'');
+    await button(p,'Close report').click();
+    await button(p,'Project settings').click();
+    await button(p,'Changes').click();
+    await p.getByText(/Local game writes can be checked/).waitFor();
+    await shot(p,client+'-changes');
+    await button(p,'Close changes').click();
+  }
   async function desktopPage(){
     const mac=await browser.newPage({viewport:{width:1050,height:710},serviceWorkers:'block'});
     check(mac);
     // Same packaged renderer, substitute preload/IPC and file service only.
     await mac.exposeFunction('meter',async()=>offline?{error:'Could not sync usage.'}:{value:await env.meter()});
     await mac.exposeFunction('briefs',async r=>{
+      if(r.op==='reportBug'){submitted.Desktop.push(r);return {value:ack};}
       assert(['workspace','projectSync','history','gallery','community'].includes(r.op));
       assert(!r.action||['list','browse','history'].includes(r.action));
       const reply=await env.request(maker,r);
@@ -80,6 +115,7 @@ async function run(){
       return route.abort();
     });
     await mac.goto(desktop);
+    await report(mac,'Desktop');
     await usage(mac).click();
     await plans(mac).waitFor();
     await shot(mac,'desktop-usage');
@@ -137,6 +173,7 @@ async function run(){
         const actor=env.actors.find(a=>req.headers().authorization==='Bearer '+a.id);
         if(!actor)return send({},401);
         const r=req.postDataJSON();
+        if(r.op==='reportBug')return submitted.Web.push(r)===1?send({},503):send(ack);
         if(r.op==='billing'&&r.action==='choose')choices++;
         const result=await env.request(actor,r);
         return send(result.json,result.status);
@@ -229,6 +266,7 @@ async function run(){
     await button(page,'Close foundation').click();
     assert.deepEqual((await account()).usage,before.usage);
     assert.deepEqual((await env.meter()).agent,before.usage.agent);
+    await report(page,'Web');
     await usage(page).click();
     await plans(page).click();
     await page.getByText(stripeTest?/Test mode · Review/:/Preview prices only/).waitFor();

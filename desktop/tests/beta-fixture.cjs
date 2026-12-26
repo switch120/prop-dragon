@@ -58,6 +58,12 @@ global.fetch=async(url,options)=>{
   if(url===config.communityUrl+'/me/usage')return fixture.offline?new Response(null,{status:503}):Response.json(meter);
   if(url===config.starterUrl+'/desktop'){
     const {op}=JSON.parse(options.body);
+    if(op==='reportBug'){
+      const report=JSON.parse(options.body);
+      assert.equal(report.message,'Synthetic desktop preview froze.');
+      assert.equal(report.area,'Studio');
+      return Response.json({workspace:true,receipt:'PD-123456789ABC'});
+    }
     if(op==='workspace')return Response.json(workspace);
     if(['projectSync','history','gallery','community'].includes(op))return Response.json({workspace:true,items:[]});
     fixture.unexpected.push('workspace '+op);

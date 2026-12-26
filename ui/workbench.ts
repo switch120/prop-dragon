@@ -29,6 +29,7 @@ export class Workbench {
   title=input.required<string>();
   projectKey=input.required<string>();
   organizer=input.required<GameOrganizer>();
+  inspectChanges=output<void>();
   create=output<void>();add=output<void>();checks=output<void>();
   opened=output<File|{path:string}>();
   sculpted=output<{file:File;key:string}>();

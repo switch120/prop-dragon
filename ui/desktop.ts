@@ -46,7 +46,7 @@ interface DesktopBridge {
   stopGame?():Reply<GameState>;
   gameState?(callback:(state:GameState)=>void):()=>void;
   gameChanges?(request:{project:string;action:'status'|'undo'|'apply';items?:{token:string;digest:string;key:string}[]}):
-    Reply<{undo:string[];installed?:string[];cancelled?:boolean;applied?:number;restored?:number}>;
+    Reply<{undo:string[];installed?:string[];files?:{path:string;state:string}[];cancelled?:boolean;applied?:number;restored?:number}>;
   provider?(choice:ChatProvider):Reply<boolean>;
   usage?():Reply<Usage>;
   live?(callback:(notice:import('../desktop/live.cjs').Notice)=>void):()=>void;

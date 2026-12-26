@@ -96,3 +96,25 @@ test('refuse redirected routes, linked files and changes during confirmation',as
   await assert.rejects(run(apply,async()=>{fs.renameSync(file,file+'.saved');fs.symlinkSync(file+'.saved',file);return true;}));
   assert.deepEqual(fs.readFileSync(file+'.saved'),source);
 });
+
+test('Changes checks receipt paths only and leaves external changes alone',async t=>{
+  const {file,source,candidate,run,home}=await setup(t);
+  const status=()=>run({project,action:'status'});
+  const entries=fs.readdirSync(home);
+  assert.deepEqual((await status()).files,[]);
+  assert.deepEqual(fs.readdirSync(home),entries);
+  await run();
+  async function confirm(state,expected){
+    assert.deepEqual((await status()).files,[{path:'foot.wav',state}]);
+    if(expected)assert.deepEqual(fs.readFileSync(file),expected);
+    else assert(!fs.existsSync(file));
+  }
+  await confirm('Applied',candidate);
+  fs.writeFileSync(file,'new recording');
+  await confirm('Changed on disk',Buffer.from('new recording'));
+  await assert.rejects(run({project,action:'undo'}));
+  fs.writeFileSync(file,source);
+  await confirm('Original on disk',source);
+  fs.unlinkSync(file);
+  await confirm('Needs review');
+});
