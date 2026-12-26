@@ -1,0 +1,141 @@
+name: Hosted releases
+run-name: ${{ inputs.publish && 'Request production' || 'Check only' }} · ${{ inputs.target }} · ${{ github.sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Release target
+        type: choice
+        options: [both, web, backend]
+        default: both
+        required: true
+      publish:
+        description: Request production approval after checks
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository == 'switch120/prop-dragon' && github.ref == 'refs/heads/main' && github.actor == 'switch120'
+    uses: ./.github/workflows/verify.yml
+
+  build:
+    if: github.repository == 'switch120/prop-dragon' && github.ref == 'refs/heads/main' && github.actor == 'switch120'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      artifact: ${{ steps.bundle.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22.22.3
+      - run: npm ci --no-audit --no-fund
+      - name: Render four backend templates
+        if: inputs.target != 'web'
+        run: |
+          mkdir -p dist/hosted/templates
+          for stack in members community starter pilot; do
+            node "infra/$stack/template.cjs" > "dist/hosted/templates/$stack"
+          done
+          node -e "require('node:assert/strict').equal(require('./infra/starter/pilot-limit.cjs'), 25000000)"
+      - name: Build and exercise the hosted Studio with intercepted requests
+        if: inputs.target != 'backend'
+        env:
+          ENDPOINTS: ${{ vars.HOSTED_ENDPOINTS }}
+        run: |
+          printf '%s' "$ENDPOINTS" > "$RUNNER_TEMP/config.json"
+          npm run build:web
+          PD_WEB_CONFIG="$RUNNER_TEMP/config.json" node preview/build.mjs
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-save --no-audit --no-fund playwright@1.57.0
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+          export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
+          for test in pilot assets picker projects starter; do
+            node "preview/$test.smoke.cjs"
+          done
+          mkdir -p dist/hosted
+          mv dist/pilot dist/hosted/pilot
+      - id: bundle
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: hosted-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/hosted/
+          if-no-files-found: error
+          retention-days: 3
+
+  plan:
+    needs: [build, verify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      fingerprint: ${{ steps.check.outputs.fingerprint }}
+      changed: ${{ steps.check.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          path: dist/hosted
+          merge-multiple: true
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        with:
+          role-to-assume: ${{ secrets.HOSTED_CHECK_ROLE }}
+          role-session-name: check-${{ github.run_id }}
+          role-duration-seconds: 900
+          mask-aws-account-id: true
+          aws-region: us-east-1
+      - id: check
+        env:
+          TARGET: ${{ inputs.target }}
+        run: python3 -B infra/release/release.py "$TARGET" | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+
+  publish:
+    needs: [build, plan]
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && needs.plan.outputs.changed == 'true'
+    concurrency:
+      group: prop-dragon-hosted-production
+      cancel-in-progress: false
+    environment: hosted-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          path: dist/hosted
+          merge-multiple: true
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        with:
+          role-to-assume: ${{ secrets.HOSTED_PUBLISH_ROLE }}
+          role-session-name: publish-${{ github.run_id }}
+          role-duration-seconds: 3600
+          mask-aws-account-id: true
+          aws-region: us-east-1
+      - name: Reject stale builds and apply only the approved plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ inputs.target }}
+          HOSTED_MODELS: ${{ secrets.HOSTED_MODELS }}
+          APPROVED_PLAN: ${{ needs.plan.outputs.fingerprint }}
+        shell: bash
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          python3 -B infra/release/release.py "$TARGET" --publish | tee -a "$GITHUB_STEP_SUMMARY"

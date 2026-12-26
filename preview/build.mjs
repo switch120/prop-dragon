@@ -1,14 +1,12 @@
 // Repackage the actual Desktop Angular output as a single offline document.
 import {hosted} from './pilot.mjs';
 import {build} from 'esbuild';
-import {existsSync,readFileSync,mkdirSync,writeFileSync,readdirSync} from 'node:fs';
+import {readFileSync,mkdirSync,writeFileSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {join,dirname} from 'node:path';
 const read=file=>readFileSync(file,'utf8');
 const data=file=>readFileSync(file).toString('base64');
-const sample=['Prop Dragon Local','Prop Dragon'].map(name=>
-  'desktop/out/'+name+'-darwin-arm64/'+name+'.app/Contents/Resources/studio/samples/rig.glb').find(existsSync);
-if(!sample)throw Error('Build the Workshop sample first with npm --prefix desktop run package:local');
+const sample='preview/samples/rig.glb';
 const dir='dist/web/browser';
 const index=read(join(dir,'index.html'));
 const entry=index.match(/src="(main-[\w-]+\.js)"/)[1];

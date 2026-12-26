@@ -1,6 +1,7 @@
 name: Verify Prop Dragon Desktop
 
 on:
+  workflow_call:
   push:
   pull_request:
 
@@ -47,6 +48,7 @@ jobs:
           npm --prefix desktop test
           node --test infra/members/*.test.cjs infra/community/*.test.cjs infra/pilot/*.test.cjs
           python3 -B -m unittest discover -s infra/identity
+          python3 -B -m unittest discover -s infra/release
           node --check desktop/main.cjs
           node --check desktop/desktop.js
           node --check desktop/service.cjs

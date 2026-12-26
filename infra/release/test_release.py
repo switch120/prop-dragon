@@ -1,0 +1,151 @@
+import copy
+import gzip
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+from unittest import TestCase, mock
+
+from access import FUNCTIONS, KEYS, render
+from backend import changes, parse, settings, update_request, validate
+import release
+
+
+def candidate(name):
+    raw = subprocess.check_output(["node", f"infra/{name}/template.cjs"], text=True)
+    return parse(name, raw)
+
+
+def change(key, prop="Code", cause=None, replacement="False"):
+    detail = dict(Target=dict(Name=prop), CausingEntity=cause,
+                  ChangeSource="ResourceAttribute" if cause else "DirectModification",
+                  Evaluation="Dynamic" if cause else "Static")
+    return {"ResourceChange": dict(Action="Modify", LogicalResourceId=key,
+                                   ResourceType="AWS::Lambda::Function", Scope=["Properties"],
+                                   Details=[detail], Replacement=replacement)}
+
+
+class Hosted(TestCase):
+    def test_only_inline_code(self):
+        for name, functions in FUNCTIONS.items():
+            old = candidate(name)
+            self.assertEqual(changes(name, old, old), [])
+            if name == "members":
+                new = old.replace("ZipFile: |\n", "ZipFile: |\n          // changed\n")
+                wrong = new.replace("Timeout: 8", "Timeout: 18")
+            else:
+                new = copy.deepcopy(old)
+                for key in functions:
+                    new["Resources"][key]["Properties"]["Code"]["ZipFile"] += "\n// changed"
+                wrong = copy.deepcopy(new)
+                wrong["Resources"].pop(functions[0] + "Role" if name == "community" else "Role")
+            self.assertEqual(changes(name, old, new), list(functions))
+            with self.assertRaises(RuntimeError):
+                changes(name, old, wrong)
+
+    def test_no_parameter_or_tag_overrides(self):
+        state = dict(StackName="prop-dragon-starter", StackId="arn", Tags=[dict(Key="A", Value="B")],
+                     Parameters=[dict(ParameterKey="Billing", ParameterValue="off"),
+                                 dict(ParameterKey="CommunityMode", ParameterValue="starters")])
+        request = update_request(state, "test")
+        self.assertEqual(request["Tags"], state["Tags"])
+        self.assertEqual(request["ChangeSetType"], "UPDATE")
+        self.assertTrue(all(p["UsePreviousValue"] and "ParameterValue" not in p for p in request["Parameters"]))
+        for invalid in (dict(RoleARN="x"), dict(Parameters=[dict(ParameterKey="Billing", ParameterValue="test")])):
+            with self.assertRaises(RuntimeError):
+                settings({**state, **invalid})
+
+    def test_change_set_allowlist(self):
+        good = [change("Starter"), change("Integration", "IntegrationUri", "Starter.Arn"),
+                change("StudySweep", "Targets", "Starter.Arn"),
+                change("SweepInvoke", "SourceArn", "StudySweep.Arn", "Conditional")]
+        validate("starter", ["Starter"], dict(Changes=good))
+        for bad in (change("Role"), change("Starter", "Environment"), change("Other"),
+                    change("Starter", replacement="True"), change("Integration", "IntegrationUri"),
+                    change("StudySweep", "Targets", "Other.Arn")):
+            with self.assertRaises(RuntimeError):
+                validate("starter", ["Starter"], dict(Changes=[*good, bad]))
+        for action in ("Remove", "Add"):
+            good[0]["ResourceChange"]["Action"] = action
+            with self.assertRaises(RuntimeError):
+                validate("starter", ["Starter"], dict(Changes=good))
+
+    def test_trust_and_write_limits(self):
+        roles = render("123", "repo:test", "site", "id", "models")["Resources"]
+        for name, role in roles.items():
+            props = role["Properties"]
+            claims = props["AssumeRolePolicyDocument"]["Statement"][0]["Condition"]["StringEquals"]
+            self.assertEqual(claims["token.actions.githubusercontent.com:ref"], "refs/heads/main")
+            rules = props["Policies"][0]["PolicyDocument"]["Statement"]
+            actions = {a for rule in rules for a in rule["Action"]}
+            if name == "Check":
+                self.assertEqual(actions, {"s3:GetObject", "cloudformation:GetTemplate",
+                                           "cloudformation:DescribeStacks"})
+                continue
+            self.assertEqual(claims["token.actions.githubusercontent.com:sub"],
+                             "repo:test:environment:hosted-production")
+            self.assertEqual({a for a in actions if a.startswith("lambda:Update")}, {"lambda:UpdateFunctionCode"})
+            self.assertFalse(any(a.startswith(("iam:", "ssm:")) or "DeleteObject" in a for a in actions))
+            self.assertEqual([r["Resource"] for r in rules if r["Action"] == ["s3:PutObject"]],
+                             [["arn:aws:s3:::site/" + key for key in KEYS]])
+
+    @mock.patch("release.aws")
+    @mock.patch("release.current")
+    @mock.patch("release.put")
+    @mock.patch("release.backup")
+    def test_backup_first_and_conditional_upload(self, backup, put, current, aws):
+        files = {k: k.encode() for k in KEYS}
+        old = {k: ({"ETag": k}, b"old") for k in KEYS}
+        current.side_effect = lambda bucket, key: ({}, files[key])
+        aws.return_value = {"Invalidation": {"Id": "i"}}
+        site = {"Site": "test", "Distribution": "test"}
+        backup.side_effect = RuntimeError("unavailable")
+        with self.assertRaises(RuntimeError):
+            release.publish_web(site, old, files, KEYS)
+        put.assert_not_called()
+        backup.side_effect = None
+        release.publish_web(site, old, files, KEYS)
+        self.assertEqual([c.args[1] for c in put.call_args_list], list(KEYS))
+        for call in put.call_args_list:
+            _, key, data, *opts = call.args
+            self.assertEqual(opts[opts.index("--if-match") + 1], key)
+            self.assertEqual(data if key.endswith(".json") else gzip.decompress(data), files[key])
+        self.assertEqual(aws.call_count, 2)
+
+    @mock.patch("release.check_public")
+    @mock.patch("release.current")
+    @mock.patch("release.stack")
+    @mock.patch("release.publish_web")
+    @mock.patch("release.publish_stack")
+    @mock.patch("release.template")
+    def test_default_plan_never_writes_and_drift_blocks_publish(self, template, backend, web,
+                                                               stack, current, public):
+        out = {"ApiUrl": "api", "Endpoint": "starter", "EventHost": "events", "WebClient": "client",
+               "Site": "site"}
+        stack.return_value = {"Outputs": [dict(OutputKey=k, OutputValue=v) for k, v in out.items()]}
+        config = dict(api="api", starter="starter", eventHost="events", client="client", origin=release.ORIGIN)
+        workshop = dict(model="x", thumb="x", download="", pilot=config)
+        body = ('Content-Security-Policy id="pd-workshop">' + json.dumps(workshop) + '</script>').encode()
+        current.return_value = ({"ETag": "1"}, body)
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(release, "BUILD", Path(directory)):
+            path = Path(directory) / "templates"
+            path.mkdir()
+            originals = {}
+            for name in FUNCTIONS:
+                value = candidate(name)
+                originals[name] = value
+                (path / name).write_text(value if name == "members" else json.dumps(value))
+            originals["members"] = originals["members"].replace("ZipFile: |\n", "ZipFile: |\n          // old\n")
+            template.side_effect = list(originals.values()) * 2
+            log = path / "output"
+            with mock.patch.dict(os.environ, GITHUB_OUTPUT=str(log)):
+                release.run("backend", False)
+            fields = dict(row.split("=") for row in log.read_text().splitlines())
+            self.assertEqual(fields["changed"], "true")
+            current.return_value = ({"ETag": "2"}, body)
+            with mock.patch.dict(os.environ, APPROVED_PLAN=fields["fingerprint"]):
+                with self.assertRaisesRegex(RuntimeError, "Plan changed"):
+                    release.run("backend", True)
+            backend.assert_not_called()
+            web.assert_not_called()
