@@ -1,14 +1,14 @@
 <dialog #sheet aria-labelledby="report-title" (close)="clear()">
   <div class="row">
-    <h2 id="report-title">{{web()?.usage?.owner?'Cloud metrics':'AI metrics'}}</h2>
+    <h2 id="report-title">{{desktop.browser?'Cloud metrics':desktop.hasUsage?'AI metrics':'Usage'}}</h2>
     <span class="space"></span>
     <button (click)="refresh()" [disabled]="loading()">Refresh</button>
     <button (click)="sheet.close()">Close</button>
   </div>
-  @if(web()?.usage?.owner){
+  @if(desktop.browser){
     <p>Owner only · Copper Cloud pilot to date · Web and connected Desktop</p>
   }@else{
-    @if(web()?.usage||desktop.usage();as credits){
+    @if(desktop.usage();as credits){
       <p>Prop Dragon credits remaining · Resets {{credits.monthlyReset}} UTC</p>
       <div class="totals"><div>Agent<b>{{credits.agent.remaining|number}}</b></div>
         <div>Render<b>{{credits.render.remaining|number}}</b></div><div>Bonus<b>{{credits.bonus.remaining|number}}</b></div></div>
@@ -37,7 +37,7 @@
   }
   @if(loading()){<p role="status">Reading usage…</p>}
   @if(failed()){<p role="alert">Usage unavailable. Check the connection and try again.</p>}
-  @if(data();as report){
+  @if(web()?.usage?.owner&&data();as report){
     <div class="totals">
       <div>Committed with holds<b>${{report.committed/1000000|number:'1.2-6'}}</b></div>
       <div>Pilot limit<b>${{report.limit/1000000|number:'1.2-2'}}</b></div>

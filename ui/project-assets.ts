@@ -139,7 +139,9 @@ export class ProjectAssets{
   }
   studio(id:string){
     const item=this.library.items().find(i=>i.id===id);
-    if(item)void this.run('Saving a copy…',async store=>this.pick((await store.import(packStudio(item))).entry.id));
+    if(!item)return;
+    if(this.store().cloud&&!window.confirm('Copy “'+item.title+'” to the private Cloud project “'+this.title()+'”?\n\nThis includes any recording, video, microphone audio and notes. A separate version will upload now or when you reconnect. Removing the Studio take will not remove the Cloud copy.'))return;
+    void this.run('Saving a copy…',async store=>this.pick((await store.import(packStudio(item))).entry.id));
   }
   edit(row:Cached,tags:string,groups:string,review:string,note:string){
     void this.run('Saving details…',async store=>{

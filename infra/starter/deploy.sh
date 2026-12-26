@@ -23,6 +23,6 @@ objects=$(aws cloudformation describe-stack-resource --stack-name prop-dragon-co
 artifacts=$(aws cloudformation describe-stack-resource --stack-name prop-dragon-pilot --logical-resource-id Models --query StackResourceDetail.PhysicalResourceId --output text)
 [[ "$artifacts" == prop-dragon-pilot-models-* ]]
 aws cloudformation deploy --s3-bucket "$artifacts" --s3-prefix deployment/starter --template-file "$directory/template.json" \
-  --stack-name prop-dragon-starter --capabilities CAPABILITY_IAM \
+  --stack-name prop-dragon-starter --capabilities CAPABILITY_IAM --tags Project=PropDragon \
   --parameter-overrides CommunityBucket="$objects" DesktopClient="$client" ProofTable="$proofs" DesktopKeys="$keys" \
   --no-fail-on-empty-changeset "$@"

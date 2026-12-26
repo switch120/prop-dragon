@@ -8,7 +8,7 @@ const {createRequire} = require('node:module');
 const {memberWorkspace, service} = require('./native.cjs');
 const {preference,savePreference}=require('./provider.cjs');
 const localOnly=require('./package.json').localOnly===true;
-const localActions=new Set(['resume','start','status','render','add','foundation','compare','export','recover','stop','provider']);
+const localActions=new Set(['resume','start','status','render','add','foundation','playGame','stopGame','gameChanges','compare','export','recover','stop','provider']);
 
 const root = app.isPackaged ? path.join(process.resourcesPath,'studio') : path.dirname(__dirname);
 const homePage = pathToFileURL(path.join(__dirname,'index.html')).href;
@@ -22,6 +22,9 @@ const preferences = {contextIsolation:true,sandbox:true,nodeIntegration:false,we
 let win, busy = '', closing = false, auth, unlocked = false, locking;
 let profile = path.join(app.getPath('userData'),'native');
 let reportDirectory=state;
+const runner=require('./game-runner.cjs').gameRunner(status=>{
+  if(unlocked&&win&&!win.isDestroyed()&&win.webContents.getURL()===url+'/')win.webContents.send('game-state',status);
+});
 let native = createService();
 function createService(home=app.getPath('home')){
   return service(root,profile,home,19150,undefined,localOnly?undefined:dispatch);
@@ -171,6 +174,8 @@ async function openStudio(restore,remember) {
 function lockStudio(message) {
   if(locking||!unlocked)return locking;
   unlocked=false;
+  runner.clear();
+  try{runner.stop();}catch{/* Lock the session even if Godot is offline. */}
   locking=Promise.all([syncing?.catch(()=>{}),auth.signOut().catch(()=>{
     win.webContents.send('startup','Could not remove the saved sign-in. Check this Mac’s file permissions.');
   }),native.stop(),showStartup(message)]).finally(()=>{locking=undefined;});
@@ -263,11 +268,11 @@ async function idle() {
 }
 
 async function addProject() {
-  const pick = await dialog.showOpenDialog(win,{title:'Choose the Godot game root containing project.godot',message:'Select the folder with project.godot. Copper scans assets and watches for changes without editing your game.',properties:['openDirectory']});
+  const pick = await dialog.showOpenDialog(win,{title:'Choose the Godot game root containing project.godot',message:'Select the folder with project.godot. Scanning is read-only. Applying reviewed feedback requires a separate confirmation.',properties:['openDirectory']});
   if (pick.canceled) return;
   const dir = pick.filePaths[0];
-  if (!await confirm('Register '+path.basename(dir)+' read-only?',
-    'Desktop will keep the catalog synced. Enable Copper organization in Project settings to add AI tags.','Add folder')) return;
+  if (!await confirm('Register '+path.basename(dir)+' for scanning?',
+    'Desktop scans without editing game files. Applying supported feedback requires a separate confirmation.','Add folder')) return;
   return registerGame(dir);
 }
 
@@ -336,6 +341,9 @@ const failures = {
   stop:'Could not stop the Desktop service. Try again.',
   signOut:'Could not sign out. Try again.',
   foundation:'Could not create the local game.',
+  playGame:'Could not launch the selected project. Check project.godot and Godot in Applications.',
+  stopGame:'Could not stop Godot. Close the game window.',
+  gameChanges:'Could not verify the approval, game files or backup. Refresh Feedback and check the selected project.',
   add:'Could not refresh the project list. Check the selected folder.',
   render:'Blender could not render the file. Choose a self-contained GLB under 64 MiB and a writable destination outside any game.',
   compare:'The benchmark did not finish. Check your native tools, then retry.',
@@ -358,11 +366,35 @@ async function reports() {
 async function action(name, arg) {
   if(['workspace','cloud','member','members','consent','manage','saveProfile','remember','remembered','generation','saveGeneration','testRefill'].includes(name))return account(name,arg);
   if(name==='usage')return (await syncUsage())??await syncUsage();
-  if (name === 'status') return {...await local.status(), reports:await reports(),provider:await preference(profile,!localOnly),busy,native:native.online(),version:app.getVersion()};
+  if (name === 'status') return {...await local.status(), reports:await reports(),provider:await preference(profile,!localOnly),busy,game:runner.state(),native:native.online(),version:app.getVersion()};
   if (busy || closing || !Object.hasOwn(failures,name)) throw new Friendly('Another task is running.');
   busy = name;
   try {
     switch (name) {
+      case 'stopGame':return runner.stop();
+      case 'playGame': {
+        const source=native,home=profile,window=win;
+        if(runner.state().phase!=='idle')throw new Friendly('Stop the current game first.');
+        await idle();
+        return await runner.start(home,arg,confirm,()=>source===native&&home===profile&&window===win&&
+          !closing&&usable()&&win.webContents.getURL()===url+'/');
+      }
+      case 'gameChanges': {
+        if(arg.action!=='status'&&runner.state().phase!=='idle')throw new Friendly('Stop the game before applying or restoring files.');
+        const source=native,home=profile,window=win;
+        const active=()=>source===native&&home===profile&&window===win&&usable()&&win.webContents.getURL()===url+'/';
+        const {gameChanges,InstallError}=createRequire(path.join(root,'package.json'))('./dist/api/game-changes.js');
+        if(arg.action!=='status')await idle();
+        try{
+          return await gameChanges(home,arg,({key})=>{
+            if(!active())throw Error('Closed');
+            return getJSON('/api/copper/library/'+arg.project+'/feedback/approved/'+key);
+          },(message,detail,button)=>active()?confirm(message,detail,button):Promise.resolve(false),active);
+        }catch(error){
+          if(error instanceof InstallError)throw new Friendly(error.message);
+          throw error;
+        }
+      }
       case 'provider':
         await savePreference(profile,arg);
         return true;
@@ -505,6 +537,7 @@ else {
       void (async()=>{
         try{
           if(usable())await idle();
+          runner.stop();
           closing=true;
           unlocked=false;
           await Promise.all([auth?.close(),native.stop()]);

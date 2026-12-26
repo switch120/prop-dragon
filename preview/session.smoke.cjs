@@ -36,6 +36,25 @@ async function run(){
     });
     assert.match(result.message,/another window/);
     assert.deepEqual({...result,message:''},{dirty:true,attached:'lamp.blend',message:'',memory:3,saved:3,removed:true,version:2});
+    const recordings=await page.evaluate(async()=>{
+      const library=new Fixture.StudioLibrary(),modelId='private-lamp';
+      const ref={key:'private-key',revision:{version:1,parts:[]}};
+      await library.open('member','media');
+      await library.hydrate(modelId,ref);
+      const audio=await library.save({kind:'sound',title:'Voice',notes:'',blob:new Blob(['private audio'])});
+      await library.save({kind:'sound',title:'Voice',modelId,notes:'trigger',meta:{soundId:audio.id}});
+      await library.save({kind:'animation',title:'Take',modelId,notes:'local',blob:new Blob(['private video'])});
+      const after=new Fixture.StudioLibrary();
+      await after.open('member','media');
+      const linked=after.linked(modelId).length,dirty=after.dirty(modelId);
+      await after.hydrate(modelId,{...ref,revision:{version:2,parts:[]}},true);
+      const count=after.items().length;
+      const file=new File([JSON.stringify({format:'perform/1',duration:1,tracks:[],direction:[{phase:'Before',text:'approved'}]})],'Explicit.json');
+      await after.attach(modelId,[file]);
+      return {linked,dirty,count,attached:after.linked(modelId).map(i=>i.notes)};
+    });
+    assert.deepEqual(recordings,{linked:0,dirty:false,count:3,attached:['approved']});
+    console.log('Model history excludes local takes after restart, preserves them on refresh and includes explicit attachments.');
     const isolation=await page.evaluate(async()=>{
       const {ProjectFiles,ProjectTree}=Fixture;
       const key='pd-'+crypto.randomUUID(),owner='one',remote=crypto.randomUUID();

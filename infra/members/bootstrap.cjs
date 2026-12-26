@@ -19,7 +19,7 @@ function cli({profile,region}) {
         {encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:45000});
       return out.trim() ? JSON.parse(out) : {};
     } catch {
-      throw Error('AWS ' + action + ' failed. Verify the profile, permissions, member and owner marker before retrying.');
+      throw Error('AWS ' + action + ' failed. Verify the profile, permissions and current records before retrying.');
     } finally { rmSync(dir,{recursive:true,force:true}); }
   };
 }
@@ -93,4 +93,4 @@ if (require.main === module) {
     process.exitCode=1;
   }
 }
-module.exports={bootstrap};
+module.exports={bootstrap,cli};

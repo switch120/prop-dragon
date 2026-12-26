@@ -384,7 +384,7 @@ export class Studio implements OnDestroy {
       this.listPlayer.transport.clear();
       for(const [key,pair] of this.pairs)if(pair.sound.savedId===id)this.pairs.delete(key);
       if(this.active()?.savedId===id)this.audition.set(null);
-      this.outcome.set('Removed the saved copy from this project.');
+      this.outcome.set('Removed the saved copy from this project on this device.');
     }catch(e){this.message.set(this.error(e));}
     finally{this.saving.set(false);this.removing.set('');}
   }

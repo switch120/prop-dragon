@@ -14,8 +14,9 @@ function quote(task,body,maximum=false){
   const [model,agent,index,standard]=stages[task];
   const [input,output]=rates[model];
   const visual=['mesh','refine','comparison'].includes(task);
-  const max=visual&&maximum?(task==='comparison'?16384:65536):standard;
-  const effort=visual?(maximum?'max':'high'):'low',detail=visual?'high':'low';
+  const useMax=visual&&maximum===true;
+  const max=useMax?(task==='comparison'?16384:65536):standard;
+  const effort=visual?(useMax?'max':'high'):'low',detail=visual?'high':'low';
   // Worst case one text token per UTF-8 byte, plus wrapper and
   // a larger allowance for high-detail images. No tools, history retrieval or retries.
   const overhead=4096+(visual?8192:4096)*body.images.length;

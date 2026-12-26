@@ -10,6 +10,7 @@ const wildlife=require('../../shared/wildlife.json').concat(field.filter(x=>x.ki
 const signer=require('esbuild').buildSync({entryPoints:[require.resolve('@smithy/signature-v4')],
   platform:'node',target:'node22',format:'iife',globalName:'Smithy',bundle:true,write:false,minify:true}).outputFiles[0].text;
 const source=read('handler.cjs')
+  .replace("require('../../shared/memberships.json')",()=>read('../../shared/memberships.json'))
   .replace("require('../../shared/field.json')",JSON.stringify(resourcesByDigest))
   .replace("require('../../shared/wildlife.json')",JSON.stringify(wildlife)).replace(/require\('(\.\.?\/[\w/.-]+\.cjs)'\)/g,(_,file)=>
   '(()=>{const module={exports:{}};'+read(file)+';return module.exports;})()')
@@ -48,11 +49,13 @@ const role=add('Role','IAM::Role',{AssumeRolePolicyDocument:{Version:'2012-10-17
     {Effect:'Allow',Action:['s3:GetObject','s3:PutObject','s3:DeleteObject'],Resource:sub('arn:aws:s3:::${ProjectFiles}/*')},
     {Effect:'Allow',Action:'s3:GetObject',Resource:sub('arn:aws:s3:::${CommunityBucket}/pilot/wildlife/v1/*')},
     {Effect:'Allow',Action:'lambda:InvokeFunction',Resource:sub('arn:aws:lambda:us-east-1:${AWS::AccountId}:function:prop-dragon-starter')},
-    {Effect:'Allow',Action:'ssm:GetParameter',Resource:['openai','meshy-encryption'].map(name=>sub('arn:aws:ssm:us-east-1:${AWS::AccountId}:parameter/prop-dragon/starter/'+name))}
+    {Effect:'Allow',Action:'ssm:GetParameter',Resource:[
+      ...['openai','meshy-encryption'].map(name=>sub('arn:aws:ssm:us-east-1:${AWS::AccountId}:parameter/prop-dragon/starter/'+name)),
+      {'Fn::If':['TestBilling',sub('arn:aws:ssm:us-east-1:${AWS::AccountId}:parameter/prop-dragon/starter/stripe-test'),ref('AWS::NoValue')]}]}
   ]}}]});
 const fn=add('Starter','Lambda::Function',{FunctionName:'prop-dragon-starter',Runtime:'nodejs22.x',Handler:'index.handler',Role:att('Role'),
   Timeout:require('./study-timeouts.cjs').workerSeconds,MemorySize:512,Architectures:['arm64'],Code:{ZipFile:require('esbuild').transformSync(source,{target:'node22',minify:true,charset:'ascii'}).code},
-  Environment:{Variables:{EVENT_HOST:att('Live','Dns.Http'),PROJECT_BUCKET:privateFiles,WILDLIFE_BUCKET:ref('CommunityBucket'),ISSUER:issuer,DESKTOP_CLIENT:ref('DesktopClient'),DESKTOP_KEYS:ref('DesktopKeys'),PROOFS:ref('ProofTable'),OAUTH_CLIENT:ref('Client'),MEMBERS:ref('Members'),CATALOG:ref('Catalog'),ORIGIN:origin,ENABLED:ref('Enabled')}}});
+  Environment:{Variables:{BILLING:ref('Billing'),EVENT_HOST:att('Live','Dns.Http'),PROJECT_BUCKET:privateFiles,WILDLIFE_BUCKET:ref('CommunityBucket'),ISSUER:issuer,DESKTOP_CLIENT:ref('DesktopClient'),DESKTOP_KEYS:ref('DesktopKeys'),PROOFS:ref('ProofTable'),OAUTH_CLIENT:ref('Client'),MEMBERS:ref('Members'),CATALOG:ref('Catalog'),ORIGIN:origin,ENABLED:ref('Enabled'),GENERATION:ref('GenerationEnabled'),COMMUNITY_MODE:ref('CommunityMode')}}});
 const sweep=add('StudySweep','Events::Rule',{ScheduleExpression:'rate(1 minute)',State:'ENABLED',
   Targets:[{Id:'PollStudies',Arn:att('Starter'),Input:JSON.stringify({studioTick:true})}]});
 add('SweepInvoke','Lambda::Permission',{FunctionName:fn,Principal:'events.amazonaws.com',Action:'lambda:InvokeFunction',SourceArn:att('StudySweep')});
@@ -60,6 +63,9 @@ add('Integration','ApiGatewayV2::Integration',{ApiId:api,IntegrationType:'AWS_PR
 add('Route','ApiGatewayV2::Route',{ApiId:api,RouteKey:'POST /starter',AuthorizationType:'JWT',AuthorizerId:authorizer,Target:sub('integrations/${Integration}')});
 add('Invoke','Lambda::Permission',{FunctionName:fn,Principal:'apigateway.amazonaws.com',Action:'lambda:InvokeFunction',
   SourceAccount:ref('AWS::AccountId'),SourceArn:sub('arn:aws:execute-api:us-east-1:${AWS::AccountId}:${Api}/*/POST/starter')});
+add('StripeTest','ApiGatewayV2::Route',{ApiId:api,RouteKey:'POST /stripe-test',Target:sub('integrations/${Integration}')});
+add('StripeTestInvoke','Lambda::Permission',{FunctionName:fn,Action:'lambda:InvokeFunction',Principal:'apigateway.amazonaws.com',
+  SourceAccount:ref('AWS::AccountId'),SourceArn:sub('arn:aws:execute-api:us-east-1:${AWS::AccountId}:${Api}/*/POST/stripe-test')});
 add('MeshyReturn','ApiGatewayV2::Route',{ApiId:api,RouteKey:'POST /meshy-return',Target:sub('integrations/${Integration}')});
 add('MeshyInvoke','Lambda::Permission',{FunctionName:fn,Principal:'apigateway.amazonaws.com',Action:'lambda:InvokeFunction',
   SourceAccount:ref('AWS::AccountId'),SourceArn:sub('arn:aws:execute-api:us-east-1:${AWS::AccountId}:${Api}/*/POST/meshy-return')});
@@ -69,6 +75,12 @@ add('DesktopInvoke','Lambda::Permission',{FunctionName:fn,Principal:'apigateway.
 add('Stage','ApiGatewayV2::Stage',{ApiId:api,StageName:'$default',AutoDeploy:true,DefaultRouteSettings:{ThrottlingBurstLimit:6,ThrottlingRateLimit:2}});
 const template={AWSTemplateFormatVersion:'2010-09-09',Parameters:{DesktopClient:{Type:'String'},DesktopKeys:{Type:'String'},ProofTable:{Type:'String'},Pool:{Type:'String'},Client:{Type:'String'},Catalog:{Type:'String'},Members:{Type:'String'},
   CommunityBucket:{Type:'String',AllowedPattern:'prop-dragon-community-objects-[a-z0-9]+'},
+  Billing:{Type:'String',AllowedValues:['off','test'],Default:'off'},
+  GenerationEnabled:{Type:'String',AllowedValues:['no','yes'],Default:'yes'},
+  CommunityMode:{Type:'String',AllowedValues:['starters','full'],Default:'starters'},
   Enabled:{Type:'String',AllowedValues:['no','yes'],Default:'no'}},Resources:resources,Outputs:{EventHost:{Value:att('Live','Dns.Http')},Endpoint:{Value:att('Api','ApiEndpoint')}}};
+require('./operations.cjs')(template);
+template.Conditions.TestBilling={'Fn::Equals':[ref('Billing'),'test']};
+resources.StripeTest.Condition=resources.StripeTestInvoke.Condition='TestBilling';
 if(require.main===module)console.log(JSON.stringify(template));
 module.exports=template;

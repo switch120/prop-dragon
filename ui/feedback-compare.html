@@ -1,11 +1,6 @@
 @let p=preview();
 @let item=row();
-<div class="lineup heading">
-  <h2>{{item.name}}</h2>
-  @if(item.use){<small>{{item.use}}</small>}
-  <span>{{p.decision==='pending'?'Pending review':p.decision}}</span>
-</div>
-<small class="path">{{item.path}}</small>
+<div class="comparison-content">
 <div class="change"><b>Proposed change</b> {{p.info.summary}}</div>
 
 @if(p.info.profile;as profile){
@@ -63,25 +58,29 @@
       @for(tick of [0,1,2,3,4];track tick){<div>{{(wave.duration*tick*250).toFixed(0)}} ms</div>}
     </div>
   </div>
-  <small>Isolated playback · A is the saved game cue. B is a separate variant. No game triggers have been reassigned.</small>
+  <small>A plays the saved original. B plays the proposed copy.</small>
   @if(item.capture.candidate;as candidate){
     <small>{{p.info.digest===candidate.sha256?'Matches the queued B file exactly':'Different from the queued B file'}} · {{candidate.title}}</small>
   }
 }
-@if(failure()){<p role="alert">Couldn’t preview both files. Return to the queue to retry.</p>}
+@if(failure()){<p role="alert">Couldn’t preview both files. Select another item and return to retry.</p>}
 @else if(!ready()){<p role="status">Checking both copies…</p>}
 <div class="brief">
-  <b>Review note</b>
-  <p>{{item.note}}</p>
+
   @if(item.capture.modelPath){<small>Linked model · {{item.capture.modelPath}}</small>}
   @if(item.capture.backing){<small>Backing cue · {{item.capture.backing}} · Excluded from this playback</small>}
   <details><summary>File fingerprints · SHA-256</summary><small>A · {{p.info.source}}</small><small>B · {{p.info.digest}}</small></details>
 </div>
+</div>
 <div class="lineup decision">
-  <button (click)="back.emit()"><gam-icon name="chevron-left"/>Back to queue</button>
-  <small>Approval saves this decision locally. Game files stay unchanged.</small>
-  @if(p.decision==='pending'){
+  @if(applied()){
+    <small>Applied to the game. Use Undo last batch to restore the files.</small>
+  }@else if(p.decision==='pending'){
+    <small>{{next()?'After your decision the next comparison opens.':'Approval saves this copy for a separate apply step.'}}</small>
     <button (click)="decide.emit('rejected')" [disabled]="busy()||!ready()||blocked()">Reject</button>
-    <button class="primary" (click)="decide.emit('approved')" [disabled]="busy()||!ready()||blocked()"><gam-icon name="check"/>Approve copy</button>
-  }@else{<button (click)="decide.emit('pending')" [disabled]="busy()||blocked()">Undo decision</button>}
+    <button class="primary" (click)="decide.emit('approved')" [disabled]="busy()||!ready()||blocked()"><gam-icon name="check"/>{{next()?'Approve & next':'Approve copy'}}</button>
+  }@else{
+    <small>{{p.decision==='approved'?'Approved copy. Check the list to include it in Apply to game.':'Rejected copy. Undo to review it again.'}}</small>
+    <button (click)="decide.emit('pending')" [disabled]="busy()||blocked()">Undo decision</button>
+  }
 </div>

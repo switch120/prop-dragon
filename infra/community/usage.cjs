@@ -36,7 +36,7 @@ exports.handler=async event=>{
     // Optimistic write. On conflict, re-read membership and recalculate the merged totals.
     for(let attempt=0;attempt<3;attempt++){
       const {Responses:rows}=await db.send(new TransactGetItemsCommand({TransactItems:[
-        {Get:{...member,ProjectionExpression:'#s,#r,#p,email,userName',
+        {Get:{...member,ProjectionExpression:'#s,#r,#p,email,userName,billingGrant',
           ExpressionAttributeNames:{'#s':'status','#r':'role','#p':'plan'}}},
         {Get:{...owner,ProjectionExpression:'memberId'}},
         {Get:{TableName:CATALOG,Key:key}},
@@ -51,7 +51,7 @@ exports.handler=async event=>{
       const devices=update?merge(previous,update,now):previous;
       if(!devices)return fail(409);
       const settled=rows[5].Item;
-      const result=allowance(m.plan.S,isOwner,devices,now,settled?JSON.parse(settled.counters.S):{});
+      const result=allowance(m.plan.S,isOwner,devices,now,settled?JSON.parse(settled.counters.S):{},m.billingGrant?.S?JSON.parse(m.billingGrant.S):undefined);
       const trial=rows[3].Item;
       const extra=result.extra=extras(m.plan.S,isOwner,trial,rows[4].Item);
       const writes=[{ConditionCheck:{...member,ConditionExpression:'#s = :s AND email = :email AND userName = :u AND #p = :p AND #r = :r',

@@ -173,6 +173,7 @@
           @if(references().length){
             <small>Detach from Models before removing this saved copy ({{references().length}} links).</small>
           }@else if(removing()===id){
+            <small>Removes this device’s take. Separate uploads and older Cloud versions remain.</small>
             <div class="controls row"><button class="amber" (click)="forget(id)" [disabled]="saving()">Confirm removal</button>
               <button (click)="removing.set('')">Cancel</button></div>
           }@else{

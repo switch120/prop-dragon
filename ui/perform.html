@@ -102,7 +102,7 @@
       </div>
     </div>
     <div class="actions">
-      <p>Closing discards unsaved changes.</p>
+      <p>Saves stay on this device. Use Assets → Copy from Studio to upload a separate copy.</p>
       @if(project()&&modelId()){
         <button [disabled]="!library.ready()||saving()||status()!=='ready'||!duration()||!!pending().length" (click)="save()">{{saving()?'Saving…':'Save to Studio'}}</button>
       }

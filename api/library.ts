@@ -1,3 +1,4 @@
+import {comparison,readRun,runPage,metrics} from './game-runs';
 import {optimizationList,optimizationMedia} from './optimization';
 import type {Request,Response} from 'express';
 import {FeedbackSync} from './feedback-sync';
@@ -43,12 +44,48 @@ export class LibraryController implements OnModuleInit,OnApplicationShutdown{
   private answering=new Set<string>();
   constructor(private catalog:Catalog,private copper:Copper){this.db.on('error',()=>console.error('Tag store unavailable.'));}
   private feedback=new FeedbackSync(this.db);
+  @Get(':project/plays')
+  async playReports(@Param('project') project:string,@Query('before') before?:string){
+    this.project(project);
+    const page=await runPage(project,before);
+    const saved=await this.db.query("SELECT DISTINCT ON (job->>'play') job->>'play' AS id,job->'data' AS data FROM copper_runs WHERE project=$1 AND job->>'type'='play' AND job->>'phase'='done' AND job->>'play'=ANY($2::text[]) ORDER BY job->>'play',created DESC",[project,page.rows.map(r=>r.id)]);
+    const {provider,name}=route('discuss');
+    return {...page,rows:page.rows.map(row=>({...row,metrics:metrics(row),analysis:saved.rows.find(v=>v.id===row.id)?.data})),
+      provider:name,available:await provider.available()};
+  }
+  @Post(':project/plays/analyze')
+  async analyzePlay(@Param('project') project:string,@Body() body:unknown){
+    this.project(project);
+    const parsed=comparison.safeParse(body);
+    if(!parsed.success)throw new BadRequestException();
+    const {id,baseline,provider}=parsed.data;
+    if(provider!==route('discuss').name)throw new ConflictException('Provider changed. Reopen Run history.');
+    const current=await readRun(project,id),prior=baseline?await readRun(project,baseline):undefined;
+    if(current.outcome==='Interrupted'||prior&&(prior.start>=current.start||prior.outcome==='Interrupted'))
+      throw new BadRequestException('Choose completed runs from this project.');
+    const context={topic:'Game run',question:'Review these Godot play sessions. Summarize observed differences, likely risks and the next concrete test. FPS values are periodic engine samples, not frame times or a profiler. Flag short runs and uncertainty. Do not assume matching scenes, hardware, caps, or a CPU or GPU cause. Distinguish import from gameplay.',
+      run:metrics(current),previous:prior?metrics(prior):undefined};
+    return this.answer([project,'play',id],()=>this.metered(project,'project','Game run analysis','play',async run=>{
+      try{
+        const {reply}=await this.artist.ask(discuss,context,[],this.stop.signal,{project,asset:'project',id:run,pass:1,retry:false});
+        return {reply,provider,baseline,baselineStart:prior?.start};
+      }catch(e){throw new BadRequestException(e instanceof CopperError?e.message:'Copper could not analyze the run. Check usage before retrying.');}
+    },{play:id}));
+  }
   @Post(':project/feedback/list')
   async previews(@Param('project') project:string,@Body() keys:unknown){
     this.project(project);
     const rows=await this.feedback.list(project,keys);
     const {provider,name}=route('discuss');
     return {rows,provider:name,available:await provider.available()};
+  }
+  @Get(':project/feedback/approved/:key')
+  @Header('Cache-Control','private, no-store')
+  async approvedCopy(@Param() p:{project:string;key:string}){
+    this.project(p.project);
+    const [row]=await this.feedback.list(p.project,[p.key]);
+    if(row?.decision!=='approved')throw new NotFoundException();
+    return row;
   }
   @Post(':project/feedback/sync')
   async generate(@Param('project') project:string,@Body() input:unknown){

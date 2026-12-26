@@ -43,7 +43,7 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
       assert.equal(args.method,'GET');
       if(++polls===1)return new Response('',{status:503});
       if(polls===2)return Response.json({id:'resp_local',status:'in_progress'});
-      return Response.json({id:'resp_local',status:'completed',usage:{input_tokens:100,output_tokens:20},
+      return Response.json({id:'resp_local',status:'completed',usage:{input_tokens:100,output_tokens:20,output_tokens_details:{reasoning_tokens:7}},
         output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(loft)}]}]});
     }
     if(String(url).startsWith('https://api.meshy.ai/openapi/oauth/')){
@@ -162,7 +162,7 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   const out={};
   new Function('exports','require','process','Date','fetch',fixtureBundle)(out,local,{env},Clock,fakeFetch);
   const sub=randomUUID();
-  async function call(body,overrides={},desktop=false,proof=true){
+  async function call(body,overrides={},desktop=false,proof=true,handler=out.handler){
     const claims={sub,iss:'test',aud:'test',token_use:'id',email_verified:true,email:'local@example.test',
       'cognito:username':'Google_123',identities:[{providerName:'Google',providerType:'Google',userId:'123'}],...overrides};
     const token=Buffer.from(JSON.stringify(claims)).toString('base64url');
@@ -174,7 +174,7 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
       const bytes=Buffer.from(JSON.stringify(['pd1',time,nonce,'POST',domainName,rawPath,'',authorization,event.body]));
       event.headers['x-prop-installation']=[pub,time,nonce,require('node:crypto').sign(null,bytes,privateKey).toString('base64url')].join('.');
     }
-    const res=await out.handler(event);
+    const res=await handler(event);
     return {code:res.statusCode,...JSON.parse(res.body)};
   }
   const join={op:'join'},model=()=>({op:'model',provider:'propdragon-v1',kind:'potion',prompt:'golden vial',id:randomUUID()});
@@ -184,18 +184,50 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal((await call(model())).code,403);
   const metrics={op:'cloudMetrics'};
   assert.equal((await call(metrics)).code,403);
+  const {inviteKey}=require('../admission.cjs');
+  const putMemberRow=(id,fields)=>db.send(new sdk.PutItemCommand({TableName:env.MEMBERS,Item:{id:{S:id},...fields}}));
+  const invite=email=>putMemberRow(inviteKey(email),{invited:{BOOL:true}});
+  const admissions=accepting=>putMemberRow('!admission',{accepting:{BOOL:accepting}});
+  assert.equal((await call(join)).error,'invitation_required');
+  await invite('LOCAL@example.test');
+  assert.equal((await call(join)).code,403); // Closed until explicitly enabled.
+  await admissions(true);
+  assert.equal((await call(join,{email:'unlisted@example.test'})).code,403);
   const member=await call(join);
+  assert.equal((await call(join,{sub:randomUUID()})).code,403);
+  await admissions(false);
+  assert.equal((await call(join)).code,200);
+  assert.equal((await call(model())).code,503);
+  assert.equal(calls,0);
+  assert.equal((await call({op:'workspace'})).code,200);
+  assert.equal((await call({op:'community',action:'browse',page:0})).code,403);
+  assert.equal(member.communityMode,'starters');
+  env.GENERATION='yes';env.COMMUNITY_MODE='full';
+  assert.equal((await call(join)).communityMode,'full');
   assert.equal((await call(metrics)).code,403);
   assert.equal((await call({...metrics,owner:true})).code,400);
   assert.equal((await call(metrics,{aud:'desktop'},true)).code,400);
+  const seat={op:'betaInvite',action:'reserve',email:'Invite+one@example.test'};
+  const gate={op:'betaInvite',action:'status'};
+  const check={...seat,action:'check'},revoke={...seat,action:'revoke'};
+  assert.equal((await call(gate)).code,403);
+  assert.equal((await call(seat)).code,403);
+  assert.equal((await call(seat,{aud:'desktop'},true)).code,400);
   assert.equal(member.code,200);assert.equal(member.folders,false);assert.equal(member.optedIn,false);
   assert.equal(member.usage.agent.remaining,60);assert.equal(member.usage.render.remaining,50);
   assert.equal((await call({op:'updates',enabled:true})).optedIn,true);
   assert.equal((await call(join)).optedIn,true);
   assert.equal((await call({op:'updates',enabled:false})).optedIn,false);
   assert.equal((await call({...model(),provider:undefined})).code,409);
-  const second={sub:randomUUID()};
-  await call(join,second);
+  const second={sub:randomUUID(),email:'other@example.test'};
+  await invite(second.email);
+  assert.equal((await call(join,second)).code,403);
+  await admissions(true);
+  assert.equal((await call(join,second)).code,200);
+  await invite('race@example.test');
+  const seatRace=await Promise.all([1,2].map(()=>call(join,{sub:randomUUID(),email:'race@example.test'})));
+  assert.equal(seatRace.filter(r=>r.code===200).length,1);
+  await admissions(false);
   {
   // These calls use the real CloudFormation bundle, independent identities,
   // signed Desktop requests, and no provider or asset services.
@@ -506,6 +538,23 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal((await call({op:'projectSync',action:'get',key:pk,hash})).code,404);
   assert.deepEqual((await sync('history',{id:entry.id,before:0},true)).entries.map(x=>x.version),[2,1]);
   assert.equal(privateObjects.size,1);
+  await require('./recovery.fixture.cjs')({db,sdk,env,call,sub,second,pk,entry,file,hash,privateObjects,
+    invoke:(config,store)=>{
+      const isolated={};
+      const loader=name=>name.endsWith('client-s3')?{...s3,S3Client:class{
+        async send(cmd){
+          const {Bucket,Key}=cmd.input;
+          assert.equal(Bucket,config.PROJECT_BUCKET);
+          if(cmd instanceof s3.DeleteObjectCommand)return store.delete(Key);
+          assert.ok(cmd instanceof s3.GetObjectCommand);
+          return {Body:{transformToByteArray:()=>store.get(Key)}};
+        }
+        destroy(){}
+      }}:local(name);
+      new Function('exports','require','process','Date','fetch',fixtureBundle)(isolated,loader,{env:config},Clock,()=>assert.fail('No providers in recovery'));
+      return (body,actor)=>call(body,actor,false,true,isolated.handler);
+    }});
+
   const generate=(type,sources,fields)=>({op:'generateArt',key:pk,id:randomUUID(),type,sources,...fields});
   const run=async request=>{
    const queued=await call(request,second);
@@ -618,6 +667,10 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   now+=60000;assert.equal((await tick()).progress,'Generating');
   now+=600000;assert.equal((await tick()).status,'ready');
   assert.equal(submits,1);assert.equal(polls,3);
+  const cohort=(await db.send(new sdk.GetItemCommand({TableName:env.CATALOG,
+    Key:{pk:{S:'STARTER#GLOBAL'},sk:{S:'COST#mesh · max'}}}))).Item;
+  assert.deepEqual([cohort.measuredJobs.N,cohort.measuredInput.N,cohort.measuredOutput.N,cohort.measuredReasoning.N,cohort.measuredMicros.N],
+    ['1','100','20','7','1800']);
   assert.equal((await call(maximum,second)).item.render.content,'sculpture');
   await out.handler({studioTick:true});await out.handler({studioTick:true});
   assert.equal(deletes,1);assert.equal(queue.length,0);
@@ -675,8 +728,30 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   await db.send(new sdk.UpdateItemCommand({TableName:env.MEMBERS,Key:{id:{S:sub}},UpdateExpression:'SET #r=:v',
     ExpressionAttributeNames:{'#r':'role'},ExpressionAttributeValues:{':v':{S:'global-admin'}}}));
   assert.equal((await call(metrics)).code,403);
+  assert.equal((await call(seat)).code,403);
   await db.send(new sdk.PutItemCommand({TableName:env.MEMBERS,Item:{id:{S:'!owner'},memberId:{S:sub}}}));
   assert.equal((await call({op:'account'})).usage.owner,true);
+  await admissions(false);
+  assert.equal((await call(gate)).accepting,false);
+  for(const invalid of [{...seat,action:'resume'},{...seat,owner:true},{...seat,email:'local@example.test'},
+    {...seat,email:'one@example.test,other@example.test'},{...seat,email:'a@b.test\r\nBcc:another@b.test'}])
+    assert.equal((await call(invalid)).code,400);
+  assert.equal((await call(check)).state,'available');
+  assert.equal((await call(seat)).state,'reserved');
+  assert.equal((await call(seat)).code,409);
+  const guest={email:seat.email.toLowerCase(),sub:randomUUID()};
+  assert.equal((await call(join,guest)).code,403);
+  assert.equal((await call({...check,email:guest.email})).state,'reserved');
+  assert.equal((await call(revoke)).state,'available');
+  await admissions(true);
+  assert.equal((await call(join,guest)).code,403);
+  assert.equal((await call(seat)).state,'reserved');
+  assert.equal((await call(join,guest)).code,200);
+  assert.equal((await call(check)).state,'claimed');
+  assert.equal((await call(revoke)).code,409);
+  assert.equal((await call(seat)).code,409);
+  assert.equal((await call(seat,guest)).code,403);
+  await admissions(false);
   assert.equal((await call(link)).linked,true);
   const linked=(await call({op:'workspace'},auth,true)).projects.find(p=>p.key===pk);
   assert.equal(linked.folder,link.id);
@@ -685,11 +760,19 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   const report=await call(metrics);
   assert.equal(report.code,200);
   assert.equal(report.committed,await spent());
+  assert.equal(report.limit,25_000_000);
   assert.ok(report.attempts>=26&&report.tasks.some(t=>t.task==='model'&&t.completed>0));
+  assert.ok(report.tasks.some(t=>t.task==='refine · high'&&t.completed===2));
+  assert.ok(report.tasks.some(t=>t.task==='comparison · high'&&t.completed===2));
+  assert.ok(report.tasks.some(t=>t.task==='mesh · max'&&t.completed===1&&t.attempts===2));
+  const measured=(await db.send(new sdk.GetItemCommand({TableName:env.CATALOG,
+    Key:{pk:{S:'STARTER#GLOBAL'},sk:{S:'COST#mesh · max'}}}))).Item;
+  assert.equal(measured.measuredJobs.N,'1');
+  assert.equal(measured.measuredMicros.N,'1800');
   assert.ok(report.tasks.every(t=>Object.keys(t).sort().join(',')==='attempts,committed,completed,input,output,task'));
   assert.equal((await call(metrics,second)).code,403);
   assert.equal((await call(metrics,{aud:'desktop'},true)).code,400);
-  await db.send(new sdk.PutItemCommand({TableName:env.CATALOG,Item:{...Key,committedMicros:{N:'9700000'}}}));
+  await db.send(new sdk.PutItemCommand({TableName:env.CATALOG,Item:{...Key,committedMicros:{N:String(report.limit)}}}));
   assert.equal((await call({...model(),op:'chat',kind:'custom'})).code,429);
   assert.equal(calls,27);
   await db.send(new sdk.UpdateItemCommand({TableName:env.MEMBERS,Key:{id:{S:sub}},UpdateExpression:'SET #s=:v',

@@ -29,7 +29,9 @@ export type Report = {
   results:{backend:string;median:number;samples:number[];adapter?:string;gpu?:string}[];
 };
 export type ChatProvider='default'|'codex'|'openai';
+type GameState={report?:Omit<import('../api/game-runs').GameReport,'outcome'>&{outcome?:string;unsaved?:boolean};phase:'idle'|'importing'|'running'|'stopping';project?:string;error?:string};
 type Status = {
+  game?:GameState;
   provider?:ChatProvider;
   version:string; python:boolean; blender:boolean; godot:boolean; native:boolean;
   reports:Partial<Record<Tool,Report>>;
@@ -40,6 +42,11 @@ interface DesktopBridge {
   workspace?(request:Record<string,unknown>):Reply<any>;
   cloud?(request:Record<string,unknown>):Reply<any>;
   member():Reply<Member>;
+  playGame?(project:string):Reply<GameState>;
+  stopGame?():Reply<GameState>;
+  gameState?(callback:(state:GameState)=>void):()=>void;
+  gameChanges?(request:{project:string;action:'status'|'undo'|'apply';items?:{token:string;digest:string;key:string}[]}):
+    Reply<{undo:string[];installed?:string[];cancelled?:boolean;applied?:number;restored?:number}>;
   provider?(choice:ChatProvider):Reply<boolean>;
   usage?():Reply<Usage>;
   live?(callback:(notice:import('../desktop/live.cjs').Notice)=>void):()=>void;
@@ -141,6 +148,23 @@ export class Desktop {
   canSignOut=computed(()=>!this.accountBusy()&&!this.deviceBusy()&&!this.busy());
   readonly tools:Tool[]=['Blender','Godot'];
   state=signal<Status|null>(null);
+  game=signal<GameState>({phase:'idle'});
+  gameBusy=signal(false);
+  playing=computed(()=>this.game().phase!=='idle');
+  private gameRevision=0;
+  async play(project:string){
+    const api=this.api;
+    if(!api?.playGame||!api.stopGame||this.gameBusy())return;
+    this.gameBusy.set(true);
+    this.notice('');
+    const revision=this.gameRevision;
+    try{
+      const {value,error}=await (this.playing()?api.stopGame():api.playGame(project));
+      if(value&&revision===this.gameRevision)this.game.set(value);
+      if(error)this.notice(error,true);
+    }catch{this.notice('Could not reach the game launcher.',true);}
+    finally{this.gameBusy.set(false);}
+  }
   busy=signal('');
   message=signal('');
   failed=signal(false);
@@ -151,6 +175,10 @@ export class Desktop {
   constructor(){
     const destroy=inject(DestroyRef);
     if(this.api){
+      if(this.api.gameState)destroy.onDestroy(this.api.gameState(state=>{
+        this.gameRevision++;this.game.set(state);
+        if(state.error)this.notice(state.error,true);
+      }));
       destroy.onDestroy(this.api.progress(text=>this.message.set(text)));
       destroy.onDestroy(()=>clearTimeout(this.timer));
       void this.refresh();
@@ -221,11 +249,14 @@ export class Desktop {
   }
   async refresh(){
     if(!this.api)return;
-    const seq=++this.revision;
+    const seq=++this.revision,gameRevision=this.gameRevision;
     try {
       const {value,error}=await this.api.status();
       if(seq!==this.revision)return;
-      if(value)this.state.set(value);
+      if(value){
+        this.state.set(value);
+        if(value.game&&gameRevision===this.gameRevision)this.game.set(value.game);
+      }
       else this.notice(error||'Could not check local tools.',true);
     }catch{if(seq===this.revision)this.notice('Could not check local tools.',true);}
   }

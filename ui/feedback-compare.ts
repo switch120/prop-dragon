@@ -19,7 +19,8 @@ export class FeedbackCompare{
   base=input.required<string>();
   busy=input(false);
   blocked=input(false);
-  back=output<void>();
+  applied=input(false);
+  next=input(false);
   decide=output<Decision>();
   canvas=viewChild<ElementRef<HTMLCanvasElement>>('canvas');
   viewer?:Awaited<ReturnType<typeof flightPreview>>;

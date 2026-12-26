@@ -1,11 +1,13 @@
 # Prop Dragon Game Studio
 
+**Where people who love games become people who make games.**
+
 [![Desktop checks](https://github.com/switch120/prop-dragon/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/switch120/prop-dragon/actions/workflows/verify.yml)
 [Website](https://propdragon.aethercode.com/) · [Open Web Studio](https://propdragon.aethercode.com/studio) · [Feature guide](https://propdragon.aethercode.com/#guide) · [Contribute](CONTRIBUTING.md)
 
 ![Copper overlooking the valley at sunset](docs/images/copper.webp)
 
-**Free tools for aspiring game developers working in Godot.** Find an asset, try a change on a copy, and see how it behaves before bringing it into your game.
+Start with a playable game. Turn up the speed, shuffle the platforms and try the first jump again. Download the project and keep building in Godot.
 
 > I started building these tools while making Gumleaf Grove for my daughter. Writing code was familiar territory. Getting a koala to move, choosing a footstep and tracking all the credits took me into three different fields. I wanted the next person to spend more of their evening making the game.
 >
@@ -13,7 +15,9 @@
 
 ## Make your first prop
 
-1. Open [Web Studio](https://propdragon.aethercode.com/studio) and sign in with Google for a free Community account.
+Web Studio is in an invite-only beta. See the [project plan](docs/project-plan.md) for release checks and the first feature cycle.
+
+1. Open [Web Studio](https://propdragon.aethercode.com/studio) and sign in with your invited or existing Google account.
 2. Choose **Lantern** in Copper Cloud. Try “A tall copper lantern with dark teal trim and warm amber light”.
 3. Select **Create model**, orbit the result and choose **Save local copy**. Drag the GLB into a Godot project.
 
@@ -25,7 +29,7 @@ This repository is a public source preview. Connected builds require identity co
 
 | I want to… | Start here |
 | --- | --- |
-| Queue feedback for models and sounds | [Review passes](docs/library.md#review-assets-without-editing-the-game) and [compare AI copies in Desktop](docs/library.md#compare-ai-copies-in-desktop) |
+| Queue feedback for models and sounds | [Review passes](docs/library.md#review-assets-without-editing-the-game), [compare AI copies](docs/library.md#compare-ai-copies-in-desktop) and [apply or undo approved edits on Mac](docs/library.md#apply-approved-feedback-on-mac) |
 | Find where a file is used in a game | [Asset library](docs/library.md) |
 | Turn a video reference into bone motion | [Perform](docs/perform.md) |
 | Record a footstep and trim a take | [Sound Studio](docs/sound-studio.md) |
@@ -38,7 +42,7 @@ A shared browser and desktop studio for Godot projects. The game folders stay re
 
 ## Choose a workspace
 
-- **[Web Studio](https://propdragon.aethercode.com/studio)** offers free Google signup, simple GLB generation and questions with [Copper Cloud](infra/starter/README.md).
+- **[Web Studio](https://propdragon.aethercode.com/studio)** offers invited members Google sign-in, simple GLB generation and questions with [Copper Cloud](infra/starter/README.md).
 
 - **Browser preview** runs the same Angular app with local GLB inspection, Studio, model checks, starter assets and on-device Copper when supported. Run `npm run build:preview` after packaging either desktop edition, then open `dist/preview/index.html`. No service or sign-in is needed.
 - **Prop Dragon Local** is the self-hosted build. It works without a Prop Dragon account, AWS infrastructure or production settings. See [local build instructions and the browser roadmap](docs/workspaces.md).
@@ -72,14 +76,14 @@ Studio combines changes to separate fields. If both change the same finish or di
 
 ### What travels with a version
 
-The summary lists the model’s rig plans, animation tracks and cues, linked sound takes and model-specific Copper replies. Each save also includes the current part finishes, positions and sizes. Only link files and send model messages you want included in private cloud history. Sync uses no Agent or Render credits. Asking Copper still uses the selected provider and its usual allowance. Copper gets up to four excerpts of recent exchanges when you ask a follow-up. Desktop omits the oldest excerpts first to fit its 8 KiB request limit.
+The summary lists the model’s rig plans, animation tracks and cues, linked sound takes and model-specific Copper replies. Each save also includes the current part finishes, positions and sizes. Only attach files and send model messages you want included in private cloud history. Sync uses no Agent or Render credits. Asking Copper still uses the selected provider and its usual allowance. Copper gets up to four excerpts of recent exchanges when you ask a follow-up. Desktop omits the oldest excerpts first to fit its 8 KiB request limit.
 
 - **Blender** — In Desktop, attach an approved review result, or choose **Attach files** and select the saved `.blend` and its self-contained `.glb` export together. Pack resources in Blender first. Open **View Blender edit** on either device to see the exported model and play its first clip. Download the source to keep editing in Blender, then attach the updated pair. Desktop never runs a downloaded project automatically. The Copper part editor and **Save local copy** continue to use the parametric model.
 - **Mac edits folder** — On Desktop 0.15.1 and later, open **Model → Use an edits folder → Open edits folder**. This folder belongs to one model and account. Save the Blender project and GLB there, then choose **Attach folder files**. The import syncs automatically. New Blender files replace the previous pair in your draft. Every import creates new Studio takes for any audio, rig or animation files in the folder. Move those takes into a subfolder after importing to prevent duplicates.
-- **Sound** — Save the take and link it to this model. A local Godot cue needs a saved take before sync. Unlinked library items, recordings in progress, unrelated project chats, review jobs and local folders stay on the device.
+- **Sound** — Linking a local take to a model keeps it on the device. Explicit file attachments to a synced creation enter its history. Unlinked library items, recordings in progress, unrelated project chats, review jobs and local folders stay on the device.
 - **Recovery** — History previews the part model. Restore creates a new version with the files and conversation from the selected point. Versions from before file sync contain the part model alone. Reopen from Creations after an interrupted save. If another device advanced the version, keep a copy of unsaved edits before choosing to discard them. Desktop refuses to overwrite an externally modified local GLB.
 
-The pilot supports up to 60 MiB of version files per save and 256 MiB of unique data per member across history. Finish a recording or save a take in its tool to include it. Unfinished recordings, external Blender changes that have not been attached, and open panels stay local.
+The pilot supports up to 60 MiB of version files per save and 256 MiB of unique data per member across history. To upload a separate sound or animation copy to a Cloud project, choose **Assets → Copy from Studio** and confirm. Removing the local take leaves independent Cloud copies and history intact. Unfinished recordings, external Blender changes that have not been attached, and open panels stay local.
 
 Open **Account menu → Creator profile** to choose an avatar, display name or handle, studio, role, experience and bio. These fields are optional and private.
 
@@ -99,7 +103,7 @@ On an Apple silicon Mac with Blender 5.2 and Godot 4.7 in Applications, [build t
 
 Hover over **[Usage](docs/usage.md)** for Agent and Render balances or select it for the weekly bonus and monthly breakdown. Use the account menu at the bottom left or press **⌘,** to open App settings. **Account** shows your membership and lets you edit your display name, studio name, review notifications, saved sign-in and email preferences. Global admins can open **Members** to manage plans and access. Choose **Performance** to run the native benchmarks or export results. Use **Checks** for findings about assets in the current project.
 
-Use **New project** to start a [Local or Cloud project](docs/cloud-folders.md). Connect a read-only Godot root in **Project settings**. Review the catalog in **Assets** and choose which files to keep in the cloud. A saved Foundation can create a fresh local game directly in Desktop. Google Drive connects directly for read-only imports. All editions can also preview folders exposed by a sync client. Desktop [monitors every registered project](docs/monitoring.md) while Studio runs. Pin a game for more frequent checks. Use **App settings → General → Stop studio** before changing registrations from the command line. Run these commands from the source directory or the installed app’s [studio folder](docs/desktop.md). Substitute the ID from the first command.
+Use **New project** to start a [Local or Cloud project](docs/cloud-folders.md). Connect a Godot root for read-only scanning in **Project settings**. Review the catalog in **Assets** and choose which files to keep in the cloud. A saved Foundation can create a fresh local game directly in Desktop. Google Drive connects directly for read-only imports. All editions can also preview folders exposed by a sync client. Desktop [monitors every registered project](docs/monitoring.md) while Studio runs. Pin a game for more frequent checks. Use **App settings → General → Stop studio** before changing registrations from the command line. Run these commands from the source directory or the installed app’s [studio folder](docs/desktop.md). Substitute the ID from the first command.
 
 ```sh
 ./gam list
@@ -118,10 +122,10 @@ Forgetting a folder leaves game files intact. See the [full optimization and LOD
 - In **Models**, use the Copper drawer below the preview to change topics. Switch between **Model**, **Split** and **Chat**. The details pane on the right can collapse independently. **Blender review** holds the candidates. Click any render for native pixels, fit or 2×. **Compare** opens the split view for a reduction. The bell lists the latest catalog update per project and up to 80 conversations and review runs across registered projects. Read markers are local to this browser.
 - **Ask Copper** starts a discussion for this asset. Choose **Optimize** in the dropdown to discuss performance or compare three lower-poly versions of a static mesh. Copper offers a [Godot LOD benchmark](docs/lod.md) for a complete passing set. Use **Blender review** to add a part, reshape a mesh, bind a new attachment to a joint or adjust a finish, scale or clip speed. [Copper](docs/copper.md) renders and reviews up to three drafts and offers passing candidates for export approval. For this optional feature, [set up and rotate a dedicated OpenAI key](docs/key-rotation.md).
 - **[Provider routing](docs/providers.md)** configures reasoning by task, an optional isolated Codex worker and three independent review roles.
-- Check **Copper Cloud** on web or **Usage** on connected Desktop for your own credits. See [personal spending controls and owner reporting](docs/metrics.md).
+- Check **Usage** on Web Studio or connected Desktop for your own credits. See [personal spending controls and owner reporting](docs/metrics.md).
 - **[Studio → Sound](docs/sound-studio.md)** records, imports or synthesizes takes. Trim, split and compare them, then save a WAV or attach the sound with trigger notes in **Models → Sounds**.
 - **Studio → Animation** saves videos and directions for later fitting. **Studio → Rigging** turns a sketch or photo into an editable 2D joint suggestion. Start with a blank skeleton or select a model first.
-- **[Community](docs/community.md)** includes 60 foundation models, 40 animated Gumleaf Grove wildlife models in **Explore → Wildlife**, credited Godot project copies, opt-in creator profiles and member listings. Open **Explore** to browse, follow, like, save or share. Free accounts get five new hosted models per month. Paid members get unlimited copies. **Library** contains the earlier starters. **My renders** and local contribution drafts stay private. [Automatic hosted reuse](docs/generated-assets.md) remains disabled.
+- **[Community](docs/community.md)** includes 60 built-in Foundation models. Hosted collections, member publishing and reuse are paused for the beta. **My renders** and contribution drafts stay private. [Automatic hosted reuse](docs/generated-assets.md) remains disabled.
 - **Animation or Rigging → [Perform](docs/perform.md)** compares a video take with the selected model. Mark two or more poses for a bone to export an animated GLB. Save a local copy or download your work before leaving.
 
 ## Data boundaries and rollout

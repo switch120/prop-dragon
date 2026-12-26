@@ -1,10 +1,11 @@
 import {WorkspaceFrame} from './frame';
-import {Component, computed, DestroyRef, ElementRef, HostListener, inject, signal, ViewChild} from '@angular/core';
+import {Component, computed, output, DestroyRef, ElementRef, HostListener, inject, signal, ViewChild} from '@angular/core';
 import {DatePipe,DecimalPipe,CurrencyPipe} from '@angular/common';
 import {Icon} from './icon';
 import {Desktop, Preferences, type ChatProvider, type GenerationPreference, type Page, type Profile, type Report} from './desktop';
 import {MeshyPlugin} from './meshy-plugin';
-import {account} from './pilot';
+import {account,refreshAccount as refreshWebAccount} from './pilot';
+import {Membership} from './membership';
 import {MemberDirectory} from './members';
 
 function nameError(value:string,limit:number){
@@ -13,7 +14,7 @@ function nameError(value:string,limit:number){
 }
 
 @Component({
-  selector:'pd-settings', imports:[Icon,DatePipe,DecimalPipe,CurrencyPipe,MemberDirectory,MeshyPlugin],
+  selector:'pd-settings', imports:[Membership,Icon,DatePipe,DecimalPipe,CurrencyPipe,MemberDirectory,MeshyPlugin],
   templateUrl:'./settings.html',styleUrl:'./settings.css'
 })
 export class Settings {
@@ -21,6 +22,20 @@ export class Settings {
   frame=inject(WorkspaceFrame);
   desktop=inject(Desktop);
   webAccount=account;
+  aiMetrics=output<void>();
+  webBusy=signal(false);
+  webError=signal('');
+  usageBusy=computed(()=>this.desktop.hasUsage?this.desktop.usageBusy():this.webBusy());
+  usageError=computed(()=>this.desktop.hasUsage?this.desktop.usageError():this.webError());
+  async refreshUsage(force=false){
+    if(this.desktop.hasUsage)return this.desktop.syncUsage(force);
+    if(!account()||this.webBusy())return;
+    this.webError.set('');
+    this.webBusy.set(true);
+    try{await refreshWebAccount();}
+    catch{this.webError.set('Could not refresh usage.');}
+    finally{this.webBusy.set(false);}
+  }
   prefs=inject(Preferences);
   pools=[{key:'agent',name:'Agent',icon:'copper-chat'},{key:'render',name:'Render',icon:'box'}] as const;
   refill=signal<{pool:'agent'|'render';cents:number;revision:string}|null>(null);
@@ -86,7 +101,7 @@ export class Settings {
     if(tab==='Performance'&&this.desktop.browser)return;
     if(tab==='Members'&&!this.desktop.admin())return;
     if(tab==='Account'&&!this.desktop.hasAccount)return;
-    if(tab==='Usage'&&!this.desktop.hasUsage)return;
+    if(tab==='Usage'&&!this.desktop.hasUsage&&!account())return;
     const dialog=this.modal.nativeElement;
     if(!dialog.open && document.querySelector('dialog:modal'))return;
     if(dialog.open && this.page()===tab)return;
@@ -98,7 +113,7 @@ export class Settings {
     else if(!dialog.open)dialog.showModal();
     void this.desktop.refresh();
     if(tab==='Account')this.refreshAccount();
-    if(tab==='Usage')void this.desktop.syncUsage();
+    if(tab==='Usage')void this.refreshUsage();
   }
   refreshAccount(){
     this.justSaved.set(false);

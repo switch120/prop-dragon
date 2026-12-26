@@ -93,7 +93,7 @@ function service({catalog,read,rows,db,QueryCommand,transaction,S,N,guard,loadPr
         {ConditionExpression:'attribute_not_exists(pk)'});
       return op;
     }
-    const full=()=>fail(409,'Project storage or monthly transfer limit reached. Your local changes are safe.');
+    const full=()=>fail(409,'Project storage or monthly transfer limit reached. Your local changes are safe.','capacity');
     if(r.action==='list'||r.action==='history'){
       const history=r.action==='history',revision=(await read(index))?.revision.S||'empty';
       if(!history&&!r.after&&r.since===revision)return ok({unchanged:true,revision,totals});

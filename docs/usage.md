@@ -1,6 +1,8 @@
 # Account credits pilot
 
-Hover over **Usage** just above Account for a quick balance. Select it to open **App settings → Usage**. The totals cover all linked installations and all projects. **Refresh** requests the latest figures. A status message identifies pending data or the last synced balance during an outage. Web Studio shows personal balances in **Copper Cloud**. [Cloud metrics](metrics.md) is reserved for the service owner.
+See [membership pricing and Stripe sandbox](memberships.md) for the proposed tiers, current tests, promotion rules and launch risks.
+
+In Web Studio or connected Desktop, hover over **Usage** just above Account for a quick balance. Select it to open **App settings → Usage**. The totals cover all linked installations and all projects. **Refresh** requests the latest figures. A status message identifies pending data or the last synced balance during an outage. Web Studio also shows balances in **Copper Cloud**. On Desktop, **Usage → AI metrics** opens the local provider ledger. [Cloud metrics](metrics.md) is reserved for the service owner.
 
 Personal providers and local tools use zero Prop Dragon credits on all plans. The pilot measures their cloud equivalent for pricing research. It never charges a card, purchases credits, reduces a provider balance by itself or prevents local work at zero. Existing provider limits and charges remain in effect. We count successful steps completed with this version. No charges are inferred from historical tasks.
 
@@ -14,7 +16,7 @@ Personal providers and local tools use zero Prop Dragon credits on all plans. Th
 | Studio | 5,000 | 4,000 | 200 | Yes | Unlimited |
 | Verified owner pilot | 100,000 | 100,000 | 200 | Yes | Unlimited |
 
-The owner pilot requires the existing owner marker and an active global administrator role. It preserves the underlying plan. These are initial test values. The [server policy](../infra/community/allowance.cjs) applies the current plan to the current reporting period. A change can recalculate the month's available bonuses. Decide proration and subscription-cycle renewals before accepting payments.
+The owner pilot requires the existing owner marker and an active global administrator role. It preserves the underlying plan. These are initial test values. The [server policy](../infra/community/allowance.cjs) applies the current plan to the current reporting period. The Stripe sandbox prorates new monthly allowances and keeps earlier weekly bonuses. Check billing-cycle alignment before accepting payments.
 
 Monthly balances reset on the first at 00:00 UTC. Each weekly Agent bonus resets on Monday at 00:00 UTC, including when a week crosses a month boundary. Bonus credits are used first and do not roll over. Render and Agent credits never convert into each other. Only settled Prop Dragon-funded work can consume these allowances. Both clients use a shared account ledger.
 

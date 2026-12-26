@@ -1,5 +1,6 @@
 
-@if(webMember()||!desktop.browser){<gam-metrics/>}
+@if(webMember()?.usage?.owner||!desktop.browser){<gam-metrics/>}
+@if(webMember()?.usage?.owner){<pd-invitations/>}
 
 <pd-foundation #foundry [bench]="bench" [names]="groupNames()" (saved)="foundationSaved($event)" (created)="attachFoundation($event)"/>
 <input #gameFilesInput type="file" webkitdirectory multiple hidden (change)="importRoot(gameFilesInput)">
@@ -30,36 +31,43 @@
     </button>
     <button class="destination" [attr.aria-current]="frame.page()==='Project'?'page':null" aria-label="Project settings"  title="Project settings" (click)="bench.show('Project settings')"><gam-icon name="folder"/><span>Project</span></button>
     <div class="space"></div>
-    @if(desktop.hasUsage){
+    @let credits=desktop.usage()||webMember()?.usage;
+    @if(desktop.hasUsage||webMember()){
       <button class="destination usage-link" [attr.aria-current]="frame.page()==='Usage'?'page':null" aria-label="Usage" aria-describedby="usage-popover"
         (mouseenter)="desktop.syncUsage()" (focus)="desktop.syncUsage()" (click)="settings.open('Usage')">
         <gam-icon name="coins"/><span>Usage</span>
       </button>
       <div role="tooltip" id="usage-popover">
         <strong>Credits left</strong>
-        @if(desktop.usage();as u){
-          <div><gam-icon name="copper-chat"/>Agent<b>{{u.agent.remaining+(u.extra?.test?.agent??0)|number}}</b></div>
+        @if(credits;as u){
+          <div><gam-icon name="copper-chat"/>Agent<b>{{u.agent.remaining+(desktop.usage()?.extra?.test?.agent??0)|number}}</b></div>
           @if(u.bonus.issued){<div class="bonus">Weekly bonus<b>{{u.bonus.remaining?'+':''}}{{u.bonus.remaining|number}}</b></div>}
-          <div><gam-icon name="box"/>Render<b>{{u.render.remaining+(u.extra?.test?.render??0)|number}}</b></div>
+          <div><gam-icon name="box"/>Render<b>{{u.render.remaining+(desktop.usage()?.extra?.test?.render??0)|number}}</b></div>
         }
         @if(desktop.usageError()){<small>{{desktop.usageError()}}</small>}
         @else{<small>{{desktop.usageBusy()?'Syncing…':'Click for usage details'}}</small>}
       </div>
+    }@else if(!desktop.browser){
+      <button class="destination" aria-label="Usage" title="Usage" (click)="metrics?.open()"><gam-icon name="coins"/><span>Usage</span></button>
     }
     @let account=desktop.member();
     <button class="account" popovertarget="profile-menu" [title]="desktop.accountName()||'Account and settings'" aria-label="Account menu">
       <span class="avatar">@if(bench.connected()){{{bench.avatar()}}}@else if(account){{{desktop.initial()}}}@else{<gam-icon name="user-round"/>}</span>
       <span class="account-label">{{desktop.browser&&!webMember()?'Settings':'Account'}}<gam-icon name="chevron-up"/></span>
     </button>
-    <div popover="auto" id="profile-menu" #profile>
+    <div popover="auto" id="profile-menu" #profile (toggle)="profile.matches(':popover-open')&&desktop.admin()&&desktop.syncUsage()">
       @if(bench.connected()){
         <button class="identity" (click)="profile.hidePopover();bench.show('Creator profile')" aria-label="Creator profile">
           <span class="avatar">{{bench.avatar()}}</span>
           <span><b>{{bench.identity()}}</b><small>Creator profile</small></span>
         </button>
       }
-      @if(webMember()||!desktop.browser){
-        <button (click)="profile.hidePopover();cloudReport?.open()"><gam-icon name="chart-column"/>{{webMember()?.usage?.owner?'Cloud metrics':'AI metrics'}}</button>
+      @if(webMember()?.usage?.owner){
+        <button (click)="profile.hidePopover();metrics?.open()"><gam-icon name="chart-column"/>Cloud metrics</button>
+        <button (click)="profile.hidePopover();invitations?.open()"><gam-icon name="users-round"/>Beta invites</button>
+      }@else if(desktop.admin()&&desktop.usage()?.owner){
+        <a href="https://propdragon.aethercode.com/studio#cloud-metrics" target="_blank" rel="noopener noreferrer" (click)="profile.hidePopover()"><gam-icon name="chart-column"/>Cloud metrics ↗</a>
+        <a href="https://propdragon.aethercode.com/studio#beta-invites" target="_blank" rel="noopener noreferrer" (click)="profile.hidePopover()"><gam-icon name="users-round"/>Beta invites ↗</a>
       }
       @if(desktop.hasAccount){
         <button class="identity" (click)="profile.hidePopover();settings.open('Account')" aria-label="Manage account">
@@ -88,7 +96,7 @@
   <pd-project-assets [store]="fs" [title]="projectTitle()" [project]="project()" [assets]="assets()" [portable]="portable()"
     [resolve]="resolveAsset" (opened)="openProjectFile($event)" (ask)="askAbout($event)"/>
 }
-<pd-settings #settings>
+<pd-settings #settings (aiMetrics)="metrics?.open()">
   <details class="workshop-checks">
     <summary>Workshop sample checks</summary>
     @if(report();as r){
@@ -126,6 +134,21 @@
     <div class="tag"><gam-icon name="lock-keyhole"/>{{webMember()?.plan || (pilot.hosted?'Private pilot':desktop.browser?'Local to this tab':'Read-only')}}</div>}
     <div class="space"></div>
     @if(desktop.api){
+      @if(canPlay()||desktop.playing()){
+        @let running=desktop.playing();
+        @let phase=desktop.game().phase;
+        <button class="game-toggle" [class.running]="running"
+          [attr.aria-label]="running?'Stop game':'Play game'"
+          [title]="running?'Stop '+(projectNames().get(desktop.game().project||'')||'game'):desktop.state()?.godot?'Launch '+projectTitle()+' in Godot':'Install Godot in Applications to play'"
+          [disabled]="desktop.gameBusy()||phase==='stopping'||(!running&&(!desktop.state()?.godot||offline()||stale()||queue.busy()))"
+          (click)="desktop.play(project())">
+          <gam-icon [name]="running?'square':'play'"/>
+          {{phase==='importing'?'Stop import':phase==='stopping'?'Stopping…':running?'Stop game':'Play game'}}
+        </button>
+      }
+      @if(canPlay()){
+        @for(key of [project()];track key){<pd-run-history [project]="key" [name]="projectTitle()"/>}
+      }
       <button class="render-tool" title="Create previews and a Blender file from a trusted GLB" (click)="desktop.run('render')" [disabled]="!!desktop.busy()||!desktop.ready('Blender')"><gam-icon name="box"/>Render GLB</button>
       <span class="line"></span>
     }
@@ -234,7 +257,7 @@
           }
         </div>
         @if(portable()&&project().startsWith('cloud-')){
-          <small class="folder-note">{{game()?'Godot root · read-only':files()?(files()?.cloud?'Project assets sync privately.':'Project assets stay on this device.'):webMember()?'Copper models are saved in My Creations.':pilot.active?'Previews stay here until you save a copy.':desktop.edition==='self-hosted'?'Link a synced folder or add a local folder.':desktop.browser?'Temporary previews · Cloud saving is off.':'Cloud saving is off. Link a synced folder to preview models.'}}</small>
+          <small class="folder-note">{{game()?'Godot root · read-only scan':files()?(files()?.cloud?'Project assets sync privately.':'Project assets stay on this device.'):webMember()?'Copper models are saved in My Creations.':pilot.active?'Previews stay here until you save a copy.':desktop.edition==='self-hosted'?'Link a synced folder or add a local folder.':desktop.browser?'Temporary previews · Cloud saving is off.':'Cloud saving is off. Link a synced folder to preview models.'}}</small>
         }
       }
       <div class="row"><h2>{{environments()?'Environments':'Asset library'}}</h2><span class="count">{{visible().length}}</span><span class="space"></span>
@@ -702,7 +725,7 @@
     </div>
   }@else if(driveView()){
     @if(!pilot.driveReady()){
-      <p>Browse models, sounds, animations, rigs, images and Blender files directly in Google Drive. Google requests read access to all files. Prop Dragon reads the contents of assets you select.</p>
+      <p>Google Drive is an optional test integration. Access may be limited to approved Google accounts. You can always import files from your device. Google requests read access to all files. Prop Dragon reads the contents of assets you select.</p>
       <p>Read-only for up to one hour. Nothing is uploaded to Prop Dragon until you choose to import it.</p>
       <button class="web-action primary" [disabled]="!!progress()" (click)="showGoogle()">Connect Google Drive</button>
     }@else{
@@ -775,7 +798,7 @@
   }@else{
     @if(studioPicker()){
       <button class="web-action" [disabled]="!!progress()" (click)="studioPicker.set(false)">← Back to folder</button>
-      <p>Choose a saved take, clip or rig to upload. The private copy includes notes, tracks and any source media. Model links stay here.</p>
+      <p>Choose a saved take, clip or rig to upload. The private copy includes notes, tracks, video and microphone audio if present. Model links stay here.</p>
       <div class="cloud-rows scroll">
         @for(item of studioFiles();track item.id){
           <button class="cloud-entry" [disabled]="!!progress()" (click)="saveCloud(item)">

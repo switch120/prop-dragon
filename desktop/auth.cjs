@@ -96,11 +96,13 @@ function createAuth(config,{jose,openExternal,store,signRequest,onLive}){
     let body;
     try{body=await response.json();}catch{ /* Handle status even for an empty body. */ }
     if(signal.aborted)throw new AccountError(cancelled);
+    if(response.status===403&&body?.error==='invitation_required')throw new AccountError('This beta is invite-only. Use the Google address on your invitation.',true);
     if(response.status===403&&body?.error==='installation_required')throw new AccountError('This installation needs approval. Contact support or use Prop Dragon Local.');
     if(url===agentUrl){
       if(response.status===401)throw new AccountError(expired,true);
       if(!response.ok&&['community','projectSync'].includes(JSON.parse(options.body||'{}').op)&&typeof body?.error==='string')
         throw new AccountError(body.error.slice(0,200));
+      if(response.status===429&&JSON.parse(options.body||'{}').op==='projectSync')throw new AccountError('Project transfer throttled.');
       if(response.status===429)throw new AccountError(body?.error?.includes('budget')?'Shared AI pilot budget reserved. Try later or choose a personal provider.':
         body?.error?.includes('credits')?'Insufficient Agent credits.':'Prop Dragon AI is busy or at its daily limit.');
       if(response.ok&&body?.workspace===true)return body;

@@ -1,6 +1,10 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: Prop Dragon member directory for one Cognito social client
 Parameters:
+  DirectoryRecovery:
+    Type: String
+    Default: 'no'
+    AllowedValues: ['no', 'yes']
   DesktopKeys:
     Type: String
     AllowedPattern: '[A-Za-z0-9_-]{59}(,[A-Za-z0-9_-]{59}){0,15}'
@@ -10,6 +14,8 @@ Parameters:
   ClientId:
     Type: String
     AllowedPattern: '[a-zA-Z0-9]+'
+Conditions:
+  RecoverDirectory: !Equals [!Ref DirectoryRecovery, 'yes']
 Resources:
   Proofs:
     Type: AWS::DynamoDB::Table
@@ -24,6 +30,10 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
+      PointInTimeRecoverySpecification: !If
+        - RecoverDirectory
+        - {PointInTimeRecoveryEnabled: true, RecoveryPeriodInDays: 7}
+        - !Ref AWS::NoValue
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: id
@@ -187,6 +197,7 @@ Resources:
             ':active': S('active'), ':email': S(actor.email), ':username': S(actor.username)
           });
 
+          // ADMISSION_GATE
           async function profile(actor, patch) {
             const now = S(new Date().toISOString());
             const initial = patch === undefined;
@@ -213,21 +224,20 @@ Resources:
               update = preferences(patch, names, values);
               if (!update) return invalid();
             }
-            const result = await db.send(new UpdateItemCommand({
-              ...key(actor.id), UpdateExpression: update,
-              ExpressionAttributeNames: names,
-              ExpressionAttributeValues: values,
-              ConditionExpression: initial ? 'attribute_not_exists(id) OR (' + available + ')' : available,
-              ReturnValues: 'ALL_NEW', ReturnValuesOnConditionCheckFailure: 'ALL_OLD'
-            }));
-            return response(200, { member: ownMember(result.Attributes) });
+            const request = {...key(actor.id), UpdateExpression: update,
+              ExpressionAttributeNames: names, ExpressionAttributeValues: values, ConditionExpression: available};
+            const row = initial
+              ? await admit(db, {UpdateItemCommand, TransactWriteItemsCommand, GetItemCommand}, request, actor.email)
+              : (await db.send(new UpdateItemCommand({...request, ReturnValues:'ALL_NEW',
+                  ReturnValuesOnConditionCheckFailure:'ALL_OLD'}))).Attributes;
+            return row ? response(200, {member: ownMember(row)}) : fail(403, 'invitation_required');
           }
           async function directory(cursor) {
             let start;
             if (cursor !== undefined) {
               if (typeof cursor !== 'string' || !/^[\w-]{1,64}$/.test(cursor)) return invalid();
               const id = Buffer.from(cursor, 'base64url').toString();
-              if ((!validId(id) && id !== '!owner') || Buffer.from(id).toString('base64url') !== cursor) return invalid();
+              if ((!validId(id) && id !== '!owner' && id !== '!admission' && !/^!i#[a-zA-Z0-9_-]{43}$/.test(id)) || Buffer.from(id).toString('base64url') !== cursor) return invalid();
               start = key(id).Key;
             }
             const page = await db.send(new ScanCommand({

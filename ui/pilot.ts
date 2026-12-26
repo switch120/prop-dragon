@@ -1,7 +1,7 @@
 import {listen,type Notice} from '../desktop/live.cjs';
 import {formats,validateFile,supported} from './asset-transfer';
 import {signal} from '@angular/core';
-import type {Desktop} from './desktop';
+import type {Desktop,Usage} from './desktop';
 import {workshop} from './browser-library';
 
 type Request=Record<string,unknown>;
@@ -29,9 +29,8 @@ async function credentials(values:Record<string,string>){
   if(!tokens.id_token)throw Error('Sign in again.');
   bearer=tokens.id_token;refresh=tokens.refresh_token??refresh;until=Date.now()+(tokens.expires_in-90)*1000;
 }
-type Balance={issued:number;remaining:number};
-export type Account={memberId:string;plan:string;folders:boolean;optedIn:boolean;hasModel:boolean;
-  usage:{owner?:boolean;monthlyReset:string;agent:Balance;render:Balance;bonus:Balance}};
+export type Account={memberId:string;communityMode?:'starters'|'full';plan:string;folders:boolean;optedIn:boolean;hasModel:boolean;
+  usage:Pick<Usage,'owner'|'monthlyReset'|'weeklyReset'|'agent'|'render'|'bonus'>};
 export const account=signal<Account|undefined>(undefined);
 export const liveConnected=signal(false);
 export function liveUpdates(id:string,notify:(notice:Notice)=>void){
@@ -46,7 +45,10 @@ export function liveUpdates(id:string,notify:(notice:Notice)=>void){
   },receive):window.dragon?.live?.(receive);
   return ()=>{stop?.();liveConnected.set(false);};
 }
+export let billingIntent:string|undefined;
+const planIntent=(value:unknown)=>typeof value==='string'&&/^(?:(?:Creator|Workshop|Studio)-(?:monthly|annual)|Community-monthly|plans|return)$/.test(value)?value:undefined;
 export let updatesOnly=false;
+export let ownerPanel:'cloud-metrics'|'beta-invites'|undefined;
 export const browserScope=()=>account()&&!account()!.folders?account()!.memberId:'';
 let refreshing:Promise<void>|undefined;
 // Returning from Desktop is a read only operation. A delayed refresh cannot
@@ -71,6 +73,7 @@ async function web(request:Request,endpoint=config!.api+'/sync'){
   if(Date.now()>=until&&refresh)await credentials({grant_type:'refresh_token',refresh_token:refresh});
   const response=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+bearer,'Content-Type':'application/json'},
     cache:'no-store',redirect:'error',body:JSON.stringify(request),signal:AbortSignal.timeout(35000)});
+  if(response.status===429&&request.op==='projectSync')throw Error('Project transfer throttled.');
   if(response.status===401)throw Error('Save your local work and sign in again.');
   const result=await response.json();
   if(!response.ok)throw Error(result.error||'Pilot unavailable.');
@@ -82,13 +85,16 @@ export async function enter(){
   const redirect_uri=config.origin+'/studio';
   const params=new URLSearchParams(location.search);
   const updates=params.get('updates')==='1';
+  let billing=planIntent(location.hash==='#plans'?'plans':params.get('plan'));
+  const panel=location.hash==='#cloud-metrics'?'cloud-metrics':location.hash==='#beta-invites'?'beta-invites':undefined;
   history.replaceState({},'', '/studio');
   const status=document.querySelector<HTMLElement>('#login-status')!;
   const button=document.querySelector<HTMLButtonElement>('#google')!;
+  if(billing)status.textContent='Sign in with your invited Google account to review '+(billing.includes('-')?billing.replace('-',' · '):'membership plans')+'. No payment is taken at sign-in.';
   if(updates)status.textContent='Sign in to choose whether to receive Prop Dragon news. Email updates are optional.';
   button.onclick=async()=>{
     const state=random(),verifier=random();
-    sessionStorage.setItem('pilot',JSON.stringify({state,verifier,updates,studio:true}));
+    sessionStorage.setItem('pilot',JSON.stringify({state,verifier,updates,panel,billing,studio:true}));
     const query=new URLSearchParams({client_id:config.client,identity_provider:'Google',response_type:'code',
       scope:'openid email profile',state,redirect_uri,code_challenge_method:'S256',code_challenge:await challenge(verifier)});
     location.assign(config.domain+'/oauth2/authorize?'+query);
@@ -103,18 +109,22 @@ export async function enter(){
     const saved=JSON.parse(sessionStorage.getItem('pilot')||'null');
     sessionStorage.removeItem('pilot');
     if(!saved||saved.state!==params.get('state'))throw Error();
+    billing=planIntent(saved.billing);
     await credentials({grant_type:'authorization_code',code:params.get('code')!,code_verifier:saved.verifier,redirect_uri:!saved.studio?config.origin+'/':redirect_uri});
     if(config.starter){
       const member=await starter({op:'join'});
       updatesOnly=saved.updates===true;
+      if(!updatesOnly)billingIntent=billing;
+      if(member.usage?.owner&&!updatesOnly&&['cloud-metrics','beta-invites'].includes(saved.panel))ownerPanel=saved.panel;
       if(!member.folders)return true;
     }
     // A legacy storage outage must not lock a member out of Studio.
     try{initial=await web({op:'list'});}catch(e){if(!account())throw e;}
     return true;
-  }catch{
+  }catch(error){
     bearer='';refresh='';account.set(undefined);button.disabled=false;
-    status.textContent='Could not open your account. Sign in again or contact support@aethercode.com.';
+    status.textContent=error instanceof Error&&error.message==='invitation_required'
+      ?'This beta is invite-only. Sign in with the Google address on your invitation.':'Could not open your account. Sign in again or contact support@aethercode.com.';
     return false;
   }
 }

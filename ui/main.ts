@@ -1,3 +1,4 @@
+import {RunHistory} from './run-history';
 import {ProjectAssets,binding,availability,thumbnail} from './project-assets';
 import {ProjectFiles,clean,fromFile,identifier,prepare,type Cached,type Entry} from './project-files';
 import {WorkspaceFrame} from './frame';
@@ -8,7 +9,7 @@ import {CreationSync} from './model-sync';
 import {cloudFile} from './revisions';
 import {FoundationPanel} from './foundation-panel';
 import {valid as validFoundation} from './foundation';
-import {liveUpdates,memberRequest,updatesOnly} from './pilot';
+import {liveUpdates,memberRequest,updatesOnly,ownerPanel,billingIntent} from './pilot';
 import {Workbench,type ProjectBrief} from './workbench';
 import {GameOrganizer,type Indexed} from './game-organizer';
 import {gameFiles,inspectGame,type Directory} from './browser-library';
@@ -27,6 +28,7 @@ import {Thread} from './thread';
 import {DatePipe} from '@angular/common';
 type Notice={id:string;at:string;asset:string;project:string;name:string;message:string;key:string;review:boolean;topic?:Topic;working:boolean;thread:boolean;approval:boolean;version?:string;monitor?:boolean};
 import {CopperStudio} from './copper';
+import {Invitations} from './invitations';
 import {MetricsPanel} from './metrics';
 import {Perform} from './perform';
 import {ArtTools,type Viewer} from './art-tools';
@@ -62,7 +64,7 @@ type Space='Models'|'Environments'|'Studio'|'Community'|'Project checks';
 type Layout='preview'|'split'|'chat';
 type Tool='animation'|'rig'|'sound';
 
-@Component({selector:'gam-root',imports:[FeedbackModel,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel],templateUrl:'./app.html'})
+@Component({selector:'gam-root',imports:[RunHistory,FeedbackModel,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
 class Workspace implements OnDestroy {
   frame=inject(WorkspaceFrame);
   preview=inject(ListPlayer);
@@ -126,7 +128,9 @@ class Workspace implements OnDestroy {
     return key;
   }
   projectKey=computed(()=>this.sharedKey(this.group()?.id||this.project()));
-  @ViewChild(MetricsPanel) cloudReport?:MetricsPanel;
+  @ViewChild(Invitations) invitations?:Invitations;
+  @ViewChild(Settings) settingsPanel?:Settings;
+  @ViewChild(MetricsPanel) metrics?:MetricsPanel;
   @ViewChild('newGroup') newGroup?:ElementRef<HTMLDialogElement>;
   private linkedFoldersInFlight=new Set<string>();
   private checkedWelcome=false;
@@ -137,7 +141,7 @@ class Workspace implements OnDestroy {
     if(this.checkedWelcome)return;
     this.checkedWelcome=true;
     const member=account(),key='pd.welcome.'+(member?.memberId||this.desktop.member()?.id);
-    if(updatesOnly||rows.length||member?.hasModel||(!member&&!this.desktop.api?.workspace)||localStorage.getItem(key))return;
+    if(billingIntent||updatesOnly||rows.length||member?.hasModel||(!member&&!this.desktop.api?.workspace)||localStorage.getItem(key))return;
     if(this.newGroup&&!document.querySelector('dialog[open]')){
       this.newGroup.nativeElement.showModal();
       localStorage.setItem(key,'seen');
@@ -214,6 +218,9 @@ class Workspace implements OnDestroy {
   private async saveStudio(item:StudioItem){
     const store=this.files();
     if(!store||item.project!==this.project()||item.kind==='model')return;
+    // Recordings, imported takes and their links stay in Studio. A Cloud copy
+    // is a separate, explicit import in Project assets.
+    if(store.cloud&&(item.kind==='sound'||item.kind==='animation'))return;
     const model=item.modelId?this.projectRow(item.modelId)?.entry.id:undefined;
     try{
       if(item.kind==='sound'&&!item.blob){
@@ -352,6 +359,7 @@ class Workspace implements OnDestroy {
     }else void this.loadFoundation(row);
   }
   projectTitle=computed(()=>this.briefs().find(p=>p.key===this.projectKey())?.name||this.doc()?.game?.name||this.group()?.name||'Project');
+  canPlay=computed(()=>!!this.desktop.api?.playGame&&!this.portable()&&/^[a-f0-9]{16}$/.test(this.project())&&this.doc()?.id===this.project());
   game=computed(()=>this.project()==='creations'||this.stale()?undefined:this.doc()?.game);
   @ViewChild('bench') bench?:Workbench;
   @ViewChild(CloudStarter) starterPanel?:CloudStarter;
@@ -1315,6 +1323,11 @@ class Workspace implements OnDestroy {
   private timer = this.desktop.browser?undefined:setInterval(()=>{void this.sync();void this.poll();},4000);
 
   constructor(){
+    if(billingIntent)afterNextRender(()=>this.settingsPanel?.open('Usage'));
+    if(ownerPanel)afterNextRender(()=>{
+      if(ownerPanel==='cloud-metrics')this.metrics?.open();
+      if(ownerPanel==='beta-invites')this.invitations?.open();
+    });
     effect(cleanup=>{
       const scope=this.fileScope();
       const store=untracked(()=>this.startFiles(scope));

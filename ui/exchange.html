@@ -3,7 +3,7 @@
    <button [disabled]="busy()" (click)="page()==='Model'?go(last):tab('Discover')"><gam-icon name="chevron-left"/>{{page()==='Model'?last:'Discover'}}</button>
  }@else{
    @for(tabName of pages;track tabName){
-    @if(online()||tabName==='Discover'||tabName==='Wildlife'||tabName==='Game assets'){<button [disabled]="busy()" [attr.aria-pressed]="page()===tabName" (click)="tab(tabName)">{{tabName}}</button>}
+    @if(online()||tabName==='Discover'){<button [disabled]="busy()" [attr.aria-pressed]="page()===tabName" (click)="tab(tabName)">{{tabName}}</button>}
    }
  }
  <span class="space"></span>
@@ -13,7 +13,7 @@
     <button [disabled]="busy()" (click)="own()?profile(feed().me):edit()"><gam-icon name="user-round"/>{{own()?'My profile':'Create profile'}}</button>
     <button class="primary" [disabled]="busy()" (click)="share()"><gam-icon name="plus"/>Share a model</button>
    }
- }@else{<small>Sign in to share, follow creators and save models.</small>}
+ }@else{<small>Beta · First-party starters only. Member sharing is paused.</small>}
 </nav>
 @if(message()||busy()){<p class="notice" role="status">{{busy()?'Working…':message()}}</p>}
 @if(page()==='Game assets'){
@@ -121,10 +121,10 @@
      <h2>Outback explorers</h2><p>Start with a trail bike, a river canoe or a fully equipped buggy. Take a model into a playable Godot project.</p>
      <button class="primary" (click)="filter.set('adventure')">Explore all 12 <gam-icon name="chevron-right"/></button></div>
    </section>
-   <button class="wild-feature" (click)="tab('Wildlife')">
+   @if(online()){<button class="wild-feature" (click)="tab('Wildlife')">
     <img [src]="wildlifeImage" alt=""><span>Gumleaf Grove</span><b>Wildlife collection</b>
     <small>40 rigs · 224 clips <gam-icon name="chevron-right"/></small>
-   </button></div>
+   </button>}</div>
  }
  @if(page()==='Profile'&&creator();as c){
    <section class="profile"><b class="avatar">{{symbols[c.avatar]}}</b>
@@ -134,16 +134,16 @@
    </section>
  }
  <div class="filters">
-   <label class="find"><gam-icon name="search"/><input type="search" aria-label="Search Community" placeholder="Search models or creators" [value]="query()" (input)="query.set($any($event.target).value)"></label>
+   <label class="find"><gam-icon name="search"/><input type="search" aria-label="Search Community" placeholder="Search starter models" [value]="query()" (input)="query.set($any($event.target).value)"></label>
    @if(page()!=='Creators'){
    <select aria-label="Foundation" [value]="filter()" (change)="filter.set($any($event.target).value)">
     <option value="">All foundations</option>@for(g of genres;track g){<option [value]="g">{{modes[g][0]}}</option>}</select>
-   <button [attr.aria-pressed]="reusable()" (click)="reusable.set(!reusable())">Reusable only</button>}
+   @if(online()){<button [attr.aria-pressed]="reusable()" (click)="reusable.set(!reusable())">Reusable only</button>}}
  </div>
- @if(page()==='Discover'&&fieldMatches()&&!filter()){
+ @if(online()&&page()==='Discover'&&fieldMatches()&&!filter()){
    <p><button (click)="go('Game assets')">See {{fieldMatches()}} matching game assets <gam-icon name="chevron-right"/></button></p>
  }
- @if(page()==='Discover'&&matchesWildlife()&&!filter()){
+ @if(online()&&page()==='Discover'&&matchesWildlife()&&!filter()){
    <p><button (click)="wildlifeSearchResults()">See {{matchesWildlife()}} wildlife {{matchesWildlife()===1?'match':'matches'}} <gam-icon name="chevron-right"/></button></p>
  }
  @if(page()==='Creators'){

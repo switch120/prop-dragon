@@ -10,7 +10,7 @@
   <div class="content">
     @if(message()&&page()!=='Prepare to share'){<p role="status">{{message()}}</p>}
     @if(page()==='Explore'){
-      <pd-exchange [online]="online()" [project]="name()" [recipe]="recipe()" (top)="toTop()" (openCopy)="openCopy.emit($event)"/>
+      <pd-exchange [online]="hosted()" [project]="name()" [recipe]="recipe()" (top)="toTop()" (openCopy)="openCopy.emit($event)"/>
     }@else if(page()==='Library'){
       <h2>Prop Dragon starters</h2>
       <p>Try a starter in Studio or fit a model to a playable foundation for zero credits. @if(galleryKey()){Your saved Copper versions are private in <b>My renders</b>.}</p>

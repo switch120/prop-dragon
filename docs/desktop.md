@@ -64,6 +64,23 @@ The profile is in `~/Library/Application Support/Prop Dragon/native`. Keep it pr
 - To route discussion and performance advice to a locally signed-in ChatGPT Codex CLI, set `codex` in `settings.json` to a supported model ID. This worker uses the local CLI login and separate temporary queue. Check the provider in App settings. It receives a text summary, has no API key and does not fall back to API billing. Visual reviews use the OpenAI API.
 - Each installation has its own catalog, drafts, chats, metrics and spending limits. If sharing a key, account for usage across installations. Copying project registrations does not migrate the database. Back up the whole native directory with the application closed.
 
+## Apply reviewed edits
+
+**Feedback → Apply to game** installs selected, approved audio edits or supported Broadcast Zed flight adjustments after a native confirmation. Check the folder and exact file list first. See [apply and undo](library.md#apply-approved-feedback-on-mac) for scope, backups and recovery.
+
+## Play a Godot project and review runs
+
+Select a registered Godot project and choose **Play game** in the header. Confirm the folder only if you trust its code. Desktop uses Godot in Applications, imports assets headlessly and launches the game with FPS reporting. Godot can update its import cache and execute project code with your Mac permissions. Play uses files on disk. Pending approvals stay in Feedback until you apply them. **Stop game** targets only the process Studio started.
+
+Open **Run history** beside Play (the activity icon in narrow windows). Choose a launch on the left to see its live or saved report. Compare runs through the same scene with the same settings and frame cap.
+
+- Import time and game process time include startup. Periodic FPS samples include menus. Check the average, low point and its time, counts below 30 and 60 FPS, and change from the previous completed sampled run in the loaded list. The chart thins long series while totals use all samples. These measurements can flag regressions but cannot isolate CPU or GPU causes or measure individual frame times.
+- Reports include the outcome, warning and error counts, and up to 20 recent diagnostic events with relative script locations when available. Studio discards raw console text. A short or failed run may have no samples.
+- With Git available at the registered root, Studio reads the branch, commit and whether local changes exist before import. Register each existing worktree as a separate project. An uncommitted edit cannot be reconstructed from this status. Studio does not stage files or connect to GitHub.
+- Reports stay in the native profile under `game-runs/<project-id>/`, with a checkpoint every 15 seconds. An interrupted report may be incomplete. Load older reports in groups of 25. **Export JSON** can include local Git information, diagnostic paths and the latest Copper reply. Check it before sharing.
+
+**Analyze with Copper** previews the outcome and measurements for this run and an earlier run when available. **Send to Copper** sends those summaries to the displayed provider. Git information, file names, console logs and game files stay local. Prop Dragon AI uses two Agent credits per request. Other providers use their own billing. The latest answer is saved locally with the run history.
+
 ## Reviews and measured LOD
 
 Start an optimization from the project conversation to include a Godot run and recommendation when all three reductions pass. A review from the model inspector allows a separate benchmark. Desktop copies model bytes and fixed scripts into private scratch directories. The workers run with network access denied and writes restricted to scratch. A missing sandbox or native tool fails the operation. No game directory is passed to either tool. Cancellation ends the active native process group.

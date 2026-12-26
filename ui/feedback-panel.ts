@@ -1,4 +1,6 @@
+import {NgTemplateOutlet} from '@angular/common';
 import {OptimizationQueue} from './optimization-queue';
+import {Desktop} from './desktop';
 import {WorkspaceFrame} from './frame';
 import {FeedbackCompare,digest,type Decision,type Preview} from './feedback-compare';
 import {FeedbackMedia} from './feedback-media';
@@ -17,10 +19,47 @@ function load(key:string){
   }catch{return {raw:null,review:blankReview(),error:'Could not open local feedback. Check device storage before continuing.'};}
 }
 
-@Component({selector:'pd-feedback',imports:[Icon,OptimizationQueue,FeedbackCompare,FeedbackMedia,FeedbackModel],templateUrl:'./feedback-panel.html',styleUrl:'./feedback-panel.css'})
+@Component({selector:'pd-feedback',imports:[NgTemplateOutlet,Icon,OptimizationQueue,FeedbackCompare,FeedbackMedia,FeedbackModel],templateUrl:'./feedback-panel.html',styleUrl:'./feedback-panel.css'})
 export class FeedbackPanel {
   optimizations=viewChild(OptimizationQueue);
   frame=inject(WorkspaceFrame);
+  desktop=inject(Desktop);
+  optimizationMode=linkedSignal(()=>{this.scope();return false;});
+  activeId=linkedSignal(()=>{this.scope();return '';});
+  active=computed(()=>this.rows().find(row=>row.id===this.activeId())??this.rows()[0]);
+  position=computed(()=>this.rows().indexOf(this.active()));
+  pending=computed(()=>this.queued().filter(row=>this.previews()[row.id]?.decision==='pending'&&!this.status(row)));
+  focusRow(row:Feedback,focus=false){
+    if(!row||this.busy())return;
+    this.player.transport.stop();
+    this.current.set(null);this.source.set(null);
+    this.activeId.set(row.id);
+    afterNextRender(()=>{
+      const sheet=this.sheet().nativeElement;
+      const el=sheet.querySelector<HTMLButtonElement>('.ticket[aria-current=true]');
+      if(focus)el?.focus({preventScroll:true});
+      el?.scrollIntoView({block:'nearest'});
+      sheet.querySelector('.inspector-body')?.scrollTo(0,0);
+    },{injector:this.injector});
+  }
+  move(n:number){this.focusRow(this.rows()[this.position()+n],true);}
+  label(row:Feedback){
+    if(row.state==='removed')return 'Removed';
+    if(this.installed(row))return 'Applied';
+    if(this.status(row))return 'Out of date';
+    if(row.state==='draft')return 'Draft';
+    const p=this.previews()[row.id];
+    return !p?'Queued':p.decision==='pending'?'To review':p.decision==='approved'?'Approved':'Rejected';
+  }
+  installed(row:Feedback){return this.installedTokens().includes(this.previews()[row.id]?.token);}
+  eligible(row:Feedback){return this.installable()&&this.approved().includes(row)&&this.supported(row);}
+  toggleOptimizations(){
+    this.player.transport.stop();
+    this.optimizationMode.update(v=>!v);
+    this.current.set(null);this.source.set(null);
+    this.optimizations()?.open.set(true);
+    if(!this.optimizationMode())this.optimizations()?.back();
+  }
   scope=input('');
   project=input.required<string>();
   title=input.required<string>();
@@ -35,7 +74,7 @@ export class FeedbackPanel {
   ids=computed(()=>new Set(this.queued().map(r=>r.asset)));
   current=linkedSignal<Feedback|null>(()=>{this.scope();return null;});
   error=computed(()=>this.store().error);
-  notice=signal('');
+  notice=linkedSignal(()=>{this.scope();return '';});
   formatName=formatName;
   reason=reason;
   index=computed(()=>new Map(this.assets().map(a=>[a.id,a])));
@@ -50,7 +89,7 @@ export class FeedbackPanel {
   private injector=inject(Injector);
   private thumbnails=new Map<string,string>();
   private origin?:{scroll:number;focus:HTMLElement|null};
-  detail=computed(()=>this.frame.page()==='Feedback'&&!!(this.viewing()||this.source()||this.preparing()||this.current()));
+  detail=computed(()=>this.frame.page()==='Feedback'&&this.preparing());
   private thumbKey(r:Feedback){return JSON.stringify([this.scope(),r.id,r.version]);}
   summary(row:Feedback,preview:Preview){
     const text=preview.info.summary,format=row.format&&' · '+formatName(row.format);
@@ -79,11 +118,10 @@ export class FeedbackPanel {
   inspect(row:Feedback){
     try{
       const url=this.original(row)||this.resolve()(row.asset,row.version);
-      this.enter();this.source.set({row,url});
+      this.player.transport.stop();this.source.set({row,url});
     }catch{this.notice.set('This model is unavailable. Reopen the project to refresh it.');}
   }
-  compare(row:Feedback){this.enter();this.viewing.set(row);}
-  editNote(row:Feedback){this.enter();this.current.set(row);}
+  editNote(row:Feedback){this.player.transport.stop();this.current.set(row);}
   back(){
     if(this.busy()&&this.preparing())return;
     const origin=this.origin;
@@ -105,6 +143,8 @@ export class FeedbackPanel {
     if(!(e instanceof KeyboardEvent)||e.defaultPrevented||e.repeat||this.frame.page()!=='Feedback'||document.querySelector('dialog:modal,:popover-open'))return;
     e.preventDefault();
     if(this.optimizations()?.viewing()){this.optimizations()?.back();return;}
+    if(this.current()||this.source()){this.current.set(null);this.source.set(null);return;}
+    if(this.optimizationMode()){this.toggleOptimizations();return;}
     if(this.player.state())this.player.transport.stop();
     else this.close();
   }
@@ -115,7 +155,7 @@ export class FeedbackPanel {
   busy=signal(false);
   provider=signal('');
   preparing=linkedSignal(()=>{this.store();return false;});
-  viewing=linkedSignal<Feedback|null>(()=>{this.store();return null;});
+
   previews=linkedSignal<Record<string,Preview>>(()=>{this.store();return {};});
   plans=signal<{row:Feedback;air:number;selected:boolean}[]>([]);
   hasProps=computed(()=>this.plans().some(p=>p.row.kind==='model'));
@@ -124,11 +164,78 @@ export class FeedbackPanel {
   count=computed(()=>this.plans().filter(v=>v.selected).length);
   missing=computed(()=>this.ready().filter(r=>!this.previews()[r.id]&&
     (r.kind==='model'&&/\.glb$/i.test(r.path)||r.kind==='sound'&&/\.wav$/i.test(r.path))));
+  installable=computed(()=>this.enabled()&&!!window.dragon?.gameChanges);
+  undoFiles=linkedSignal<string[]>(()=>{this.scope();return [];});
+  installedTokens=linkedSignal<string[]>(()=>{this.scope();return [];});
+  private passKey=computed(()=>JSON.stringify([this.scope(),this.review().pass]));
+  excluded=linkedSignal<string[]>(()=>{this.passKey();return [];});
+  approved=computed(()=>this.ready().filter(row=>this.previews()[row.id]?.decision==='approved'&&!this.installed(row)));
+  supported(row:Feedback){
+    if(row.kind==='sound')return /\.wav$/i.test(row.path);
+    const flight=this.previews()[row.id]?.info.profile;
+    return /^assets\/supplies\/(shockwave|snare|vortex)\.glb$/.test(row.path)&&
+      flight?.held===0.42&&flight.y===-0.073&&flight.air===(row.path.endsWith('/snare.glb')?0.85:0.57);
+  }
+  selections=computed(()=>this.approved().filter(row=>this.supported(row)&&!this.excluded().includes(row.id)));
+  choose(row:Feedback,checked:boolean){
+    this.excluded.update(ids=>checked?ids.filter(id=>id!==row.id):[...ids,row.id]);
+  }
+  batchProblem=computed(()=>{
+    const rows=this.selections();
+    if(this.desktop.playing())return 'Stop the game to apply or undo changes.';
+    if(rows.length>8)return 'Select up to eight changes.';
+    if(new Set(rows.map(r=>r.asset)).size!==rows.length)return 'Select only one change per asset.';
+    return '';
+  });
+  private async history(){
+    const scope=this.scope(),project=this.project();
+    if(!this.installable())return;
+    try{
+      const result=await window.dragon?.gameChanges?.({project,action:'status'});
+      if(this.scope()===scope&&result?.value){
+        this.undoFiles.set(result.value.undo);this.installedTokens.set(result.value.installed??[]);
+      }
+    }catch{/* Leave comparisons available even when the native profile is offline. */}
+  }
+  async changeGame(action:'apply'|'undo'){
+    const send=window.dragon?.gameChanges;
+    if(!send||this.busy()||!this.installable()||this.unavailable()||this.desktop.playing()||action==='apply'&&this.batchProblem())return;
+    const project=this.project(),scope=this.scope();
+    this.busy.set(true);
+    this.notice.set('Checking files and approvals…');
+    try{
+      const request={project,action};
+      const items=[];
+      if(action==='apply'){
+        this.unchanged();
+        for(const row of this.selections()){
+          const p=this.previews()[row.id];
+          if(p.key!==await this.key(row)||this.status(row))throw Error('Review the latest version first.');
+          items.push({key:p.key,token:p.token,digest:p.info.digest});
+        }
+        if(this.current()||!items.length||items.length>8)throw Error('Select up to eight approved copies.');
+        this.unchanged();
+      }
+      if(scope!==this.scope()||project!==this.project())return;
+      const {value,error}=await send(action==='apply'?{...request,items}:request);
+      if(this.scope()!==scope)return;
+      if(!value)throw Error(error||'Could not confirm the game changes.');
+      this.undoFiles.set(value.undo);
+      if(value.cancelled){this.notice.set('Cancelled. No game files changed.');return;}
+      this.installedTokens.set(value.installed??[]);
+      if(action==='undo')this.excluded.set(this.approved().map(row=>row.id));
+      this.notice.set((action==='undo'?'Restored '+value.restored+(value.restored===1?' file.':' files.'):
+        'Applied '+value.applied+(value.applied===1?' approved copy.':' approved copies.'))+
+        ' Choose Play game to try it.');
+    }catch(e){if(scope===this.scope())this.notice.set((e as Error).message);}
+    finally{this.busy.set(false);void this.history();}
+  }
   private serial=0;
   constructor(){
     effect(()=>{
       if(this.frame.page()==='Feedback'&&!this.unavailable()){
         this.scope();this.revision();
+        untracked(()=>{if(!this.busy())void this.history();});
         untracked(()=>void this.refresh());
       }
     });
@@ -204,7 +311,13 @@ export class FeedbackPanel {
       this.unchanged();
       const updated=await this.request('/'+p.token+'/decision',{key:p.key,digest:p.info.digest,expected:p.decision,value});
       if(scope===this.scope()&&this.previews()[row.id]?.token===p.token){
-        this.previews.update(all=>({...all,[row.id]:updated}));this.notice.set('');
+        this.choose(row,true);
+        this.previews.update(all=>({...all,[row.id]:updated}));
+        this.notice.set(value==='approved'?row.name+' approved. '+(this.eligible(row)?'Included in Apply to game.':'Preview only.'):'');
+        if(value!=='pending'&&this.active()?.id===row.id){
+          const next=this.pending().find(r=>this.rows().indexOf(r)>this.position())??this.pending()[0];
+          if(next){this.busy.set(false);this.focusRow(next);}
+        }
       }
     }catch(e){this.notice.set((e as Error).message);}
     finally{this.busy.set(false);}
@@ -230,6 +343,7 @@ export class FeedbackPanel {
     this.origin=undefined;
     this.provider.set('');
     this.store.set(load(this.scope()));
+    this.optimizationMode.set(false);
     this.notice.set('');
     const draft=this.rows().find(r=>r.state==='draft'&&r.asset===asset?.id&&
       r.capture.candidate?.sha256===capture.candidate?.sha256&&r.capture.trigger===capture.trigger&&
@@ -246,11 +360,11 @@ export class FeedbackPanel {
   }
   resetView(){
     this.player.transport.stop();
-    this.viewing.set(null);this.source.set(null);this.preparing.set(false);
+    this.source.set(null);this.preparing.set(false);
     this.current.set(null);this.origin=undefined;
   }
   showQueue(){
-    if(this.detail()){this.back();return;}
+    if(this.frame.page()==='Feedback'){this.current.set(null);return;}
     this.current.set(null);
     if(this.sheet().nativeElement.matches(':modal')){
       this.sheet().nativeElement.close();this.frame.open('Feedback',this.sheet().nativeElement);
@@ -258,14 +372,14 @@ export class FeedbackPanel {
     void this.refresh();
   }
   select(pass:number){
-    this.player.transport.stop();
+    this.player.transport.stop();this.source.set(null);this.activeId.set('');this.current.set(null);
     if(pass===this.review().passes.length)this.save({pass,passes:[...this.review().passes,[]]});
     else this.save({...this.review(),pass});
   }
   private put(row:Feedback){
     const passes=this.review().passes.slice(),pass=this.review().pass;
     const next={...row,updated:new Date().toISOString()};
-    passes[pass]=[next,...passes[pass].filter(r=>r.id!==row.id)];
+    passes[pass]=passes[pass].some(r=>r.id===row.id)?passes[pass].map(r=>r.id===row.id?next:r):[next,...passes[pass]];
     return this.save({pass,passes});
   }
   edit(row:Feedback,changes:Partial<Pick<Feedback,'use'|'note'>>){
@@ -280,7 +394,7 @@ export class FeedbackPanel {
     const unchanged=saved&&saved.use===use&&saved.note===note;
     if(unchanged||this.put({...row,note,use,state:'queued'})){
       if(this.frame.page()==='Feedback'){
-        this.back();
+        this.current.set(null);this.activeId.set(row.id);
         if(!unchanged)void this.refresh();
         return;
       }
@@ -294,12 +408,8 @@ export class FeedbackPanel {
   private lastAsset?:string;
   resume(){
     this.open();
-    const i=this.rows().findIndex(r=>r.id===this.lastAsset);
-    afterNextRender(()=>{
-      const button=this.sheet().nativeElement.querySelectorAll('.cards article')[i]?.querySelector<HTMLButtonElement>('.open-asset');
-      button?.focus({preventScroll:true});
-      button?.scrollIntoView({block:'center'});
-    },{injector:this.injector});
+    const row=this.rows().find(r=>r.id===this.lastAsset);
+    if(row)this.focusRow(row,true);
   }
   go(asset:Asset,row:Feedback){
     this.lastAsset=row.id;

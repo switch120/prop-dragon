@@ -36,7 +36,7 @@ Export supports an embedded GLB 2.0 with a single binary buffer and identifiable
 
 ## Scope of the prototype
 
-The video stays in this browser. The camera and optional microphone stop on completion or close. No recording, joint data or note is sent to a provider. The preview never writes game files.
+The Studio take stays on this device. To send the video, microphone audio, notes and tracks to your private Cloud project, choose **Assets → Copy from Studio** and confirm. Removing the local take leaves separate Cloud copies intact. The camera and optional microphone stop on completion or close. Perform does its tracking locally. The preview never writes game files.
 
 Guided capture measures each limb's change of angle in the image plane. It applies that change to one local axis per selected bone. It cannot recover depth, infer anatomy, solve foot contact or correct parent-child rotation automatically. A moving camera, a turn out of plane, or a rig with different axes may require manual adjustments.
 

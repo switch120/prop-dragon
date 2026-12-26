@@ -259,7 +259,7 @@ export class MotionStudio implements OnDestroy {
         filename:this.filename()||undefined,blob:this.blob(),meta});
       if(generation!==this.epoch||project!==this.project())return;
       this.search.set('');this.open(saved);
-      this.message.set(model&&'creation' in model&&model.creation?'Saved locally. Syncing to My Creations.':'Saved to this project on your device.');
+      this.message.set(this.rig()&&model&&'creation' in model&&model.creation?'Saved locally. Syncing to My Creations.':'Saved to this project on your device.');
       if(apply&&model)this.applyToModel.emit({model,item:saved});
     }catch{
       if(generation===this.epoch)this.failure.set('Could not save. Check available space and retry.');

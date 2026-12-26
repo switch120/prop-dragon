@@ -53,7 +53,7 @@ async function versions({r,original,desktop,member,pk,db,QueryCommand,catalog,re
         ConditionExpression:'attribute_not_exists(octets) OR octets<=:max',
         ExpressionAttributeValues:{':max':{N:String(268435456-total)},':n':{N:String(total)}}}},...puts]);
     }catch(e){
-      if(e.CancellationReasons?.[1]?.Code==='ConditionalCheckFailed')return fail(409,'Private version storage is full (256 MiB).');
+      if(e.CancellationReasons?.[1]?.Code==='ConditionalCheckFailed')return fail(409,'Private version storage is full (256 MiB).','capacity');
       if(e.name==='TransactionCanceledException')return fail(409,'Concurrent upload. Retry saving.');
       throw e;
     }
