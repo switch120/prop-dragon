@@ -1,5 +1,7 @@
 # Prop Dragon identity
 
+For the beta login address, client settings, logo and vault checks see [managed sign-in](branding.md).
+
 For the existing beta use the [in-place sign-in rollout](rollout.md). The original bootstrap commands below create and validate the Google-only baseline. They intentionally reject the upgraded pool.
 
 Use Python 3.9+ and AWS CLI v2 on macOS. Use the expected AWS account, IAM operator and CLI profile in `us-east-1`. Run the commands from the repository root. Keep the AWS CLI history setting off. The provisioner checks the identity, ownership tags and pool configuration before proceeding.

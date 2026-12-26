@@ -13,6 +13,7 @@ import provision as p
 def plan(info, client, trigger, sender, apple=False):
     pool_id = info["Id"]
     if not (info["Name"] == p.NAME and info["Domain"] == p.DOMAIN and
+            info.get("CustomDomain") in (None, "login.propdragon.app") and
             info["DeletionProtection"] == "ACTIVE" and info["UserPoolTier"] in ("LITE", "ESSENTIALS") and
             all(info["UserPoolTags"].get(k) == v for k, v in p.TAGS.items()) and
             info["AdminCreateUserConfig"]["AllowAdminCreateUserOnly"] is True and
@@ -32,7 +33,7 @@ def plan(info, client, trigger, sender, apple=False):
     hooks.pop("PreTokenGenerationConfig", None)
     hooks["PreTokenGeneration"] = trigger
     # UpdateUserPool resets omitted mutable settings. Reject unreviewed fields.
-    readonly = set("Id Name Domain Arn EstimatedNumberOfUsers SchemaAttributes CreationDate LastModifiedDate "
+    readonly = set("Id Name Domain CustomDomain Arn EstimatedNumberOfUsers SchemaAttributes CreationDate LastModifiedDate "
                    "UsernameConfiguration AliasAttributes UsernameAttributes".split())
     mutable = set("Policies DeletionProtection LambdaConfig AutoVerifiedAttributes VerificationMessageTemplate "
                   "UserAttributeUpdateSettings MfaConfiguration DeviceConfiguration EmailConfiguration UserPoolTags "

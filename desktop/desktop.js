@@ -10,7 +10,7 @@ let attempt = 0;
 function ready(text) {
   // A late response from a cancelled attempt must not reset the next sign-in.
   attempt++;
-  intro.textContent = 'Using an email code? Open your inbox first. Enter the newest code within 3 minutes.';
+  intro.textContent = 'Enter the newest code within 3 minutes. For a password, choose Try another way → Password.';
   device.hidden = false;
   cancel.hidden = true;
   login.hidden = false;
@@ -28,7 +28,7 @@ login.addEventListener('click', async () => {
   cancel.textContent = 'Cancel sign-in';
   cancel.disabled = false;
   cancel.focus();
-  message.textContent = 'Use your invited email as Username. Enter a sign-in code within 3 minutes. If it expires, cancel here and start again.';
+  message.textContent = 'Use your invited email as Username. Choose Try another way → Password or enter the newest code within 3 minutes. If it expires, cancel here and start again.';
   try {
     const result = await signInBridge.start(device.querySelector('input').checked);
     if (current !== attempt) return;

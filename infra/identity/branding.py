@@ -16,9 +16,10 @@ def artwork():
         if path.tag != "{http://www.w3.org/2000/svg}path" or set(path.attrib) != {"fill", "d"}:
             raise ValueError("Expected a path-only desktop logo")
         paths.append(ET.tostring(ET.Element("path", path.attrib), encoding="unicode"))
-    logo = ('<svg xmlns="http://www.w3.org/2000/svg" width="252" height="52" viewBox="0 0 252 52">'
-            '<g transform="translate(0 2)">' + "".join(paths) + '</g>'
-            '<text x="58" y="36" fill="#f5f1e9" font-family="Arial,sans-serif" '
+    # Cognito accepts form logos with a width-to-height ratio of 1:1 to 4:1.
+    logo = ('<svg xmlns="http://www.w3.org/2000/svg" width="252" height="66" viewBox="0 0 252 66">'
+            '<g transform="translate(0 9)">' + "".join(paths) + '</g>'
+            '<text x="58" y="43" fill="#f5f1e9" font-family="Arial,sans-serif" '
             'font-size="29" font-weight="bold">Prop Dragon</text></svg>').encode()
     return [dict(Category=kind, ColorMode="DARK", Extension="SVG", Bytes=b64encode(data).decode())
             for kind, data in [("FORM_LOGO", logo), ("FAVICON_SVG", mark)]]

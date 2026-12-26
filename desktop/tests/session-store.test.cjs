@@ -34,6 +34,14 @@ test('only sealed credentials persist, bound to the same deployment and a privat
   await Promise.all([store.save(sample),store.remove()]);
   assert.deepEqual(await fs.readdir(dir),[]);
 });
+test('the login alias preserves the original pool binding across an upgrade and rollback',async t=>{
+  const {store,create}=await setup(t);
+  await store.save(sample);
+  const upgraded={...config,loginDomain:'https://login.propdragon.app'};
+  assert.deepEqual(await create(upgraded).read(),sample);
+  await assert.rejects(create({...upgraded,domain:'another pool'}).read());
+  assert.deepEqual(await store.read(),sample);
+});
 test('no plaintext fallback or automatic trust of malformed or linked files',async t=>{
   const {store,create,storage,file,dir}=await setup(t);
   await assert.rejects(create(config,'linux').save(sample));
