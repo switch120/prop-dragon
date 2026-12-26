@@ -27,7 +27,7 @@ const challenge=(verifier:string)=>sha(new TextEncoder().encode(verifier).buffer
 let bearer='',refresh='',until=0,initial:Catalog|undefined;
 async function credentials(values:Record<string,string>){
   const result=await fetch(config!.domain+'/oauth2/token',{method:'POST',cache:'no-store',redirect:'error',
-    body:new URLSearchParams({...values,client_id:config!.client})});
+    body:new URLSearchParams({...values,client_id:config!.client}),signal:AbortSignal.timeout(35000)});
   if(!result.ok)throw Error('Session expired. Save your local work and sign in again.');
   const tokens=await result.json();
   if(!tokens.id_token)throw Error('Sign in again.');
@@ -104,7 +104,18 @@ export async function enter(){
   history.replaceState({},'', '/studio');
   const status=document.querySelector<HTMLElement>('#login-status')!;
   const buttons=document.querySelectorAll<HTMLButtonElement>('.pilot-login button');
-  const disable=(value:boolean)=>buttons.forEach(b=>b.disabled=value);
+  // The page can paint before the Studio bundle runs. Only reveal the
+  // controls once we know this visit needs input, including failed returns.
+  const actions=document.querySelector<HTMLElement>('#login-actions')!;
+  const disable=(value:boolean)=>{
+    buttons.forEach(b=>b.disabled=value);
+    actions.inert=value;
+    if(!value){
+      actions.hidden=false;
+      status.removeAttribute('data-pending');
+    }
+  };
+  if(!params.has('code'))status.textContent='Sign in with the address on your invitation. Existing members can sign in as usual.';
   const link=document.querySelector<HTMLButtonElement>('#link-login');
   const email=document.querySelector<HTMLButtonElement>('#email-login');
   const reset=document.querySelector<HTMLButtonElement>('#reset-login');
@@ -191,8 +202,8 @@ export async function enter(){
     link.textContent='Verify original sign-in';
     link.onclick=()=>begin(undefined,'first');
   };
-  disable(false);
   if(!params.has('code')){
+    disable(false);
     if(manage)link?.click();
     if(params.has('error')){sessionStorage.removeItem('pilot');status.textContent='Sign-in cancelled. Try again when ready.';}
     return false;

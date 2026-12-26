@@ -35,6 +35,9 @@ export function hosted(value,logo){
 @media(max-width:390px){.pilot-login h1{white-space:normal}.pilot-login button{white-space:normal}}
 .pilot-login h1{margin:18px 0 12px;font-size:38px;font-weight:670;letter-spacing:-1.5px}
 .pilot-login p{margin:0 auto 26px;color:#c0c4c8}
+.pilot-login #login-status[data-pending=true]::after{content:"";display:block;margin:18px auto;width:20px;height:20px;border-radius:50%;border:3px solid #51433b;border-top-color:#ffaf78;animation:pilot-wait .85s linear infinite}
+@keyframes pilot-wait{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.pilot-login #login-status[data-pending=true]::after{animation:none}}
 .pilot-login button{width:100%;color:#221b16;border:none;background:#ffaf78;padding:13px 26px;font:650 15px system-ui;border-radius:10px;cursor:pointer}
 .pilot-login button:hover{background:#ffc393}
 .pilot-login button+button{margin-top:10px}
@@ -53,7 +56,7 @@ export function hosted(value,logo){
 .pilot-login #vault-help p{margin:10px 0;text-align:left}
 .pilot-login small{display:block;margin:22px 0;color:#a5afa9;text-transform:uppercase;font-size:11px;letter-spacing:2px}
 `;
-  const login=`<div class="pilot-login"><article><img alt="" width="86" src="${logo}"><h1>Prop Dragon</h1><p id="login-status" role="status">Sign in with the address on your invitation. Existing members can sign in as usual.</p><button id="google" disabled>Continue with Google</button>${methods}<small>Invite-only beta · Free · No card required</small><p style="font-size:13px">We use your verified email and account ID to save membership, credits and email choices. Updates are optional. Cloud projects, versions and files you choose to upload are stored privately. Studio recordings stay local unless you copy them to Cloud or explicitly attach them to a synced creation. <a href="/#privacy" style="color:#ffaf78">Privacy &amp; data</a></p><a href="/" style="color:#ffaf78">← Explore Prop Dragon</a></article></div>`;
+  const login=`<div class="pilot-login"><article><img alt="" width="86" src="${logo}"><h1>Prop Dragon</h1><p id="login-status" role="status" data-pending="true">Opening Prop Dragon…</p><div id="login-actions" hidden inert><button id="google" disabled>Continue with Google</button>${methods}<small>Invite-only beta · Free · No card required</small><p style="font-size:13px">We use your verified email and account ID to save membership, credits and email choices. Updates are optional. Cloud projects, versions and files you choose to upload are stored privately. Studio recordings stay local unless you copy them to Cloud or explicitly attach them to a synced creation. <a href="/#privacy" style="color:#ffaf78">Privacy &amp; data</a></p><a href="/" style="color:#ffaf78">← Explore Prop Dragon</a></div></article></div>`;
   const script=`const params=new URLSearchParams(location.search);history.replaceState({},'',location.pathname);
 const statusText=document.querySelector('p');
 async function finish(){
