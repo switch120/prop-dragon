@@ -33,7 +33,7 @@ async function inView(locator){
 }
 async function run(){
   assert(pilot.emailLogin&&pilot.starter,'Rebuild the pilot with email and Starter enabled.');
-  assert.equal(studio,'https://propdragon.aethercode.com/studio');
+  assert.equal(studio,'https://propdragon.app/studio');
   const index=fs.readFileSync(path.join(web,'index.html'),'utf8');
   const entry=index.match(/src="(main-[\w-]+\.js)"/)[1];
   console.log('Studio SHA-256',hash(html),'Desktop',entry,hash(fs.readFileSync(path.join(web,entry))));

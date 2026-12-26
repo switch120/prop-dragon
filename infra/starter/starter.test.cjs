@@ -180,7 +180,12 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   const join={op:'join'},model=()=>({op:'model',provider:'propdragon-v1',kind:'potion',prompt:'golden vial',id:randomUUID()});
   assert.equal((await call(join,{email_verified:false})).code,403);
   assert.equal((await call(join,{aud:'desktop'})).code,403);
-  assert.equal((await call({...join,role:'global-admin'})).code,400);
+  // A valid origin reaches input validation but cannot supply its own role.
+  const invalid={...join,role:'global-admin'};
+  assert.equal((await call(invalid)).code,400);
+  for(const [origin,expected] of [['https://propdragon.app',400],['https://propdragon.app.invalid',403],[null,403]]){
+    assert.equal((await call(invalid,{},false,true,event=>out.handler({...event,headers:{...event.headers,origin}}))).code,expected);
+  }
   assert.equal((await call(model())).code,403);
   const metrics={op:'cloudMetrics'};
   assert.equal((await call(metrics)).code,403);

@@ -3,7 +3,7 @@
 **Where people who love games become people who make games.**
 
 [![Desktop checks](https://github.com/switch120/prop-dragon/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/switch120/prop-dragon/actions/workflows/verify.yml)
-[Website](https://propdragon.aethercode.com/) · [Open Web Studio](https://propdragon.aethercode.com/studio) · [Feature guide](https://propdragon.aethercode.com/#guide) · [Contribute](CONTRIBUTING.md)
+[Website](https://propdragon.app/) · [Open Web Studio](https://propdragon.app/studio) · [Feature guide](https://propdragon.app/#guide) · [Contribute](CONTRIBUTING.md)
 
 ![Copper overlooking the valley at sunset](docs/images/copper.webp)
 
@@ -11,17 +11,17 @@ Start with a playable game. Turn up the speed, shuffle the platforms and try the
 
 > I started building these tools while making Gumleaf Grove for my daughter. Writing code was familiar territory. Getting a koala to move, choosing a footstep and tracking all the credits took me into three different fields. I wanted the next person to spend more of their evening making the game.
 >
-> — Scott · [How Prop Dragon started](https://propdragon.aethercode.com/#github)
+> — Scott · [How Prop Dragon started](https://propdragon.app/#github)
 
 ## Make your first prop
 
 Web Studio is in an invite-only beta. See the [project plan](docs/project-plan.md) for release checks and the first feature cycle.
 
-1. Open [Web Studio](https://propdragon.aethercode.com/studio) and sign in with your invited or existing Google account.
+1. Open [Web Studio](https://propdragon.app/studio) and sign in with your invited or existing Google account.
 2. Choose **Lantern** in Copper Cloud. Try “A tall copper lantern with dark teal trim and warm amber light”.
 3. Select **Create model**, orbit the result and choose **Save local copy**. Drag the GLB into a Godot project.
 
-The web pilot makes simple static props. A completed model uses 4 Agent and 5 Render credits. Community includes 60 Agent and 50 Render each month, subject to shared pilot limits. You can also [browse the tools](https://propdragon.aethercode.com/#features) without signing in.
+The web pilot makes simple static props. A completed model uses 4 Agent and 5 Render credits. Community includes 60 Agent and 50 Render each month, subject to shared pilot limits. You can also [browse the tools](https://propdragon.app/#features) without signing in.
 
 ## Explore the studio
 
@@ -42,7 +42,7 @@ A shared browser and desktop studio for Godot projects. The game folders stay re
 
 ## Choose a workspace
 
-- **[Web Studio](https://propdragon.aethercode.com/studio)** offers invited members Google sign-in, simple GLB generation and questions with [Copper Cloud](infra/starter/README.md).
+- **[Web Studio](https://propdragon.app/studio)** offers invited members Google sign-in, simple GLB generation and questions with [Copper Cloud](infra/starter/README.md).
 
 - **Browser preview** runs the same Angular app with local GLB inspection, Studio, model checks, starter assets and on-device Copper when supported. Run `npm run build:preview` after packaging either desktop edition, then open `dist/preview/index.html`. No service or sign-in is needed.
 - **Prop Dragon Local** is the self-hosted build. It works without a Prop Dragon account, AWS infrastructure or production settings. See [local build instructions and the browser roadmap](docs/workspaces.md).
@@ -64,7 +64,7 @@ Use **Disconnect** in the plugin to remove the account link across Web Studio an
 
 ## Continue a Copper model on your Mac
 
-1. Create a model with Copper Cloud in [Web Studio](https://propdragon.aethercode.com/studio).
+1. Create a model with Copper Cloud in [Web Studio](https://propdragon.app/studio).
 2. Sign in to connected Desktop 0.16.1 or later with the same Google account. Select **Creations** and open the model.
 3. Change a part finish or size. Studio groups quick edits and saves automatically after a short pause. **Synced · v…** means the service has acknowledged that version. Leave Studio open until synced if you are about to quit or disconnect the device.
 4. Open the creation on the other device. An open model checks for updates when Studio returns to the foreground and periodically while visible. Offline edits retry when the connection returns. Use the same account and browser profile to recover local changes.

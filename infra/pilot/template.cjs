@@ -5,7 +5,10 @@ function template(){
  const R={},Outputs={},Parameters={};
  const ref=Ref=>({Ref}),get=(id,att='Arn')=>({'Fn::GetAtt':[id,att]}),sub=value=>({'Fn::Sub':value});
  const res=(id,Type,Properties,retain=false)=>{R[id]={Type,Properties,...retain?{DeletionPolicy:'Retain',UpdateReplacePolicy:'Retain'}:{}};return ref(id);};
+ // ORIGIN remains the registered Google Drive return site.
  const host='propdragon.aethercode.com',origin='https://'+host;
+ const origins=[origin,'https://propdragon.app'];
+ const returns=origins.flatMap(site=>[site+'/',site+'/studio']);
  for(const name of ['UserPoolId','ClientId','ProofTable','MembersTable','DesktopKeys','Owner','Certificate'])
    Parameters[name]={Type:'String',NoEcho:name==='Owner'};
  Parameters.SignIn={Type:'String',AllowedValues:['google','email','apple'],Default:'google'};
@@ -16,7 +19,7 @@ function template(){
    ClientName:'Prop Dragon personal web pilot',UserPoolId:ref('UserPoolId'),GenerateSecret:false,AllowedOAuthFlowsUserPoolClient:true,
    AllowedOAuthFlows:['code'],AllowedOAuthScopes:['openid','email','profile'],SupportedIdentityProviders:['Google',optional('EmailLogin','COGNITO'),optional('AppleLogin','SignInWithApple')],
    ExplicitAuthFlows:['ALLOW_REFRESH_TOKEN_AUTH',optional('EmailLogin','ALLOW_USER_AUTH')],PreventUserExistenceErrors:'ENABLED',EnableTokenRevocation:true,
-   CallbackURLs:[origin+'/',origin+'/studio'],LogoutURLs:[origin+'/',origin+'/studio'],IdTokenValidity:60,AccessTokenValidity:60,RefreshTokenValidity:1,
+   CallbackURLs:returns,LogoutURLs:returns,IdTokenValidity:60,AccessTokenValidity:60,RefreshTokenValidity:1,
    TokenValidityUnits:{IdToken:'minutes',AccessToken:'minutes',RefreshToken:'days'},ReadAttributes:['email','email_verified']});
  const bucket=id=>res(id,'AWS::S3::Bucket',{
    BucketEncryption:{ServerSideEncryptionConfiguration:[{ServerSideEncryptionByDefault:{SSEAlgorithm:'AES256'}}]},
@@ -31,7 +34,7 @@ function template(){
    ReferrerPolicy:{ReferrerPolicy:'no-referrer',Override:true},StrictTransportSecurity:{AccessControlMaxAgeSec:31536000,Override:true}},
    CustomHeadersConfig:{Items:[{Header:'X-Permitted-Cross-Domain-Policies',Value:'none',Override:true}]}}});
  const edge=res('Edge','AWS::CloudFront::Distribution',{DistributionConfig:{
-   Enabled:true,Aliases:[host],DefaultRootObject:'index.html',PriceClass:'PriceClass_100',HttpVersion:'http2',IPV6Enabled:true,
+   Enabled:true,Aliases:[host,'propdragon.app','www.propdragon.app'],DefaultRootObject:'index.html',PriceClass:'PriceClass_100',HttpVersion:'http2',IPV6Enabled:true,
    ViewerCertificate:{AcmCertificateArn:ref('Certificate'),SslSupportMethod:'sni-only',MinimumProtocolVersion:'TLSv1.2_2021'},
    Origins:[{Id:'site',DomainName:get('Site','RegionalDomainName'),OriginAccessControlId:oac,S3OriginConfig:{OriginAccessIdentity:''}}],
    DefaultCacheBehavior:{TargetOriginId:'site',ViewerProtocolPolicy:'redirect-to-https',Compress:true,AllowedMethods:['GET','HEAD'],
@@ -45,7 +48,7 @@ function template(){
  const table=res('State','AWS::DynamoDB::Table',{BillingMode:'PAY_PER_REQUEST',OnDemandThroughput:{MaxReadRequestUnits:30,MaxWriteRequestUnits:40},
   AttributeDefinitions:[{AttributeName:'id',AttributeType:'S'}],KeySchema:[{AttributeName:'id',KeyType:'HASH'}],TimeToLiveSpecification:{AttributeName:'ttl',Enabled:true}},true);
  const api=res('Api','AWS::ApiGatewayV2::Api',{ProtocolType:'HTTP',Name:'prop-dragon-pilot',
-   CorsConfiguration:{AllowOrigins:[origin],AllowHeaders:['authorization','content-type'],AllowMethods:['POST'],MaxAge:600}});
+   CorsConfiguration:{AllowOrigins:origins,AllowHeaders:['authorization','content-type'],AllowMethods:['POST'],MaxAge:600}});
  const issuer=sub('https://cognito-idp.us-east-1.amazonaws.com/${UserPoolId}');
  const auth=res('Authorizer','AWS::ApiGatewayV2::Authorizer',{Name:'Cognito',ApiId:api,AuthorizerType:'JWT',IdentitySource:['$request.header.Authorization'],
     JwtConfiguration:{Issuer:issuer,Audience:[ref('ClientId'),client]}});

@@ -38,7 +38,7 @@
       @case('claimed'){<p>Already claimed. Manage the existing account in Desktop under Manage members.</p>}
       @case('reserved'){
         <label for="invite-copy">Reserved · Invitation to share</label>
-        <textarea id="invite-copy" #message readonly rows="5" [value]="'You’re invited to the Prop Dragon beta. '+(accepting()?'':'I’ll let you know when sign-in opens. ')+'Go to https://propdragon.aethercode.com/studio and sign in using '+address()+'.'"></textarea>
+        <textarea id="invite-copy" #message readonly rows="5" [value]="'You’re invited to the Prop Dragon beta. '+(accepting()?'':'I’ll let you know when sign-in opens. ')+'Go to https://propdragon.app/studio and sign in using '+address()+'.'"></textarea>
         <div class="row">
           @if(emailLogin){<button (click)="request('prepare')">Prepare email sign-in</button>}
           <button class="primary" (click)="copy(message)">Copy invitation</button>

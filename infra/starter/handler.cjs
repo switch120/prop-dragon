@@ -6,6 +6,7 @@ const {identity,uuid}=require('../community/identity.cjs');
 const {allowance,upgradeGrant}=require('../community/allowance.cjs');
 const {design,glb,system,fitted,guided}=require('./model.cjs');
 const {ORIGIN,MEMBERS,CATALOG,ENABLED}=process.env;
+const studioOrigin=site=>!!site&&(site===ORIGIN||site==='https://propdragon.app');
 const db=new DynamoDBClient({maxAttempts:1});
 
 const S=S=>({S}),N=n=>({N:String(n)}),bool=BOOL=>({BOOL});
@@ -449,7 +450,7 @@ async function handle(event){
   if(ENABLED!=='yes')return fail(503,'Registration is paused.');
   const started=Date.now();
   const desktop=event.routeKey==='POST /desktop';
-  if(!desktop&&(event.routeKey!=='POST /starter'||event.headers?.origin!==ORIGIN))return fail(403,'Access denied.');
+  if(!desktop&&(event.routeKey!=='POST /starter'||!studioOrigin(event.headers?.origin)))return fail(403,'Access denied.');
   const actor=identity(event,desktop?process.env.DESKTOP_CLIENT:process.env.OAUTH_CLIENT);
   if(!actor)return fail(403,'Sign in with a verified account.');
   if(event.isBase64Encoded||typeof event.body!=='string'||Buffer.byteLength(event.body)>(desktop?4500000:2900000))return fail(400,'Invalid request.');
@@ -665,7 +666,7 @@ async function billed(actor,member,desktop,r,study){
 exports.handler=async e=>{
   try{
     if(e.routeKey==='POST /test-signup'){
-      if(ENABLED!=='yes'||process.env.SIGN_IN!=='yes'||e.headers?.origin!==ORIGIN||
+      if(ENABLED!=='yes'||process.env.SIGN_IN!=='yes'||!studioOrigin(e.headers?.origin)||
         e.isBase64Encoded||typeof e.body!=='string'||e.body.length>256)return fail(403,'Unavailable');
       let email;
       try{email=JSON.parse(e.body)?.email;}catch{}

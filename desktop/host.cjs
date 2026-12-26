@@ -114,8 +114,9 @@ function sourceLink(href){
     return !url.hash&&params.size===7&&Object.entries(expected).every(([k,v])=>params.get(k)===v)&&
       ['state','code_challenge'].every(k=>/^[\w-]{43}$/.test(params.get(k)||''));
   }
-  if(href==='https://propdragon.aethercode.com/studio#plans'||href==='https://propdragon.aethercode.com/studio#plans-annual')return true;
-  if(href==='https://propdragon.aethercode.com/studio#cloud-metrics'||href==='https://propdragon.aethercode.com/studio#beta-invites')return true;
+  for(const site of ['https://propdragon.app','https://propdragon.aethercode.com']){
+    if(['plans','plans-annual','cloud-metrics','beta-invites'].some(panel=>href===site+'/studio#'+panel))return true;
+  }
   if(['https://docs.openverse.org/terms_of_service','https://freesound.org/help/tos_web/'].includes(href))return true;
   const match=/^https:\/\/freesound\.org\/people\/([^/?#]+)\/sounds\/[1-9][0-9]{0,9}\/$/.exec(href);
   if(!match)return false;

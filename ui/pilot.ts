@@ -10,7 +10,11 @@ type Project={id:string;name:string;files:RemoteFile[]};
 type Catalog={version?:string;projects:Project[];limits:{storage:number;download:number};usage:{stored:number;download:number}};
 export type GoogleFile={folder?:string;id:string;name:string;size:string;mimeType:string;modifiedTime:string};
 const size=3*1024*1024;
-const config=workshop?.pilot;
+// PKCE state and unsynced drafts are origin-bound. Never forward a callback
+// across domains or derive an OAuth return URL from an arbitrary viewer host.
+const pilot=workshop?.pilot;
+const trusted=['https://propdragon.app','https://propdragon.aethercode.com'];
+const config=pilot&&trusted.includes(location.origin)?{...pilot,origin:location.origin}:pilot;
 function base64(value:Uint8Array){
   let bytes='';
   for(let i=0;i<value.length;i+=8192)bytes+=String.fromCharCode(...value.subarray(i,i+8192));
@@ -81,7 +85,15 @@ async function web(request:Request,endpoint=config!.api+'/sync'){
 }
 export async function enter(){
   if(!config)return true;
-  if(location.origin!==config.origin)return false;
+  if(location.origin==='https://www.propdragon.app'){
+    const query=new URLSearchParams(location.search);
+    const plan=planIntent(query.get('plan'));
+    const intent=plan?'?plan='+plan:query.get('updates')==='1'?'?updates=1':'';
+    const panel=['#plans','#plans-annual','#beta-invites','#cloud-metrics','#link-method','#test-signup'].includes(location.hash)?location.hash:'';
+    location.replace('https://propdragon.app/studio'+intent+panel);
+    return false;
+  }
+  if(!trusted.includes(location.origin)||location.origin!==config.origin)return false;
   const redirect_uri=config.origin+'/studio';
   const params=new URLSearchParams(location.search);
   const testSignup=location.hash==='#test-signup';

@@ -4,7 +4,7 @@
     @if(status().subscribed){<small>Test subscription · {{status().cycle}} @if(status().renewal;as end){ · {{status().ending?'Ends':'Renews'}} {{end*1000|date:'mediumDate'}}}</small>}
   </div>
   @if(status().subscribed){<button (click)="request('manage')" [disabled]="busy()">Manage billing</button>}
-  @if(desktop()){<a class="web" [href]="'https://propdragon.aethercode.com/studio#plans'+(cycle()==='annual'?'-annual':'')" target="_blank" rel="noopener">Open plans in Web Studio ↗</a>}
+  @if(desktop()){<a class="web" [href]="'https://propdragon.app/studio#plans'+(cycle()==='annual'?'-annual':'')" target="_blank" rel="noopener">Open plans in Web Studio ↗</a>}
   <button (click)="toggle()" [attr.aria-expanded]="show()">{{show()?'Hide plans':'Plans & upgrades'}}</button>
 </div>
 @if(show()){

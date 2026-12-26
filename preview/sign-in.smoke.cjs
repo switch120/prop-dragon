@@ -5,13 +5,13 @@ const assert=require('node:assert/strict');
 const {createHash}=require('node:crypto');
 const html=require('node:fs').readFileSync('dist/pilot/index.html','utf8');
 const {pilot}=JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]);
-async function run(){
+async function run(origin){
   if(!pilot.emailLogin)return;
   const browser=await chromium.launch({executablePath:process.env.PW_CHROMIUM||undefined});
   try{
     const page=await browser.newPage({viewport:{width:390,height:844}});
     page.setDefaultTimeout(8000);
-    const {origin,domain,starter}=pilot;
+    const {domain,starter}=pilot;
     const calls=[],secret='a'.repeat(43),member='11111111-1111-4111-8111-111111111111';
     const errors=[],registrations=[];
     page.on('pageerror',e=>errors.push(e.message));
@@ -23,13 +23,17 @@ async function run(){
       if(url.origin===origin)return route.fulfill({body:html,contentType:'text/html'});
       if(url.origin===domain&&url.pathname==='/oauth2/authorize'){
         const q=url.searchParams;
+        assert.equal(q.get('redirect_uri'),origin+'/studio');
         assert.equal(q.get('prompt'),'login');
         assert.equal(q.has('identity_provider'),false);
         assert.equal(q.get('code_challenge_method'),'S256');
         calls.push(q);
         return route.fulfill({contentType:'text/html',body:'<meta http-equiv="refresh" content="0;url='+origin+'/studio?code=fixture&amp;state='+q.get('state')+'">'});
       }
-      if(url.origin===domain&&url.pathname==='/oauth2/token')return send({id_token:'token'+calls.length,expires_in:1800});
+      if(url.origin===domain&&url.pathname==='/oauth2/token'){
+        assert.equal(new URLSearchParams(req.postData()).get('redirect_uri'),origin+'/studio');
+        return send({id_token:'token'+calls.length,expires_in:1800});
+      }
       if(url.href===starter+'/test-signup'){
         registrations.push(req.postDataJSON());
         return route.fulfill({status:registrations.length===1?403:200,headers,json:{}});
@@ -85,4 +89,4 @@ async function run(){
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 }
-run().catch(e=>{console.error(e);process.exitCode=1;});
+run('https://propdragon.app').then(()=>run('https://propdragon.aethercode.com')).catch(e=>{console.error(e);process.exitCode=1;});

@@ -28,7 +28,7 @@ shell.openExternal=async href=>{
     fixture.nonce=target.searchParams.get('nonce');
     assert.equal(target.searchParams.get('redirect_uri'),'http://localhost:42173/callback');
     fixture.external.push('http://localhost:42173/callback?code=fixture&state='+encodeURIComponent(target.searchParams.get('state')));
-  }else if(['https://propdragon.aethercode.com/studio#plans','https://propdragon.aethercode.com/studio#plans-annual'].includes(href))fixture.external.push(href);
+  }else if(['https://propdragon.app/studio#plans','https://propdragon.app/studio#plans-annual'].includes(href))fixture.external.push(href);
   else fixture.unexpected.push('external navigation');
 };
 // Use the same dependency boundaries as the auth tests. The production

@@ -92,6 +92,12 @@ test('desktop actions are bound to exact pages, service state and allowed argume
 
 test('sound references are allowlisted and approved media never forwards local credentials',()=>{
   const {sourceLink,previewHeaders}=require('../host.cjs');
+  for(const panel of ['plans','plans-annual','cloud-metrics','beta-invites']){
+    const link='https://propdragon.app/studio#'+panel;
+    assert.ok(sourceLink(link));
+    assert.ok(!sourceLink(link+'?next=other'));
+    assert.ok(!sourceLink(link.replace('.app/', '.app.example/')));
+  }
   const metrics='https://propdragon.aethercode.com/studio#cloud-metrics';
   assert.ok(sourceLink(metrics));
   assert.ok(sourceLink('https://propdragon.aethercode.com/studio#plans'));

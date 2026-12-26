@@ -225,12 +225,12 @@ function nativePilot({env,browser,shot,friction,title}){
     await button(page,'Annual · 2 months free').click();
     await page.getByText('$190 billed yearly',{exact:true}).waitFor();
     await link.click();
-    assert.equal(await external(),'https://propdragon.aethercode.com/studio#plans-annual');
+    assert.equal(await external(),'https://propdragon.app/studio#plans-annual');
     await button(page,'Monthly').click();
     await page.getByText('Billed monthly',{exact:true}).first().waitFor();
     await link.click();
     const href=await external();
-    assert.equal(href,'https://propdragon.aethercode.com/studio#plans');
+    assert.equal(href,'https://propdragon.app/studio#plans');
     assert.equal(app.windows().length,1);
     console.log('Native · Desktop link passed the plans URL to the intercepted system shell');
     return {mac:page,href};

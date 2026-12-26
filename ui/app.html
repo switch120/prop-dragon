@@ -67,8 +67,8 @@
         <button (click)="profile.hidePopover();metrics?.open()"><gam-icon name="chart-column"/>Cloud metrics</button>
         <button (click)="profile.hidePopover();invitations?.open()"><gam-icon name="users-round"/>Beta invites</button>
       }@else if(desktop.admin()&&desktop.usage()?.owner){
-        <a href="https://propdragon.aethercode.com/studio#cloud-metrics" target="_blank" rel="noopener noreferrer" (click)="profile.hidePopover()"><gam-icon name="chart-column"/>Cloud metrics ↗</a>
-        <a href="https://propdragon.aethercode.com/studio#beta-invites" target="_blank" rel="noopener noreferrer" (click)="profile.hidePopover()"><gam-icon name="users-round"/>Beta invites ↗</a>
+        <a href="https://propdragon.app/studio#cloud-metrics" target="_blank" rel="noopener noreferrer" (click)="profile.hidePopover()"><gam-icon name="chart-column"/>Cloud metrics ↗</a>
+        <a href="https://propdragon.app/studio#beta-invites" target="_blank" rel="noopener noreferrer" (click)="profile.hidePopover()"><gam-icon name="users-round"/>Beta invites ↗</a>
       }
       @if(desktop.hasAccount){
         <button class="identity" (click)="profile.hidePopover();settings.open('Account')" aria-label="Manage account">

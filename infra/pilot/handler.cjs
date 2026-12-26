@@ -161,7 +161,8 @@ exports.entry=async event=>{
     const c=event.requestContext?.authorizer?.jwt?.claims;
     if(event.routeKey!=='POST /sync'||!c||!identity(event,c.aud))return fail(403);
     if(c.aud===DESKTOP)return await exports.protectedHandler(event);
-    if(c.aud===WEB&&event.headers?.origin===ORIGIN)return await exports.handler(event);
+    const site=event.headers?.origin;
+    if(c.aud===WEB&&site&&(site===ORIGIN||site==='https://propdragon.app'))return await exports.handler(event);
     return fail(403);
   }catch(e){
     if(e.message==='Allowance exceeded')return fail(429,'Pilot allowance reached');
