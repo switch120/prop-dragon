@@ -1,11 +1,13 @@
 import {Component,ElementRef,signal,viewChild} from '@angular/core';
+import {workshop} from './browser-library';
 import {account,memberRequest} from './pilot';
 
-type Action='status'|'check'|'reserve'|'revoke';
+type Action='prepare'|'status'|'check'|'reserve'|'revoke';
 type Seat='available'|'reserved'|'claimed';
 
 @Component({selector:'pd-invitations',templateUrl:'./invitations.html',styleUrl:'./invitations.css'})
 export class Invitations {
+  readonly emailLogin=workshop?.pilot?.emailLogin;
   sheet=viewChild.required<ElementRef<HTMLDialogElement>>('sheet');
   address=signal('');
   accepting=signal<boolean|null>(null);
@@ -48,12 +50,13 @@ export class Invitations {
       if(typeof result.accepting!=='boolean'||(action!=='status'&&!['available','reserved','claimed'].includes(result.state)))throw Error();
       this.accepting.set(result.accepting);
       this.seat.set(result.state??null);
+      if(action==='prepare'&&result.state==='reserved')this.notice.set('Email sign-in ready. No email sent.');
       if(action==='reserve'&&result.state==='reserved')this.notice.set('Invite created. No email sent.');
       if(action==='revoke'&&result.state==='available')this.notice.set('Unused invite revoked.');
     }catch{
       if(this.generation!==current)return;
       this.accepting.set(null);
-      this.error.set(action==='status'?'Could not read admission status.':'Could not confirm the reservation status. Check the Google address and your owner access, then check again.');
+      this.error.set(action==='status'?'Could not read admission status.':'Could not confirm the reservation status. Check the email address and your owner access, then check again.');
     }finally{
       if(this.generation===current)this.busy.set(false);
     }

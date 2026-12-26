@@ -121,28 +121,10 @@ Resources:
           const fail = (status, error) => response(status, { error });
           const invalid = () => fail(400, 'invalid_request');
 
-          // API Gateway verifies the signature, expiration, issuer and audience. Never
-          // trust an identity, subject, role or email supplied by the desktop client.
+          // IDENTITY_GATE
           function identity(event) {
-            const c = event.requestContext?.authorizer?.jwt?.claims;
-            if (!c || c.iss !== process.env.ISSUER || c.aud !== process.env.OAUTH_CLIENT ||
-                c.token_use !== 'id' || !validId(c.sub) ||
-                ![true, 'true'].includes(c.email_verified) || typeof c.email !== 'string' ||
-                !/^[^\s@]+@[^\s@]+$/.test(c.email) || c.email.length > 320) return;
-            const username = c['cognito:username'];
-            if (typeof username !== 'string' || !/^google_[a-z0-9._-]+$/i.test(username)) return;
-            // HTTP API flattens nested claims. Read the original identities array
-            // from the very same bearer token verified by the JWT authorizer.
-            // Reject duplicate/combined headers and any disagreement with its claims.
-            const token = /^Bearer [\w-]+\.([\w-]+)\.[\w-]+$/i.exec(event.headers?.authorization || '');
-            if (!token) return;
-            let raw;
-            try { raw = JSON.parse(Buffer.from(token[1], 'base64url').toString()); } catch { return; }
-            if (!raw || !['iss','aud','sub','token_use','email','cognito:username'].every(k => raw[k] === c[k]) ||
-                ![true, 'true'].includes(raw.email_verified) || !Array.isArray(raw.identities) ||
-                !raw.identities.some(i => i?.providerName === 'Google' && i.providerType === 'Google' &&
-                  i.userId && ('google_' + i.userId).toLowerCase() === username.toLowerCase())) return;
-            return { id: c.sub, email: c.email.toLowerCase(), username };
+            const actor = verifiedIdentity(event);
+            if (actor) return {...actor, username:actor.userName};
           }
           function decode(event) {
             // Allow up to 140 non-BMP name characters even with JSON surrogate escapes.

@@ -285,3 +285,19 @@ test('first Desktop membership requires a claim against the shared email and adm
   assert.equal(claim.Update.ExpressionAttributeValues[':id'].S,subject);
   assert.equal(create.Update.ConditionExpression,'attribute_not_exists(id)');
 });
+
+test('only verified native and matching Apple identities may enter the same admission gate',async()=>{
+  const native={'cognito:username':email,identities:undefined};
+  const apple={'cognito:username':'signinwithapple_abc.12',identities:[
+    {providerName:'SignInWithApple',providerType:'SignInWithApple',userId:'abc.12'}]};
+  for(const claims of [native,apple]){
+    const {call,calls}=fixture({Attributes:member});
+    assert.equal((await call('GET /me',null,{...claims,email_verified:false})).status,401);
+    assert.equal((await call('GET /me',null,{...claims,email:'another@example.test','cognito:username':email})).status,401);
+    assert.equal((await call('GET /me',null,{...claims,pd_member:other})).status,401);
+    assert.equal(calls.length,0);
+    assert.equal((await call('GET /me',null,{...claims,sub:other,pd_member:subject,pd_username:'google_123'})).status,200);
+    assert.equal(calls[0].input.Key.id.S,subject);
+    assert.equal(calls[0].input.ExpressionAttributeValues[':username'].S,'google_123');
+  }
+});

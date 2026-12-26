@@ -7,13 +7,13 @@
   @if(accepting()===false){
     <p class="gate paused">Admissions paused. You can reserve an address now. New members can sign in once admissions resume.</p>
   }@else if(accepting()){
-    <p class="gate">Admissions open to reserved Google addresses only.</p>
+    <p class="gate">Admissions open to reserved email addresses only.</p>
   }@else if(!busy()){
     <button (click)="request('status')">Refresh status</button>
   }
-  <p>Use the Google address the person will sign in with. Check the member directory first for accounts that predate the beta. Prop Dragon sends no email.</p>
+  <p>Use the email address the person will sign in with. Check the member directory first for accounts that predate the beta. Prop Dragon sends no email.</p>
   <form (submit)="$event.preventDefault();request('check')">
-    <label for="invite-email">Google email address</label>
+    <label for="invite-email">Email address</label>
     <div class="row">
       <input id="invite-email" #email type="email" required maxlength="254" autocomplete="off" spellcheck="false"
         [value]="address()" (input)="reset(email.value)" [disabled]="busy()" placeholder="name@example.com">
@@ -38,8 +38,9 @@
       @case('claimed'){<p>Already claimed. Manage the existing account in Desktop under Manage members.</p>}
       @case('reserved'){
         <label for="invite-copy">Reserved · Invitation to share</label>
-        <textarea id="invite-copy" #message readonly rows="5" [value]="'You’re invited to the Prop Dragon beta. '+(accepting()?'':'I’ll let you know when sign-in opens. ')+'Go to https://propdragon.aethercode.com/studio and choose Continue with Google using '+address()+'.'"></textarea>
+        <textarea id="invite-copy" #message readonly rows="5" [value]="'You’re invited to the Prop Dragon beta. '+(accepting()?'':'I’ll let you know when sign-in opens. ')+'Go to https://propdragon.aethercode.com/studio and sign in using '+address()+'.'"></textarea>
         <div class="row">
+          @if(emailLogin){<button (click)="request('prepare')">Prepare email sign-in</button>}
           <button class="primary" (click)="copy(message)">Copy invitation</button>
           <button (click)="notice.set('');pending.set('revoke')">Revoke invite</button>
         </div>

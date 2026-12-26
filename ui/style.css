@@ -606,3 +606,8 @@ header .game-toggle:hover:enabled{border-color:currentColor}
   header:has(.game-toggle) .tag,header:has(.game-toggle) .line{display:none}
   header:has(.game-toggle) .switch{min-width:135px;max-width:21vw}
 }
+
+.meet-copper{display:flex;align-items:flex-start;gap:12px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.meet-copper h2{color:var(--copper);font-size:22px}
+.install .meet-copper p{margin:6px 0 14px;line-height:1.45}
+.meet-copper .row{gap:16px;flex-wrap:wrap}

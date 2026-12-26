@@ -1,3 +1,4 @@
+import {Tour} from './tour';
 import {RunHistory} from './run-history';
 import {ProjectAssets,binding,availability,thumbnail} from './project-assets';
 import {ProjectFiles,clean,fromFile,identifier,prepare,type Cached,type Entry} from './project-files';
@@ -64,7 +65,7 @@ type Space='Models'|'Environments'|'Studio'|'Community'|'Project checks';
 type Layout='preview'|'split'|'chat';
 type Tool='animation'|'rig'|'sound';
 
-@Component({selector:'gam-root',imports:[RunHistory,FeedbackModel,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
+@Component({selector:'gam-root',imports:[Tour,RunHistory,FeedbackModel,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
 class Workspace implements OnDestroy {
   frame=inject(WorkspaceFrame);
   preview=inject(ListPlayer);
@@ -133,6 +134,7 @@ class Workspace implements OnDestroy {
   @ViewChild(MetricsPanel) metrics?:MetricsPanel;
   @ViewChild('newGroup') newGroup?:ElementRef<HTMLDialogElement>;
   private linkedFoldersInFlight=new Set<string>();
+  tourOffer=signal(false);
   private checkedWelcome=false;
   syncAvailable=signal(false);
   updateBriefs(rows:ProjectBrief[]){
@@ -141,8 +143,9 @@ class Workspace implements OnDestroy {
     if(this.checkedWelcome)return;
     this.checkedWelcome=true;
     const member=account(),key='pd.welcome.'+(member?.memberId||this.desktop.member()?.id);
-    if(billingIntent||updatesOnly||rows.length||member?.hasModel||(!member&&!this.desktop.api?.workspace)||localStorage.getItem(key))return;
+    if(ownerPanel||billingIntent||updatesOnly||rows.length||member?.hasModel||(!member&&!this.desktop.api?.workspace)||localStorage.getItem(key))return;
     if(this.newGroup&&!document.querySelector('dialog[open]')){
+      this.tourOffer.set(true);
       this.newGroup.nativeElement.showModal();
       localStorage.setItem(key,'seen');
     }

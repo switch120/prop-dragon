@@ -56,7 +56,7 @@ async function setup(t,overrides={}){
       const claims={
         iss:config.issuer,aud:config.clientId,iat:now(),exp:now()+900,
         token_use:'id',sub:me.id,email:me.email,email_verified:true,
-        'cognito:username':'Google_123',identities:[{providerName:'Google',userId:'123'}],
+        'cognito:username':'Google_123',identities:[{providerName:'Google',providerType:'Google',userId:'123'}],
         ...(!renewing?{nonce:state.search.get('nonce')}:{}),...state.claims
       };
       const token=await new jose.SignJWT(claims).setProtectedHeader({alg:'RS256'}).sign(privateKey);
@@ -114,7 +114,7 @@ test('login only accepts the one-time loopback callback and sends PKCE with the 
   assert.deepEqual(s.bind,{port:42173,host:'127.0.0.1'});
   assert.equal(s.url.origin,config.domain);
   assert.equal(s.url.pathname,'/oauth2/authorize');
-  assert.equal(s.search.get('identity_provider'),'Google');
+  assert.equal(s.search.has('identity_provider'),false);
   assert.equal(s.search.get('code_challenge_method'),'S256');
   assert.equal(s.search.get('response_type'),'code');
   assert.equal(s.search.get('redirect_uri'),'http://localhost:42173/callback');
@@ -164,7 +164,7 @@ test('browser and provider failures close the listener and permit another attemp
   await s.opened.promise;
   const page=s.redirect('/callback?error=access_denied&error_description=secret&state='+s.search.get('state'));
   assert.doesNotMatch(page.body,/secret/);
-  await assert.rejects(login,{message:'Google sign-in was not completed. Try again.'});
+  await assert.rejects(login,{message:'Sign-in was not completed. Try again.'});
   assert.equal(s.closed,true);
   assert.equal(s.calls.length,0);
   s.manual=false;
@@ -510,4 +510,10 @@ test('only authenticated signed Desktop agent requests can use the configured se
  await assert.rejects(s.auth.agent(request),/Insufficient Agent/);
  s.auth.close();
  await assert.rejects(s.auth.agent(request));
+});
+
+test('linked email retains the original Mac profile and signed member ID',async t=>{
+  const s=await setup(t);
+  s.claims={sub:other.id,'cognito:username':me.email,identities:undefined,pd_member:me.id,pd_username:'Google_123'};
+  assert.equal((await s.auth.login()).id,me.id);
 });

@@ -43,7 +43,7 @@
   <p role="status">
     @if(busy()){Checking Stripe availability…}
     @else if(message()){ {{message()}} }
-    @else if(desktop()){Use the same invited Google account in Web Studio to review billing. <a href="https://propdragon.aethercode.com/studio#plans" target="_blank" rel="noopener">Open plans in Web Studio ↗</a>}
+    @else if(desktop()){Use the same invited Prop Dragon account in Web Studio to review billing. <a href="https://propdragon.aethercode.com/studio#plans" target="_blank" rel="noopener">Open plans in Web Studio ↗</a>}
     @else if(!status().enabled){Preview prices only. Checkout is closed for this account.}
     @else if(status().pending){Payment pending. Resolve it under Manage billing before upgrading.}
     @else if(status().ending){Use Manage billing to resume your subscription before upgrading.}

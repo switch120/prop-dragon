@@ -35,3 +35,32 @@ test('beta actions use the verified directory and guard consumed seats',()=>{
   assert.match(run('check',address),/Claimed/);
   assert.doesNotMatch(JSON.stringify(calls),/example.test/);
 });
+
+test('legacy protection includes suspended members, never overwrites a reservation and requires a pause',()=>{
+  const {protect}=require('./protect.cjs');
+  const config={account:'123456789012',region:'us-east-1'};
+  const writes=[],email='member@example.test',row={id:{S:'existing'},email:{S:email}};
+  let accepting=true,seat;
+  function aws(service,action,args){
+    if(service==='sts')return {Account:config.account};
+    if(service==='cloudformation')return {Stacks:[{Outputs:[{OutputKey:'TableName',OutputValue:'Directory'}]}]};
+    if(action==='scan')return {Items:[row]};
+    if(action==='get-item')return {Item:args.Key.id.S==='!admission'?{accepting:{BOOL:accepting}}:seat};
+    assert.equal(action,'transact-write-items');
+    writes.push(args.TransactItems);
+  }
+  assert.equal(protect(config,aws).missing,1);
+  config.apply=true;
+  assert.throws(()=>protect(config,aws),/Pause/);
+  accepting=false;
+  seat={invited:{BOOL:true}};
+  assert.throws(()=>protect(config,aws),/Conflicting/);
+  assert.equal(writes.length,0);
+  seat=undefined;
+  assert.equal(protect(config,aws).protected,1);
+  assert.equal(writes[0][2].Update.Key.id.S,inviteKey(email));
+  assert.equal(writes[0][2].Update.ExpressionAttributeValues[':id'].S,'existing');
+  seat={claimedBy:row.id};
+  assert.equal(protect(config,aws).missing,0);
+  assert.equal(writes.length,1);
+});

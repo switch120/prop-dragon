@@ -10,6 +10,6 @@ module.exports=({add,ref,att,sub})=>{
     CodeHandlers:`import {util} from '@aws-appsync/utils';
 export function onSubscribe(ctx) {
   if (!ctx.identity.sub || ctx.identity.claims.token_use !== 'id' ||
-      ctx.info.channel.path !== '/studio/' + ctx.identity.sub) util.unauthorized();
+      ctx.info.channel.path !== '/studio/' + (ctx.identity.claims.pd_member || ctx.identity.sub)) util.unauthorized();
 }`});
 };

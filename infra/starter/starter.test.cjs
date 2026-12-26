@@ -219,11 +219,50 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal((await call(join)).optedIn,true);
   assert.equal((await call({op:'updates',enabled:false})).optedIn,false);
   assert.equal((await call({...model(),provider:undefined})).code,409);
+  // Native sign-in has exactly the same pause, verified email and seat checks.
+  const native={sub:randomUUID(),email:'native@example.test','cognito:username':'native@example.test',identities:undefined};
+  assert.equal((await call(join,native)).code,403);
+  await invite(native.email);
+  assert.equal((await call(join,native)).code,403);
   const second={sub:randomUUID(),email:'other@example.test'};
   await invite(second.email);
   assert.equal((await call(join,second)).code,403);
   await admissions(true);
+  assert.equal((await call(join,{...native,email_verified:false})).code,403);
+  assert.equal((await call(join,native)).memberId,native.sub);
+  assert.equal((await call(join,{sub:randomUUID(),email:native.email})).code,403);
+  // Exercise both web calls and a later linked sign-in through the exact bundle.
+  env.SIGN_IN='yes';
+  const auth_time=Math.floor(now/1000);
+  const proof=await call({op:'startLink'},{...native,auth_time});
+  assert.equal(proof.member,native.sub);
+  const nonce=require('node:crypto').createHash('sha256').update(proof.secret).digest('base64url');
+  const extra={sub:randomUUID(),email:native.email,'cognito:username':'Google_987',
+    identities:[{providerName:'Google',providerType:'Google',userId:'987'}],nonce,auth_time};
+  const finish={op:'finishLink',member:native.sub,secret:proof.secret};
+  assert.equal((await call(finish,extra)).linked,true);
+  assert.equal((await call(finish,extra)).code,403);
+  assert.equal((await call(join,{...extra,pd_member:native.sub,pd_username:native.email})).memberId,native.sub);
+  env.SIGN_IN='no';
   assert.equal((await call(join,second)).code,200);
+  const org=tag=>({sub:randomUUID(),email:'support+'+tag+'@aethercode.com',
+    'cognito:username':'support+'+tag+'@aethercode.com',identities:undefined});
+  assert.equal((await call(join,org('off'))).code,403);
+  const allow=accepting=>putMemberRow('!admission',{accepting:{BOOL:accepting},allowAethercode:{BOOL:true}});
+  await allow(false);
+  assert.equal((await call(join,org('paused'))).code,403);
+  await allow(true);
+  for(const email of ['support@aethercode.com.invalid','support@sub.aethercode.com','support@fakeaethercode.com'])
+    assert.equal((await call(join,{sub:randomUUID(),email})).code,403);
+  assert.equal((await call(join,{...org('unverified'),email_verified:false})).code,403);
+  await putMemberRow(inviteKey(org('revoked').email),{invited:{BOOL:false}});
+  assert.equal((await call(join,org('revoked'))).code,403);
+  for(const tag of ['tour','credits']){
+    const alias=org(tag);
+    assert.equal((await call(join,alias)).memberId,alias.sub);
+    assert.equal((await call(join,org(tag))).code,403);
+  }
+  await admissions(true);
   await invite('race@example.test');
   const seatRace=await Promise.all([1,2].map(()=>call(join,{sub:randomUUID(),email:'race@example.test'})));
   assert.equal(seatRace.filter(r=>r.code===200).length,1);

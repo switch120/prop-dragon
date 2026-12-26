@@ -6,7 +6,7 @@ function fixture(role='global-admin',status='active'){
  class Command{constructor(input){this.input=input}}
  class DynamoDBClient{
   async send({input:r}){
-   if(r.TableName==='members')return {Item:{status:{S:status},role:{S:role},plan:{S:'Community'}}};
+   if(r.TableName==='members')return {Item:{email:{S:'demo@example.org'},userName:{S:'Google_123'},status:{S:status},role:{S:role},plan:{S:'Community'}}};
    if(r.Item){state.set(r.Item.id.S,r.Item);return {};}
    const Item=state.get(r.Key.id.S);
    if(r.UpdateExpression){if(!Item)throw Error();Item.grantCode=r.ExpressionAttributeValues[':code'];}
@@ -24,8 +24,10 @@ function fixture(role='global-admin',status='active'){
  new Function('exports','require','process','fetch',code)(out,mock,{env:{ORIGIN,OWNER,ISSUER,WEB:'web',DESKTOP:'desktop',MEMBERS:'members',STATE:'state'}},
    async()=>({ok:true,json:()=>({access_token:'fake',scope:'https://www.googleapis.com/auth/drive.readonly',expires_in:3600})}));
  return async(body,c={},routeKey='POST /sync')=>{
-   const res=await out.entry({routeKey,headers:{origin:ORIGIN},requestContext:{authorizer:{jwt:{claims:{
-     iss:ISSUER,sub:OWNER,aud:'web',token_use:'id',email_verified:true,'cognito:username':'Google_123',...c}}}},body:JSON.stringify(body)});
+   const claims={iss:ISSUER,sub:OWNER,aud:'web',token_use:'id',email_verified:true,email:'demo@example.org',
+     'cognito:username':'Google_123',identities:[{providerName:'Google',providerType:'Google',userId:'123'}],...c};
+   const authorization='Bearer header.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.signature';
+   const res=await out.entry({routeKey,headers:{origin:ORIGIN,authorization},requestContext:{authorizer:{jwt:{claims}}},body:JSON.stringify(body)});
    return {status:res.statusCode,...JSON.parse(res.body)};
  };
 }

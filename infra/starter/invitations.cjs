@@ -3,13 +3,13 @@
 // admission switch operation is exposed. The table key never contains the address.
 function valid(r){
   if(r.action==='status')return Object.keys(r).length===2;
-  if(!['check','reserve','revoke'].includes(r.action)||Object.keys(r).length!==3||
+  if(!['check','reserve','revoke','prepare'].includes(r.action)||Object.keys(r).length!==3||
     typeof r.email!=='string'||r.email.length>254||r.email!==r.email.trim())return false;
   const [local,...domain]=r.email.split('@');
   return domain.length===1&&local.length<=64&&/^[a-z0-9_+%-]+(?:\.[a-z0-9_+%-]+)*$/i.test(local)&&
     domain[0].includes('.')&&domain[0].split('.').every(label=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label));
 }
-async function run(r,actor,member,{MEMBERS,inviteKey,read,transaction,respond,fail}){
+async function run(r,actor,member,{prepare,MEMBERS,inviteKey,read,transaction,respond,fail}){
   if(!member.owner)return fail(403,'Owner access required.');
   const key=S=>({TableName:MEMBERS,Key:{id:{S}}});
   const status=async()=> (await read(key('!admission')))?.accepting?.BOOL===true;
@@ -17,7 +17,7 @@ async function run(r,actor,member,{MEMBERS,inviteKey,read,transaction,respond,fa
   const id=inviteKey(r.email);
   if(id===inviteKey(actor.email))return fail(400,'You already have access.');
   const seat=key(id);
-  if(r.action!=='check'){
+  if(r.action==='reserve'||r.action==='revoke'){
     const reserve=r.action==='reserve';
     // Recheck both role and owner designation at the moment of mutation.
     // Keep the same restricted UpdateItem permissions used for first login.
@@ -34,6 +34,8 @@ async function run(r,actor,member,{MEMBERS,inviteKey,read,transaction,respond,fa
   }
   const item=await read(seat);
   const state=item?.claimedBy?'claimed':item?.invited?.BOOL?'reserved':'available';
+  // Older reservations and operator-created seats can be prepared explicitly.
+  if(state==='reserved'&&prepare&&['reserve','prepare'].includes(r.action))await prepare(r.email);
   return respond(200,{workspace:true,accepting:await status(),state});
 }
 module.exports={valid,run};

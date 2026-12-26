@@ -1,3 +1,4 @@
+<pd-tour #tour [logo]="dragon"/>
 
 @if(webMember()?.usage?.owner||!desktop.browser){<gam-metrics/>}
 @if(webMember()?.usage?.owner){<pd-invitations/>}
@@ -83,6 +84,7 @@
       @if(desktop.hasAccount){
         <button [disabled]="!desktop.canSignOut()" (click)="profile.hidePopover();desktop.signOut()"><gam-icon name="lock-keyhole"/>Sign out</button>
       }
+      @if(pilot.emailLogin){<button (click)="profile.hidePopover();pilot.linkMethod()"><gam-icon name="lock-keyhole"/>Link another sign-in method</button>}
       @if(pilot.hosted){<button (click)="pilot.signOut()"><gam-icon name="lock-keyhole"/>Sign out</button>}
     </div>
   </nav>
@@ -96,7 +98,7 @@
   <pd-project-assets [store]="fs" [title]="projectTitle()" [project]="project()" [assets]="assets()" [portable]="portable()"
     [resolve]="resolveAsset" (opened)="openProjectFile($event)" (ask)="askAbout($event)"/>
 }
-<pd-settings #settings (aiMetrics)="metrics?.open()">
+<pd-settings #settings (replay)="tour.start()" (aiMetrics)="metrics?.open()">
   <details class="workshop-checks">
     <summary>Workshop sample checks</summary>
     @if(report();as r){
@@ -613,9 +615,17 @@
 </div>
 </div>
 <input #picker type="file" webkitdirectory multiple hidden (change)="linkFolder(picker)">
-<dialog #newGroup class="install" aria-labelledby="new-title">
+<dialog #newGroup (close)="tourOffer.set(false)" class="install" aria-labelledby="new-title">
   <form (submit)="$event.preventDefault();newProject(projectName.value,newGroup)">
-    <h2 id="new-title">New project</h2>
+    @if(tourOffer()){
+      <div class="meet-copper">
+        <img [src]="dragon" width="54" height="54" alt="">
+        <div><h2 id="new-title">Hi, I’m Copper.</h2>
+        <p>I can show you where to start a game, make a prop and find your work.</p>
+        <div class="row"><button type="button" class="web-action primary" (click)="newGroup.close();tour.start()">Take the tour</button>
+          <button type="button" (click)="newGroup.close()">Skip tour</button></div></div>
+      </div>
+    }@else{<h2 id="new-title">New project</h2>}
     @if(linkedFolders().length){
       <h3>On this device · Read-only</h3>
       @for(folder of linkedFolders();track folder.id){

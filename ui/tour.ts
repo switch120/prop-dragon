@@ -1,0 +1,100 @@
+import {Component, ElementRef, HostListener, input, signal, viewChild} from '@angular/core';
+
+const stops=[
+  ['New project','Start with a playable game','Pick a Godot foundation, change something small and try it. You can also connect a game folder or start blank.'],
+  ['Copper Cloud','Make a prop together','Describe an object you need, like a brass lantern for a foggy dock. Check the credit cost before you make it.'],
+  ['Concept art','Try out a look','Describe the mood or sketch an idea. Use a concept as a reference before building the model.'],
+  ['Models','Inspect your assets','Choose a model to see it up close. Rotate the view and check the details before bringing it into your game.'],
+  ['My Creations','Find your work','Come back here to review the things you made with Copper and download the ones you want to keep.'],
+  ['Usage','Keep track of credits','Check your Agent and Render balances here. This tour uses no credits.'],
+  ['Account menu','Find your way back','Open App settings, then General, to replay this tour whenever you like.']
+] as const;
+
+@Component({selector:'pd-tour',template:`
+  <dialog #modal aria-labelledby="tour-title" (keydown)="$event.stopPropagation()" (close)="reset()">
+    <div class="ring" #ring></div>
+    <section #card>
+      <header><img [src]="logo()" alt="" width="44" height="44"><b>Copper</b>
+        <span>{{index()+1}} / {{steps().length}}</span></header>
+      <div aria-live="polite" aria-atomic="true">
+        <h2 id="tour-title">{{steps()[index()]?.[1]}}</h2>
+        <p>{{steps()[index()]?.[2]}}</p>
+      </div>
+      <footer>
+        <button (click)="modal.close()">Skip tour</button>
+        <button [disabled]="!index()" (click)="move(-1)">Back</button>
+        <button class="go" autofocus (click)="move(1)">{{index()+1===steps().length?'Finish':'Next →'}}</button>
+      </footer>
+    </section>
+  </dialog>`,styles:`
+  dialog{inset:0;margin:0;max-width:none;max-height:none;width:100dvw;height:100dvh;background:transparent;border:0;box-shadow:none;padding:0;overflow:hidden}
+  dialog::backdrop{background:transparent;backdrop-filter:none}
+  .ring{position:absolute;border:2px solid #ffb57c;border-radius:12px;box-shadow:0 0 0 200vmax #070b10ba,0 0 18px #ffad6444}
+  section{position:absolute;box-sizing:border-box;width:min(340px,100vw - 32px);background:#21262d;color:#faf6ed;border:1px solid #92684a;border-radius:18px;padding:20px;box-shadow:0 16px 60px #0007}
+  section:before{content:'';position:absolute;border:11px solid transparent}
+  .right:before{right:100%;top:var(--tip);border-right-color:#ffb57c}
+  .down:before,.up:before{left:var(--tip)}
+  .down:before{bottom:100%;border-bottom-color:#ffb57c}
+  .up:before{top:100%;border-top-color:#ffb57c}
+  header,footer{background:transparent;border:0;padding:0;display:flex;align-items:center;gap:10px}
+  header{color:#ffba86;font-size:15px}
+  span{margin-left:auto;color:#bec7ce;font:12px var(--mono)}
+  h2{font-size:21px;line-height:1.2;margin:14px 0 8px}
+  p{font-size:14px;line-height:1.55;color:#d1d6da;margin:0 0 18px}
+  button{padding:9px 6px;font-size:14px}
+  button:first-child{margin-right:auto}
+  button:disabled{opacity:.4}
+  .go{padding:10px 16px;background:#ffb07a;color:#26180f;border-radius:9px;font-weight:650}
+  `})
+export class Tour {
+  logo=input.required<string>();
+  modal=viewChild.required<ElementRef<HTMLDialogElement>>('modal');
+  ring=viewChild.required<ElementRef<HTMLElement>>('ring');
+  card=viewChild.required<ElementRef<HTMLElement>>('card');
+  steps=signal<ReadonlyArray<typeof stops[number]>>([]);
+  index=signal(0);
+  private frame=0;
+  private target(label:string){
+    return document.querySelector<HTMLElement>('.workspace button[aria-label="'+label+'"]');
+  }
+  start(){
+    this.steps.set(stops.filter(([label])=>this.target(label)?.getClientRects().length));
+    if(!this.steps().length)return;
+    this.index.set(0);
+    this.modal().nativeElement.showModal();
+    this.position();
+  }
+  reset(){cancelAnimationFrame(this.frame);}
+  move(delta:number){
+    if(this.index()+delta>=this.steps().length)return this.modal().nativeElement.close();
+    this.index.update(n=>Math.max(0,n+delta));
+    this.position();
+  }
+  @HostListener('window:resize')
+  position(){
+    if(!this.modal().nativeElement.open)return;
+    this.reset();
+    const node=this.target(this.steps()[this.index()][0]);
+    node?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+    this.frame=requestAnimationFrame(()=>{
+      const card=this.card().nativeElement,ring=this.ring().nativeElement;
+      const r=node?.getBoundingClientRect();
+      const w=card.offsetWidth,h=card.offsetHeight;
+      const clamp=(n:number,max:number)=>Math.max(14,Math.min(n,max-14));
+      if(!r||!r.width||r.bottom<0||r.top>innerHeight){
+        ring.style.cssText='inset:0;background:#070b10ba';
+        card.className='';card.style.cssText='inset:0;margin:auto;height:fit-content';
+        return;
+      }
+      ring.style.cssText='left:'+(r.left-4)+'px;top:'+(r.top-4)+'px;width:'+(r.width+8)+'px;height:'+(r.height+8)+'px';
+      const x=r.left+r.width/2,y=r.top+r.height/2;
+      const right=r.right+w+42<innerWidth&&r.left<120;
+      const below=y<innerHeight/2;
+      const left=right?r.right+24:clamp(x-w/2,innerWidth-w);
+      const top=clamp(right?y-h/2:below?r.bottom+24:r.top-h-24,innerHeight-h);
+      card.className=right?'right':below?'down':'up';
+      card.style.cssText='left:'+left+'px;top:'+top+'px;--tip:'+
+        (clamp(right?y-top:x-left,right?h:w)-11)+'px';
+    });
+  }
+}

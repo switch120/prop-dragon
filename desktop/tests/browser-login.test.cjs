@@ -66,7 +66,7 @@ function assertPrivate(page,...privateValues){
 test('the port closes on callback and the browser waits for the app to confirm success',async t=>{
   const {url,state,pending,server,send,controller}=setup(t);
   assert.equal(url.searchParams.get('redirect_uri'),callback);
-  assert.equal(url.searchParams.get('identity_provider'),'Google');
+  assert.equal(url.searchParams.get('prompt'),'login');
   const page=send('code=private-code&email=person@example.test');
   assert.equal(server.closed,true);
   assert.equal(send().status,400);

@@ -84,33 +84,108 @@ export async function enter(){
   if(location.origin!==config.origin)return false;
   const redirect_uri=config.origin+'/studio';
   const params=new URLSearchParams(location.search);
+  const testSignup=location.hash==='#test-signup';
+  const manage=location.hash==='#link-method';
   const updates=params.get('updates')==='1';
   let billing=planIntent(location.hash==='#plans'?'plans':params.get('plan'));
   const panel=location.hash==='#cloud-metrics'?'cloud-metrics':location.hash==='#beta-invites'?'beta-invites':undefined;
   history.replaceState({},'', '/studio');
   const status=document.querySelector<HTMLElement>('#login-status')!;
-  const button=document.querySelector<HTMLButtonElement>('#google')!;
-  if(billing)status.textContent='Sign in with your invited Google account to review '+(billing.includes('-')?billing.replace('-',' · '):'membership plans')+'. No payment is taken at sign-in.';
+  const buttons=document.querySelectorAll<HTMLButtonElement>('.pilot-login button');
+  const disable=(value:boolean)=>buttons.forEach(b=>b.disabled=value);
+  const link=document.querySelector<HTMLButtonElement>('#link-login');
+  const email=document.querySelector<HTMLButtonElement>('#email-login');
+  const apple=document.querySelector<HTMLButtonElement>('#apple');
+  const google=document.querySelector<HTMLButtonElement>('#google')!;
+  if(billing)status.textContent='Sign in with your invited account to review '+(billing.includes('-')?billing.replace('-',' · '):'membership plans')+'. No payment is taken at sign-in.';
   if(updates)status.textContent='Sign in to choose whether to receive Prop Dragon news. Email updates are optional.';
-  button.onclick=async()=>{
+  type Proof={member:string;secret:string};
+  const begin=async(provider?:string,linking?:'first'|'second',proof?:Proof)=>{
+    disable(true);
     const state=random(),verifier=random();
-    sessionStorage.setItem('pilot',JSON.stringify({state,verifier,updates,panel,billing,studio:true}));
-    const query=new URLSearchParams({client_id:config.client,identity_provider:'Google',response_type:'code',
-      scope:'openid email profile',state,redirect_uri,code_challenge_method:'S256',code_challenge:await challenge(verifier)});
-    location.assign(config.domain+'/oauth2/authorize?'+query);
+    try{
+      sessionStorage.setItem('pilot',JSON.stringify({state,verifier,updates,panel,billing,studio:true,linking,proof}));
+      const query=new URLSearchParams({client_id:config.client,response_type:'code',
+        scope:'openid email profile',state,redirect_uri,code_challenge_method:'S256',code_challenge:await challenge(verifier)});
+      if(provider)query.set('identity_provider',provider);
+      else query.set('prompt','login');
+      if(proof)query.set('nonce',await challenge(proof.secret));
+      location.assign(config.domain+'/oauth2/authorize?'+query);
+    }catch{
+      disable(false);
+      status.textContent='Allow session storage in this tab and try again.';
+    }
   };
-  button.disabled=false;
+  google.onclick=()=>begin('Google');
+  if(email){
+    const field=document.querySelector<HTMLLabelElement>('#test-address')!;
+    const input=field.querySelector('input')!;
+    if(testSignup&&!params.has('code')){
+      field.hidden=false;
+      input.required=true;
+      status.textContent='Aethercode testing · Use a distinct plus address for each scenario. Enter the same address on the next screen.';
+    }
+    email.onclick=async()=>{
+      if(field.hidden)return begin();
+      if(!input.reportValidity())return;
+      disable(true);
+      try{
+        const response=await fetch(config.starter+'/test-signup',{method:'POST',redirect:'error',cache:'no-store',
+          headers:{'Content-Type':'application/json'},body:JSON.stringify({email:input.value.trim().toLowerCase()})});
+        if(!response.ok)throw Error();
+        await begin();
+      }catch{
+        status.textContent='Test registration unavailable. Check the exact Aethercode address or try again later.';
+        disable(false);
+      }
+    };
+  }
+  if(apple)apple.onclick=()=>begin('SignInWithApple');
+  const showLinkStep=()=>{
+    const cancel=document.querySelector<HTMLButtonElement>('#cancel-link')!;
+    buttons.forEach(b=>b.hidden=b!==link&&b!==cancel);
+    document.querySelector<HTMLElement>('.pilot-login .help')!.hidden=true;
+    link!.classList.add('next');
+    cancel.onclick=()=>location.replace(redirect_uri);
+  };
+  if(link)link.onclick=()=>{
+    showLinkStep();
+    status.textContent='First, sign in with your original method. Then verify the new method using the same email. Both will open your existing projects and credits.';
+    link.textContent='Verify original sign-in';
+    link.onclick=()=>begin(undefined,'first');
+  };
+  disable(false);
   if(!params.has('code')){
-    if(params.has('error'))status.textContent='Sign-in cancelled. Try again when ready.';
+    if(manage)link?.click();
+    if(params.has('error')){sessionStorage.removeItem('pilot');status.textContent='Sign-in cancelled. Try again when ready.';}
     return false;
   }
   try{
-    button.disabled=true;status.textContent='Opening your private workspace…';
+    disable(true);status.textContent='Opening your private workspace…';
     const saved=JSON.parse(sessionStorage.getItem('pilot')||'null');
     sessionStorage.removeItem('pilot');
     if(!saved||saved.state!==params.get('state'))throw Error();
     billing=planIntent(saved.billing);
     await credentials({grant_type:'authorization_code',code:params.get('code')!,code_verifier:saved.verifier,redirect_uri:!saved.studio?config.origin+'/':redirect_uri});
+    if(saved.linking){
+      if(!link||!config.starter)throw Error();
+      const endpoint=config.starter+'/starter';
+      try{
+        if(saved.linking==='first'){
+          const {member,secret,method}=await web({op:'startLink'},endpoint);
+          showLinkStep();
+          status.textContent='Verified your original '+(method==='SignInWithApple'?'Apple':method)+' sign-in. Choose a different method with the same email within 10 minutes.';
+          link.textContent='Verify and link new method';
+          link.onclick=()=>begin(undefined,'second',{member,secret});
+        }else{
+          await web({op:'finishLink',member:saved.proof.member,secret:saved.proof.secret},endpoint);
+          status.textContent='Sign-in methods linked. Sign in with either method to open your existing Studio.';
+        }
+      }catch{
+        status.textContent='Could not link methods. Start with your original sign-in and use the same verified email for both. Separate memberships cannot be merged here.';
+      }finally{bearer='';refresh='';disable(false);}
+      return false;
+    }
     if(config.starter){
       const member=await starter({op:'join'});
       updatesOnly=saved.updates===true;
@@ -122,14 +197,18 @@ export async function enter(){
     try{initial=await web({op:'list'});}catch(e){if(!account())throw e;}
     return true;
   }catch(error){
-    bearer='';refresh='';account.set(undefined);button.disabled=false;
+    bearer='';refresh='';account.set(undefined);disable(false);
     status.textContent=error instanceof Error&&error.message==='invitation_required'
-      ?'This beta is invite-only. Sign in with the Google address on your invitation.':'Could not open your account. Sign in again or contact support@aethercode.com.';
+      ?'This beta is invite-only. Use your invited address. Existing member? Use your original method or link another sign-in first.':'Could not open your account. Sign in again or contact support@aethercode.com.';
     return false;
   }
 }
 export class Pilot {
   hosted=!!config;
+  readonly emailLogin=config?.emailLogin;
+  linkMethod(){
+    if(this.emailLogin)window.open(config!.origin+'/studio#link-method','_blank','noopener,noreferrer');
+  }
   get active(){return (this.hosted&&(!config?.starter||!!account()?.folders))||
     !!this.desktop.api?.cloud&&this.desktop.member()?.role==='global-admin';}
   readonly driveEnabled:boolean;

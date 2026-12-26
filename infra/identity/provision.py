@@ -32,7 +32,8 @@ class SetupError(Exception):
 def aws(operation, **params):
     # Never put a request or response containing provider details on a command line,
     # in an environment variable, in a repository file or in the console output.
-    service = "sts" if operation == "get-caller-identity" else "cognito-idp"
+    service = {"get-caller-identity": "sts", "get-email-identity": "sesv2",
+               "describe-stacks": "cloudformation"}.get(operation, "cognito-idp")
     args = ["aws", service, operation, "--profile", PROFILE, "--region", REGION,
             "--output", "json", "--no-cli-pager", "--no-cli-auto-prompt", "--no-paginate"]
     env = dict(os.environ, AWS_IGNORE_CONFIGURED_ENDPOINT_URLS="true")

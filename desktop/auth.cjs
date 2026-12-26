@@ -7,7 +7,7 @@ const plans=['Community','Creator','Workshop','Studio'];
 const statuses=['active','suspended'];
 const cursorPattern=/^[\w-]{1,64}$/;
 const expired='Your session has ended. Sign in again.';
-const invalid='Could not verify your Google account. Sign in again.';
+const invalid='Could not verify your Prop Dragon account. Sign in again.';
 const suspended='Your Prop Dragon membership is suspended. Contact support.';
 const cancelled='Sign-in cancelled.';
 const unavailable='Could not reach the account service. Check your connection and try again.';
@@ -96,7 +96,7 @@ function createAuth(config,{jose,openExternal,store,signRequest,onLive}){
     let body;
     try{body=await response.json();}catch{ /* Handle status even for an empty body. */ }
     if(signal.aborted)throw new AccountError(cancelled);
-    if(response.status===403&&body?.error==='invitation_required')throw new AccountError('This beta is invite-only. Use the Google address on your invitation.',true);
+    if(response.status===403&&body?.error==='invitation_required')throw new AccountError('This beta is invite-only. Use the email address on your invitation.',true);
     if(response.status===403&&body?.error==='installation_required')throw new AccountError('This installation needs approval. Contact support or use Prop Dragon Local.');
     if(url===agentUrl){
       if(response.status===401)throw new AccountError(expired,true);
@@ -152,12 +152,18 @@ function createAuth(config,{jose,openExternal,store,signRequest,onLive}){
         typeof claims.sub!=='string'||!uuid.test(claims.sub)||!Number.isFinite(claims.exp)||
         claims.exp*1000<=Date.now()||nonce&&claims.nonce!==nonce||
         ![true,'true'].includes(claims.email_verified)||typeof claims.email!=='string'||
-        typeof claims['cognito:username']!=='string'||!/^google_[a-z0-9._-]+$/i.test(claims['cognito:username'])||
-        !Array.isArray(claims.identities)||!claims.identities.some(i=>i?.providerName==='Google'))
-      throw new AccountError(invalid,true);
+        !/^[^\s@]+@[^\s@]+$/.test(claims.email))throw new AccountError(invalid,true);
+    const name=claims['cognito:username'],email=claims.email.toLowerCase();
+    const verified=typeof name==='string'&&(name.toLowerCase()===email&&claims.identities===undefined||
+      Array.isArray(claims.identities)&&claims.identities.some(i=>['Google','SignInWithApple'].includes(i?.providerName)&&
+        i.providerType===i.providerName&&typeof i.userId==='string'&&/^[a-z0-9._-]+$/i.test(i.userId)&&
+        (i.providerName+'_'+i.userId).toLowerCase()===name.toLowerCase()));
+    const linked=claims.pd_member!==undefined||claims.pd_username!==undefined;
+    if(!verified||linked&&(!uuid.test(claims.pd_member)||claims.pd_member===claims.sub||
+        typeof claims.pd_username!=='string'||!claims.pd_username))throw new AccountError(invalid,true);
     const refresh=data.refresh_token??form.refresh_token;
     if(typeof refresh!=='string'||!refresh)throw new AccountError(invalid,true);
-    return {token:data.id_token,refresh,expiry:claims.exp*1000,id:claims.sub,email:claims.email.toLowerCase()};
+    return {token:data.id_token,refresh,expiry:claims.exp*1000,id:linked?claims.pd_member:claims.sub,email};
   }
   async function apiRequest(auth,url,signal,patch,method=patch?'PATCH':'GET'){
     if(signal.aborted)throw new AccountError(cancelled);

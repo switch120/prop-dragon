@@ -22,6 +22,7 @@ export class Settings {
   frame=inject(WorkspaceFrame);
   desktop=inject(Desktop);
   webAccount=account;
+  replay=output<void>();
   aiMetrics=output<void>();
   webBusy=signal(false);
   webError=signal('');
