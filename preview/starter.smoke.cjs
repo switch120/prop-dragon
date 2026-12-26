@@ -168,9 +168,11 @@ async function run(){
     await button('Continue with Google').click();
     if(process.env.PD_TOUR_CHECK){
       const tour=page.locator('pd-tour dialog[open]');
-      await button('Take the tour').click();
+      await button('Take the tour').waitFor();
+      assert.ok(await button('Take the tour').evaluate(el=>el===document.activeElement));
+      await page.keyboard.press('Enter');
       await tour.getByText('Start with a playable game').waitFor();
-      await button('Next →').click();
+      await page.keyboard.press('Enter');
       await tour.getByText('Make a prop together').waitFor();
       await button('Back').click();
       await button('Skip tour').click();
@@ -178,19 +180,36 @@ async function run(){
       await page.getByRole('button',{name:/^App settings/}).click();
       await button('Replay tour').click();
       await tour.waitFor();
-      for(let i=0;i<8;i++){
-        await page.waitForTimeout(110);
-        const bounds=await tour.locator('section').boundingBox();
-        assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.x+bounds.width<=1400&&bounds.y+bounds.height<=920);
-        if(i===1)await page.screenshot({path:process.env.PD_TOUR_CHECK+'/tour.png'});
-        if(await button('Finish').isVisible())break;
-        await button('Next →').click();
+      await page.keyboard.press('Escape');
+      await tour.waitFor({state:'hidden'});
+      const labels=['New project','Copper Cloud','Concept art','Models','My Creations','Usage','Account menu'];
+      for(const [width,height] of [[320,650],[390,844],[1400,920]]){
+        await page.setViewportSize({width,height});
+        await button('Account menu').click();
+        await page.getByRole('button',{name:/^App settings/}).click();
+        await button('Replay tour').click();
+        await tour.waitFor();
+        for(const [i,label] of labels.entries()){
+          await tour.getByText((i+1)+' / 7').waitFor();
+          await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+          const card=await tour.locator('section').boundingBox();
+          const ring=await tour.locator('.ring').boundingBox();
+          const target=await page.locator('.workspace button[aria-label="'+label+'"]').boundingBox();
+          assert.ok(card.x>=0&&card.y>=0&&card.x+card.width<=width&&card.y+card.height<=height,label+' at '+width);
+          assert.ok(Math.abs(ring.x-target.x+4)<1&&Math.abs(ring.y-target.y+4)<1,label);
+          if(i===1)await page.screenshot({path:process.env.PD_TOUR_CHECK+(width===1400?'/tour.png':'/tour-'+width+'.png')});
+          await button(i===6?'Finish':'Next →').click();
+        }
+        await tour.waitFor({state:'hidden'});
       }
-      await button('Finish').click();
+      await page.reload();
+      await button('Continue with Google').click();
       await button('New project').click();
       assert.equal(await button('Take the tour').count(),0);
+      assert.ok(await page.getByRole('textbox',{name:'Project name'}).evaluate(el=>el===document.activeElement));
       await button('Explore Studio').click();
-      console.log('Copper tour, skip, settings replay, bounds and completion passed.');
+      assert.deepEqual(errors,[]);
+      console.log('Copper tour, skip, keyboard, replay, bounds, completion and return visit passed.');
       return;
     }
     await button('Make a prop with Copper').click();

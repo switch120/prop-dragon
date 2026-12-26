@@ -146,8 +146,15 @@ class Workspace implements OnDestroy {
     if(ownerPanel||billingIntent||updatesOnly||rows.length||member?.hasModel||(!member&&!this.desktop.api?.workspace)||localStorage.getItem(key))return;
     if(this.newGroup&&!document.querySelector('dialog[open]')){
       this.tourOffer.set(true);
-      this.newGroup.nativeElement.showModal();
-      localStorage.setItem(key,'seen');
+      // Let Angular render the welcome actions before the dialog chooses focus.
+      afterNextRender(()=>{
+        if(!this.newGroup||document.querySelector('dialog[open]')){
+          this.tourOffer.set(false);
+          return;
+        }
+        this.newGroup.nativeElement.showModal();
+        localStorage.setItem(key,'seen');
+      },{injector:this.injector});
     }
   }
   @ViewChild(ProjectAssets) projectPanel?:ProjectAssets;

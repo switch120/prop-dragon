@@ -30,7 +30,7 @@ const stops=[
   dialog{inset:0;margin:0;max-width:none;max-height:none;width:100dvw;height:100dvh;background:transparent;border:0;box-shadow:none;padding:0;overflow:hidden}
   dialog::backdrop{background:transparent;backdrop-filter:none}
   .ring{position:absolute;border:2px solid #ffb57c;border-radius:12px;box-shadow:0 0 0 200vmax #070b10ba,0 0 18px #ffad6444}
-  section{position:absolute;box-sizing:border-box;width:min(340px,100vw - 32px);background:#21262d;color:#faf6ed;border:1px solid #92684a;border-radius:18px;padding:20px;box-shadow:0 16px 60px #0007}
+  section{position:absolute;margin:0;box-sizing:border-box;width:min(340px,100vw - 32px);background:#21262d;color:#faf6ed;border:1px solid #92684a;border-radius:18px;padding:20px;box-shadow:0 16px 60px #0007}
   section:before{content:'';position:absolute;border:11px solid transparent}
   .right:before{right:100%;top:var(--tip);border-right-color:#ffb57c}
   .down:before,.up:before{left:var(--tip)}

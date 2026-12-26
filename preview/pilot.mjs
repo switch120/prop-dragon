@@ -14,9 +14,12 @@ export function hosted(value,logo){
   const appleLogin=emailLogin&&value.appleLogin===true;
   const methods=emailLogin?`
     ${appleLogin?'<button id="apple" disabled>Continue with Apple</button>':''}
-    <label id="test-address" hidden>Internal test address<input type="email" autocomplete="email" maxlength="80" placeholder="support+tour@aethercode.com"></label>
-    <button id="email-login" disabled>Continue with email</button>
+    <form id="email-form">
+      <label id="test-address" hidden>Internal test address<input type="email" autocomplete="email" maxlength="80" placeholder="support+tour@aethercode.com"></label>
+      <button id="email-login" type="submit" disabled>Continue with email</button>
+    </form>
     <p class="help">Use your invited email as your username. Choose an email code first. After verification, use Forgot password to set or reset a password.</p>
+    <a id="back-to-login" href="/studio" hidden>Back to sign-in</a>
     <button id="link-login" disabled>Link another sign-in method</button><button id="cancel-link" hidden>Cancel linking</button>`:'';
   const styles=`body{min-width:0;margin:0;background:#111417;color:#f5f1e9;font:15px/1.6 system-ui,sans-serif}
 .pilot-login{display:grid;min-height:100dvh;place-items:center;background:radial-gradient(ellipse at 51% 0%,#36302b 0%,transparent 60%),#111417}
@@ -28,6 +31,8 @@ export function hosted(value,logo){
 .pilot-login button+button{margin-top:10px}
 .pilot-login button:disabled{cursor:wait;opacity:.6}
 .pilot-login #apple,.pilot-login #email-login{background:#f5f1e9}
+.pilot-login #email-form{margin-top:10px}
+.pilot-login #back-to-login{color:#ffaf78}
 .pilot-login #link-login:not(.next),.pilot-login #cancel-link{background:transparent;color:#ffb98a;text-decoration:underline;text-underline-offset:4px;padding:5px}
 .pilot-login #test-address input{display:block;box-sizing:border-box;width:100%;padding:12px;margin:8px 0 16px;border-radius:9px;background:#25292d;border:1px solid #828785;color:white}
 .pilot-login .help{font-size:14px;margin:16px 0 10px}

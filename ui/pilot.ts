@@ -118,16 +118,28 @@ export async function enter(){
   };
   google.onclick=()=>begin('Google');
   if(email){
+    // Following the test link from /studio changes only the fragment. Never
+    // reload an open workspace or interrupt an in-flight authorization.
+    window.addEventListener('hashchange',()=>{
+      if(location.hash==='#test-signup'&&email.isConnected&&!email.disabled)location.reload();
+    });
     const field=document.querySelector<HTMLLabelElement>('#test-address')!;
     const input=field.querySelector('input')!;
     if(testSignup&&!params.has('code')){
+      google.hidden=true;
+      if(apple)apple.hidden=true;
+      if(link)link.hidden=true;
+      document.querySelector<HTMLAnchorElement>('#back-to-login')!.hidden=false;
       field.hidden=false;
       input.required=true;
-      status.textContent='Aethercode testing · Use a distinct plus address for each scenario. Enter the same address on the next screen.';
+      status.textContent='Create an Aethercode test account with a new plus address for each scenario.';
+      document.querySelector<HTMLElement>('.pilot-login .help')!.textContent=
+        'On the next screen, enter the same address as your username. Choose Next to get a code by email. Google sign-in uses the original mailbox.';
     }
-    email.onclick=async()=>{
+    email.form!.onsubmit=async event=>{
+      event.preventDefault();
+      if(email.disabled)return;
       if(field.hidden)return begin();
-      if(!input.reportValidity())return;
       disable(true);
       try{
         const response=await fetch(config.starter+'/test-signup',{method:'POST',redirect:'error',cache:'no-store',

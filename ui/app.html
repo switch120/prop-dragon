@@ -622,7 +622,7 @@
         <img [src]="dragon" width="54" height="54" alt="">
         <div><h2 id="new-title">Hi, I’m Copper.</h2>
         <p>I can show you where to start a game, make a prop and find your work.</p>
-        <div class="row"><button type="button" class="web-action primary" (click)="newGroup.close();tour.start()">Take the tour</button>
+        <div class="row"><button type="button" autofocus class="web-action primary" (click)="newGroup.close();tour.start()">Take the tour</button>
           <button type="button" (click)="newGroup.close()">Skip tour</button></div></div>
       </div>
     }@else{<h2 id="new-title">New project</h2>}
@@ -649,7 +649,7 @@
       @if(webMember()){<button type="button" (click)="newGroup.close();starterPanel?.open()"><gam-icon name="box"/>Make a prop with Copper</button>}
     </div>
     <h3>Blank project</h3>
-    <input #projectName aria-label="Project name" autofocus required maxlength="64" placeholder="Project name" (input)="importError.set('')">
+    <input #projectName aria-label="Project name" [attr.autofocus]="tourOffer()?null:''" required maxlength="64" placeholder="Project name" (input)="importError.set('')">
     @if(importError()){<p role="alert">{{importError()}}</p>}
     <div class="row"><span class="space"></span><button type="button" (click)="newGroup.close()">Explore Studio</button><button class="web-action primary" [disabled]="creating()||atLimit">Create project</button></div>
   </form>
