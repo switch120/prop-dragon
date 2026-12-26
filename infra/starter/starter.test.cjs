@@ -37,7 +37,12 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   let meshyEmail='artist@example.test',meshyBalance=10;
   const file=glb(fitted('tree',palette));
   let submits=0,polls=0,deletes=0;
+  const reports=[];
   const fakeFetch=async(url,args)=>{
+    if(url==='https://o123.ingest.us.sentry.io/api/456/envelope/'){
+      reports.push(args);
+      return Response.json({});
+    }
     if(url==='https://api.openai.com/v1/responses/resp_local'){
       if(args.method==='DELETE'){deletes++;return Response.json({deleted:true});}
       assert.equal(args.method,'GET');
@@ -198,7 +203,39 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal((await call(join)).code,403); // Closed until explicitly enabled.
   await admissions(true);
   assert.equal((await call(join,{email:'unlisted@example.test'})).code,403);
+  const bug={op:'reportBug',id:randomUUID(),area:'Studio',message:'The cube froze while rotating.',blocked:true};
+  assert.equal((await call(bug)).code,403);
   const member=await call(join);
+  assert.equal((await call(bug)).code,503);
+  await db.send(new sdk.PutItemCommand({TableName:env.CATALOG,Item:{
+    pk:{S:'STARTER#BETA#CONFIG'},sk:{S:'feedback'},dsn:{S:'https://'+'a'.repeat(32)+'@o123.ingest.us.sentry.io/456'}}}));
+  for(const invalid of [{email:'local@example.test'},{message:'email local@example.test'},{area:'private'}, {message:' '},{blocked:1}]){
+    assert.equal((await call({...bug,...invalid})).code,400);
+  }
+  assert.equal((await call(bug,{aud:'desktop'},true,false)).code,403);
+  assert.equal(reports.length,0);
+  const ticket=await call(bug);
+  assert.equal(ticket.code,200,JSON.stringify(ticket));
+  assert.match(ticket.receipt,/^PD-[0-9A-F]{12}$/);
+  assert.deepEqual(await call(bug),ticket);
+  assert.equal((await call({...bug,blocked:false})).code,409);
+  assert.equal(reports.length,1);
+  assert.equal((await call({...bug,area:null},{aud:'desktop'},true)).code,200);
+  assert.equal(reports.length,2);
+  for(const [i,request] of reports.entries()){
+    assert.equal(request.redirect,'error');
+    assert.doesNotMatch(request.body,/example.test|Bearer|https:|username|user_id/);
+    const [header,item,data]=request.body.trim().split('\n').map(JSON.parse);
+    assert.equal(item.type,'feedback');
+    assert.equal(header.event_id,data.event_id);
+    assert.equal(data.tags.client,i?'Desktop':'Web');
+    assert.equal(data.tags.area,i?undefined:'Studio');
+    assert.equal(data.contexts.feedback.message,bug.message);
+    const queued=(await db.send(new sdk.GetItemCommand({TableName:env.CATALOG,Key:{
+      pk:{S:'STARTER#BETA#REPORTS'},sk:{S:data.event_id}}}))).Item;
+    assert.equal(JSON.parse(queued.payload.S).receipt,data.tags.receipt);
+    assert.equal(+queued.pilotExpiresAt.N,Math.floor(now/1000)+14*86400);
+  }
   assert.equal((await call(join,{sub:randomUUID()})).code,403);
   await admissions(false);
   assert.equal((await call(join)).code,200);

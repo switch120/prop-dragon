@@ -1,5 +1,5 @@
 const fs = require('node:fs');
-const icons = ['heart','bookmark','cloud','coins','plus','scan-search','folder-plus','monitor','settings','user-round','chevron-up','sliders-horizontal','gauge',
+const icons = ['flag','heart','bookmark','cloud','coins','plus','scan-search','folder-plus','monitor','settings','user-round','chevron-up','sliders-horizontal','gauge',
   'bell','search','mountain','boxes','folder','box','audio-lines','clapperboard','file-code','chevrons-up-down',
   'circle-check','refresh-cw','triangle-alert','x','lock-keyhole','database','activity','check',
   'chevron-down','pencil-off','layers','hard-drive','expand','shrink','rotate-ccw','axis-3d','move-3d',

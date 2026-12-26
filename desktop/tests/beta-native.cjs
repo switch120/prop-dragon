@@ -99,7 +99,12 @@ function nativePilot({env,browser,shot,friction,title}){
     await update(actor);
     await page.getByRole('checkbox').setChecked(remember);
     await login().click();
-    await page.getByText(/Finish in your browser within 5 minutes/).waitFor();
+    try{
+      await page.getByText(/Finish in your browser within 5 minutes/).waitFor();
+    }catch(error){
+      await shot(page,'native-signin-failure');
+      throw error;
+    }
     await page.getByRole('status').filter({hasText:/within 3 minutes.*cancel here/}).waitFor();
     const url=await external();
     assert.equal(new URL(url).origin,'http://localhost:42173');
@@ -216,6 +221,14 @@ function nativePilot({env,browser,shot,friction,title}){
     assert.equal(await app.evaluate(()=>global.beta.external.length),0);
     console.log('Native · verified callback, created local project, quit and resumed in the same test profile');
     await shot(page,'native-reopened');
+    await button(page,'Report a bug').click();
+    await page.getByLabel('What went wrong?').fill('Synthetic desktop preview froze.');
+    await button(page,'Preview report').click();
+    await button(page,'Send report').click();
+    await page.getByText('PD-123456789ABC').waitFor();
+    await shot(page,'native-receipt');
+    await button(page.getByRole('dialog',{name:'Report received'}),'Done').click();
+    console.log('Native · Desktop report receipt through the installed bridge contract');
     await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1050,710));
     await button(page.getByRole('navigation',{name:'Workspace'}),'Usage').click();
     const address=page.locator('pd-membership').getByText(maker.email,{exact:true});

@@ -15,6 +15,7 @@ const fail=(code,error)=>respond(code,{error});
 const catalog=(pk,sk)=>({TableName:CATALOG,Key:{pk:S(pk),sk:S(sk)}});
 async function read(key){return (await db.send(new GetItemCommand({...key,ConsistentRead:true}))).Item;}
 const transaction=TransactItems=>db.send(new TransactWriteItemsCommand({TransactItems}));
+const reports=require('./reports.cjs');
 const live=require('./live.cjs');
 const health=require('./health.cjs');
 const monitoring=process.env.OPERATIONS==='yes';
@@ -414,6 +415,7 @@ function valid(r,desktop){
   if(r.op==='projectSync')return projectId(r.key)&&r.key!=='workshop'&&projectSync.valid(r);
   if(r.op==='community')return community.valid(r);
   if(r.op==='billing')return !desktop&&subscriptions.valid(r,memberships);
+  if(r.op==='reportBug')return reports.valid(r);
   if(r.op==='betaInvite')return !desktop&&invitations.valid(r);
   if(r.op==='cloudMetrics')return !desktop&&Object.keys(r).length===1;
   if(r.op==='meshy')return meshy.valid(r,projectId,uuid);
@@ -469,6 +471,7 @@ async function handle(event){
   if(!valid(r,desktop))return fail(400,r?.op==='community'?'Check the model or profile fields. Use plain text without links or email addresses.':'Use a short prompt of at least three characters.');
   const member=await membership(actor,r);
   if(!member)return fail(403,r.op==='join'?'invitation_required':'Account unavailable.');
+  if(r.op==='reportBug')return reports.submit(r,actor,member,desktop,{catalog,read,transaction,respond,fail});
   const run=()=>execute(r,actor,member,desktop);
   const result=await (monitoring?health.save(r,run,console.warn):run());
   if(process.env.EVENT_HOST){

@@ -142,7 +142,7 @@ export async function gameChanges(home:string,input:unknown,lookup:(c:Choice)=>P
   const dir=dirname(store);
   for(const d of [dir,store]){
     if(!existsSync(d)){
-      if(req.action==='status')return {undo:[] as string[]};
+      if(req.action==='status')return {undo:[] as string[],installed:[] as string[],files:[] as {path:string;state:string}[]};
       check(req.action==='apply','No matching feedback backup for this game.');
       mkdirSync(d,{mode:0o700});
     }
@@ -154,6 +154,7 @@ export async function gameChanges(home:string,input:unknown,lookup:(c:Choice)=>P
   const stack=history?z.array(receipt).parse(JSON.parse(history.toString())):[];
   const last=stack.at(-1);
   const status=()=>{
+    const files:{path:string;state:string}[]=[];
     const installed:string[]=[],seen=new Set<string>();
     for(const batch of [...stack].reverse()){
       if(batch.root!==root)continue;
@@ -161,12 +162,14 @@ export async function gameChanges(home:string,input:unknown,lookup:(c:Choice)=>P
         if(seen.has(change.path))continue;
         seen.add(change.path);
         try{
-          if(sha(read(safe(root,change.path)))===change.after)
+          const digest=sha(read(safe(root,change.path)));
+          if(digest===change.after)
             installed.push(...(batch.reviews??[]).filter(r=>r.path===change.path).map(r=>r.token));
-        }catch{/* A missing or changed file is not an installed copy. */}
+          files.push({path:change.path,state:digest===change.after?'Applied':digest===change.before?'Original on disk':'Changed on disk'});
+        }catch{files.push({path:change.path,state:'Needs review'});}
       }
     }
-    return {undo:stack.at(-1)?.changes.map(c=>c.path)??[],installed};
+    return {undo:last?.root===root?last.changes.map(c=>c.path):[],installed,files};
   };
   if(req.action==='status')return status();
   const guard=()=>check(active()&&registered()===root&&config===sha(read(safe(root,'project.godot')))&&

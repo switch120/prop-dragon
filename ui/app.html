@@ -1,3 +1,5 @@
+<pd-bug-report #bug/>
+<pd-changes #changes [queue]="queue" [files]="files()" (assets)="projectPanel?.show()"/>
 <pd-tour #tour [logo]="dragon"/>
 
 @if(webMember()?.usage?.owner||!desktop.browser){<gam-metrics/>}
@@ -51,6 +53,9 @@
     }@else if(!desktop.browser){
       <button class="destination" aria-label="Usage" title="Usage" (click)="metrics?.open()"><gam-icon name="coins"/><span>Usage</span></button>
     }
+    @if(webMember()||(desktop.member()&&desktop.api?.workspace)){
+      <button class="destination" aria-label="Report a bug" title="Report a bug" (click)="bug.open()"><gam-icon name="flag"/><span>Report a bug</span></button>
+    }
     @let account=desktop.member();
     <button class="account" popovertarget="profile-menu" [title]="desktop.accountName()||'Account and settings'" aria-label="Account menu">
       <span class="avatar">@if(bench.connected()){{{bench.avatar()}}}@else if(account){{{desktop.initial()}}}@else{<gam-icon name="user-round"/>}</span>
@@ -89,9 +94,9 @@
     </div>
   </nav>
 <div class="shell" [class.framed]="!!frame.page()" [class.studio]="separate()" [class.fold]="collapsed()&&!separate()" [class.full]="full()" [class.nopanel]="!separate()&&!details()">
-<pd-feedback #queue [native]="!portable()" [resolve]="resolveAsset" (opening)="stopForFeedback()" [revision]="doc()?.revision||''" [scope]="feedbackScope()" [project]="project()" [title]="projectTitle()" [assets]="assets()"
+<pd-feedback #queue (inspectChanges)="changes.open()" [native]="!portable()" [resolve]="resolveAsset" (opening)="stopForFeedback()" [revision]="doc()?.revision||''" [scope]="feedbackScope()" [project]="project()" [title]="projectTitle()" [assets]="assets()"
   [unavailable]="offline()||stale()||!doc()||!!(desktop.hasAccount&&!desktop.member())" (visit)="visitFeedback($event)"/>
-<pd-workbench #bench [projectKey]="projectKey()" [game]="game()" [title]="projectTitle()" [organizer]="organizer"
+<pd-workbench #bench (inspectChanges)="changes.open()" [projectKey]="projectKey()" [game]="game()" [title]="projectTitle()" [organizer]="organizer"
   [syncMode]="desktop.browser?(activeGame()?.dir?'Watching while viewing models':'Snapshot · reselect to refresh'):'Watching for changes'"
   (deleted)="cleanProjects([$event])" (cleanup)="cleanProjects($event)" (sculpted)="inspectSculpture($event)" (opened)="openCreation($event)" (changed)="updateBriefs($event)" (checks)="navigate('Project checks')" (add)="pickGame()" (create)="starterPanel?.open()"/>
 @if(files();as fs){

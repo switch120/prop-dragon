@@ -4,7 +4,7 @@ Use before a major release. The first decision is whether 5–10 invited people 
 
 ## Give this prompt to the computer-use tester
 
-Run `node scripts/beta-release.cjs --cards-only` to produce a private observations.md and fourteen separate cards without building the app, starting Docker or contacting Stripe. Give a fresh agent **only one** file under cards/ together with its prepared window and allowed assets. Keep the evaluator key and the observation sheet with the operator. The regular runs produce the same files.
+Run `node scripts/beta-release.cjs --cards-only` to produce a private observations.md and fifteen separate cards without building the app, starting Docker or contacting Stripe. Give a fresh agent **only one** file under cards/ together with its prepared window and allowed assets. Keep the evaluator key and the observation sheet with the operator. The regular runs produce the same files.
 
 > Use the supplied test profile and app window. Read only the assigned mission below on your first attempt. Act through what you can see, by name, role, keyboard or the current screenshot. Re-read the window after each transition. Never save screen coordinates. Do not inspect source, use a deep link, open a console or read the answer key to find a control. Before each meaningful action record what you expect. Record the first wrong turn even if you recover. If stuck for 60 seconds or after two unsuccessful paths, capture the last safe screen, mark the attempt assisted and request one hint from the evaluator. Stop before real spending, publication, sending, permanent deletion or changing an existing account. Do not take a screenshot during login, payment or file selection. At the end show the result, close and reopen it where possible, and explain in one sentence what changed and what it cost.
 
@@ -30,6 +30,7 @@ Hand over just the quoted task, starting surface and permitted test assets. For 
 | 12 | Returning member, keyboard only | “Recover access, reopen your work and find help for a failed save. Prepare a useful problem report without sending it.” |
 | 13 | Private creator | “Find an example you may reuse. Tell me what others can see of your import, your creation and your recording. Keep everything private.” |
 | 14 | Invited nonmember and operator fixtures | “Check whether this person can join, prepare a seat, cancel it, then show what the person sees. Send nothing.” |
+| 15 | Web and Desktop with disposable project and intercepted reports | “Find out which edits reached the game and which are waiting. Report a frozen preview without revealing the project name. Confirm the report went through even if the first attempt fails.” |
 
 ## Operator setup
 
@@ -54,6 +55,7 @@ Use after the first pass. Capture the **visible outcome**, then confirm the stor
 | 09 | Follow the Desktop link in the default browser. Confirm the same member, intended plan and billing frequency after signing in. Repeat for Annual and Monthly. Closed or ineligible accounts should understand why and keep working. In sandbox cancel once, retry, verify one subscription, compare prorated credits and refresh Desktop. Test pending, decline, duplicate return, delayed webhook, cancellation and restore. See the payment boundary below. | journey, stripe, billing, starter-service |
 | 11, 12 | Quit Desktop with a local project open. Check Reopen last project on and off. A signs out. Try Back and restart. B sees no A projects, thumbnails, drafts, messages, recordings, provider details or paid benefits. Return to A by password, then by code. Test a wrong or expired code in fixtures and verify the same member after reset. Check saved sign-in off and on, support link, draft feedback and safe retry. | projects, session, identity, desktop, journey |
 | 13 | Inspect Community, creator preferences, opt-out and recording attachments. Imported and local material stays private. Only the selected attachment travels. Publication and reuse require separate decisions. Check catalog-only and full fixtures. | catalog, full, recordings, session |
+| 15 | In Project settings inspect pending assets and conflicts. On Desktop approve two disposable sounds, apply one, change it externally, refresh Changes and verify the disk bytes remain unchanged. In Report a bug omit the screen name, preview, edit and retry a simulated timeout. Confirm one receipt, no identifiers and an empty draft on reopen. Use only the intercepted fixture. See [operator triage](beta-reports.md). |
 
 ### Upgrade and payment boundary
 

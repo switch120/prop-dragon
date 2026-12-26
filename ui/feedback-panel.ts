@@ -82,6 +82,7 @@ export class FeedbackPanel {
   asset(row:Feedback){return this.index().get(row.asset);}
   status(row:Feedback){return this.unavailable()?'Refresh project first':conflict(row,this.asset(row));}
 
+  inspectChanges=output<void>();
   opening=output<void>();
   resolve=input.required<(id:string,version:string)=>string>();
   source=linkedSignal<{row:Feedback;url:string}|null>(()=>{this.store();return null;});
@@ -170,9 +171,9 @@ export class FeedbackPanel {
   private passKey=computed(()=>JSON.stringify([this.scope(),this.review().pass]));
   excluded=linkedSignal<string[]>(()=>{this.passKey();return [];});
   approved=computed(()=>this.ready().filter(row=>this.previews()[row.id]?.decision==='approved'&&!this.installed(row)));
-  supported(row:Feedback){
+  supported(row:Feedback,preview=this.previews()[row.id]){
     if(row.kind==='sound')return /\.wav$/i.test(row.path);
-    const flight=this.previews()[row.id]?.info.profile;
+    const flight=preview?.info.profile;
     return /^assets\/supplies\/(shockwave|snare|vortex)\.glb$/.test(row.path)&&
       flight?.held===0.42&&flight.y===-0.073&&flight.air===(row.path.endsWith('/snare.glb')?0.85:0.57);
   }
@@ -252,6 +253,32 @@ export class FeedbackPanel {
     const result=await response.json().catch(()=>null);
     if(!response.ok||!result)throw Error(result?.message||'Could not reach Studio.');
     return result;
+  }
+  // Inspect the current pass without entering Feedback or changing its selection.
+  async inspectProject(){
+    const scope=this.scope(),project=this.project(),pass=this.review().pass;
+    const items=this.queued();
+    const current=()=>this.scope()===scope&&this.project()===project&&this.review().pass===pass&&this.queued()===items;
+    const history=await window.dragon?.gameChanges?.({project,action:'status'});
+    if(!history?.value||!current())throw Error('Unavailable');
+    const {files=[],installed=[]}=history.value;
+    const proposals:{path:string;state:string;summary:string}[]=[];
+    for(let i=0;i<items.length;i+=100){
+      const rows=items.slice(i,i+100),keys=await Promise.all(rows.map(r=>this.key(r)));
+      if(!current())throw Error('Changed');
+      const result=await this.request('/list',keys);
+      if(!current())throw Error('Changed');
+      for(const p of result.rows as Preview[]){
+        const row=rows[keys.indexOf(p.key)];
+        if(!row||p.decision!=='approved'||installed.includes(p.token))continue;
+        const script=p.info.profile&&/^assets\/supplies\/(shockwave|snare|vortex)\.glb$/.test(row.path);
+        const supported=this.supported(row,p);
+        proposals.push({path:script?'game/field_supplies.gd':row.path,
+          state:this.status(row)?'Needs review':supported?'Approved':'Preview only',
+          summary:(script?row.path+' · ':'')+p.info.summary});
+      }
+    }
+    return {files,proposals};
   }
   private async refresh(){
     const id=++this.serial,scope=this.scope();

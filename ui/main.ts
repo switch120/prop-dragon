@@ -3,6 +3,8 @@ import {RunHistory} from './run-history';
 import {ProjectAssets,binding,availability,thumbnail} from './project-assets';
 import {ProjectFiles,clean,fromFile,identifier,prepare,type Cached,type Entry} from './project-files';
 import {WorkspaceFrame} from './frame';
+import {ProjectChanges} from './project-changes';
+import {BugReport} from './bug-report';
 import {FeedbackModel} from './feedback-model';
 import {FeedbackPanel} from './feedback-panel';
 import {displayName,matches,reviewKey,reason} from './feedback';
@@ -65,7 +67,7 @@ type Space='Models'|'Environments'|'Studio'|'Community'|'Project checks';
 type Layout='preview'|'split'|'chat';
 type Tool='animation'|'rig'|'sound';
 
-@Component({selector:'gam-root',imports:[Tour,RunHistory,FeedbackModel,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
+@Component({selector:'gam-root',imports:[ProjectChanges,BugReport,Tour,RunHistory,FeedbackModel,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
 class Workspace implements OnDestroy {
   frame=inject(WorkspaceFrame);
   preview=inject(ListPlayer);
