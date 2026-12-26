@@ -24,7 +24,7 @@ const origin='https://propdragon.aethercode.com';
 const issuer=sub('https://cognito-idp.us-east-1.amazonaws.com/${Pool}');
 const api=add('Api','ApiGatewayV2::Api',{ProtocolType:'HTTP',Name:'Prop Dragon starter',
   CorsConfiguration:{AllowOrigins:[origin],AllowHeaders:['content-type','authorization'],AllowMethods:['POST'],MaxAge:600}});
-const authorizer=add('Auth','ApiGatewayV2::Authorizer',{ApiId:api,Name:'WebGoogle',AuthorizerType:'JWT',
+const authorizer=add('Auth','ApiGatewayV2::Authorizer',{ApiId:api,Name:'WebStudio',AuthorizerType:'JWT',
   IdentitySource:['$request.header.Authorization'],JwtConfiguration:{Issuer:issuer,Audience:[ref('Client'),ref('DesktopClient')]}});
 add('Logs','Logs::LogGroup',{LogGroupName:'/aws/lambda/prop-dragon-starter',RetentionInDays:7});
 const table=name=>sub('arn:aws:dynamodb:us-east-1:${AWS::AccountId}:table/${'+name+'}');
@@ -55,7 +55,7 @@ const role=add('Role','IAM::Role',{AssumeRolePolicyDocument:{Version:'2012-10-17
   ]}}]});
 const fn=add('Starter','Lambda::Function',{FunctionName:'prop-dragon-starter',Runtime:'nodejs22.x',Handler:'index.handler',Role:att('Role'),
   Timeout:require('./study-timeouts.cjs').workerSeconds,MemorySize:512,Architectures:['arm64'],Code:{ZipFile:require('esbuild').transformSync(source,{target:'node22',minify:true,charset:'ascii'}).code},
-  Environment:{Variables:{BILLING:ref('Billing'),EVENT_HOST:att('Live','Dns.Http'),PROJECT_BUCKET:privateFiles,WILDLIFE_BUCKET:ref('CommunityBucket'),ISSUER:issuer,DESKTOP_CLIENT:ref('DesktopClient'),DESKTOP_KEYS:ref('DesktopKeys'),PROOFS:ref('ProofTable'),OAUTH_CLIENT:ref('Client'),MEMBERS:ref('Members'),CATALOG:ref('Catalog'),ORIGIN:origin,ENABLED:ref('Enabled'),GENERATION:ref('GenerationEnabled'),COMMUNITY_MODE:ref('CommunityMode')}}});
+  Environment:{Variables:{SIGN_IN:ref('EmailLogin'),POOL:ref('Pool'),BILLING:ref('Billing'),EVENT_HOST:att('Live','Dns.Http'),PROJECT_BUCKET:privateFiles,WILDLIFE_BUCKET:ref('CommunityBucket'),ISSUER:issuer,DESKTOP_CLIENT:ref('DesktopClient'),DESKTOP_KEYS:ref('DesktopKeys'),PROOFS:ref('ProofTable'),OAUTH_CLIENT:ref('Client'),MEMBERS:ref('Members'),CATALOG:ref('Catalog'),ORIGIN:origin,ENABLED:ref('Enabled'),GENERATION:ref('GenerationEnabled'),COMMUNITY_MODE:ref('CommunityMode')}}});
 const sweep=add('StudySweep','Events::Rule',{ScheduleExpression:'rate(1 minute)',State:'ENABLED',
   Targets:[{Id:'PollStudies',Arn:att('Starter'),Input:JSON.stringify({studioTick:true})}]});
 add('SweepInvoke','Lambda::Permission',{FunctionName:fn,Principal:'events.amazonaws.com',Action:'lambda:InvokeFunction',SourceArn:att('StudySweep')});
@@ -82,5 +82,25 @@ const template={AWSTemplateFormatVersion:'2010-09-09',Parameters:{DesktopClient:
 require('./operations.cjs')(template);
 template.Conditions.TestBilling={'Fn::Equals':[ref('Billing'),'test']};
 resources.StripeTest.Condition=resources.StripeTestInvoke.Condition='TestBilling';
+template.Parameters.EmailLogin={Type:'String',AllowedValues:['no','yes'],Default:'no'};
+template.Conditions.EmailEnabled={'Fn::Equals':[ref('EmailLogin'),'yes']};
+add('TestSignup','ApiGatewayV2::Route',{ApiId:api,RouteKey:'POST /test-signup',AuthorizationType:'NONE',Target:sub('integrations/${Integration}')});
+add('TestSignupInvoke','Lambda::Permission',{FunctionName:fn,Action:'lambda:InvokeFunction',Principal:'apigateway.amazonaws.com',
+  SourceAccount:ref('AWS::AccountId'),SourceArn:sub('arn:aws:execute-api:us-east-1:${AWS::AccountId}:${Api}/*/POST/test-signup')});
+resources.Stage.Properties.RouteSettings={'POST /test-signup':{ThrottlingBurstLimit:2,ThrottlingRateLimit:0.1}};
+resources.Stage.DependsOn='TestSignup';
+const poolArn=sub('arn:aws:cognito-idp:us-east-1:${AWS::AccountId}:userpool/${Pool}');
+resources.Role.Properties.Policies[0].PolicyDocument.Statement.push({'Fn::If':['EmailEnabled',
+  {Effect:'Allow',Action:'cognito-idp:AdminCreateUser',Resource:poolArn},ref('AWS::NoValue')]});
+add('TokenRole','IAM::Role',{AssumeRolePolicyDocument:{Version:'2012-10-17',Statement:[
+  {Effect:'Allow',Principal:{Service:'lambda.amazonaws.com'},Action:'sts:AssumeRole'}]},
+  Policies:[{PolicyName:'ReadLink',PolicyDocument:{Version:'2012-10-17',Statement:[
+    {Effect:'Allow',Action:'dynamodb:GetItem',Resource:table('Members')}]}}]});
+add('Token','Lambda::Function',{Runtime:'nodejs22.x',Handler:'index.handler',Role:att('TokenRole'),Timeout:4,
+  Code:{ZipFile:read('../identity/token.cjs')},Environment:{Variables:{MEMBERS:ref('Members'),POOL:ref('Pool'),
+    WEB:ref('Client'),DESKTOP:ref('DesktopClient')}}});
+add('TokenInvoke','Lambda::Permission',{FunctionName:ref('Token'),Action:'lambda:InvokeFunction',
+  Principal:'cognito-idp.amazonaws.com',SourceArn:poolArn,SourceAccount:ref('AWS::AccountId')});
+template.Outputs.TokenTrigger={Value:att('Token')};
 if(require.main===module)console.log(JSON.stringify(template));
 module.exports=template;

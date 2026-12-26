@@ -2,16 +2,20 @@
 
 The [admission switch](../infra/members/README.md#invite-only-beta), [Copper generation switch](../infra/starter/README.md#independent-beta-controls) and hosted Community switch are independent. Leave admission paused during rehearsals. Never add an address to test a rejection in production.
 
+## Internal testing
+
+Follow the [beta test plan](beta-journeys.md). The operator commands `beta_control test-on` and `beta_control test-off` toggle only the exact verified aethercode.com exception. The global admission switch must also be on. An explicit revocation blocks an unclaimed address. Turning off the exception leaves existing memberships active. The throttled test preparation route creates only a passwordless profile, sends no invitation and never grants membership. Treat unused profiles as private data. Ordinary invitations remain mandatory outside this domain.
+
 ## Owner invitations
 
 Open **Account → Beta invites** in [Web Studio](https://propdragon.aethercode.com/studio#beta-invites) or use the same shortcut on connected Mac and sign in to Web Studio as the owner. Opening the tool reads the admission status. Only the operator can resume admissions. While paused, existing members can return and new people cannot claim reservations.
 
 1. After approval, check **Manage members** on Desktop for an existing account. A member who joined before the beta may have no reservation record.
-2. Enter one Google email address and select **Check address**. This lookup does not reserve anything. Check the exact spelling, including any plus tag. The service trims spaces and ignores case.
-3. Choose **Create invite** and review the address before **Confirm invite**. Use **Copy invitation** to prepare a message. No email is sent. Share the text yourself only when ready. The link alone grants no access.
+2. Enter one email address and select **Check address**. This lookup does not reserve anything. Check the exact spelling, including any plus tag. The service trims spaces and ignores case.
+3. Choose **Create invite** and review the address before **Confirm invite**. Use **Copy invitation** to prepare a message. Once [email login](../infra/identity/rollout.md) is enabled, this also prepares a passwordless Cognito profile. For older reservations or an interrupted setup, select **Prepare email sign-in**. No invitation email is sent. Share the text yourself only when ready. The link alone grants no access.
 4. To check again, enter the same address. **Revoke invite** requires confirmation and removes eligibility only for an unused reservation. A claimed invite cannot be recycled. Use **Manage members** for existing accounts. If a request times out, check the address again before retrying.
 
-The tool never lists reservations. The server looks up a deterministic address hash. Web revocation leaves an inactive hash in the directory. Include it in deletion and retention reviews. The copied text includes the Google address and stays on your clipboard until replaced.
+The tool never lists reservations. The server looks up a deterministic address hash. Web revocation leaves an inactive hash in the directory. Include it in deletion and retention reviews. The copied text includes the invited address and stays on your clipboard until replaced.
 
 ## Verify before a wave
 

@@ -10,6 +10,14 @@ export function hosted(value,logo){
   const events=value.eventHost;
   if(events!==undefined&&!/^[a-z0-9]+\.appsync-api\.us-east-1\.amazonaws\.com$/.test(events))throw Error('Invalid event API');
   const live=events?' wss://'+events.replace('.appsync-api.','.appsync-realtime-api.'):'';
+  const emailLogin=value.emailLogin===true&&!!value.starter;
+  const appleLogin=emailLogin&&value.appleLogin===true;
+  const methods=emailLogin?`
+    ${appleLogin?'<button id="apple" disabled>Continue with Apple</button>':''}
+    <label id="test-address" hidden>Internal test address<input type="email" autocomplete="email" maxlength="80" placeholder="support+tour@aethercode.com"></label>
+    <button id="email-login" disabled>Continue with email</button>
+    <p class="help">Use your invited email as your username. Choose an email code first. After verification, use Forgot password to set or reset a password.</p>
+    <button id="link-login" disabled>Link another sign-in method</button><button id="cancel-link" hidden>Cancel linking</button>`:'';
   const styles=`body{min-width:0;margin:0;background:#111417;color:#f5f1e9;font:15px/1.6 system-ui,sans-serif}
 .pilot-login{display:grid;min-height:100dvh;place-items:center;background:radial-gradient(ellipse at 51% 0%,#36302b 0%,transparent 60%),#111417}
 .pilot-login article{max-width:475px;padding:34px;text-align:center}
@@ -17,9 +25,15 @@ export function hosted(value,logo){
 .pilot-login p{margin:0 auto 26px;color:#c0c4c8}
 .pilot-login button{width:100%;color:#221b16;border:none;background:#ffaf78;padding:13px 26px;font:650 15px system-ui;border-radius:10px;cursor:pointer}
 .pilot-login button:hover{background:#ffc393}
+.pilot-login button+button{margin-top:10px}
+.pilot-login button:disabled{cursor:wait;opacity:.6}
+.pilot-login #apple,.pilot-login #email-login{background:#f5f1e9}
+.pilot-login #link-login:not(.next),.pilot-login #cancel-link{background:transparent;color:#ffb98a;text-decoration:underline;text-underline-offset:4px;padding:5px}
+.pilot-login #test-address input{display:block;box-sizing:border-box;width:100%;padding:12px;margin:8px 0 16px;border-radius:9px;background:#25292d;border:1px solid #828785;color:white}
+.pilot-login .help{font-size:14px;margin:16px 0 10px}
 .pilot-login small{display:block;margin:22px 0;color:#a5afa9;text-transform:uppercase;font-size:11px;letter-spacing:2px}
 `;
-  const login=`<div class="pilot-login"><article><img alt="" width="86" src="${logo}"><h1>Prop Dragon</h1><p id="login-status" role="status">Use your invited Google account to open Web Studio. Existing members can sign in as usual.</p><button id="google" disabled>Continue with Google</button><small>Invite-only beta · Free · No card required</small><p style="font-size:13px">We use your verified Google email and account ID to save membership, credits and email choices. Updates are optional. Cloud projects, versions and files you choose to upload are stored privately. Studio recordings stay local unless you copy them to Cloud or explicitly attach them to a synced creation. <a href="/#privacy" style="color:#ffaf78">Privacy &amp; data</a></p><a href="/" style="color:#ffaf78">← Explore Prop Dragon</a></article></div>`;
+  const login=`<div class="pilot-login"><article><img alt="" width="86" src="${logo}"><h1>Prop Dragon</h1><p id="login-status" role="status">Sign in with the address on your invitation. Existing members can sign in as usual.</p><button id="google" disabled>Continue with Google</button>${methods}<small>Invite-only beta · Free · No card required</small><p style="font-size:13px">We use your verified email and account ID to save membership, credits and email choices. Updates are optional. Cloud projects, versions and files you choose to upload are stored privately. Studio recordings stay local unless you copy them to Cloud or explicitly attach them to a synced creation. <a href="/#privacy" style="color:#ffaf78">Privacy &amp; data</a></p><a href="/" style="color:#ffaf78">← Explore Prop Dragon</a></article></div>`;
   const script=`const params=new URLSearchParams(location.search);history.replaceState({},'',location.pathname);
 const statusText=document.querySelector('p');
 async function finish(){
@@ -34,5 +48,5 @@ finish().catch(()=>statusText.textContent='This connection has expired. Reconnec
   const callback=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${hash}'; connect-src ${api}; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Google Drive · Prop Dragon</title><style>${styles}</style><div class="pilot-login"><article><img width="64" alt="" src="${logo}"><h1>Google Drive</h1><p>Finishing your connection…</p></article></div><script>${script}</script></html>`;
-  return {config:{api,client,domain,origin,starter:value.starter,eventHost:events},callback,login,styles,connect:' '+api+' '+(value.starter||'')+' '+domain+' https://www.googleapis.com'+live};
+  return {config:{api,client,domain,origin,starter:value.starter,eventHost:events,...emailLogin?{emailLogin:true}:{},...appleLogin?{appleLogin:true}:{}},callback,login,styles,connect:' '+api+' '+(value.starter||'')+' '+domain+' https://www.googleapis.com'+live};
 }

@@ -8,10 +8,14 @@ function template(){
  const host='propdragon.aethercode.com',origin='https://'+host;
  for(const name of ['UserPoolId','ClientId','ProofTable','MembersTable','DesktopKeys','Owner','Certificate'])
    Parameters[name]={Type:'String',NoEcho:name==='Owner'};
+ Parameters.SignIn={Type:'String',AllowedValues:['google','email','apple'],Default:'google'};
+ const Conditions={EmailLogin:{'Fn::Not':[{'Fn::Equals':[ref('SignIn'),'google']}]},
+   AppleLogin:{'Fn::Equals':[ref('SignIn'),'apple']}};
+ const optional=(condition,value)=>({'Fn::If':[condition,value,ref('AWS::NoValue')]});
  const client=res('Browser','AWS::Cognito::UserPoolClient',{
    ClientName:'Prop Dragon personal web pilot',UserPoolId:ref('UserPoolId'),GenerateSecret:false,AllowedOAuthFlowsUserPoolClient:true,
-   AllowedOAuthFlows:['code'],AllowedOAuthScopes:['openid','email','profile'],SupportedIdentityProviders:['Google'],
-   ExplicitAuthFlows:['ALLOW_REFRESH_TOKEN_AUTH'],PreventUserExistenceErrors:'ENABLED',EnableTokenRevocation:true,
+   AllowedOAuthFlows:['code'],AllowedOAuthScopes:['openid','email','profile'],SupportedIdentityProviders:['Google',optional('EmailLogin','COGNITO'),optional('AppleLogin','SignInWithApple')],
+   ExplicitAuthFlows:['ALLOW_REFRESH_TOKEN_AUTH',optional('EmailLogin','ALLOW_USER_AUTH')],PreventUserExistenceErrors:'ENABLED',EnableTokenRevocation:true,
    CallbackURLs:[origin+'/',origin+'/studio'],LogoutURLs:[origin+'/',origin+'/studio'],IdTokenValidity:60,AccessTokenValidity:60,RefreshTokenValidity:1,
    TokenValidityUnits:{IdToken:'minutes',AccessToken:'minutes',RefreshToken:'days'},ReadAttributes:['email','email_verified']});
  const bucket=id=>res(id,'AWS::S3::Bucket',{
@@ -55,7 +59,7 @@ function template(){
      allow(['s3:GetObject','s3:PutObject','s3:DeleteObject'],sub('${Models.Arn}/private/*')),
      allow('ssm:GetParameter',sub('arn:aws:ssm:us-east-1:${AWS::AccountId}:parameter/prop-dragon/pilot/drive'))]}}]});
  const formats=read('../../shared/assets.mjs').replace('export function assetFormats','function assetFormats');
- const code=read('handler.cjs').replace("require('../../shared/assets.mjs')",()=> '(()=>{'+formats+';return {assetFormats}})()').replace("require('../community/folders.cjs')",()=> '(()=>{const module={};'+read('../community/folders.cjs')+';return module.exports})()')
+ const code=read('handler.cjs').replace("require('../community/identity.cjs')",()=> '(()=>{const module={};'+read('../community/identity.cjs')+';return module.exports})()').replace("require('../../shared/assets.mjs')",()=> '(()=>{'+formats+';return {assetFormats}})()').replace("require('../community/folders.cjs')",()=> '(()=>{const module={};'+read('../community/folders.cjs')+';return module.exports})()')
    +'\n'+read('../installation.cjs');
  res('Backend','AWS::Lambda::Function',{FunctionName:'prop-dragon-pilot',Role:get('Role'),Handler:'index.entry',Runtime:'nodejs22.x',
    Architectures:['arm64'],MemorySize:512,Timeout:24,Code:{ZipFile:code},Environment:{Variables:{
@@ -70,7 +74,7 @@ function template(){
  }
  res('Stage','AWS::ApiGatewayV2::Stage',{ApiId:api,StageName:'$default',AutoDeploy:true,DefaultRouteSettings:{ThrottlingBurstLimit:8,ThrottlingRateLimit:4}});
  for(const [name,Value] of Object.entries({WebClient:client,ApiUrl:get('Api','ApiEndpoint'),Site:site,CloudFront:get('Edge','DomainName'),Distribution:edge}))Outputs[name]={Value};
- return {AWSTemplateFormatVersion:'2010-09-09',Parameters,Resources:R,Outputs};
+ return {AWSTemplateFormatVersion:'2010-09-09',Parameters,Conditions,Resources:R,Outputs};
 }
 if(require.main===module)console.log(JSON.stringify(template()));
 module.exports=template;

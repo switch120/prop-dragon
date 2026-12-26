@@ -28,7 +28,7 @@ login.addEventListener('click', async () => {
   cancel.textContent = 'Cancel sign-in';
   cancel.disabled = false;
   cancel.focus();
-  message.textContent = 'Choose your Google account. Prop Dragon will return to the foreground when you’re ready.';
+  message.textContent = 'Use the address on your invitation. Prop Dragon will return to the foreground when you’re ready.';
   try {
     const result = await signInBridge.start(device.querySelector('input').checked);
     if (current !== attempt) return;

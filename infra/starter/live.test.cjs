@@ -18,6 +18,10 @@ test('publish is server only and Cognito subscription must match the complete ch
   const handler=new Function('ctx','util',StudioChannel.Properties.CodeHandlers.split('function onSubscribe(ctx) {')[1].split('}')[0]);
   const check=(path,token_use='id')=>handler({identity:{sub:'one',claims:{token_use}},info:{channel:{path}}},{unauthorized(){throw Error('Denied');}});
   check('/studio/one');
+  const linked=path=>handler({identity:{sub:'two',claims:{token_use:'id',pd_member:'one'}},
+    info:{channel:{path}}},{unauthorized(){throw Error('Denied');}});
+  linked('/studio/one');
+  assert.throws(()=>linked('/studio/two'));
   for(const path of ['/studio/two','/studio/*','/studio/one/*','/studio/one/'])assert.throws(()=>check(path));
   assert.throws(()=>check('/studio/one','access'));
 });

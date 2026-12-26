@@ -21,6 +21,8 @@
     @let state=desktop.state();
     <div class="content scroll">
       @if(page()==='General'){
+        <div class="setting"><div><strong>Meet Copper</strong><p>Take a guided walk through Studio without spending credits.</p></div>
+          <button class="control" (click)="modal.close();replay.emit()">Replay tour</button></div>
         @if(desktop.browser){
           <div><strong>Browser workspace</strong><p>GLBs stay in this tab until reload. Settings and saved Studio takes use browser storage. Reopen the same GLB to reconnect its takes.</p>
           <p>{{webAccount()?'Web Studio uses Prop Dragon AI.':'This preview works without an account.'}} An available on-device model is optional. Install Desktop for project folders, local rendering and your own Codex or API account.</p></div>

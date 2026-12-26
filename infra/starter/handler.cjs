@@ -24,7 +24,8 @@ async function progress(owner,key){
   const sent=await live.publish(owner,{kind:'gallery',key});
   await meterTraffic(owner,{events:sent,eventFailures:1-sent});
 }
-const {admit,inviteKey}=require('../admission.cjs');
+const {admit,inviteKey,internal}=require('../admission.cjs');
+const signIn=require('./sign-in.cjs');
 const invitations=require('./invitations.cjs');
 const memberships=require('../../shared/memberships.json');
 const subscriptions=require('./billing.cjs');
@@ -450,7 +451,7 @@ async function handle(event){
   const desktop=event.routeKey==='POST /desktop';
   if(!desktop&&(event.routeKey!=='POST /starter'||event.headers?.origin!==ORIGIN))return fail(403,'Access denied.');
   const actor=identity(event,desktop?process.env.DESKTOP_CLIENT:process.env.OAUTH_CLIENT);
-  if(!actor)return fail(403,'Sign in with a verified Google account.');
+  if(!actor)return fail(403,'Sign in with a verified account.');
   if(event.isBase64Encoded||typeof event.body!=='string'||Buffer.byteLength(event.body)>(desktop?4500000:2900000))return fail(400,'Invalid request.');
   let r;
   try{r=JSON.parse(event.body);}catch{}
@@ -462,6 +463,8 @@ async function handle(event){
     if(r.provider!=='propdragon-v1')return fail(409,'Copper now uses OpenAI. Refresh Studio to review the update.');
     delete r.provider;
   }
+  if(!desktop&&['startLink','finishLink'].includes(r?.op))
+    return signIn.link(actor,r,event.requestContext.authorizer.jwt.claims,{MEMBERS,read,transaction,respond,fail,uuid});
   if(!valid(r,desktop))return fail(400,r?.op==='community'?'Check the model or profile fields. Use plain text without links or email addresses.':'Use a short prompt of at least three characters.');
   const member=await membership(actor,r);
   if(!member)return fail(403,r.op==='join'?'invitation_required':'Account unavailable.');
@@ -482,7 +485,7 @@ async function execute(r,actor,member,desktop){
   if(r.op==='generateArt'&&process.env.GENERATION!=='yes')
     return fail(503,'Copper generation is paused. Your saved work is available.');
   if(r.op==='billing')return billing.run(r,actor,member);
-  if(r.op==='betaInvite')return invitations.run(r,actor,member,{MEMBERS,inviteKey,read,transaction,respond,fail});
+  if(r.op==='betaInvite')return invitations.run(r,actor,member,{prepare:signIn.prepare,MEMBERS,inviteKey,read,transaction,respond,fail});
   if(r.op==='cloudMetrics')return member.owner?cloudMetrics():fail(403,'Owner access required.');
   if(r.op==='projectChat'){
     const {projects}=await loadProjects('HOSTED#'+actor.id);
@@ -653,6 +656,19 @@ async function billed(actor,member,desktop,r,study){
 }
 exports.handler=async e=>{
   try{
+    if(e.routeKey==='POST /test-signup'){
+      if(ENABLED!=='yes'||process.env.SIGN_IN!=='yes'||e.headers?.origin!==ORIGIN||
+        e.isBase64Encoded||typeof e.body!=='string'||e.body.length>256)return fail(403,'Unavailable');
+      let email;
+      try{email=JSON.parse(e.body)?.email;}catch{}
+      if(!internal(email))return fail(403,'Unavailable');
+      const gate=await read({TableName:MEMBERS,Key:{id:S('!admission')}});
+      if(!gate?.accepting?.BOOL||!gate.allowAethercode?.BOOL)return fail(403,'Unavailable');
+      const seat=await read({TableName:MEMBERS,Key:{id:S(inviteKey(email))}});
+      // Never send mail, return account data or grant membership on this route.
+      if(!seat||seat.invited?.BOOL)await signIn.prepare(email);
+      return respond(200,{ready:true});
+    }
     if(e.routeKey==='POST /stripe-test'&&ENABLED==='yes')return await billing.webhook(e);
     if(e.routeKey==='POST /meshy-return'&&ENABLED==='yes')return await plugin.callback(e);
     if(e.studioTick===true&&!e.routeKey){

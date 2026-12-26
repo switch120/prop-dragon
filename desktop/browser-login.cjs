@@ -64,7 +64,7 @@ const policy="default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-
 const messages={
   success:['You’re signed in','Return to the Prop Dragon desktop app to continue.'],
   failure:['Sign-in didn’t finish','Check the message in Prop Dragon, then try signing in again.'],
-  cancelled:['Sign-in cancelled','Return to Prop Dragon and choose Sign in with Google when you’re ready.'],
+  cancelled:['Sign-in cancelled','Return to Prop Dragon and choose Sign in to Prop Dragon when you’re ready.'],
   timeout:['Sign-in timed out','Return to Prop Dragon to start a new sign-in.'],
   invalid:['Invalid sign-in link','Go back to Prop Dragon and start a new sign-in. Use the latest tab it opens.']
 };
@@ -117,7 +117,7 @@ function authorize(domain,clientId,openExternal,signal){
   const state=random(),nonce=random(),verifier=random();
   const url=new URL('/oauth2/authorize',domain);
   url.search=new URLSearchParams({response_type:'code',client_id:clientId,redirect_uri:callback,
-    identity_provider:'Google',scope:'openid email profile',state,nonce,
+    prompt:'login',scope:'openid email profile',state,nonce,
     code_challenge_method:'S256',code_challenge:createHash('sha256').update(verifier).digest('base64url')});
   return new Promise((resolve,reject)=>{
     let stopped=false,response;
@@ -128,7 +128,7 @@ function authorize(domain,clientId,openExternal,signal){
       if(q.getAll('state').length!==1||q.get('state')!==state)return respond(res,'invalid');
       if(q.has('error')){
         respond(res,q.get('error')==='access_denied'?'cancelled':'failure');
-        return fail('Google sign-in was not completed. Try again.');
+        return fail('Sign-in was not completed. Try again.');
       }
       const code=q.get('code');
       if(q.getAll('code').length!==1||!code||code.length>4096)return respond(res,'invalid');

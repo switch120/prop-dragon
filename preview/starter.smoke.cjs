@@ -166,6 +166,33 @@ async function run(){
     await page.goto(studio+'#beta-invites');
     assert.equal(ops.length,0);
     await button('Continue with Google').click();
+    if(process.env.PD_TOUR_CHECK){
+      const tour=page.locator('pd-tour dialog[open]');
+      await button('Take the tour').click();
+      await tour.getByText('Start with a playable game').waitFor();
+      await button('Next →').click();
+      await tour.getByText('Make a prop together').waitFor();
+      await button('Back').click();
+      await button('Skip tour').click();
+      await button('Account menu').click();
+      await page.getByRole('button',{name:/^App settings/}).click();
+      await button('Replay tour').click();
+      await tour.waitFor();
+      for(let i=0;i<8;i++){
+        await page.waitForTimeout(110);
+        const bounds=await tour.locator('section').boundingBox();
+        assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.x+bounds.width<=1400&&bounds.y+bounds.height<=920);
+        if(i===1)await page.screenshot({path:process.env.PD_TOUR_CHECK+'/tour.png'});
+        if(await button('Finish').isVisible())break;
+        await button('Next →').click();
+      }
+      await button('Finish').click();
+      await button('New project').click();
+      assert.equal(await button('Take the tour').count(),0);
+      await button('Explore Studio').click();
+      console.log('Copper tour, skip, settings replay, bounds and completion passed.');
+      return;
+    }
     await button('Make a prop with Copper').click();
     await page.getByText('Make your first prop').waitFor();
     assert.equal(page.url(),studio);

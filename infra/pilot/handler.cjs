@@ -3,6 +3,7 @@ const {DynamoDBClient,GetItemCommand,PutItemCommand,UpdateItemCommand,DeleteItem
 const {S3Client,GetObjectCommand,PutObjectCommand,DeleteObjectCommand}=require('@aws-sdk/client-s3');
 const {SSMClient,GetParameterCommand}=require('@aws-sdk/client-ssm');
 const {createHash,randomUUID,randomBytes}=require('node:crypto');
+const {identity}=require('../community/identity.cjs');
 const {limits,keys,reserve}=require('../community/folders.cjs');
 const {MODELS,STATE,MEMBERS,OWNER,ISSUER,WEB,DESKTOP,ORIGIN}=process.env;
 const db=new DynamoDBClient({maxAttempts:2}),s3=new S3Client({maxAttempts:2});
@@ -137,9 +138,11 @@ async function sync(member,r){
   return fail();
 }
 exports.handler=async event=>{
-  const {sub}=event.requestContext.authorizer.jwt.claims;
+  const actor=identity(event,event.requestContext.authorizer.jwt.claims.aud);
+  if(!actor)return fail(403);
+  const sub=actor.id;
   const m=await get(MEMBERS,sub);
-  if(m?.status?.S!=='active')return fail(403);
+  if(m?.status?.S!=='active'||m.email?.S!==actor.email||m.userName?.S!==actor.userName)return fail(403);
   const req=parse(event);
   if(!req||typeof req.op!=='string')return fail();
   if(['driveStart','driveFinish'].includes(req.op))return drive(sub,req);
@@ -156,8 +159,7 @@ exports.entry=async event=>{
       return await drive(null,{state:r.state,code:r.code,error:r.error});
     }
     const c=event.requestContext?.authorizer?.jwt?.claims;
-    if(event.routeKey!=='POST /sync'||!c||c.iss!==ISSUER||!c.sub||c.token_use!=='id'||
-      ![true,'true'].includes(c.email_verified)||!/^google_/i.test(c['cognito:username']))return fail(403);
+    if(event.routeKey!=='POST /sync'||!c||!identity(event,c.aud))return fail(403);
     if(c.aud===DESKTOP)return await exports.protectedHandler(event);
     if(c.aud===WEB&&event.headers?.origin===ORIGIN)return await exports.handler(event);
     return fail(403);

@@ -26,7 +26,7 @@ async function smoke() {
     const single=async()=>assert.equal(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().length),1);
     page.setDefaultTimeout(15000);
 
-    let login=button('Sign in with Google');
+    let login=button('Sign in to Prop Dragon');
     async function signedOut() {
       await page.waitForURL(target=>target.protocol==='file:'&&target.pathname.endsWith('/index.html'));
       await login.waitFor();
@@ -99,7 +99,7 @@ async function smoke() {
     page=await app.firstWindow();
     page.setDefaultTimeout(15000);
     page.on('pageerror',error=>errors.push(error.message));
-    login=button('Sign in with Google');
+    login=button('Sign in to Prop Dragon');
     await page.locator('.surface canvas, #login:not([hidden])').first().waitFor({timeout:120000});
     if(page.url()!==url)throw Error('Session did not resume. '+await page.getByRole('status').textContent());
     assert.equal(await page.evaluate(async()=>(await window.dragon.remembered()).value),true);

@@ -85,7 +85,7 @@ async function run(){
     await button('Beta invites').click();
     const sheet=page.getByRole('dialog',{name:'Beta invites'});
     await sheet.getByText(/Admissions paused/).waitFor();
-    await sheet.getByLabel('Google email address').fill('Guest@example.test');
+    await sheet.getByLabel('Email address').fill('Guest@example.test');
     await button('Check address').click();
     await button('Create invite').click();
     await button('Cancel').click();
@@ -139,7 +139,7 @@ async function run(){
     await page.goto(origin+'/studio#beta-invites');
     await button('Continue with Google').click();
     await sheet.getByText(/Admissions paused/).waitFor();
-    assert.equal(await sheet.getByLabel('Google email address').inputValue(),'');
+    assert.equal(await sheet.getByLabel('Email address').inputValue(),'');
     assert.deepEqual(invites,['status','check','reserve','revoke','status']);
     await page.goto('about:blank');
     await page.goto(origin+'/studio#cloud-metrics');

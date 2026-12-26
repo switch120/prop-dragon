@@ -1,12 +1,12 @@
 # Prop Dragon membership service
 
-The desktop signs in through Cognito. API Gateway validates the Cognito ID token for the configured issuer and client on every route. The Lambda function requires an ID token with verified email and a Google federated identity. It uses the immutable Cognito subject as the member key. Only the AWS operator bootstrap command can grant the first global administrator role. There is no registration-order or client-side shortcut.
+The desktop signs in through Cognito. API Gateway validates the Cognito ID token for the configured issuer and client on every route. The Lambda function requires an ID token with verified email and a matching provider identity. [Linked sign-ins](../identity/rollout.md) keep the original Cognito subject as the member key. Only the AWS operator bootstrap command can grant the first global administrator role. There is no registration-order or client-side shortcut.
 
 ## Invite-only beta
 
 The [owner workflow](../../docs/beta-operations.md#owner-invitations) checks, reserves and revokes one address through Web Studio. The operation does not send messages or toggle the gate. A web-revoked row retains the address hash with `invited=false` and no claim. Both tools allow a new reservation for that state.
 
-The rendered membership and Starter handlers share [admission.cjs](../admission.cjs). Deploy both. A missing or false admission flag closes new membership. Existing members still need a matching active identity. A Google login alone never reserves a seat. A new membership requires an enabled gate and an unused reservation for the exact verified address (trimmed, lowercase). One transaction checks the flag, claims the reservation and creates the member. Consent starts off. Control records have no role and are filtered from directory listings.
+The rendered membership and Starter handlers share [admission.cjs](../admission.cjs). Deploy both. A missing or false admission flag closes new membership. Existing members still need a matching active identity. A verified login alone never reserves a seat. A new membership requires an enabled gate and an unused reservation for the exact verified address (trimmed, lowercase), unless the [internal testing exception](../../docs/beta-operations.md#internal-testing) permits an unclaimed, unrevoked address on the exact verified domain. One transaction checks the flag, claims the reservation and creates the member. Consent starts off. Control records have no role and are filtered from directory listings.
 
 Use an independently verified account and stack. This operator command neither sends mail nor changes the Google audience.
 
@@ -35,7 +35,7 @@ Key possession is a pilot access control. It does not remotely attest exact runn
 
 ## Deploy
 
-Use a dedicated Google-only social app client. Enable the code flow with PKCE for the public desktop client. Map Google email and email verification to the corresponding readable Cognito attributes. Keep native password signups and the Cognito user administration scope disabled. The stack and user pool belong in the same account and region. Treat changes of user pool as identity migrations.
+Use a dedicated public Desktop client in the existing pool. Enable the code flow with PKCE for the public desktop client. Map Google email and email verification to the corresponding readable Cognito attributes. Keep native password signups and the Cognito user administration scope disabled. The stack and user pool belong in the same account and region. Treat changes of user pool as identity migrations.
 
 Use the verified AWS profile and the two nonsecret Cognito outputs. The sample stack name is `prop-dragon-members`. The Lambda function name includes that stack name, so keep the name under 57 characters.
 
