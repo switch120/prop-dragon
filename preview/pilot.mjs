@@ -30,8 +30,9 @@ export function hosted(value,logo){
     <a id="back-to-login" href="/studio" hidden>Back to sign-in</a>
     <button id="link-login" disabled>Link another sign-in method</button><button id="cancel-link" hidden>Cancel linking</button>`:'';
   const styles=`body{min-width:0;margin:0;background:#111417;color:#f5f1e9;font:15px/1.6 system-ui,sans-serif}
-.pilot-login{display:grid;min-height:100dvh;place-items:center;background:radial-gradient(ellipse at 51% 0%,#36302b 0%,transparent 60%),#111417}
-.pilot-login article{max-width:475px;padding:34px;text-align:center}
+.pilot-login{display:grid;grid-template-columns:minmax(0,1fr);min-height:100dvh;place-items:center;background:radial-gradient(ellipse at 51% 0%,#36302b 0%,transparent 60%),#111417}
+.pilot-login article{box-sizing:border-box;width:100%;min-width:0;max-width:475px;padding:34px clamp(16px,5vw,34px);overflow-wrap:anywhere;text-align:center}
+@media(max-width:390px){.pilot-login h1{white-space:normal}.pilot-login button{white-space:normal}}
 .pilot-login h1{margin:18px 0 12px;font-size:38px;font-weight:670;letter-spacing:-1.5px}
 .pilot-login p{margin:0 auto 26px;color:#c0c4c8}
 .pilot-login button{width:100%;color:#221b16;border:none;background:#ffaf78;padding:13px 26px;font:650 15px system-ui;border-radius:10px;cursor:pointer}
