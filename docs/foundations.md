@@ -71,6 +71,14 @@ Each recipe specifies a player, a landmark or ledge, and an objective. **Unfitte
 
 **Community → Library → Foundation assets** exposes every first-party variant across projects and accounts. The same part ID always selects the same role geometry and palette in this recipe version. There are 16 starter designs in four palettes. Generation reuses the same catalog entry when choices match. No global write is necessary. Project settings, prompts, linked content, member edits and names do not populate the catalog. See [generated asset decisions](generated-assets.md) before adding any reuse of member creations.
 
+## Bigger levels and original art
+
+New recipes use generator 2. Its 3D play area is 52 × 52 metres, up from 26 × 26. The platformer follows the character through a 1,920-pixel landscape. In 3D the score points toward the nearest remaining objective. Look for the floating diamond and ground ring when exploring, gathering or building. In the shooter, turn until the target is under the crosshair. Each shuffled layout draws its paths from the same objective positions used by the controls.
+
+Saved generator 1 games keep their original level, artwork and asset IDs. Opening a kit, changing a theme, fitting a part and saving keep that kit's generator. To use the new art, start a new game. The ZIP manifest still uses `pd-foundation/1` as its file format. Inspect `generator` and `recipe.v` to identify the art generation.
+
+Ship the compatible Starter service before enabling new Web or Desktop clients. Keep both generations of stock available. Test opening an old kit alongside a current kit, downloading the same part from Community and checking each file against its own manifest. Keep a ZIP of new work before rolling back a client that cannot open generator 2.
+
 ## Product boundary
 
 Core Copper support covers choosing a scaffold, inspecting the scene, fitting artwork, playing the starter and tuning the exposed settings. The provider can return only bounded data. Scripts are assembled from local code. The browser preview uses Three.js and Canvas with the same layout, controls and assets. It never executes a project's scripts. Validate rendering and physics in Godot.

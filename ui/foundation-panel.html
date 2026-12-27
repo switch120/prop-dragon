@@ -26,7 +26,7 @@
           <span class="score">{{status()}}</span>
           @if(r.mode==='shooter'){<b class="aim">+</b>}
         </div>
-        <div class="help" id="play-help"><button class="mute" [attr.aria-pressed]="muted()" (click)="muted.set(!muted())"><gam-icon name="audio-lines"/>{{muted()?'Unmute':'Mute'}}</button><strong>Live preview</strong> {{modes[r.mode][1]}} R to reset.</div>
+        <div class="help" id="play-help"><button class="mute" [attr.aria-pressed]="muted()" (click)="muted.set(!muted())"><gam-icon name="audio-lines"/>{{muted()?'Unmute':'Mute'}}</button><strong>Live preview</strong> {{instructions(r)}} R to reset.</div>
         <div class="section"><h3>Foundation assets</h3><small>{{pilot()?'Private pilot + starters':'Shared starter catalog'}}</small></div>
         @for(slot of slots();track slot.role;let i=$index){
           <div class="slot">

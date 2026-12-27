@@ -116,7 +116,7 @@ async function run(){
     const getPart=page.waitForEvent('download');
     await page.locator('.kits .card').filter({hasText:'Drone'}).click();
     const shared=await getPart;
-    assert.equal(shared.suggestedFilename(),'pd-v1-snow-drone.glb');
+    assert.equal(shared.suggestedFilename(),'pd-v2-snow-drone.glb');
     assert.deepEqual(readFileSync(await shared.path()),Buffer.from(data['assets/objective.glb']));
     const community=page.locator('pd-community');
     await community.locator('.kits img').first().waitFor();

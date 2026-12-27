@@ -1,7 +1,7 @@
 import {Component,HostListener,ElementRef,computed,signal,viewChild,input,output,afterRenderEffect,untracked} from '@angular/core';
 import {fitStarter,type Starter,type PrivateModel} from './reuse';
 import {Icon} from './icon';
-import {brief,catalog,initial,keys,localEdit,modes,palettes,valid,type Mode,type Recipe} from './foundation';
+import {instructions,brief,catalog,initial,keys,localEdit,modes,palettes,valid,type Mode,type Recipe} from './foundation';
 import type {ProjectBrief,Workbench} from './workbench';
 import {downloadFile,remember,history,getAsset,kitTitle,type Kit} from './foundation-vault';
 import {account,memberRequest} from './pilot';
@@ -32,6 +32,7 @@ export class FoundationPanel {
   record=signal<ProjectBrief|undefined>(undefined);
   name=signal('');
   downloadName=signal('');
+  instructions=instructions;
   modes=modes;types=keys(modes);themes=keys(palettes);palettes=palettes;
   pilot=signal<PrivateModel|undefined>(undefined);
   slots=computed(()=>catalog(this.recipe()));
@@ -173,10 +174,10 @@ export class FoundationPanel {
     void this.run(async()=>{
       const row=this.record(),name=this.name().trim(),foundation=this.recipe();
       if(!name||(!row&&this.names().some(n=>n.toLowerCase()===name.toLowerCase())))throw Error('Choose a unique project name.');
-      const [genre,directions]=modes[foundation.mode];
+      const genre=modes[foundation.mode][0],directions=instructions(foundation);
       const data={name,foundation,genre,platform:row?.platform??'Desktop',directions,description:brief(foundation)};
       if(row?.foundation){
-        const [oldGenre,oldDirections]=modes[row.foundation.mode];
+        const oldGenre=modes[row.foundation.mode][0],oldDirections=instructions(row.foundation);
         if(row.genre!==oldGenre)data.genre=row.genre;
         if(row.directions!==oldDirections)data.directions=row.directions;
         if(row.description!==brief(row.foundation))data.description=row.description;

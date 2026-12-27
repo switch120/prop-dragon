@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {model,sprite,dispose} from './foundation-art';
-import {starterAssets,type Theme} from './foundation';
+import {starterAssets,type Theme,type Recipe} from './foundation';
 import {stock} from './stock.generated';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {effects} from './foundation-world';
@@ -8,7 +8,7 @@ import {cues,type Cue} from './reuse';
 
 // A single short-lived drawing context for the entire palette. Sprites and
 // downloads remain available without WebGL.
-export async function thumbnails(theme:Theme){
+export async function thumbnails(theme:Theme,version:Recipe['v']){
   const images:Record<string,string>={};
   const scene=new T.Scene();
   const light=new T.DirectionalLight(0xfff2d9,2.2);
@@ -35,7 +35,7 @@ export async function thumbnails(theme:Theme){
         images[id]=canvas.toDataURL('image/png');
       }finally{scene.remove(root);dispose(root);}
     }
-    for(const {recipe,model:name,id} of starterAssets(theme)){
+    for(const {recipe,model:name,id} of starterAssets(theme,version)){
       if(recipe.mode==='platform')images[id]='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(sprite(recipe,name));
       else if(renderer)snapshot(id,model(recipe,name));
     }

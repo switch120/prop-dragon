@@ -15,6 +15,9 @@ test('native Foundation handoff generates trusted files in a fresh location only
   const request={name:'My game',recipe:{v:1,mode:'adventure',theme:'snow',speed:5,count:5,seconds:45,seed:1,fits:0}};
   const allowed=arg=>permits('studio','boot','studio',true,'foundation',arg,true);
   assert.ok(allowed(request));
+  const current={name:'Canyon',recipe:{...request.recipe,v:2,mode:'sim',fits:6}};
+  assert.ok(allowed(current));
+  assert.ok(!allowed({...current,recipe:{...current.recipe,v:3}}));
   assert.ok(!allowed({...request,path:'/tmp/arbitrary'}));
   await assert.rejects(createGame(dir,{...request,recipe:{...request.recipe,code:'unsafe'}}));
   const root=await createGame(dir,request);
@@ -33,6 +36,13 @@ test('native Foundation handoff generates trusted files in a fresh location only
   const catalog=await require('../../dist/api/scan.js').scan(root);
   assert.ok(catalog.assets.some(a=>a.kind==='model'));
   assert.ok(catalog.assets.some(a=>a.kind==='sound'));
+  const latest=await createGame(dir,current);
+  const generated=JSON.parse(await fs.readFile(join(latest,'foundation.json')));
+  assert.equal(generated.generator,'pd-foundation/2');
+  assert.ok(generated.slots.every(s=>s.id.startsWith('pd-v2-')));
+  const updated=await require('../../dist/api/scan.js').scan(latest);
+  assert.ok(updated.assets.some(a=>a.kind==='model'));
+  assert.ok(updated.assets.some(a=>a.kind==='sound'));
   await fs.writeFile(join(root,'controller.gd'),'custom');
   await assert.rejects(createGame(dir,request),{code:'EEXIST'});
   await assert.rejects(createGame(join(root,'assets'),request),/outside/);

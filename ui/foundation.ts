@@ -17,15 +17,59 @@ export type Mode=keyof typeof modes;
 export type Theme=keyof typeof palettes;
 export const roles=['pilot','landmark','objective'] as const;
 export type Role=typeof roles[number];
-export type Recipe={v:1;pixel?:boolean;mode:Mode;theme:Theme;speed:number;count:number;seconds:number;seed:number;fits:number};
-export const initial:Recipe={v:1,mode:'adventure',theme:'forest',speed:5,count:5,seconds:45,seed:1,fits:0};
+export type Recipe={v:1|2;pixel?:boolean;mode:Mode;theme:Theme;speed:number;count:number;seconds:number;seed:number;fits:number};
+export const initial:Recipe={v:2,mode:'adventure',theme:'forest',speed:5,count:5,seconds:45,seed:1,fits:0};
 export const keys=<T extends object>(o:T)=>Object.keys(o) as (keyof T)[];
-export const valid=(r:Recipe)=>!!r&&r.v===1&&(Object.keys(r).length===8&&r.pixel===undefined||Object.keys(r).length===9&&typeof r.pixel==='boolean')&&typeof r.mode==='string'&&typeof r.theme==='string'&&Object.hasOwn(modes,r.mode)&&Object.hasOwn(palettes,r.theme)&&
+export const valid=(r:Recipe)=>!!r&&(r.v===1||r.v===2)&&(Object.keys(r).length===8&&r.pixel===undefined||Object.keys(r).length===9&&typeof r.pixel==='boolean')&&typeof r.mode==='string'&&typeof r.theme==='string'&&Object.hasOwn(modes,r.mode)&&Object.hasOwn(palettes,r.theme)&&
   [[r.speed,3,9],[r.count,3,8],[r.seconds,15,120],[r.seed,1,99999],[r.fits,0,7]].every(([n,a,b])=>Number.isInteger(n)&&n>=a&&n<=b);
 export const fitted=(r:Recipe,i:number)=>!!(r.fits&(1<<i));
+export function extent(r:Recipe){
+  return r.v===2?
+    {land:76,edge:26,width:1920,overhead:38,focusScale:2.25}:
+    {land:38,edge:13,width:960,overhead:31,focusScale:1};
+}
+// Markers belong to the level. A downloaded Community prop stays clean.
+export function wayfinding(r:Recipe){
+  const over=r.mode==='sim'||r.mode==='rpg';
+  return {pilot:over?extent(r).focusScale:1,goal:over?extent(r).focusScale:r.v===2&&r.mode==='adventure'?1.38:1,
+    marker:r.v===2&&r.mode!=='platform'&&r.mode!=='shooter',beacon:over?1.67:1.58};
+}
+export function instructions(r:Recipe){
+  const original=modes[r.mode][1];
+  if(r.v===1||!fitted(r,2))return original;
+  return original.replace('crystal','relic').replace('star','gem').replace('pad','dock');
+}
 export function layout(r:Recipe){
   let n=r.seed;
   const rnd=()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296);
+  if(r.v===2){
+    const decor:number[][]=[];
+    if(r.mode!=='platform'){
+      // Vary height, spacing and depth in groves beyond the playable border.
+      for(let i=0;i<28;i++){
+        const a=(i+.7*rnd())*Math.PI/14;
+        const x=Math.cos(a),z=Math.sin(a),radius=(29+5*rnd())/Math.max(Math.abs(x),Math.abs(z));
+        // Sparse towers read as landmarks. Keep one template for sim builds.
+        if(z<0&&Math.abs(x)<.25)continue;
+        const sparse=fitted(r,1)&&i%5!==0;
+        const scale=+(.8+rnd()*1.3).toFixed(2);
+        if(!sparse)decor.push([Math.round(x*radius),Math.round(z*radius),scale]);
+      }
+      // Give the opening trail a single skyline landmark beside the first goal.
+      if(r.mode==='adventure'&&fitted(r,1))decor.push([-13,-30,2.65]);
+    }
+    const pads=Array.from({length:r.count},(_,i)=>{
+      if(r.mode==='platform'){
+        // Even the highest landing must be reachable from the continuous floor.
+        return [148+Math.round(i*1536/(r.count-1)),398-39*Math.floor(rnd()*3)];
+      }
+      // Keep the first challenge on the centerline, including in the shooter.
+      if(!i)return [0,-14-Math.floor(rnd()*5)];
+      const a=(i+.35*(rnd()-.5))*2*Math.PI/r.count,d=12+10*rnd();
+      return [Math.round(Math.sin(a)*d),-Math.round(Math.cos(a)*d)];
+    });
+    return {pads,decor};
+  }
   const decor=Array.from({length:36},(_,i)=>{
     const a=i*Math.PI/18, d=16+rnd()*4;
     return [Math.round(Math.cos(a)*d),Math.round(Math.sin(a)*d),+(1+rnd()*1.8).toFixed(2)];
@@ -44,16 +88,16 @@ export function catalog(r:Recipe){
     const names=flat?[['Runner','Fox'],['Stone','Moss'],['Star','Gem']]:
       [['Scout','Rover'],['Pine','Tower'],r.mode==='sim'?['Pad','Dock']:r.mode==='shooter'?['Target','Drone']:['Crystal','Relic']];
     const model=names[i][+alt];
-    return {role,model,id:'pd-v1-'+r.theme+'-'+model.toLowerCase(),path:'assets/'+role+(flat?'.svg':'.glb'),
+    return {role,model,id:'pd-v'+r.v+'-'+r.theme+'-'+model.toLowerCase(),path:'assets/'+role+(flat?'.svg':'.glb'),
       fitted:alt,fit:flat?['36 × 44','108 × 20','32 × 32'][i]+' px · centered':
         ['1.8 m · base pivot','3 m · base pivot','1 m · base pivot'][i]};
   });
 }
 // Globally reproducible starter assets, independent of member projects.
-export function starterAssets(theme:Theme){
+export function starterAssets(theme:Theme,version:Recipe['v']=initial.v){
   const unique=new Map<string,ReturnType<typeof catalog>[number]&{recipe:Recipe}>();
   for(const mode of keys(modes))for(const fits of [0,7]){
-    const recipe={...initial,mode,theme,fits};
+    const recipe={...initial,v:version,mode,theme,fits};
     for(const slot of catalog(recipe))unique.set(slot.id,{...slot,recipe});
   }
   return [...unique.values()];

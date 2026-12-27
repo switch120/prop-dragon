@@ -7,7 +7,7 @@ import {Drawing} from './motion-drawing';
 import {bodies,motions,motionPose,skeleton,type Joint} from './motion-library';
 import {StudioLibrary,type CreditDraft,type StudioKind} from './studio-library';
 import {bundle,type AssetResolver,type ComponentRef as Part} from './contribution';
-import {starterAssets,palettes,keys,type Theme} from './foundation';
+import {initial,starterAssets,palettes,keys,type Theme} from './foundation';
 import {memberRequest} from './pilot';
 import {openRender,renderEntries,cues,cueId,type Starter,type PrivateModel,type Cue} from './reuse';
 import {stock} from './stock.generated';
@@ -56,7 +56,7 @@ export class Community implements OnDestroy{
   preparing=signal<PrivateModel|null>(null);
   pending=signal(false);
   private request=0;
-  private thumbnails=new Map<Theme,Record<string,string>>();
+  private thumbnails=new Map<string,Record<string,string>>();
   pictures=signal<Record<string,string>>({});
   soundUrls=signal<Partial<Record<Cue,string>>>({});
   sounds=computed(()=>keys(cues).filter(key=>(key+' sound wav').includes(this.query().trim().toLowerCase())));
@@ -64,15 +64,15 @@ export class Community implements OnDestroy{
   private scroller=viewChild.required<ElementRef<HTMLElement>>('scroller');
   constructor(){
     afterRenderEffect(cleanup=>{
-      const page=this.page(),theme=this.theme();
+      const page=this.page(),theme=this.theme(),version=this.recipe()?.v??initial.v,key=version+'-'+theme;
       if(page!=='Library')return;
       let stopped=false;
       cleanup(()=>{stopped=true;});
       void import('./starter-preview').then(async({thumbnails,soundFile})=>{
         if(stopped)return;
-        if(!this.thumbnails.has(theme))this.thumbnails.set(theme,await thumbnails(theme));
+        if(!this.thumbnails.has(key))this.thumbnails.set(key,await thumbnails(theme,version));
         if(stopped)return;
-        this.pictures.set(this.thumbnails.get(theme)!);
+        this.pictures.set(this.thumbnails.get(key)!);
         if(!this.clips.size){
           for(const key of keys(cues))this.clips.set(key,URL.createObjectURL(soundFile(key)));
           this.soundUrls.set(Object.fromEntries(this.clips));
@@ -165,7 +165,7 @@ export class Community implements OnDestroy{
   theme=signal<Theme>('forest');
   themes=keys(palettes);
   palettes=palettes;
-  starterParts=computed(()=>starterAssets(this.theme()).filter(p=>
+  starterParts=computed(()=>starterAssets(this.theme(),this.recipe()?.v).filter(p=>
     (p.model+' '+p.role+' '+p.path).toLowerCase().includes(this.query().trim().toLowerCase())));
   async downloadStarter(slot:ReturnType<typeof starterAssets>[number]){
     try{

@@ -10,7 +10,8 @@ export const cuePath=(key:Cue)=>'sounds/'+key+'.wav';
 // Keep the current layout, mode and other fitted slots when compatible. A
 // fresh preview uses the first compatible mode, never the last catalog pass.
 export function fitStarter(id:string,theme:Theme,base?:Recipe){
-  const slot=starterAssets(theme).find(a=>a.id===id);
+  const version=base?.v??(id.startsWith('pd-v1-')?1:initial.v);
+  const slot=starterAssets(theme,version).find(a=>a.id===id);
   if(!slot)return;
   const bit=1<<roles.indexOf(slot.role);
   const apply=(r:Recipe)=>{
@@ -20,7 +21,7 @@ export function fitStarter(id:string,theme:Theme,base?:Recipe){
   };
   if(base)return apply(base);
   for(const mode of keys(modes)){
-    const r=apply({...initial,mode});
+    const r=apply({...initial,v:version,mode});
     if(r)return r;
   }
 }

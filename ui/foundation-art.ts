@@ -1,3 +1,5 @@
+import {sculpt} from './foundation-sculpt';
+import {illustration} from './foundation-sprites';
 import {scenery} from './foundation-world';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import * as T from 'three';
@@ -6,6 +8,7 @@ import {catalog,palettes,type Recipe} from './foundation';
 import type {PrivateModel} from './reuse';
 
 export function model(r:Recipe,name:string){
+  if(r.v===2)return sculpt(r,name);
   const [, ,ground,dark,gold,accent,light]=palettes[r.theme];
   const root=new T.Group();root.name=name;
   function part(shape:T.BufferGeometry,color:string,x:number,y:number,z:number){
@@ -96,6 +99,7 @@ export function model(r:Recipe,name:string){
   return root;
 }
 export function sprite(r:Recipe,name:string){
+  if(r.v===2)return illustration(r,name);
   const [,,,dark,gold,accent,light]=palettes[r.theme];
   const art:Record<string,[number,number,string]>={
     Stone:[108,20,`<rect width="108" height="20" fill="${dark}" rx="5"/><path fill="${light}" d="M0 0h108v5H0z"/>`],
