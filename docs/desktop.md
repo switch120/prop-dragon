@@ -41,6 +41,12 @@ Use the account menu in the bottom left and choose **App settings** (⌘,). Open
 
 **Performance** (⇧⌘D) runs native sample benchmarks and exports the results as JSON. You can close settings while a benchmark runs. The **Local tools** indicator is a shortcut to this tab. Project-specific findings remain in **Checks**.
 
+### Window placement and Mac desktops
+
+Prop Dragon remembers the display you use and the last size you chose for a floating window. Drag the window to another display to change where it opens. After quitting, it reopens centered on the remembered display and fits within its current work area. If that display is disconnected, it uses the screen under the pointer. A temporary fallback keeps your saved size and display available for when you reconnect.
+
+For a specific Mission Control Space, switch to that desktop and Control-click **Prop Dragon** in the Dock. Choose **Options → Assign To → This Desktop**, or choose the desktop entry for your display. The assignment menu appears when multiple Spaces exist. Choose **None** to release the assignment. macOS manages this setting. Find the steps in **Help → How to Choose a Desktop Space…** or [Apple’s guide to Spaces](https://support.apple.com/guide/mac-help/work-in-multiple-spaces-mh14112/mac).
+
 ## Local profile
 
 Studio saves and contribution drafts live in IndexedDB inside the desktop app’s persistent browser partition. Each member and project gets a separate collection. These files stay local and can include source recordings and pictures. Preserve the full Prop Dragon application support directory, including the browser partition, when backing up. Clearing browser storage can erase them. Game files and the native PostgreSQL catalog do not contain these saves.

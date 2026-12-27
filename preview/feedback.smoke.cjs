@@ -41,6 +41,15 @@ async function main(){
     const second=join(game,'slide.wav');
     fs.writeFileSync(second,b);
     fs.writeFileSync(join(home,'projects.json'),'{}');
+    // Only the path is recognized. This game has no supported throw scripts.
+    const supplies=join(game,'assets','supplies');
+    fs.mkdirSync(supplies,{recursive:true});
+    const header=Buffer.alloc(20);header.write('glTF');header.writeUInt32LE(2,4);header.write('JSON',16);
+    const bin=Buffer.alloc(36);bin.writeFloatLE(1,12);bin.writeFloatLE(1,28);
+    const triangle=require('../dist/api/glb').serialize(header,{asset:{version:'2.0'},buffers:[{byteLength:36}],
+      bufferViews:[{buffer:0,byteLength:36}],accessors:[{bufferView:0,componentType:5126,count:3,type:'VEC3',max:[1,1,0],min:[0,0,0]}],
+      meshes:[{primitives:[{attributes:{POSITION:0}}]}],nodes:[{mesh:0}],scenes:[{nodes:[0]}]},[bin]);
+    fs.writeFileSync(join(supplies,'snare.glb'),triangle);
     const project=await api.add(game);
     const dir=join(home,'game-runs',project);
     fs.mkdirSync(dir,{recursive:true,mode:0o700});
@@ -83,13 +92,19 @@ async function main(){
     const other=doc.assets.find(a=>a.path==='slide.wav');
     const slide={...row,asset:other.id,id:randomUUID(),name:'Slide',path:other.path,version:other.version,
       dependencies:other.referenceVersions??{},note:'Fade the tail to leave space for the next footfall.',use:'Slide along the floor'};
-    await page.addInitScript(({project,row,slide})=>{
+    const prop=doc.assets.find(a=>a.path==='assets/supplies/snare.glb');
+    const model={...row,asset:prop.id,id:randomUUID(),name:'Snare',kind:'model',path:prop.path,
+      version:prop.version,dependencies:prop.referenceVersions??{},note:'Ease into flight',use:'Throwable'};
+    await page.addInitScript(({project,row,slide,model})=>{
+      if(location.protocol!=='http:')return;
+      const scenario=location.hash;
       localStorage.setItem('project',project);
-      localStorage.setItem('pd.feedback.v1.'+JSON.stringify(['local',project]),JSON.stringify({pass:0,passes:[[row,slide]]}));
-      window.dragon={gameChanges:window.change,progress:()=>()=>{},settings:()=>()=>{},
+      localStorage.setItem('pd.feedback.v1.'+JSON.stringify(['local',project]),JSON.stringify({pass:0,passes:[scenario?[model]:[row,slide]]}));
+      window.dragon={gameChanges:req=>scenario==='#compatible'&&req.action==='status'?
+        Promise.resolve({value:{undo:[],canPatchThrows:true}}):window.change(req),progress:()=>()=>{},settings:()=>()=>{},
         playGame:async()=>({value:{phase:'running',project}}),stopGame:async()=>({value:{phase:'idle'}}),
         status:async()=>({value:{native:true,godot:true,reports:{},version:'test'}})};
-    },{project,row,slide});
+    },{project,row,slide,model});
     const button=name=>page.getByRole('button',{name,exact:true});
     await page.goto(origin+'/');
     await button('Project checks').click();
@@ -110,7 +125,18 @@ async function main(){
     await button('Models').click();
     await button('Feedback queue').click();
     const shot=async name=>{if(process.env.SHOTS)await page.screenshot({path:join(process.env.SHOTS,name+'.png')});};
+    const routes=join(game,'catalog_swaps','sounds.json');
+    fs.mkdirSync(join(game,'catalog_swaps'),{recursive:true});
+    fs.writeFileSync(routes,'{"foot.wav":"slide.wav"}');
     await button('AI sync · 2').click();
+    await page.getByText(/This cue is redirected/).waitFor();
+    assert.equal(await page.getByRole('checkbox',{name:'Footstep',exact:true}).isChecked(),false);
+    assert.equal(await page.getByRole('checkbox',{name:'Slide',exact:true}).isChecked(),true);
+    await button('Cancel').click();
+    fs.unlinkSync(routes);
+    await button('AI sync · 2').click();
+    await button('Generate copies').waitFor();
+    assert.equal(await page.getByText(/Applying this WAV changes every use/).count(),2);
     await button('Generate copies').click();
     await button('Edit note').click();
     await page.locator('pd-feedback textarea').first().waitFor();
@@ -181,6 +207,30 @@ async function main(){
     await page.setViewportSize({width:1750,height:960});
     await shot('wide');
     assert.equal(confirmations.length,3);
+    for(const scenario of ['unknown','compatible']){
+      await page.goto('about:blank');
+      await page.goto(origin+'/#'+scenario);
+      await button('Feedback queue').click();
+      await button('AI sync · 1').click();
+      const scale=page.getByLabel('Flight scale',{exact:true});
+      await scale.waitFor();
+      if(scenario==='unknown'){
+        await page.getByText(/no verified flight settings/).waitFor();
+        assert.equal(await scale.inputValue(),'1');
+        assert.equal(await button('Use game settings').count(),0);
+      }else{
+        await page.getByText(/Game settings matched/).waitFor();
+        assert.equal(await scale.inputValue(),'0.85');
+        await scale.fill('');
+        await page.getByText(/Use scales from/).waitFor();
+        assert(await button('Generate copies').isDisabled());
+        await scale.fill('1');
+        await button('Use game settings').click();
+        await page.getByText(/Game settings matched/).waitFor();
+        assert.equal(await scale.inputValue(),'0.85');
+        assert(await button('Generate copies').isEnabled());
+      }
+    }
     assert.deepEqual(errors,[]);
     console.log('Passed inline feedback, two approvals, selection, cancellation, apply, play/stop interlock, project reports, saved Copper comparison, privacy and byte-identical undo.');
   }catch(error){

@@ -39,6 +39,7 @@ type Status = {
   reports:Partial<Record<Tool,Report>>;
 };
 type Reply<T> = Promise<{value?:T; error?:string}>;
+export type GameCompatibility={canPatchThrows?:boolean;redirectedSounds?:string[]|null};
 interface DesktopBridge {
   foundation?(request:{name:string;recipe:import('./foundation').Recipe}):Reply<string>;
   workspace?(request:Record<string,unknown>):Reply<any>;
@@ -48,7 +49,7 @@ interface DesktopBridge {
   stopGame?():Reply<GameState>;
   gameState?(callback:(state:GameState)=>void):()=>void;
   gameChanges?(request:{project:string;action:'status'|'undo'|'apply';items?:{token:string;digest:string;key:string}[]}):
-    Reply<{undo:string[];installed?:string[];files?:{path:string;state:string}[];cancelled?:boolean;applied?:number;restored?:number}>;
+    Reply<GameCompatibility&{undo:string[];installed?:string[];files?:{path:string;state:string}[];cancelled?:boolean;applied?:number;restored?:number}>;
   provider?(choice:ChatProvider):Reply<boolean>;
   usage?():Reply<Usage>;
   live?(callback:(notice:import('../desktop/live.cjs').Notice)=>void):()=>void;

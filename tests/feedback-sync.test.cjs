@@ -61,3 +61,15 @@ test('release GLB preserves original bytes, centers spin through the blend and k
   }
   assert.deepEqual(parse(source).clips,[]);
 })
+
+test('verified throw settings distinguish airborne profiles from ordinary model previews',()=>{
+  const {throwProfile,matchesThrow}=require('../dist/api/feedback-profiles');
+  for(const [name,air] of [['snare',.85],['vortex',.57],['shockwave',.57]]){
+    const path='assets/supplies/'+name+'.glb',profile={held:.42,air,y:-.073};
+    assert.deepEqual(throwProfile(path),profile);
+    assert.equal(matchesThrow(path,profile),true);
+    for(const change of [{air:1},{held:1},{y:0}])assert.equal(matchesThrow(path,{...profile,...change}),false);
+    assert.equal(matchesThrow('folder/'+path,profile),false);
+  }
+  assert.equal(throwProfile('assets/supplies/unknown.glb'),undefined);
+});

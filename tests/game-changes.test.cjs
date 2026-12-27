@@ -86,6 +86,25 @@ test('preserve edits during review, after installation and when a backup is dama
   assert.equal(fs.readFileSync(file,'utf8'),'newer');
   await assert.rejects(run(apply));
 });
+test('sound status reports redirected catalog IDs and rechecks the route after confirmation',async t=>{
+  const {root,file,row,apply,source,run}=await setup(t);
+  const status=async()=>(await run({project,action:'status'})).redirectedSounds;
+  assert.deepEqual(await status(),[]);
+  fs.mkdirSync(join(root,'catalog_swaps'));
+  const routes=join(root,'catalog_swaps','sounds.json');
+  for(const invalid of ['[]','{"broken"']){
+    fs.writeFileSync(routes,invalid);
+    assert.equal(await status(),null);
+    await assert.rejects(run());
+  }
+  fs.writeFileSync(routes,'{}');
+  await assert.rejects(run(apply,async()=>{
+    fs.writeFileSync(routes,'{"foot.wav":"other.wav"}');
+    return true;
+  }),/redirected/);
+  assert.deepEqual(await status(),[row.info.asset]);
+  assert.deepEqual(fs.readFileSync(file),source);
+});
 test('refuse redirected routes, linked files and changes during confirmation',async t=>{
   const {root,file,apply,source,run}=await setup(t);
   fs.mkdirSync(join(root,'catalog_swaps'));
@@ -117,4 +136,12 @@ test('Changes checks receipt paths only and leaves external changes alone',async
   await confirm('Original on disk',source);
   fs.unlinkSync(file);
   await confirm('Needs review');
+});
+
+test('a familiar file name cannot activate game-specific settings on an unverified project',async t=>{
+  const {run,root}=await setup(t);
+  fs.mkdirSync(join(root,'game'));
+  for(const name of ['field_supplies','field_gesture','throwables'])
+    fs.writeFileSync(join(root,'game',name+'.gd'),'# another game');
+  assert.equal((await run({project,action:'status'})).canPatchThrows,false);
 });
