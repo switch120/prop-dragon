@@ -19,7 +19,8 @@ ROLE_PREFIXES = (
 )
 
 
-def render(account, subject, bucket, distribution, models, execution_roles, live_api, sweep_rule, http_api):
+def render(account, subject, bucket, distribution, models, execution_roles, live_api, sweep_rule,
+           http_api, community_http_api):
     # CloudFormation resolves Role.Arn even when the change set only touches Code.
     expected = {f"arn:aws:iam::{account}:role/{prefix}" for prefix in ROLE_PREFIXES}
     if (not isinstance(execution_roles, list) or len(execution_roles) != len(expected)
@@ -34,8 +35,9 @@ def render(account, subject, bucket, distribution, models, execution_roles, live
         raise ValueError("Expected the exact Starter Live API ARN")
     if not re.fullmatch(r"prop-dragon-starter-StudySweep-[a-zA-Z0-9]+", sweep_rule):
         raise ValueError("Expected the exact Starter StudySweep rule name")
-    if not re.fullmatch(r"[a-z0-9]{10}", http_api):
-        raise ValueError("Expected the exact Starter HTTP API ID")
+    api_ids = (http_api, community_http_api)
+    if http_api == community_http_api or not all(re.fullmatch(r"[a-z0-9]{10}", api) for api in api_ids):
+        raise ValueError("Expected distinct Starter and Community HTTP API IDs")
     starter_role = next(role for role in execution_roles if ":role/prop-dragon-starter-Role-" in role)
     starter = f"arn:aws:lambda:{region}:function:prop-dragon-starter"
 
@@ -65,8 +67,8 @@ def render(account, subject, bucket, distribution, models, execution_roles, live
     # code-only updates. Limit these extra operations to Starter via the stack.
     writes.extend([
         via_stack("appsync:GetApi", live_api),
-        # Re-evaluating the Endpoint output reads Api.ApiEndpoint on code updates.
-        via_stack("apigateway:GET", f"arn:aws:apigateway:us-east-1::/apis/{http_api}"),
+        # CloudFormation reads Api.ApiEndpoint for Starter.Endpoint and Community.ApiUrl.
+        via_stack("apigateway:GET", [f"arn:aws:apigateway:us-east-1::/apis/{api}" for api in api_ids]),
         via_stack("events:DescribeRule events:ListTagsForResource events:ListTargetsByRule",
                   f"arn:aws:events:{region}:rule/{sweep_rule}"),
         via_stack("iam:ListAttachedRolePolicies iam:ListRolePolicies iam:GetRolePolicy", starter_role),
@@ -97,4 +99,4 @@ if __name__ == "__main__":
     args = [os.environ[key] for key in ("ACCOUNT", "SUB_PREFIX", "SITE", "DISTRIBUTION", "MODELS")]
     print(json.dumps(render(*args, json.loads(os.environ["EXECUTION_ROLES"]),
                             os.environ["STARTER_LIVE_API"], os.environ["STARTER_SWEEP_RULE"],
-                            os.environ["STARTER_HTTP_API_ID"])))
+                            os.environ["STARTER_HTTP_API_ID"], os.environ["COMMUNITY_HTTP_API_ID"])))
