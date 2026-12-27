@@ -32,7 +32,7 @@ async function run(){
           await panel.getByRole('combobox',{name:/Game type/}).selectOption(type);
           const variant=panel.getByRole('combobox',{name:/Starter/});
           assert.equal(await variant.inputValue(),first);
-          assert.equal(await variant.locator('option').count(),2);
+          assert.equal(await variant.locator('option').count(),type==='survival'?3:2);
           await variant.selectOption(second);
           const undo=panel.getByRole('button',{name:'Undo last change'});
           await undo.click();
@@ -163,7 +163,7 @@ async function run(){
     await button('Download Pickup').click();
     assert.deepEqual(readFileSync(await (await wav).path()),Buffer.from(data['sounds/pickup.wav']));
     assert.deepEqual(errors,[]);
-    console.log('PASS · draft protection, eight modes, six illustrated variants, shooter hit, local edit, fit, project export, reload and narrow panel');
+    console.log('PASS · draft protection, eight modes, seven illustrated variants, shooter hit, local edit, fit, project export, reload and narrow panel');
   }catch(e){
     console.log(errors);
     if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/failure.png'});

@@ -19,8 +19,9 @@ import burrow from './games/burrow.webp';
 import corsair from './games/corsair.webp';
 import batter from './games/batter.webp';
 import kindle from './games/kindle.webp';
+import cinder from './games/cinder.webp';
 import trench from './games/trench.webp';
-const covers={prism,burrow,corsair,batter,kindle,trench,rally,lotus,umbra,clock,harbor,airmail,post,spirit,swarm,reactor,adventure:trail,platform:chase,sim:outpost};
+const covers={prism,burrow,corsair,batter,kindle,trench,cinder,rally,lotus,umbra,clock,harbor,airmail,post,spirit,swarm,reactor,adventure:trail,platform:chase,sim:outpost};
 export const genres={adventure:'Adventure',platform:'Platformer',rpg:'RPG',shooter:'Shooter',sim:'Simulation',puzzle:'Puzzle',strategy:'Strategy',survival:'Survival'};
 export const games=gameKits.map(({title,recipe})=>{
   const key=recipe.scenario??recipe.mode;

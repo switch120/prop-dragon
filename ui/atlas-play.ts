@@ -60,6 +60,7 @@ export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>v
   canvas.width=960;canvas.height=540;
   const low=document.createElement('canvas');low.width=320;low.height=180;
   const lowCtx=r.pixel?low.getContext('2d'):null;
+  const compact=matchMedia('(max-width:820px),(pointer:coarse)');
   const tick=(t:number)=>{
     const focused=document.activeElement===canvas&&!document.hidden&&document.hasFocus();
     const dt=prev&&focused?Math.min(.05,(t-prev)/1000):0;prev=focused?t:0;
@@ -70,7 +71,16 @@ export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>v
       let x=0,y=0;
       for(const code of keys){x+=arrows[code][0];y+=arrows[code][1];}
       state.step(dt,Math.sign(x),Math.sign(y));
-      const text=state.done?state.outcome+' · R to reset':state.score+' / '+state.b.n+(state.moving?' delivered':'');
+      let text=state.done?state.outcome+' · R to reset':state.score+' / '+state.b.n+(state.b.game==='cinder'?' mi':state.moving?' delivered':'');
+      if(compact.matches&&!state.done){
+        const g=state.b.game;
+        if(state.moving){
+          const name=g==='cinder'?'Fuel':g==='kindle'?'Warmth':'Oxygen';
+          text+=' · '+name+' '+Math.ceil(state.reserve)+'% · '+(g==='cinder'?'Hull '+state.life:'Pack '+state.bag);
+        }else if(g==='batter')text+=' · Cake '+state.life+' · Charge '+state.charge+'/3';
+        else if(g==='corsair')text+=' · Pirates '+state.pirates;
+        if(!focused&&state.active)text='Paused · Tap to resume';
+      }
       if(last!==text){report(text);last=text;}
       render(ctx,images,state,clock,focused);
       if(lowCtx){lowCtx.drawImage(canvas,0,0,320,180);ctx.imageSmoothingEnabled=false;ctx.drawImage(low,0,0,960,540);ctx.imageSmoothingEnabled=true;}
@@ -199,6 +209,38 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
         }
         if(i===danger){box(x-31,y+30,62,26,rose);label('Next',x,y+43,16,ink);}
       });
+      break;
+    }
+    case 'cinder':{
+      heading='HULL  '+s.life+' / 3      FUEL  '+Math.max(0,Math.ceil(s.reserve))+'%';
+      hint=s.active?'Dodge fires   ·   Take blue cans   ·   ↓ Brake':'← →  Steer to start   ·   Collect blue fuel cans';
+      const progress=s.elapsed-s.turn;
+      const road=(distance:number)=>1/(1+distance*1.35);
+      for(const sign of [-1,1]){
+        for(let k=0;k<12;k++){
+          const v=road((k+1-(s.elapsed*4)%1)/4);
+          line(480+sign*95*v,214+222*v,480+sign*103*v,214+241*v,5*v,'#ffdca59e');
+        }
+      }
+      for(let i=Math.min(b.pieces.length-1,s.turn+2);i>=s.turn;i--){
+        const v=road(1+i-s.turn-progress),y=214+210*v;
+        const [wall,fuel,other]=b.pieces[i];
+        actor(2,480+(i%2?1:-1)*355*v,y-56*v,170*v);
+        for(const lane of [wall,other])if(lane!==-1){
+          const x=480+(lane-1)*200*v;
+          glow(x,y,107*v,'#ff4b00ba');actor(4,x,y,148*v);
+        }
+        if(fuel!==-1){
+          const x=480+(fuel-1)*200*v;
+          glow(x,y,93*v,'#13fffdda');ring(x,y,62*v,'#06272baa',mint,3);actor(3,x,y,107*v);
+        }
+      }
+      for(let i=1;i<=59;i++){
+        const x=(i*191+115*t)%960,y=(i*317+540-((60+i%17)*t)%540)%540;
+        line(x,y,x+3,y-2,1.6,'#ffb767a3');
+      }
+      actor(1,480+(s.x-1)*200,406+(s.active?Math.sin(t*34)*2:0),152,(s.focus-s.x)*.08);
+      if(s.flash>0){c.fillStyle='rgba(255,46,0,'+s.flash+')';c.fillRect(0,0,960,540);}
       break;
     }
     default:{

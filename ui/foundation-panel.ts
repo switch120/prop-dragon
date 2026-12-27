@@ -1,3 +1,4 @@
+import {GameControls} from './game-controls';
 import {Component,HostListener,ElementRef,computed,signal,viewChild,input,output,afterRenderEffect,untracked} from '@angular/core';
 import {NgTemplateOutlet} from '@angular/common';
 import {fitStarter,type Starter,type PrivateModel} from './reuse';
@@ -8,7 +9,7 @@ import type {ProjectBrief,Workbench} from './workbench';
 import {downloadFile,remember,history,getAsset,kitTitle,type Kit} from './foundation-vault';
 import {account,memberRequest} from './pilot';
 
-@Component({selector:'pd-foundation',imports:[Icon,NgTemplateOutlet],templateUrl:'./foundation-panel.html',styleUrl:'./foundation-panel.css'})
+@Component({selector:'pd-foundation',imports:[GameControls,Icon,NgTemplateOutlet],templateUrl:'./foundation-panel.html',styleUrl:'./foundation-panel.css'})
 export class FoundationPanel {
   bench=input.required<Workbench>();
   local=signal(false);
@@ -37,7 +38,7 @@ export class FoundationPanel {
   instructions=instructions;
   objectives=computed(()=>{
     const key=atlas(this.recipe());
-    return key?{prism:'Mirrors',burrow:'Acorns',batter:'Waves',corsair:'Winning score',kindle:'Log bundles',trench:'Pearls'}[key]:'Objectives';
+    return key?{prism:'Mirrors',burrow:'Acorns',batter:'Waves',corsair:'Winning score',cinder:'Miles',kindle:'Log bundles',trench:'Pearls'}[key]:'Objectives';
   });
   illustrated=illustrated;turnBased=turnBased;
   variants=computed(()=>gameKits.filter(g=>illustrated(g.recipe.mode)&&g.recipe.mode===this.recipe().mode));

@@ -1,3 +1,4 @@
+import {GameControls} from './game-controls';
 import {Component,afterNextRender,afterRenderEffect,ElementRef,viewChild,computed,inject,input,OnDestroy,output,signal} from '@angular/core';
 import {Exchange} from './exchange';
 import {kitAssets,instructions,type Recipe} from './foundation';
@@ -26,7 +27,7 @@ const examples:Example[]=[
   {kind:'sound',id:'starters',title:'Sound presets',detail:'Edit a starter sound'}
 ];
 
-@Component({selector:'pd-community',imports:[Icon,Drawing,DatePipe,Exchange],templateUrl:'./community.html',styleUrl:'./community.css'})
+@Component({selector:'pd-community',imports:[GameControls,Icon,Drawing,DatePipe,Exchange],templateUrl:'./community.html',styleUrl:'./community.css'})
 export class Community implements OnDestroy{
   preview=signal<{id:string;points:Joint[]}|null>(null);
   private frame=0;

@@ -16,14 +16,14 @@ module.exports=async function games(page,download=async(button,name)=>{
   const get=name=>button(hub,name);
   await hub.getByRole('heading',{name:'Game foundations'}).waitFor();
   assert.equal(await get('Games').getAttribute('aria-pressed'),'true');
-  assert.equal(await hub.locator('.shelf button').count(),19);
+  assert.equal(await hub.locator('.shelf button').count(),20);
   for(const genre of ['Adventure','RPG','Platformer','Shooter','Simulation','Puzzle','Strategy','Survival']){
     await get(genre).click();
     await hub.locator('.shelf.pair,.shelf.trio').waitFor();
     await hub.getByRole('button',{name:genre,pressed:true,exact:true}).waitFor();
-    assert.equal(await hub.locator('.shelf button').count(),['Adventure','RPG','Shooter'].includes(genre)?3:2);
+    assert.equal(await hub.locator('.shelf button').count(),['Adventure','RPG','Shooter','Survival'].includes(genre)?3:2);
   }
-  await get('All 19').click();
+  await get('All 20').click();
   for(const [title,mode,theme,fits,models,scenario,seed=2,count=5,speed=5,seconds=45] of [
     ['Prismwake','puzzle','desert',0,['Sunspire','Mirror','Sunstone'],'prism',17,6],
     ['Bramble Burrow','puzzle','forest',0,['Badger','Flowerpot','Acorn'],'burrow',29,4],
@@ -31,6 +31,7 @@ module.exports=async function games(page,download=async(button,name)=>{
     ['Cloud Corsairs','strategy','desert',0,['Corsair','Skyport','Pirate'],'corsair',24,6],
     ['Kindlefall','survival','snow',0,['Snowfox','Bonfire','Firewood'],'kindle',81,4,6],
     ['Midnight Trench','survival','dusk',0,['Submarine','Diving bell','Pearl'],'trench',11,5,6],
+    ['Cinder Mile','survival','desert',0,['Hauler','Floodlight','Fuel can'],'cinder',73,6,6],
     ['Sunspoke Rally','adventure','desert',0,['Sunrunner','Temple','Scarab'],'rally'],
     ['Lilylight','rpg','dusk',0,['Frog','Lotus','Tadpole'],'lotus',97,3,7],
     ['Umbra Station','shooter','dusk',0,['Prospector','Repeater','Sentry'],'umbra',55,5,8,80],
@@ -53,7 +54,7 @@ module.exports=async function games(page,download=async(button,name)=>{
     const manifest=JSON.parse(new TextDecoder().decode(files['foundation.json']));
     assert.deepEqual(manifest.recipe,{v:2,mode,theme,speed,count,seconds,seed,fits,...(scenario?{scenario}:{})});
     assert.deepEqual(manifest.slots.map(s=>s.model),models);
-    const fourth={prism:'Owl',burrow:'Toadstools',batter:'Berry bat',corsair:'Compass',kindle:'Evergreens',trench:'Jellyfish'}[scenario];
+    const fourth={cinder:'Barricade',prism:'Owl',burrow:'Toadstools',batter:'Berry bat',corsair:'Compass',kindle:'Evergreens',trench:'Jellyfish'}[scenario];
     if(fourth){
       const png=await download(get('Download '+fourth),'pd-v2-'+scenario+'-scenery.png');
       assert.deepEqual(png,Buffer.from(files['assets/scenery.png']));

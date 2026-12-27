@@ -72,3 +72,9 @@ canvas{height:auto}
 
 .guide{margin:8px 0 12px}.guide~p{margin-bottom:12px}
 .change{color:var(--mint)}
+
+.playfield{position:relative}
+@media(max-width:820px),(pointer:coarse){
+  .score{position:static;display:block;font-size:13px;letter-spacing:0}
+  .mute,.dismiss{min-height:44px;min-width:44px}
+}

@@ -16,6 +16,7 @@ const scenarios={
   batter:['strategy','Jam cannon','Cake castle','Cookie','Berry bat'],
   corsair:['strategy','Corsair','Skyport','Pirate','Compass'],
   kindle:['survival','Snowfox','Bonfire','Firewood','Evergreens'],
+  cinder:['survival','Hauler','Floodlight','Fuel can','Barricade'],
   trench:['survival','Submarine','Diving bell','Pearl','Jellyfish'],
   rally:['adventure','Sunrunner','Temple','Scarab'],
   lotus:['rpg','Frog','Lotus','Tadpole'],
@@ -39,7 +40,7 @@ function projectData(data){
 function tune(r){
  let options=r.recipe.mode==='platform'?'Runner/Fox, Stone/Moss, Star/Gem':
    'Scout/Rover, Pine/Tower, '+(r.recipe.mode==='sim'?'Pad/Dock':r.recipe.mode==='shooter'?'Target/Drone':'Crystal/Relic');
- if(illustrated(r.recipe.mode))options='fixed illustrations. Always keep fits at zero. Change count for mirrors, acorns, waves, points, logs or pearls. Only survival uses speed in these games.';
+ if(illustrated(r.recipe.mode))options='fixed illustrations. Always keep fits at zero. Change count for mirrors, acorns, waves, points, logs, miles or pearls. Only survival uses speed in these games.';
  else if(r.recipe.scenario)options=options.split(', ').map((pair,i)=>scenarios[r.recipe.scenario][i+1]+'/'+pair.split('/')[1]).join(', ');
  const properties={theme:{type:'string',enum:themes}};
  for(const [key,[minimum,maximum]] of Object.entries(tunable))properties[key]={type:'integer',minimum,maximum};

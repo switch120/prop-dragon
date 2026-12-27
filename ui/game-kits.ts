@@ -17,6 +17,7 @@ export const gameKits=[
   mission('Bramble Burrow','burrow',29,4,5),
   mission('Batter Brigade','batter',16,5,5),
   mission('Midnight Trench','trench',11,5,6),
+  mission('Cinder Mile','cinder',73,6,6),
   mission('Sunspoke Rally','rally',2,5,5),
   mission('Lilylight','lotus',97,3,7),
   mission('Umbra Station','umbra',55,5,8,80),

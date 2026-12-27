@@ -20,13 +20,13 @@ A foundation gives a creator a running project with reusable assets. The first v
 | 3D simulation | Move to a construction pad and press E to place a landmark. |
 | Puzzle | Redirect light with mirrors or push acorns into pots. Press U to undo a move. |
 | Strategy | Claim a skyport or defend a lane. Choose with the arrows and act with Space. |
-| Survival | Walk over wood or pearls and bring them home. Refill before the next trip. |
+| Survival | Walk over wood or pearls and bring them home. Refill before the next trip. In Cinder Mile steer through blockades and pick up fuel. |
 
 ### Illustrated starters
 
-Pick **Puzzle**, **Strategy** or **Survival** under **Game type** and choose one of the two games in **Starter**. Changing starter loads its default settings. Use **Undo last change** to go back. A fork starts with the selected game and remains private.
+Pick **Puzzle**, **Strategy** or **Survival** under **Game type** and choose a game in **Starter**. Changing starter loads its default settings. Use **Undo last change** to go back. A fork starts with the selected game and remains private.
 
-Try “8 mirrors”, “3 acorns”, “8 waves”, “4 points”, “6 log bundles” or “4 pearls” in the corresponding game. Ask for another palette to tint the setting, or shuffle to change its layout. Only Survival uses movement speed in these three genres. Puzzle and Strategy wait for your next move. Play with a keyboard. Click a mirror, lane or available port for direct control.
+Try “8 mirrors”, “3 acorns”, “8 waves”, “4 points”, “6 log bundles”, “4 pearls” or “5 miles” in the corresponding game. Ask for another palette to tint the setting, or shuffle to change its layout. Only Survival uses movement speed in these three genres. Puzzle and Strategy wait for your next move. Play with a keyboard. Click a mirror, lane or available port for direct control. Narrow screens and touch devices also show controls under the game. Use a desktop or laptop keyboard for precise movement and turns.
 
 The four illustrated sprites are specific to each game. Use the game detail to download all four, or edit the PNGs in your own Godot copy. Automatic mesh fitting is available in compatible 3D projects.
 

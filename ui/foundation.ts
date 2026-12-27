@@ -30,6 +30,7 @@ export const illustratedScenarios={
   batter:['strategy','Jam cannon','Cake castle','Cookie','Berry bat'],
   corsair:['strategy','Corsair','Skyport','Pirate','Compass'],
   kindle:['survival','Snowfox','Bonfire','Firewood','Evergreens'],
+  cinder:['survival','Hauler','Floodlight','Fuel can','Barricade'],
   trench:['survival','Submarine','Diving bell','Pearl','Jellyfish'],
 } as const;
 export const scenarios={
@@ -47,7 +48,7 @@ export const scenarios={
 } as const;
 export type Scenario=keyof typeof scenarios;
 export const originalThemes:Record<Scenario,Theme>={
-  prism:'desert',burrow:'forest',batter:'dusk',corsair:'desert',kindle:'snow',trench:'dusk',
+  prism:'desert',burrow:'forest',batter:'dusk',corsair:'desert',kindle:'snow',cinder:'desert',trench:'dusk',
   rally:'desert',lotus:'dusk',umbra:'dusk',airmail:'snow',harbor:'snow',post:'desert',spirit:'dusk',swarm:'forest',reactor:'dusk',clock:'forest'
 };
 export type Recipe={v:1|2;scenario?:Scenario;pixel?:boolean;mode:Mode;theme:Theme;speed:number;count:number;seconds:number;seed:number;fits:number};
@@ -100,6 +101,7 @@ export function instructions(r:Recipe){
     case 'batter':return 'Defend the cake. Choose a lane with ↑ ↓ and Space to fire. Bats move twice as fast. E fires a charged volley.';
     case 'corsair':return 'Race the pirates for points. Claim a connected island by click or arrows and Space. Compasses score double.';
     case 'kindle':return 'Bring firewood back to the fire. Use arrows or WASD to walk. Warm up at camp before heading back out.';
+    case 'cinder':return 'Steer with A/D or ← →. Dodge barricades and collect blue fuel cans. Hold ↓ to brake at the cost of fuel.';
     case 'trench':return 'Dive for pearls and return to the bell. Swim with arrows or WASD. Refill oxygen at the bell and avoid jellyfish.';
     case 'airmail':return 'Fly the lit route. WASD to steer, ← → to turn, hold Space to boost.';
     case 'harbor':return 'Sail with WASD. Press E at the next lit buoy to build a beacon.';
@@ -205,7 +207,7 @@ export function localEdit(r:Recipe,words:string){
   if(/\b(forest|pine|valley|green)\b/.test(text))next.theme='forest';
   if(!turnBased(r)&&/\b(faster|quicker)\b/.test(text))next.speed=Math.min(9,r.speed+1);
   if(!turnBased(r)&&/\b(slower|slow)\b/.test(text))next.speed=Math.max(3,r.speed-1);
-  const count=/\b([3-8]) (?:pads|docks|crystals|relics|targets|drones|stars|gems|objectives|mirrors|acorns|waves|points|log bundles|logs|pearls|platforms)\b/.exec(text);
+  const count=/\b([3-8]) (?:pads|docks|crystals|relics|targets|drones|stars|gems|objectives|mirrors|acorns|waves|miles|points|log bundles|logs|pearls|platforms)\b/.exec(text);
   if(count)next.count=+count[1];
   const seconds=/\b(\d{2,3})\s*(?:s|seconds?)\b/.exec(text);
   if(seconds&&(r.mode==='shooter'||r.scenario==='rally'))next.seconds=+seconds[1];

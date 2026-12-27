@@ -168,3 +168,31 @@ test('survival pickups can be returned at every speed without a reserve upgrade'
     assert.equal(r.score,8,scenario+' at speed '+speed+' '+r.outcome);
   }
 });
+
+test('Cinder Mile has fuel on safe lanes at every checkpoint, costs fuel to brake and can be lost',()=>{
+  const race=(seed=73,speed=6,count=6)=>new Round(board({v:2,scenario:'cinder',mode:'survival',theme:'desert',speed,count,seconds:45,seed,fits:0}));
+  const full=race(),slow=race();
+  full.step(.05,0,0);
+  assert.equal(full.reserve,100);
+  for(const r of [full,slow])r.action(0,0,'Space');
+  full.step(.05,0,0);slow.step(.05,0,1);
+  assert.equal(full.reserve,slow.reserve);
+  assert(full.elapsed>slow.elapsed);
+  for(let i=0;i<400;i++)slow.step(.05,0,1);
+  assert(slow.done&&slow.score<slow.b.n);
+  for(const speed of [3,6,9])for(const count of [3,6,8])for(const seed of [1,73,9831,99999]){
+    const r=race(seed,speed,count);
+    for(const [wall,fuel,other] of r.b.pieces){
+      const where=fuel>=0?fuel:[0,1,2].find(x=>x!==wall&&x!==other);
+      assert(where!==undefined&&where!==wall&&where!==other);
+      assert.equal(fuel>=0,r.turn%3===0);
+      while(r.focus!==where)r.action(Math.sign(where-r.focus),0);
+      r.action(0,0,'Space');
+      const start=r.turn;
+      for(let i=0;i<60&&r.turn===start;i++)r.step(.05,0,0);
+      assert.equal(r.turn,start+1);
+    }
+    assert.equal(r.life,3);assert.equal(r.score,count);
+    assert.equal(r.outcome,'Reached the refuge');
+  }
+});

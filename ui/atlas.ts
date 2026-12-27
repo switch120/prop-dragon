@@ -62,6 +62,15 @@ export function board(r:Recipe){
       bonuses.forEach((row,x)=>pieces[x+4*row][2]=2);
       break;
     }
+    case 'cinder':{
+      // Three crossings per mile. Every third gate carries fuel on a safe lane.
+      start[0]=1;
+      for(let i=0;i<n*3;i++){
+        const wall=i?roll(3):1,safe=(wall+1+roll(2))%3;
+        pieces.push([wall,i%3===0?safe:-1,i%4===2?3-safe-wall:-1]);
+      }
+      break;
+    }
     case 'kindle':
     case 'trench':{
       const ice=game==='kindle';
@@ -116,16 +125,24 @@ export class Round {
   history:{pieces:number[][];x:number;y:number;focus:number;score:number}[]=[];
   constructor(public b:Level,public cue:(c:Cue)=>void=()=>{}){
     [this.x,this.y]=b.start;
+    if(b.game==='cinder')this.focus=1;
     if(b.game==='corsair')this.focus=ports(b,1)[0];
     if(b.game==='batter')this.focus=b.pieces[0][0];
   }
   get done(){return !!this.outcome;}
-  get moving(){return this.b.game==='kindle'||this.b.game==='trench';}
+  get moving(){return this.b.game==='cinder'||this.b.game==='kindle'||this.b.game==='trench';}
   finish(win:boolean,message:string){
     this.outcome=message;this.cue(win?'pickup':'pulse');
   }
   action(dx:number,dy:number,button=''){
-    if(this.done||this.moving)return;
+    if(this.done)return;
+    if(this.b.game==='cinder'){
+      if(dx||button==='Space'||button==='KeyE'){
+        this.active=true;this.focus=Math.min(2,Math.max(0,this.focus+dx));
+      }
+      return;
+    }
+    if(this.moving)return;
     const b=this.b,g=b.game,move=dx||dy,fire=button==='Space'||button==='KeyE';
     this.note='';
     if(button==='KeyU'){
@@ -196,10 +213,30 @@ export class Round {
     this.turn++;
     if(!this.done)this.cue(g==='batter'?'pulse':'jump');
   }
+  private drive(dt:number,brake:boolean){
+    if(!this.active)return;
+    const rate=.42+this.b.speed*.048;
+    this.elapsed+=dt*rate*(brake?.55:1);
+    this.reserve-=dt*rate*12;
+    this.x+=Math.sign(this.focus-this.x)*Math.min(dt*7,Math.abs(this.focus-this.x));
+    if(this.reserve<=0){this.finish(false,'Out of fuel');return;}
+    if(this.elapsed<this.turn+1)return;
+    const [wall,fuel,other]=this.b.pieces[this.turn++];
+    const lane=Math.round(this.x);
+    if(lane===wall||lane===other){
+      this.life--;this.flash=.43;this.cue('pulse');
+      if(!this.life){this.finish(false,'Engine wrecked');return;}
+    }else if(lane===fuel){
+      this.reserve=Math.min(100,this.reserve+40);this.cue('pickup');
+    }
+    this.score=Math.floor(this.turn/3);
+    if(this.score===this.b.n)this.finish(true,'Reached the refuge');
+  }
   jelly(p:number[]){return 285+Math.sin(this.elapsed*1.24+p[1])*p[2];}
   step(dt:number,dx:number,dy:number){
     this.flash=Math.max(0,this.flash-dt);
     if(!this.moving||this.done)return;
+    if(this.b.game==='cinder'){this.drive(dt,dy>0);return;}
     if(dx||dy)this.active=true;
     if(!this.active)return;
     const b=this.b,ice=b.game==='kindle',v=(85+b.speed*19)*dt/(Math.hypot(dx,dy)||1);

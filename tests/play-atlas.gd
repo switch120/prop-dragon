@@ -18,7 +18,20 @@ func verify():
         "kindle":[["ds",27],["d",2],["dw",28],["w",49],["as",64],["a",31],["",65],["aw",55],["a",31],["as",35],["s",53],["dw",55],["d",54]],
         "trench":[["aw",5],["a",32],["",240],["s",30],["ds",53],["ds",41],["d",35],["dw",6],["d",129],["a",143],["aw",130],["",65],["d",116],["ds",73],["aw",64],["a",22],["aw",10],["a",94]]
     }
-    if game.game in routes:
+    if game.game == "cinder":
+        for gate in game.b.pieces:
+            var lane = gate[1]
+            if lane == -1:
+                lane = 0
+                while lane in [gate[0],gate[2]]: lane += 1
+            for j in abs(game.focus-lane): game.act(KEY_RIGHT if lane>game.focus else KEY_LEFT)
+            game.act(KEY_SPACE)
+            var prior = game.crossing
+            for frame in 180:
+                game.drive(0.016,false)
+                if game.crossing != prior: break
+        if game.life != 3: push_error("Unexpected road damage")
+    elif game.game in routes:
         for k in routes[game.game]:
             game.act(k.to_upper().unicode_at(0))
     else:

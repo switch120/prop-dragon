@@ -38,11 +38,13 @@
         </section>
         @if(playing()){
           <div class="player">
-            <canvas #stage width="960" height="540" tabindex="0" [attr.aria-label]="'Play '+game.title" (click)="stage.focus()" (keydown.escape)="stopGame()"></canvas>
-            <span>{{score()}}</span>
+            <div class="playfield"><canvas #stage width="960" height="540" tabindex="0" [attr.aria-label]="'Play '+game.title" (click)="stage.focus()" (keydown.escape)="stopGame()"></canvas>
             @if(game.recipe.mode==='shooter'){<b class="target" [class.locked]="score().includes('SHOOT')" aria-hidden="true">+</b>}
+            </div>
+            <span>{{score()}}</span>
             <button (click)="muted.set(!muted())">{{muted()?'Unmute':'Mute'}}</button>
           </div>
+          <pd-game-controls [canvas]="stage" [recipe]="game.recipe"/>
           <p>Click the game to resume · R to reset · Esc to stop</p>
         }
         <p class="game-help">Fork to change a private copy with Copper. For Godot 4.8, unzip the download, import <b>project.godot</b> and press F5.</p>

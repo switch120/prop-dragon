@@ -215,7 +215,7 @@ test('private inventory checks source receipts, legacy compatibility, altered an
 test('every type has at least two private-fork compatible Community kits with bounded settings',async t=>{
   const {validRecipe,tune,tuned}=require('../infra/starter/workspace.cjs');
   const {gameKits}=lib.exports;
-  for(const mode of Object.keys(modes))assert.equal(gameKits.filter(k=>k.recipe.mode===mode).length,['adventure','rpg','shooter'].includes(mode)?3:2);
+  for(const mode of Object.keys(modes))assert.equal(gameKits.filter(k=>k.recipe.mode===mode).length,['adventure','rpg','shooter','survival'].includes(mode)?3:2);
   for(const {title,recipe:r} of gameKits){
     assert(valid(r)&&validRecipe(r),title);
     if(!r.scenario)continue;

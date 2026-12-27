@@ -16,6 +16,8 @@ var pos: Vector2
 var focus = 0
 var score = 0
 var pirates = 0
+var crossing = 0
+var damage_flash = 0.0
 var charge = 0
 var life = 3
 var bag = 0
@@ -39,6 +41,9 @@ func restart():
     b = LEVEL.duplicate(true)
     pos = Vector2(b.start[0], b.start[1])
     focus = 0
+    crossing = 0
+    damage_flash = 0.0
+    if game == "cinder": focus = 1
     if game == "corsair": focus = ports(1)[0]
     if game == "batter": focus = b.pieces[0][0]
     score = 0
@@ -111,6 +116,11 @@ func act(key):
         _: return
     note = ""
     var move = int(delta_cell.x + delta_cell.y)
+    if game == "cinder":
+        if delta_cell.x or key in [KEY_SPACE,KEY_E]:
+            active = true
+            focus = clampi(focus + int(delta_cell.x),0,2)
+        return
     if game == "prism" or game == "burrow":
         var prior = [pos, focus, score, b.pieces.duplicate(true)]
         if game == "prism":
@@ -243,12 +253,43 @@ func jelly(p):
 
 func _process(delta):
     queue_redraw()
-    if paused or outcome != "" or game not in ["kindle","trench"]: return
+    if paused or outcome != "": return
+    if game == "cinder":
+        drive(min(delta,0.05),Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_S))
+        return
+    if game not in ["kindle","trench"]: return
     var right = int(Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D))
     var left = int(Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A))
     var up = int(Input.is_key_pressed(KEY_UP) or Input.is_key_pressed(KEY_W))
     var down = int(Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_S))
     travel(min(delta,0.05),Vector2(right-left,down-up))
+
+func drive(dt,brake):
+    if not active or outcome: return
+    var rate = 0.42 + b.speed*0.048
+    damage_flash = max(0.0, damage_flash-dt)
+    elapsed += dt*rate*(0.55 if brake else 1.0)
+    reserve -= dt*rate*12
+    pos.x = move_toward(pos.x,focus,dt*7)
+    if reserve <= 0:
+        finish(false,"Out of fuel")
+        return
+    if elapsed < crossing+1: return
+    var gate = b.pieces[crossing]
+    crossing += 1
+    var lane = roundi(pos.x)
+    if lane in [gate[0],gate[2]]:
+        life -= 1
+        damage_flash = 0.43
+        play_cue(2)
+        if life == 0:
+            finish(false,"Engine wrecked")
+            return
+    elif lane == gate[1]:
+        reserve = min(100.0,reserve+40.0)
+        play_cue(1)
+    score = floori(crossing/3.0)
+    if score == b.n: finish(true,"Reached the refuge")
 
 func travel(dt,direction):
     if direction != Vector2.ZERO: active = true
@@ -411,6 +452,27 @@ func _draw():
                 if i == danger:
                     pad(center+Vector2(0,43),62,26,ROSE)
                     text("Next",center+Vector2(0,43),16,INK)
+        "cinder":
+            header = "HULL  %d / 3     FUEL  %d%%" % [life,max(0,ceil(reserve))]
+            hint = "Dodge fires  ·  Take blue cans  ·  Down to brake" if active else "Left / right to start  ·  Collect blue fuel cans"
+            draw_rect(Rect2(310,52,max(0,3.4*reserve),8),ROSE if reserve<32 else MINT)
+            for side in [-1,1]:
+                for k in 12:
+                    var v = 1.0/(1.0+1.35*(k+1-fmod(elapsed*4,1.0))/4.0)
+                    draw_line(Vector2(480+side*95*v,214+222*v),Vector2(480+side*103*v,214+241*v),CREAM,5*v)
+            for i in range(mini(b.pieces.size()-1,crossing+2),crossing-1,-1):
+                var v = 1.0/(1.0+1.35*(1+i-elapsed))
+                var y = 214+210*v
+                var gate = b.pieces[i]
+                sprite(2,Vector2(480+(1 if i%2 else -1)*355*v,y-56*v),170*v)
+                for lane in [gate[0],gate[2]]:
+                    if lane != -1: sprite(4,Vector2(480+(lane-1)*200*v,y),148*v)
+                if gate[1] != -1:
+                    var can_pos = Vector2(480+(gate[1]-1)*200*v,y)
+                    draw_circle(can_pos,62*v,MINT,false,3)
+                    sprite(3,can_pos,107*v)
+            sprite(1,Vector2(480+(pos.x-1)*200,406+sin(clock*17)*2),152,(focus-pos.x)*0.08)
+            if damage_flash>0: draw_rect(Rect2(0,0,960,540),Color(1,0.18,0,damage_flash))
         _:
             var ice = game == "kindle"
             header = ("WARMTH" if ice else "OXYGEN")+"  %d%%   /   PACK  %d" % [max(0,ceil(reserve)),bag]
