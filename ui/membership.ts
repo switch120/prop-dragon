@@ -5,7 +5,7 @@ import {account,billingIntent,memberRequest,refreshAccount} from './pilot';
 import {confirmationDelays} from './plan-refresh';
 
 type Status={enabled:boolean;email?:string;subscribed?:boolean;cycle?:Cycle;plan?:string;pending?:boolean;ending?:boolean;renewal?:number;
-  checkout?:{plan:string;cycle:Cycle;state:'open'|'complete'|'expired'}};
+  checkout?:{plan:string;cycle:Cycle;state:'open'|'complete'|'expired'|'interrupted'}};
 @Component({selector:'pd-membership',imports:[DatePipe],templateUrl:'./membership.html',styleUrl:'./membership.css'})
 export class Membership {
   current=input.required<string>();
@@ -32,7 +32,7 @@ export class Membership {
   private attempts=0;
   resume=computed(()=>{
     const c=this.status().checkout;
-    return c?.state==='open'&&!this.changing()?plans.find(p=>p.name===c.plan):undefined;
+    return (c?.state==='interrupted'||c?.state==='open'&&!this.changing())?plans.find(p=>p.name===c.plan):undefined;
   });
   canChoose=computed(()=>{
     const s=this.status();
@@ -75,7 +75,18 @@ export class Membership {
     this.message.set('');
     this.busy.set(true);
     try{
-      const data=await memberRequest({op:'billing',action,...(plan?{plan:plan.name,cycle:this.cycle()}:{})});
+      const id=account()?.memberId;
+      let data;
+      try{
+        data=await memberRequest({op:'billing',action,...(plan?{plan:plan.name,cycle:this.cycle()}:{})});
+      }catch(error){
+        // A response can be lost before or after Stripe creates Checkout. Read
+        // the member's persisted choice once. Never repeat the purchase here.
+        if(action!=='choose'||this.status().subscribed||!id||this.lifetime.destroyed||account()?.memberId!==id)throw error;
+        action='status';
+        data=await memberRequest({op:'billing',action});
+        if(!data.checkout&&!data.subscribed)throw error;
+      }
       if(action==='status'){
         if(force||data.enabled&&data.plan&&data.plan!==account()?.plan){
           await refreshAccount(true);
@@ -90,7 +101,9 @@ export class Membership {
         }else if(data.subscribed)this.selected.set('');
         if(data.enabled&&data.pending&&billingIntent==='return')this.awaitingPayment('pending');
         else if(data.enabled&&!data.subscribed){
-          if(data.checkout?.state==='complete'||data.checkout?.state==='open')this.awaitingPayment(data.checkout.state);
+          if(data.checkout?.state==='interrupted'){
+            this.message.set('Checkout was interrupted. Resume the same selection below. If you already paid, refresh Usage or contact support before trying again.');
+          }else if(data.checkout?.state==='complete'||data.checkout?.state==='open')this.awaitingPayment(data.checkout.state);
           else if(data.checkout?.state==='expired')this.message.set('Checkout expired. Your selection is saved. Review the price before starting again.');
           else if(billingIntent==='return')this.message.set('No active subscription yet. If you just paid, refresh before retrying.');
         }

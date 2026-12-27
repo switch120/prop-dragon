@@ -78,6 +78,8 @@ The public [catalog](../shared/memberships.json) is shared between Usage, the se
 
 ## Returning to Desktop
 
+If the first checkout request loses its response, Web Studio checks status once and shows the original plan and billing interval when available. **Resume checkout** retries the saved choice with its existing idempotency key. Status checks never submit another purchase. If you already paid, refresh Usage or contact support before trying again.
+
 Web Studio rechecks an unresolved Checkout session or pending invoice while the return panel is open. It requests billing status only and stops after four retries. Choosing a different plan stops the automatic checks. The connected Desktop app refreshes balances when its window regains focus. After opening plans it retries an unchanged result after 2, 6, 15 and 35 seconds between checks, pausing when the window loses focus. The existing minute-by-minute member check also requests new balances if the server reports a different plan. A confirmed change triggers a fresh workspace quota check. Usage stays readable during an outage and the manual Refresh action remains available. See [return tests](beta-computer-use.md#return-from-checkout).
 
 ## Sandbox operations
