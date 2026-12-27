@@ -141,8 +141,18 @@ function service({catalog,stripe,read,transaction,table,key,respond,fail,enabled
     }
     const sub=await subscription(api,row.customer,cfg,catalog);
     if(r.action==='status'){
+      // Only the signed-in member's persisted attempt can restore their choice.
+      // A completed Checkout can precede subscription visibility. Keep checkout
+      // closed in that interval without issuing a grant from the session.
+      let checkout;
+      if(!sub&&row.attempt&&row.session){
+        const session=await api('checkout/sessions/'+row.session);
+        if(session.livemode!==false||session.customer!==row.customer||
+          !['open','complete','expired'].includes(session.status))throw Error('Unexpected checkout');
+        checkout={plan:row.planChoice,cycle:row.cycle,state:session.status};
+      }
       await sync(id,row,sub);
-      return status({enabled:true,subscribed:!!sub,cycle:sub?.cycle,plan:entitlement(row,sub),
+      return status({enabled:true,checkout,subscribed:!!sub,cycle:sub?.cycle,plan:entitlement(row,sub),
         pending:sub?.pending,ending:sub?.ending,renewal:sub?.renewal});
     }
     if(!sub){

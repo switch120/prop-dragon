@@ -31,6 +31,7 @@ export class FoundationPanel {
   recipe=signal<Recipe>(initial);
   record=signal<ProjectBrief|undefined>(undefined);
   name=signal('');
+  downloadName=signal('');
   modes=modes;types=keys(modes);themes=keys(palettes);palettes=palettes;
   pilot=signal<PrivateModel|undefined>(undefined);
   slots=computed(()=>catalog(this.recipe()));
@@ -53,6 +54,7 @@ export class FoundationPanel {
   kits=signal<Kit[]>([]);cursor='';library=signal(false);
   material=signal<{path:string;sha256:string;bytes:number;url?:string}[]>([]);
   private releaseFiles(){
+    this.downloadName.set('');
     this.material().forEach(a=>{if(a.url)URL.revokeObjectURL(a.url);});
     this.material.set([]);
   }
@@ -132,7 +134,7 @@ export class FoundationPanel {
   alternate(i:number){const r=this.recipe();return catalog({...r,fits:r.fits^(1<<i)})[i].model;}
   private async run(job:()=>Promise<void>){
     if(this.busy())return;
-    this.busy.set(true);this.error.set('');this.note.set('');
+    this.busy.set(true);this.error.set('');this.note.set('');this.downloadName.set('');
     try{await job();}catch(e){this.error.set(e instanceof Error?e.message:'Please retry.');}
     finally{this.busy.set(false);}
   }
@@ -163,7 +165,7 @@ export class FoundationPanel {
       this.startingRecipe=foundation;
       this.record.set(saved);this.saved.emit(saved);
       await this.inventory({project:saved.key,id:saved.rev,name,recipe:foundation,updated:Date.now()});
-      this.note.set('Foundation saved. Play here or download and open project.godot in Godot.');
+      this.note.set('Game saved. Play here or download an editable copy for Godot.');
       this.canvas()?.nativeElement.focus({preventScroll:true});
     });
   }
@@ -179,6 +181,7 @@ export class FoundationPanel {
       link.href=URL.createObjectURL(new Blob([new Uint8Array(bytes)]));
       link.download=slot?(pilot&&slot.role==='pilot'?'private-pilot.glb':slot.id+slot.path.slice(-4)):title.replace(/[^a-z0-9_-]/gi,'_')+'-Godot.zip';
       link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+      if(!slot)this.downloadName.set(link.download);
     });
   }
 }

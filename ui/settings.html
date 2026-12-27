@@ -85,6 +85,9 @@
           }
           @if(u){
             <pd-membership [current]="desktop.usage()?.plan||webAccount()?.plan||'Community'" [desktop]="desktop.hasUsage" [desktopEmail]="desktop.member()?.email"/>
+            @if(u.bonus.remaining && (desktop.usage()?.plan||webAccount()?.plan)==='Community'){
+              <p>You've kept {{u.bonus.remaining|number}} previously earned Agent credits until Monday, {{u.weeklyReset+'T00:00:00Z'|date:'MMM d':'UTC'}} at 00:00 UTC. Community earns no new weekly bonus.</p>
+            }
             <div class="pools">
               @for(p of pools;track p.key){
                 @let pool=u[p.key];

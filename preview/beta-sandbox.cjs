@@ -9,7 +9,8 @@ const {Resources}=require('../infra/starter/template.cjs');
 const {Usage}=require('../infra/community/template.cjs').Resources;
 const catalog=require('../shared/memberships.json');
 
-async function sandbox(origin,stripeTest){
+async function sandbox(origin,stripeTest,cycle='monthly'){
+  assert(['monthly','annual'].includes(cycle));
   const port=Number(process.env.PD_DYNAMO_PORT||48181);
   assert(Number.isInteger(port)&&port>1023&&port<=65535);
   const db=new sdk.DynamoDBClient({endpoint:'http://127.0.0.1:'+port,region:'us-east-1',maxAttempts:1,
@@ -63,7 +64,7 @@ async function sandbox(origin,stripeTest){
       assert(data.id.startsWith('cs_test_'));
       assert.equal(data.customer,customer);
       assert.equal(data.mode,'subscription');
-      assert.equal(data.amount_total,catalog.plans.find(p=>p.name==='Creator').monthly*100);
+      assert.equal(data.amount_total,catalog.plans.find(p=>p.name==='Creator')[cycle]*100);
       assert.equal(data.currency,'usd');
       assert.equal(data.success_url,origin+'/studio?plan=return');
       assert.equal(data.cancel_url,data.success_url);
@@ -82,7 +83,7 @@ async function sandbox(origin,stripeTest){
     // settlement against the same synthetic customer through the test API.
     assert.equal((await api('checkout/sessions/'+session.id+'/expire',{})).status,'expired');
     const method=await api('payment_methods/pm_card_visa/attach',{customer});
-    const sub=await api('subscriptions',{customer,'items[0][price]':config.prices.Creator.monthly,
+    const sub=await api('subscriptions',{customer,'items[0][price]':config.prices.Creator[cycle],
       default_payment_method:method.id,payment_behavior:'error_if_incomplete','expand[]':'latest_invoice',
       'metadata[app]':'prop-dragon-beta-rehearsal'});
     assert.equal(sub.livemode,false);
@@ -90,13 +91,14 @@ async function sandbox(origin,stripeTest){
     assert(/^sub_[a-zA-Z0-9]+$/.test(sub.id));
     assert.equal(sub.latest_invoice.status,'paid');
     assert.equal(sub.latest_invoice.amount_paid,session.amount_total);
+    console.log('Creator',cycle,'Stripe test invoice USD cents',session.amount_total);
     subscription=sub;
     return sub.id;
   }
   async function upgradeByTestApi(){
     // Apply exactly the change offered by Studio to this new test subscription.
     const flow=portal.flow.subscription_update_confirm;
-    const item=subscription.items.data[0],price=config.prices.Workshop.monthly;
+    const item=subscription.items.data[0],price=config.prices.Workshop[cycle];
     assert.equal(flow.subscription,subscription.id);
     assert.equal(flow.items.length,1);
     assert.equal(flow.items[0].id,item.id);
@@ -109,7 +111,7 @@ async function sandbox(origin,stripeTest){
     assert.equal(preview.livemode,false);
     assert.equal(preview.customer,customer);
     assert.equal(preview.currency,'usd');
-    assert(preview.total>0&&preview.total<=100*(catalog.plans[2].monthly-catalog.plans[1].monthly));
+    assert(preview.total>0&&preview.total<=100*(catalog.plans[2][cycle]-catalog.plans[1][cycle]));
     const upgraded=await api('subscriptions/'+subscription.id,{'items[0][id]':item.id,'items[0][price]':price,
       proration_date:now,proration_behavior:'always_invoice',payment_behavior:'error_if_incomplete','expand[]':'latest_invoice'});
     assert.equal(upgraded.livemode,false);
@@ -159,7 +161,15 @@ async function sandbox(origin,stripeTest){
         headers:{origin,authorization:'Bearer local.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.local'}});
       return {status:res.statusCode,json:JSON.parse(res.body)};
     }
-    return {actors,request,cleanup,payByTestApi,upgradeByTestApi,setEnding,sessionCount:()=>sessionCount,
+    async function deliver(body,signature,secret){
+      assert(stripeTest&&customer&&secret.startsWith('whsec_'));
+      const event=JSON.parse(body);
+      assert(event.livemode===false&&event.data.object.customer===customer&&event.type==='invoice.paid');
+      config.webhook=secret;
+      const res=await out.handler({routeKey:'POST /stripe-test',body,headers:{'stripe-signature':signature}});
+      return res.statusCode;
+    }
+    return {actors,request,cleanup,payByTestApi,upgradeByTestApi,setEnding,deliver,sessionCount:()=>sessionCount,
       meter:async()=>{const r=await request(maker,undefined,true);assert.equal(r.status,200);return r.json;},
       checkout:()=>session,portal:()=>portal,
       member:async actor=>(await db.send(new sdk.GetItemCommand({TableName:members,ConsistentRead:true,Key:{id:{S:actor.id}}}))).Item};

@@ -7,7 +7,9 @@ const {createHash}=require('node:crypto');
 const {parseArgs}=require('node:util');
 const {setTimeout:delay}=require('node:timers/promises');
 const {values:flags}=parseArgs({options:{full:{type:'boolean'},native:{type:'boolean'},'stripe-test':{type:'boolean'},
-  'cards-only':{type:'boolean'},'strict-ux':{type:'boolean'}}});
+  matrix:{type:'boolean'},public:{type:'boolean'},webhooks:{type:'boolean'},'annual-return':{type:'boolean'},'cards-only':{type:'boolean'},'strict-ux':{type:'boolean'}}});
+if(flags.webhooks&&(!flags['stripe-test']||flags['annual-return']))throw Error('Use --webhooks with --stripe-test in a separate run.');
+if(flags['annual-return']&&!flags['stripe-test'])throw Error('Annual settlement requires explicit --stripe-test.');
 if(flags['cards-only']&&Object.keys(flags).length>1)throw Error('Use --cards-only on its own.');
 const root=path.resolve(__dirname,'..');
 process.chdir(root);
@@ -33,8 +35,16 @@ function cards(){
   const guide=fs.readFileSync('docs/beta-computer-use.md','utf8');
   const intro=guide.match(/^> (.+)$/m)?.[1];
   const rows=[...guide.matchAll(/^\| (\d{2}) \| ([^|]+) \| “([^|]+)” \|$/gm)];
+  for(const [source,prefix,count] of [['creative','C',32],['entry','E',5],['cohort','U',16]]){
+    const doc=fs.readFileSync('docs/beta-'+source+'.md','utf8').split('## Coordinator')[0];
+    const missions=[...doc.matchAll(/^\| ([CEU]\d+) \| ([^|]+) \| ([^|]+) \|$/gm)];
+    if(missions.length!==count||missions.some(([,id],i)=>id[0]!==prefix||Number(id.slice(1))!==i+1))
+      throw Error('Review the '+source+' mission table.');
+    rows.push(...missions);
+  }
   const record=guide.match(/```text\n([\s\S]+?)\n```/)?.[1];
-  if(!intro||!record||rows.length!==15)throw Error('Review the mission card format before running the rehearsal.');
+  if(!intro||!record||rows.length!==68||new Set(rows.map(r=>r[1])).size!==rows.length)
+    throw Error('Review the mission card format before running the rehearsal.');
   fs.mkdirSync(path.join(run,'cards'));
   const sheet=['# Computer-use observations','',new Date().toISOString()+' · Base '+head,'',
     'Give the tester only the selected card, a safe starting profile and the approved files. Record the first attempt before revealing any help. Keep credentials, private links and personal files out of the record.','',
@@ -49,6 +59,8 @@ function cards(){
   sheet.push('','## Copy for each attempt','','```text',record,'```','',
     '## Decision','','Free Web · HOLD  ','Connected Desktop · HOLD  ','Payments · HOLD','');
   fs.writeFileSync(path.join(run,'observations.md'),sheet.join('\n'),{flag:'wx'});
+  fs.writeFileSync(path.join(run,'missions.json'),JSON.stringify(rows.map(([,id,start,task])=>
+    ({id,start,task,card:'cards/'+id+'.md',outcome:'unrun'})),null,2)+'\n',{flag:'wx'});
 }
 function report(){
   const rows=results.map(r=>'| '+r.name+' | '+r.status+' | '+r.seconds+' | ['+r.name+'.log]('+r.name+'.log) |');
@@ -57,6 +69,7 @@ function report(){
     '# Prop Dragon rehearsal','','**'+state+'**. Invite decision requires computer use and operator review.',
     '','Base commit `'+head+'`. Snapshot SHA-256 `'+digest+'`.',
     '','The journey log identifies the Web and Desktop bundles. All identities are synthetic. Browser redirects are intercepted.',
+    flags.public?(process.env.PD_BETA_SITE?'Local site and Studio with read-only public contact form.':'Public entry tests read the real sites with writes blocked.'):'Public sites were not requested.',
     flags['stripe-test']?'Stripe test API enabled only for the separate stripe run.':'No Stripe API calls requested.',
     '','| Check | Result | Seconds | Evidence |','|---|---|---:|---|',...rows,
     '','## Usability observations','',...ux.map(s=>'- '+s),'',
@@ -68,7 +81,10 @@ function snapshot(){
   // Include edits in the working tree, excluding credentials and ignored local builds.
   const files=new Set(exec('git','ls-files','-z').split('\0').filter(Boolean));
   for(const name of ['scripts/beta-release.cjs','preview/beta-journey.smoke.cjs','preview/beta-sandbox.cjs',
-    'preview/beta-keyboard.smoke.cjs','desktop/tests/beta-native.cjs','desktop/tests/beta-fixture.cjs'])files.add(name);
+    'preview/beta-keyboard.smoke.cjs','desktop/tests/beta-native.cjs','desktop/tests/beta-fixture.cjs',
+    'preview/beta-entry.cjs','preview/beta-plans.smoke.cjs','preview/beta-plans-fixture.cjs','preview/beta-webhooks.cjs',
+    'scripts/beta-persona.cjs','scripts/beta-linux.sh','scripts/beta-check-export.cjs',
+    'docs/beta-cohort.md','docs/beta-entry.md','docs/beta-plans.md','docs/beta-creative.md'])files.add(name);
   const hash=createHash('sha256');
   for(const name of [...files].sort()){
     if(!fs.existsSync(name))continue;
@@ -99,11 +115,16 @@ function check(name,args,extra={},cmd=process.execPath){
   let r;
   try{
     r=spawnSync(cmd,args,{cwd:src,env:{...env,SHOTS:shots,...extra},stdio:['ignore',fd,fd],
-      timeout:name==='stripe'?undefined:300000});
+      timeout:name.startsWith('stripe')?undefined:300000});
   }finally{fs.closeSync(fd);}
   const output=fs.readFileSync(log,'utf8');
   const skipped=/^# skipped [1-9]/m.test(output);
   const status=r.status===0&&!r.error?(skipped?'INCOMPLETE':'PASS'):'FAIL';
+  for(const file of fs.readdirSync(shots).filter(f=>f==='plan-results.json'||/^entry-.*-report.json$/.test(f))){
+    const data=JSON.parse(fs.readFileSync(path.join(shots,file),'utf8'));
+    for(const note of data.observations||[])ux.push(name+' · '+note);
+    for(const screen of data.reports||[])for(const note of screen.warnings||[])ux.push(name+' '+screen.width+' · '+note);
+  }
   for(const line of output.split('\n'))if(line.startsWith('UX review:'))ux.push(name+' · '+line.slice(11));
   const seconds=Math.ceil((Date.now()-start)/1000);
   results.push({name,status,seconds});
@@ -144,7 +165,24 @@ async function main(){
     if(flags.native)journey.push('--native');
     const artifact=process.env.PD_BETA_HTML?{PD_BETA_HTML:path.resolve(process.env.PD_BETA_HTML)}:{};
     const passed=check('journey',journey,artifact);
-    if(flags['stripe-test']&&passed)check('stripe',[...journey,'--stripe-test'],artifact);
+    if(flags['stripe-test']){
+      const lane=flags.webhooks?'stripe-webhooks':flags['annual-return']?'stripe-annual':'stripe';
+      if(passed)check(lane,flags.webhooks?['preview/beta-webhooks.cjs','--stripe-test']:
+        [...journey,'--stripe-test',...(flags['annual-return']?['--annual-return']:[])],artifact);
+      else{
+        fs.writeFileSync(path.join(run,lane+'.log'),'Closed journey did not pass. No Stripe call attempted.\n');
+        results.push({name:lane,status:'BLOCKED',seconds:0});
+      }
+    }
+    for(const engine of flags.matrix?['chromium','firefox','webkit']:['chromium']){
+      const profile={...artifact,PD_BROWSER:engine};
+      if(flags.matrix){
+        if(engine!=='chromium')check('journey-'+engine,['preview/beta-journey.smoke.cjs',...strict],profile);
+        check('plans-'+engine,['preview/beta-plans.smoke.cjs'],profile);
+      }
+      if(flags.public)check('entry-'+engine,['preview/beta-entry.cjs'],{...profile,
+        ...(process.env.PD_BETA_SITE?{PD_BETA_SITE:path.resolve(process.env.PD_BETA_SITE)}:{})});
+    }
     if(flags.full){
       check('starter-service',['--test',...suite('infra/starter')],{PD_LOCAL_DYNAMO:'1'});
     }
@@ -161,6 +199,6 @@ async function main(){
   }
   state=results.some(r=>r.status!=='PASS')?'Checks incomplete or failed':ux.length?'Functional checks passed with usability findings':'Automated checks passed';
   report();
-  if(results.some(r=>r.status!=='PASS'))process.exitCode=1;
+  if(results.some(r=>r.status!=='PASS')||(flags['strict-ux']&&ux.length))process.exitCode=1;
 }
 main().catch(e=>{state='Stopped before completion';report();console.error(e.message);process.exitCode=1;});

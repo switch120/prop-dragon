@@ -4,11 +4,26 @@ Use before a major release. The first decision is whether 5–10 invited people 
 
 ## Give this prompt to the computer-use tester
 
-Run `node scripts/beta-release.cjs --cards-only` to produce a private observations.md and fifteen separate cards without building the app, starting Docker or contacting Stripe. Give a fresh agent **only one** file under cards/ together with its prepared window and allowed assets. Keep the evaluator key and the observation sheet with the operator. The regular runs produce the same files.
+Run `node scripts/beta-release.cjs --cards-only` to generate 68 individual cards, a private observation sheet and a machine-readable queue in missions.json. This step runs without a build, Docker or Stripe. Give a fresh agent **only one** file under cards/ together with its prepared window and allowed assets. Keep the evaluator key and the observation sheet with the operator. The regular runs produce the same files.
 
 > Use the supplied test profile and app window. Read only the assigned mission below on your first attempt. Act through what you can see, by name, role, keyboard or the current screenshot. Re-read the window after each transition. Never save screen coordinates. Do not inspect source, use a deep link, open a console or read the answer key to find a control. Before each meaningful action record what you expect. Record the first wrong turn even if you recover. If stuck for 60 seconds or after two unsuccessful paths, capture the last safe screen, mark the attempt assisted and request one hint from the evaluator. Stop before real spending, publication, sending, permanent deletion or changing an existing account. Do not take a screenshot during login, payment or file selection. At the end show the result, close and reopen it where possible, and explain in one sentence what changed and what it cost.
 
 Use a fresh conversation or a person who has not read the answers for discovery. A tester who has seen the implementation can run the guided checks. Label prior knowledge. Never convert a guided success to an unaided pass. Record loading time separately from decision time. An automated click time says nothing about human discoverability.
+
+## Coverage map
+
+Start with the [cohort protocol](beta-cohort.md) for seven initial simulated users and two optional checkout-return sessions using screen-only interaction. Record real human observations separately. Always run one blind attempt before the guided checks.
+
+| Scope | Mission deck or checks | Run method |
+|---|---|---|
+| Homepage, guide, pricing, access, sign-in | [E1–E5](beta-entry.md) | Public GET requests only. Inspect keyboard and small screens. |
+| End-to-end work and account safety | 01–15 below | Isolated service, separate browsers and native Mac. |
+| Game, files, media, Copper, collaboration boundaries, export and undo | [C01–C32](beta-creative.md) | Match the device, fixtures and external verification listed per row. |
+| Onboarding, limits, privacy, billing and recovery | [U01–U16](beta-cohort.md) | Fresh agents each see one card. Keep all unrehearsed rows open. |
+| Pricing, dates, failure, cancellation, spent balances and expiration | [P01–P08](beta-plans.md) | Guided service and UI simulations plus separate Stripe test API runs. |
+| Recovery, service health, help and triage | [Operations](beta-operations.md), [reports](beta-reports.md), [identity](beta-journeys.md) | Private operator evidence and authorized manual steps. |
+
+The 68 user cards describe goals. The eight P rows are additional evaluator checks. A script completing a workflow does not mark a card as passed. Give each reported defect a matching card and a regression test.
 
 ## Mission cards
 
@@ -47,15 +62,15 @@ Use after the first pass. Capture the **visible outcome**, then confirm the stor
 | ID | Required observations and recovery | Companion evidence |
 |---|---|---|
 | 01, 14 | Fresh ordinary invite → Continue with email → full invited address as Username → Next → email code. Confirm ordinary Community, one claim, empty personal library, default opt-out, no card, no owner tools. Wrong address, paused gate, revoke, simultaneous claims and suspension must fail safely. Existing members can return while paused. | sign-in, pilot, starter-service, identity |
-| 02 | Enter starts the offered tour. Back, Skip, Escape and App settings → General → Replay tour work. Check all seven cards, focus and target visibility. Finish, reopen and check balances. In still comparison, pressing Enter immediately should close it and retain both stills. | tour, keyboard, journey |
-| 03, 04 | Name a foundation and change a rule. Confirm the preview makes no save claim. Try Escape and the close button. Enter should preserve edits. Explicit discard leaves no saved kit. Create, play, save and export. Check that discarding later edits preserves the saved version. Verify project.godot, source and recipe in the ZIP and play it in Godot. Quit fully, reopen from the other surface and compare markers. Restore a checkpoint as a new version. | foundations, workspace, projects, journey |
+| 02 | Enter starts the offered tour. Back, Skip, Escape and App settings → General → Replay tour work. Check all seven cards, the dashed target and the solid keyboard focus. Tab from Next wraps to Skip, Shift+Tab returns and keyboard dismissal focuses the workspace shortcut. Finish, reopen and check balances. In still comparison, pressing Enter immediately should close it and retain both stills. | tour, keyboard, journey |
+| 03, 04 | Name a foundation and change a rule. Confirm the preview makes no save claim. Try Escape and the close button. Enter should preserve edits. Explicit discard leaves no saved kit. Create, play, save and export. Check that discarding later edits preserves the saved version. Check the download filename and unzip instructions. Verify project.godot, source and recipe in the ZIP and play it in Godot. Quit fully, reopen from the other surface and compare markers. Restore a checkpoint as a new version. | foundations, workspace, projects, journey |
 | 05, 06 | Cancel the picker, then select and drop files, including a duplicate and an unsupported type. Confirm only the intentional upload travels. Check previews, clipping, rig, labels, local edit, project checks, review and undo. Compare bytes and untouched files. Reopen the game. | picker, assets, models, projects. Native dialogs and actual device play need a separate pass. |
-| 07, 10 | Verify the free lantern opens as GLB. In fixtures only, try chat, concept, revision, model, optional provider denial and retry. Compare both pools before and after. One debit per settled step. No surprise retry. Check stale balance, zero-credit export, outage during save, restart, conflicting edits and reconnect. | starter, workspace, starter-service, models, journey |
-| 08 | Start in the workspace with no hinted route. Check the balance shortcut, Usage and Account. Fill the cloud slot and reopen the existing project. From New project check the next plan’s cloud allowance. One click on View plans should open the comparison on Web and Desktop, even when usage loads slowly. With payments off, verify there is no checkout action. Return and create a local project on Desktop. At 1050 × 710, check the account, availability and eligible actions before scrolling. At phone width check that the status is visible and all plans are reachable. Compare the annual total, renewal, project limit, storage and both pools to the [catalog](../shared/memberships.json). | journey, billing, models |
+| 07, 10 | Find Make a model from the library. Verify that the free Camp lantern download shows its filename and opens as GLB. The separate Storm lantern ZIP contains model.glb and credits. In fixtures only, try chat, concept, revision, model, optional provider denial and retry. Compare both pools before and after. One debit per settled step. No surprise retry. Check stale balance, zero-credit export, outage during save, restart, conflicting edits and reconnect. | starter, workspace, starter-service, models, journey |
+| 08 | Start in the workspace with no hinted route. Use the keyboard shortcut at the start of the tab order, then Escape. Check Usage and Account. Opening a game from pricing should return to the project on close. Fill the cloud slot and reopen the existing project. From New project check the next plan’s cloud allowance. One click on View plans should open the comparison on Web and Desktop, even when usage loads slowly. With payments off, verify there is no checkout action. Return and create a local project on Desktop. At 1050 × 710, check the account, availability and eligible actions before scrolling. At phone width check that the status is visible and all plans are reachable. Compare the annual total, renewal, project limit, storage and both pools to the [catalog](../shared/memberships.json). | journey, billing, models |
 | 09 | Follow the Desktop link in the default browser. Confirm the same member, intended plan and billing frequency after signing in. Repeat for Annual and Monthly. Closed or ineligible accounts should understand why and keep working. In sandbox cancel once, retry, verify one subscription, compare prorated credits and refresh Desktop. Test pending, decline, duplicate return, delayed webhook, cancellation and restore. See the payment boundary below. | journey, stripe, billing, starter-service |
 | 11, 12 | Quit Desktop with a local project open. Check Reopen last project on and off. A signs out. Try Back and restart. B sees no A projects, thumbnails, drafts, messages, recordings, provider details or paid benefits. Return to A by password, then by code. Test a wrong or expired code in fixtures and verify the same member after reset. Check saved sign-in off and on, support link, draft feedback and safe retry. | projects, session, identity, desktop, journey |
 | 13 | Inspect Community, creator preferences, opt-out and recording attachments. Imported and local material stays private. Only the selected attachment travels. Publication and reuse require separate decisions. Check catalog-only and full fixtures. | catalog, full, recordings, session |
-| 15 | In Project settings inspect pending assets and conflicts. On Desktop approve two disposable sounds, apply one, change it externally, refresh Changes and verify the disk bytes remain unchanged. In Report a bug omit the screen name, preview, edit and retry a simulated timeout. Confirm one receipt, no identifiers and an empty draft on reopen. Use only the intercepted fixture. See [operator triage](beta-reports.md). |
+| 15 | In Project settings inspect pending assets and conflicts. On Desktop approve two disposable sounds, apply one, change it externally, refresh Changes and verify the disk bytes remain unchanged. In Report a bug omit the current view, preview, edit and retry a simulated timeout. Confirm one receipt, no identifiers and an empty draft on reopen. Use only the intercepted fixture. See [operator triage](beta-reports.md). |
 
 ### Upgrade and payment boundary
 
@@ -71,8 +86,30 @@ From the repository root use the [normal Node and Desktop setup](testing.md), Do
 
 ```sh
 npm install --prefix .local/beta-deps --ignore-scripts --no-audit --no-fund --no-save playwright@1.62.1 @aws-sdk/client-dynamodb@3.1197.0
+./.local/beta-deps/node_modules/.bin/playwright install chromium firefox webkit
+node scripts/beta-release.cjs --cards-only
 node scripts/beta-release.cjs
 ```
+
+For cross-browser coverage, run the following with the local database available. The first command uses local services and simulated provider replies. The second also checks public sites and the connected Desktop fixture. Supply WEB, SAMPLES and PD_BETA_HTML as appropriate.
+
+```sh
+node scripts/beta-release.cjs --matrix
+node scripts/beta-release.cjs --matrix --public --full --native
+```
+
+Run each payment variant separately, after the non-payment checks. These are **opt-in writes to the Stripe sandbox**. Inspect cleanup receipts. No test creates a public beta seat or changes the live billing flag.
+
+```sh
+node scripts/beta-release.cjs --native --stripe-test
+node scripts/beta-release.cjs --native --stripe-test --annual-return
+node scripts/beta-release.cjs --stripe-test --webhooks
+node scripts/stripe-rehearsal.cjs
+```
+
+Monthly exercises ordinary return. Annual returns before settlement. It requires the original $190 yearly choice and one Checkout session. After payment, Refresh must synchronize the plan and both credit pools without manual recovery. The separate API rehearsal checks a disposable promotion, decline, retry and a midpoint invoice. It requires the same verified test profile. Record each checkout retry, cadence and balance discrepancy even if the final plan is correct.
+
+The webhook run uses the [Stripe CLI local listener](https://docs.stripe.com/webhooks#local-listener) with the prop-dragon-sandbox test profile. It forwards only invoice.paid to loopback, processes only the disposable customer's events and keeps the signing secret in memory. Watch for two verified upgrades without a browser return, unchanged balances on duplicate and late events, and cleanup. This tests local event handling. Verify the deployed receiver separately before launch.
 
 For a major release on the test Mac, run the full source rehearsal with the usability checks enabled.
 
@@ -88,10 +125,10 @@ WEB="$app/dist/web/browser" SAMPLES="$app/samples" node scripts/beta-release.cjs
 ```
 
 - The runner builds an isolated copy of tracked working files plus these test scripts. Include new product files in the Git index before testing a candidate. It uses the existing dependencies, a disposable Docker database bound to loopback and intercepted browser requests. It never launches the installed user profile. The default biller is off.
-- Pass `--native` on an Apple silicon Mac with Desktop dependencies installed, Prop Dragon closed and ports 19150 and 42173 free. It launches a hidden development Electron shell from the source snapshot in a disposable profile. WEB changes only the separate renderer replay. The native pass uses actual preload, IPC, callback, window partitions, embedded PostgreSQL and project storage. It simulates the identity service, installation proof, remembered grant, account endpoints and OS confirmation. The app receives local service snapshots. The plans URL goes into the isolated test browser. No system browser tab, provider, Keychain or enrolled profile is needed. The native leg also runs during the optional paid journey.
-- Pass `--strict-ux` to fail on missed initial tour focus, a hidden billing status or link, loss of disposable stills under the default keyboard action, or any extra native findings. Otherwise these appear under usability observations. Failures and skipped Node tests return nonzero. Inspect the first failure before retrying.
+- Pass `--native` on an Apple silicon Mac with Desktop dependencies installed, ports 19732 and 42173 free and no competing sign-in. Only the temporary Electron copy substitutes port 19732 for the installed app’s 19150. It launches a hidden development Electron shell from the source snapshot in a disposable profile. WEB changes only the separate renderer replay. The native pass uses actual preload, IPC, callback, window partitions, embedded PostgreSQL and project storage. It simulates the identity service, installation proof, remembered grant, account endpoints and OS confirmation. The app receives local service snapshots. The plans URL goes into the isolated test browser. No system browser tab, provider, Keychain or enrolled profile is needed. The native leg also runs during the optional paid journey.
+- Pass `--strict-ux` to fail on any recorded usability finding. These include missed initial tour focus, a hidden billing status or link, lost edits, misleading native messages and payment recovery failures. A failed closed journey blocks provider testing. Collect the complete list first without strict mode. Failures and skipped Node tests return nonzero. Inspect the first failure before retrying.
 - Pass `--stripe-test` only for a deliberate sandbox run with the [existing test setup](memberships.md#sandbox-operations). This lane runs after the closed journey succeeds. No third-party AI credits are needed.
-- Optional `PD_BETA_HTML` points to a trusted, decompressed Studio HTML release artifact for the new journey only. All other suites use the newly built snapshot. Keep local replay, live observation, actual native use and Stripe API evidence separate.
+- Optional `PD_BETA_HTML` points to a trusted, decompressed Studio HTML release artifact for the journey and plan matrix. To test the companion site before release, also set PD_BETA_SITE as described in [public entry](beta-entry.md). Other offline suites use the newly built snapshot. Keep local replay, live observation, actual native use and Stripe API evidence separate.
 - Each run writes an ignored `.local/beta-runs/<timestamp>-<id>/` with results.md, results.json, private screenshots, logs and a snapshot. Record the path. Keep only sanitized evidence outside that directory. Never publish private runs. Run [native checks](testing.md#native-integration) and the live operator checks separately.
 
 ## Release decision

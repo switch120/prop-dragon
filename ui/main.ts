@@ -316,6 +316,10 @@ class Workspace implements OnDestroy {
     return this.briefs().some(p=>p.key===this.sharedKey(id)&&!p.local&&p.key!=='workshop');
   }
   cloudGroups=computed(()=>this.groups().filter(g=>this.cloudGroup(g.id)));
+  onlyCloudGame=computed(()=>{
+    const rows=this.cloudGroups();
+    return rows.length===1?this.savedProjects().find(p=>p.id===rows[0].id)?.game:undefined;
+  });
   projectListOpen=signal(false);
   projectSearch=signal('');
   savedProjects=computed(()=>this.groups()
@@ -930,7 +934,8 @@ class Workspace implements OnDestroy {
     if(!group)return;
     const mount=this.mountsFor(group.folders);
     this.localOpen.set(!this.desktop.browser);this.cloudOpen.set(this.desktop.browser||!mount);
-    const wasAssets=this.frame.page()==='Assets';if(wasAssets)this.frame.leave();
+    const wasAssets=this.frame.page()==='Assets';
+    if(wasAssets||this.frame.page()==='Usage')this.frame.leave();
     this.switchProject(mount??'cloud-'+id);
     const page=this.frame.page();
     afterNextRender(()=>{

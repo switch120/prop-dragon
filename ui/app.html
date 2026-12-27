@@ -9,6 +9,9 @@
 <input #gameFilesInput type="file" webkitdirectory multiple hidden (change)="importRoot(gameFilesInput)">
 @let switchingBlocked=bench.busy()||(frame.page()==='Concepts'&&bench.gallery().busy());
 <div class="workspace" [class.browser]="desktop.browser" [attr.data-edition]="desktop.edition" [class.compact]="preferences.compact()" [class.focused]="full()">
+  @if(desktop.hasUsage||webMember()){
+    <button class="skip-usage" (click)="settings.open('Usage')">Skip to membership and credits</button>
+  }
   <nav class="rail" aria-label="Workspace">
     <div class="mark"><img [src]="dragon" width="38" height="38" alt="Prop Dragon"></div>
     @for(tab of destinations;track tab.name){
@@ -55,7 +58,7 @@
       <button class="destination" aria-label="Usage" title="Usage" (click)="metrics?.open()"><gam-icon name="coins"/><span>Usage</span></button>
     }
     @if(webMember()||(desktop.member()&&desktop.api?.workspace)){
-      <button class="destination" aria-label="Report a bug" title="Report a bug" (click)="bug.open()"><gam-icon name="flag"/><span>Report a bug</span></button>
+      <button class="destination" aria-label="Report a bug" title="Report a bug" (click)="bug.open(space())"><gam-icon name="flag"/><span>Report a bug</span></button>
     }
     @let account=desktop.member();
     <button class="account" popovertarget="profile-menu" [title]="desktop.accountName()||'Account and settings'" aria-label="Account menu">
@@ -66,8 +69,11 @@
       @if(bench.connected()){
         <button class="identity" (click)="profile.hidePopover();bench.show('Creator profile')" aria-label="Creator profile">
           <span class="avatar">{{bench.avatar()}}</span>
-          <span><b>{{bench.identity()}}</b><small>Creator profile</small></span>
+          <span><b>{{bench.identity()}}</b><small>Edit profile</small></span>
         </button>
+        @if(webMember()?.plan||desktop.usage()?.plan;as plan){
+          <button (click)="profile.hidePopover();settings.open('Usage')"><gam-icon name="coins"/>{{plan}} plan · Usage</button>
+        }
       }
       @if(webMember()?.usage?.owner){
         <button (click)="profile.hidePopover();metrics?.open()"><gam-icon name="chart-column"/>Cloud metrics</button>
@@ -124,9 +130,11 @@
       <button class="open-project" aria-label="Open project" [attr.aria-description]="'Current project: '+projectTitle()" aria-haspopup="dialog" [disabled]="switchingBlocked"
         [title]="'Open project · Current project: '+projectTitle()" (click)="openSavedProjects(projectList)">
         <gam-icon name="folder"/><b><small>Open project</small><span>{{projectTitle()}}</span></b>
+        <gam-icon name="chevron-down"/>
       </button>
-      <label class="quick-switch" title="Switch project"><gam-icon name="chevrons-up-down"/>
-        <select aria-label="Project" [disabled]="switchingBlocked" [value]="group()?.id" (change)="chooseGroup($any($event.target).value)">
+      <!-- The entire button opens one project list. Tab also exposes the
+           native quick switch for arrow-key and assistive technology users. -->
+        <select aria-label="Project" title="Quick switch with arrow keys" [disabled]="switchingBlocked" [value]="group()?.id" (change)="chooseGroup($any($event.target).value)">
           @for(cloud of [true,false];track cloud){
             <optgroup [label]="cloud?'Cloud projects':desktop.browser?'On this device':'Local projects'">
               @for(p of groups();track p.id){
@@ -135,7 +143,6 @@
             </optgroup>
           }
         </select>
-      </label>
     </div>
     <button class="register" title="New project" aria-label="New project" (click)="openNewProject(projectName,newGroup)"><gam-icon name="plus"/>New project</button>
     @if(files();as fs){
@@ -236,7 +243,7 @@
         @if(projectVisible()){<span class="dot"></span>}@else{<gam-icon name="chevron-right"/>}
       </button>
       @if(foundation();as row){
-        <button class="foundation-open" (click)="foundry.show(row.name,row)"><gam-icon name="play"/>Play &amp; edit foundation<gam-icon name="chevron-right"/></button>
+        <button class="foundation-open" (click)="foundry.show(row.name,row)"><gam-icon name="play"/>Play &amp; edit game<gam-icon name="chevron-right"/></button>
       }
       @if(group();as g){
         <div class="sources scroll">
@@ -274,6 +281,9 @@
       }
       <div class="row"><h2>{{environments()?'Environments':'Asset library'}}</h2><span class="count">{{visible().length}}</span><span class="space"></span>
         <button aria-label="Collapse library" title="Collapse library" (click)="collapse()"><gam-icon name="chevron-left"/></button></div>
+      @if(webMember()&&!environments()){
+        <button class="make-model" (click)="starterPanel?.open()"><gam-icon name="plus"/>Make a model</button>
+      }
       <label class="search"><gam-icon name="search"/><input #search type="search" [value]="query()" placeholder="Search assets, clips, tags" (input)="query.set(search.value);list.scrollTop=0" aria-label="Search assets"><kbd>/</kbd></label>
       @if(!environments()){
       <div class="filters">@for(option of portable()?filters.slice(0,2):filters;track option.key){
@@ -323,7 +333,7 @@
           @if(chosen){<span class="dot"></span>}
         </div>
       }@empty{
-        <div class="empty">{{!doc()?.revision?'Indexing…':collection().length?'No matching assets':environments()?'No environments yet':'No supported assets yet'}}</div>
+        <div class="empty">{{!doc()?.revision?'Indexing…':collection().length?'No matching assets':environments()?'No environments yet':foundation()?'Your game is ready to play. Extra assets you add will appear here.':'No supported assets yet'}}</div>
       }
     </div>
     <div class="lib-base">{{visible().length}} of {{collection().length}} assets <span class="space"></span>
@@ -406,7 +416,19 @@
           <p>Choose a GLB in Models, then select Add to Environments in its details.</p>
           <button class="to-studio" (click)="navigate('Models');details.set(true)">Browse models</button>
         </div>
-      }@else{<div class="placeholder"><gam-icon name="boxes"/><h2>{{offline()?'Unable to connect':!doc()?.revision?'Indexing project':art()?'No GLB models found':demo()?'Preparing the workshop':'Library empty'}}</h2></div>}
+      }@else{
+        <div class="placeholder">
+          <gam-icon name="boxes"/>
+          @if(offline()){<h2>Unable to connect</h2>}
+          @else if(!doc()?.revision){<h2>Indexing project</h2>}
+          @else if(collection().length){<h2>{{visible().length?'Select an asset to preview':'No matching assets'}}</h2>}
+          @else if(environments()){<h2>No environments yet</h2>}
+          @else if(foundation();as game){
+            <h2>{{game.name}}</h2>
+            <button class="web-action primary" (click)="foundry.show(game.name,game)">Play &amp; edit</button>
+          }@else{<h2>{{art()?'No GLB models found':demo()?'Preparing the workshop':'Library empty'}}</h2>}
+        </div>
+      }
     </div>
     @if(art() && duration()>0 && !still()){
       <div class="timeline">
@@ -512,7 +534,7 @@
       @if(art() && a.kind==='model'){
         @if(mode()==='Modeling'){
           <section class="quick">
-            @if(portable()){<button (click)="saveLocalCopy()">Save local copy</button>}
+            @if(portable()){<button (click)="saveLocalCopy()">Save model</button>}
             @if(pilot.active&&!files()){<button (click)="openCloud()"><gam-icon name="cloud"/>{{project().startsWith('drive-')?'Import to Prop Dragon…':'Cloud folder'}}</button>}
             <button (click)="ask('Discuss')"><gam-icon name="copper-chat"/> Ask Copper</button>
             @if(desktop.browser){<button (click)="install.showModal()">Blender on Desktop ↗</button>}
@@ -666,6 +688,11 @@
       }
     </div>
     <div class="row project-list-footer">
+      @for(p of groups();track p.id){
+        @if(['browser','workshop','creations'].includes(p.id)){
+          <button [disabled]="switchingBlocked" (click)="projectList.close();chooseGroup(p.id)">{{p.name}}</button>
+        }
+      }
       <button (click)="projectList.close();openNewProject(projectName,newGroup)" class="register"><gam-icon name="plus"/>New project</button>
     </div>
   }
@@ -692,10 +719,17 @@
       @if(bench.full()){
         <section class="project-limit" aria-label="Cloud project limit">
           <strong>{{bench.limit()===1?'Your cloud project slot is in use.':'All '+bench.limit()+' cloud project slots are in use.'}}</strong>
+          <small>Preview plans for free. Live payments are paused. @if(desktop.browser){On Desktop you can start a local game without using a cloud slot.}</small>
           @if(cloudGroups().length===1){
-            <button type="button" class="web-action existing" (click)="newGroup.close();chooseGroup(cloudGroups()[0].id)">
-              <gam-icon name="folder"/>Open {{cloudGroups()[0].name}}
-            </button>
+            @if(onlyCloudGame();as game){
+              <button type="button" class="web-action existing" (click)="newGroup.close();chooseGroup(cloudGroups()[0].id);foundry.show(game.name,game)">
+                <gam-icon name="play"/>Play &amp; edit {{game.name}}
+              </button>
+            }@else{
+              <button type="button" class="web-action existing" (click)="newGroup.close();chooseGroup(cloudGroups()[0].id)">
+                <gam-icon name="folder"/>Open {{cloudGroups()[0].name}}
+              </button>
+            }
           }@else if(cloudGroups().length){
             <select aria-label="Open an existing project" (change)="newGroup.close();chooseGroup($any($event.target).value)">
               <option value="" selected disabled>Open an existing project…</option>
@@ -726,7 +760,7 @@
     @let atLimit=bench.full()&&!newLocal();
     <div class="starts">
       @if(!atLimit){
-        <button type="button" (click)="newGroup.close();foundry.show(projectName.value,undefined,undefined,undefined,newLocal()||!bench.connected())"><gam-icon name="mountain"/><span>Start a Godot foundation<small>Five playable starting points · Editable source</small></span></button>
+        <button type="button" (click)="newGroup.close();foundry.show(projectName.value,undefined,undefined,undefined,newLocal()||!bench.connected())"><gam-icon name="mountain"/><span>Start a game<small>Five playable games · Editable Godot source</small></span></button>
         <button type="button" (click)="newGroup.close();pickGame(true)"><gam-icon name="folder-plus"/><span>Connect a Godot project<small>Choose the folder with project.godot</small></span></button>
       }
       @if(webMember()){<button type="button" (click)="newGroup.close();starterPanel?.open()"><gam-icon name="box"/>Make a prop with Copper</button>}

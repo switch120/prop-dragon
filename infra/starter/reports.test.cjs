@@ -8,6 +8,9 @@ const dsn='https://'+'1'.repeat(32)+'@o123.ingest.us.sentry.io/456';
 const report={op:'reportBug',id:randomUUID(),message:'Export failed',blocked:false,area:null};
 test('report is bounded, destination is fixed, redirects and unsuccessful delivery fail closed',async()=>{
   assert(valid({...report,area:'Project',version:'0.30.11'}));
+  for(const area of ['Models','Community','Project checks','Environments'])
+    assert(valid({...report,area,version:'0.30.14'}));
+  assert(!valid({...report,area:'My private model',version:'0.30.14'}));
   assert(!valid({...report,version:'0.30.11'}));
   assert(!valid({...report,area:'Project',version:'bad'}));
   assert(valid(report));assert(validDsn(dsn));

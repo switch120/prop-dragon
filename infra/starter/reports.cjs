@@ -3,7 +3,7 @@
 const {createHash,randomUUID}=require('node:crypto');
 const S=S=>({S}),N=n=>({N:String(n)});
 const sha=value=>createHash('sha256').update(value).digest('hex');
-const areas=['Studio','Project','Feedback','Usage','Assets','Concepts','Creations','Drive'];
+const areas=['Studio','Models','Community','Project checks','Environments','Project','Feedback','Usage','Assets','Concepts','Creations','Drive'];
 const endpoint=/^https:\/\/([a-f0-9]{32})@(o\d+\.ingest(?:\.(?:us|de))?\.sentry\.io)\/(\d+)$/;
 function valid(r){
   return !!r&&r.op==='reportBug'&&typeof r.id==='string'&&

@@ -19,7 +19,7 @@ Web Studio is in an invite-only beta. See the [project plan](docs/project-plan.m
 
 1. Open [Web Studio](https://propdragon.app/studio) and choose **Continue with email**. Enter your full invited address as **Username**, or use your existing Google sign-in. Have your inbox open and enter the newest sign-in code within three minutes. If it expires, start sign-in again. Once verified by email, you can choose **Set or reset password**.
 2. Choose **Lantern** in Copper Cloud. Try “A tall copper lantern with dark teal trim and warm amber light”.
-3. Select **Create model**, orbit the result and choose **Save local copy**. Drag the GLB into a Godot project.
+3. Select **Create model**, orbit the result and choose **Save model**. Drag the GLB into a Godot project.
 
 The web pilot makes simple static props. A completed model uses 4 Agent and 5 Render credits. Community includes 60 Agent and 50 Render each month, subject to shared pilot limits. You can also [browse the tools](https://propdragon.app/#features) without signing in.
 
@@ -48,15 +48,15 @@ A shared browser and desktop studio for Godot projects. The game folders stay re
 - **Prop Dragon Local** is the self-hosted build. It works without a Prop Dragon account, AWS infrastructure or production settings. See [local build instructions and the browser roadmap](docs/workspaces.md).
 - **Connected Desktop** adds account management, community preferences and usage sync. The pilot requires an enrolled installation. Every plan includes Prop Dragon AI and supports optional personal providers. Choose **App settings → General → Copper provider**. Personal AI and local compute use zero Prop Dragon credits.
 
-## Start a playable project
+## Start a playable game
 
-Select **New project → Start a Godot foundation**. Choose a third-person adventure, top-down RPG, countdown shooter, 2D platformer or 3D simulation. Play with a keyboard, fit starter artwork and adjust the settings with Copper. Download an editable Godot project from the browser or Desktop. Open **Concepts** in a saved project to generate and revise concept art, approve a direction and build a 3D mesh for GLB export. See [Foundations](docs/foundations.md) for controls, privacy and the limits of browser play.
+Select **New project → Start a game**. Choose a third-person adventure, top-down RPG, countdown shooter, 2D platformer or 3D simulation. Play with a keyboard, fit starter artwork and adjust the settings with Copper. Download an editable Godot project from the browser or Desktop. Open **Concepts** in a saved project to generate and revise concept art, approve a direction and build a 3D mesh for GLB export. See [Foundations](docs/foundations.md) for controls, privacy and the limits of browser play.
 
 ## Build from approved art with Meshy
 
 1. In Web Studio or connected Desktop, open **Account → App settings → General → Plugins → Meshy 3D**. Choose **Connect Meshy**, then **Continue to Meshy**. Keep the panel open while you authorize your own Meshy account in the browser.
 2. Open **Concept art** in a saved project. Select an approved image or its Copper mesh, choose **Build with Meshy** and review the account, price and download allowance. Confirming sends that image to Meshy and uses your Meshy credits. You can keep using Copper independently.
-3. Return to the same image to resume checking progress. Choose **Import into Models** to inspect the textured GLB. A download can count against your Meshy plan. Use **Save local copy** where available to keep the file. Browser imports last until reload. Your game files stay unchanged.
+3. Return to the same image to resume checking progress. Choose **Import into Models** to inspect the textured GLB. A download can count against your Meshy plan. Use **Save model** where available to keep the file. Browser imports last until reload. Your game files stay unchanged.
 
 This creates a separate model from the approved image. A paid plan or extra downloads may be required. See the [Meshy research and pilot roadmap](docs/meshy-roadmap.md).
 
@@ -78,7 +78,7 @@ Studio combines changes to separate fields. If both change the same finish or di
 
 The summary lists the model’s rig plans, animation tracks and cues, linked sound takes and model-specific Copper replies. Each save also includes the current part finishes, positions and sizes. Only attach files and send model messages you want included in private cloud history. Sync uses no Agent or Render credits. Asking Copper still uses the selected provider and its usual allowance. Copper gets up to four excerpts of recent exchanges when you ask a follow-up. Desktop omits the oldest excerpts first to fit its 8 KiB request limit.
 
-- **Blender** — In Desktop, attach an approved review result, or choose **Attach files** and select the saved `.blend` and its self-contained `.glb` export together. Pack resources in Blender first. Open **View Blender edit** on either device to see the exported model and play its first clip. Download the source to keep editing in Blender, then attach the updated pair. Desktop never runs a downloaded project automatically. The Copper part editor and **Save local copy** continue to use the parametric model.
+- **Blender** — In Desktop, attach an approved review result, or choose **Attach files** and select the saved `.blend` and its self-contained `.glb` export together. Pack resources in Blender first. Open **View Blender edit** on either device to see the exported model and play its first clip. Download the source to keep editing in Blender, then attach the updated pair. Desktop never runs a downloaded project automatically. The Copper part editor and **Save model** continue to use the parametric model.
 - **Mac edits folder** — On Desktop 0.15.1 and later, open **Model → Use an edits folder → Open edits folder**. This folder belongs to one model and account. Save the Blender project and GLB there, then choose **Attach folder files**. The import syncs automatically. New Blender files replace the previous pair in your draft. Every import creates new Studio takes for any audio, rig or animation files in the folder. Move those takes into a subfolder after importing to prevent duplicates.
 - **Sound** — Linking a local take to a model keeps it on the device. Explicit file attachments to a synced creation enter its history. Unlinked library items, recordings in progress, unrelated project chats, review jobs and local folders stay on the device.
 - **Recovery** — History previews the part model. Restore creates a new version with the files and conversation from the selected point. Versions from before file sync contain the part model alone. Reopen from Creations after an interrupted save. If another device advanced the version, keep a copy of unsaved edits before choosing to discard them. Desktop refuses to overwrite an externally modified local GLB.

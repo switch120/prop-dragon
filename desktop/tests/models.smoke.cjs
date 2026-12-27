@@ -409,13 +409,13 @@ async function exercise(browser,compact){
     await accountCheck(page,button,shot);
     await page.keyboard.press('Escape');
     await project.selectOption({label:'Team adventure'});
-    await button('Play & edit foundation').click();
+    await button('Play & edit game').click();
     await button('Restore Scout').waitFor();
     const downloading=page.waitForEvent('download');
     await button('Download Godot ZIP').click();
     const file=await downloading;
     assert.equal(file.suggestedFilename(),'Team_adventure-Godot.zip');
-    await button('Close foundation').click();
+    await button('Close game preview').click();
     await button('Concept art').click();
     await page.waitForFunction(()=>document.querySelector('pd-concepts canvas')?.width===640);
     const gallery=page.locator('pd-concepts dialog');

@@ -9,32 +9,39 @@
 </div>
 @if(show()){
   <p role="status">
-    @if(busy()){Checking Stripe availability…}
+    @if(busy()){Checking membership and payment status…}
     @else if(message()){ {{message()}} }
     @else if(desktop()){To check upgrade availability, open Web Studio and sign in with this account.}
     @else if(!status().enabled){Preview prices only. Paid upgrades are paused for this account. Your current plan stays active.}
     @else if(status().pending){Payment pending. Resolve it under Manage billing before upgrading.}
     @else if(status().ending){Use Manage billing to resume your subscription before upgrading.}
-    @else if(status().subscribed){Test mode · Stripe shows the prorated amount before you confirm an upgrade. Manage billing to cancel at period end.}
+    @else if(status().subscribed){Test mode · Review the prorated amount at Stripe. Cancel in Manage billing.}
     @else{Test mode · Review your total or enter a promotion code in Stripe Checkout. Subscriptions renew automatically until canceled.}
   </p>
+  @if(resume();as choice){
+    <div class="resume">
+      <strong>{{choice.name}} · ${{choice[cycle()]}} {{cycle()==='annual'?'billed yearly':'billed monthly'}}</strong>
+      <button class="primary" [disabled]="busy()" (click)="request('choose',choice)">Resume checkout</button>
+      <button [disabled]="busy()" (click)="changing.set(true);message.set('Review the new price and billing period. Choosing another plan will replace your open checkout.')">Change selection</button>
+    </div>
+  }
   <div class="chooser">
     <div role="group" aria-label="Billing frequency">
       @for(c of ['monthly','annual'];track c){
-        <button [attr.aria-pressed]="cycle()===c" [disabled]="busy()||!!status().cycle&&status().cycle!==c" (click)="cycle.set(c==='annual'?'annual':'monthly')">{{c==='annual'?'Annual · 2 months free':'Monthly'}}</button>
+        <button [attr.aria-pressed]="cycle()===c" [disabled]="busy()||!!resume()||status().checkout?.state==='complete'||!!status().cycle&&status().cycle!==c" (click)="cycle.set(c==='annual'?'annual':'monthly')">{{c==='annual'?'Annual · 2 months free':'Monthly'}}</button>
       }
     </div>
     <small>USD · Agent and Render credits reset monthly</small>
   </div>
   <div class="plans">
     @for(p of plans;track p.name;let i=$index){
-      <div [class.selected]="selected()===p.name" [class.active]="p.name===active()">
+      <div [class.selected]="selected()===p.name" [class.active]="p.name===active()" [class.suggested]="suggested()===p">
         <strong>{{p.name}}</strong>
         <small>{{p.audience}}</small>
         <span class="rate">${{price(p,cycle())}}<small> / mo</small></span>
         <small>{{!p.monthly?'Free':cycle()==='annual'?'$'+p.annual+' billed yearly':'Billed monthly'}}</small>
         @if(i===rank()){<b>Current plan</b>}
-        @else if(i>rank()&&rank()>=0&&status().enabled&&!status().pending&&!status().ending){
+        @else if(i>rank()&&rank()>=0&&canChoose()){
           <button class="primary" [disabled]="busy()" (click)="request('choose',p)">{{status().subscribed?'Upgrade to ':'Choose '}}{{p.name}}</button>
         }@else if(selected()===p.name){<b>Your selection</b>}
         <ul>
