@@ -82,11 +82,11 @@ async function visit(browser, width, height) {
         for(let i=0;i<count;i++){await key(advance);order.push(await focus());}
         return order;
       };
-      const form='<input type="email" id="start"><input type="checkbox" id="adult"><input type="checkbox" id="weekly"><button id="submit">Send</button>';
+      const form='<input type="email" id="start"><input type="checkbox" id="weekly"><button id="submit">Send</button>';
       const help='<details open><summary id="start">More</summary><a href="#help" id="help">Help</a></details>';
       report.plainControls={
-        form:await probe(form,'Tab',3),help:await probe(help,'Tab',1),
-        optionForm:await probe(form,'Alt+Tab',3),optionHelp:await probe(help,'Alt+Tab',1)
+        form:await probe(form,'Tab',2),help:await probe(help,'Tab',1),
+        optionForm:await probe(form,'Alt+Tab',2),optionHelp:await probe(help,'Alt+Tab',1)
       };
     }
     await scenario('tour',async()=>{
@@ -212,11 +212,15 @@ async function visit(browser, width, height) {
       await view('form');
       assert.equal(new URL(page.url()).searchParams.get('request'),'prop-dragon');
       assert.equal(await page.locator('#contact-weekly').isChecked(),false);
-      assert.equal(await page.locator('#contact-adult').isChecked(),false);
+      // A beta request takes an email only. General support still has its own form.
+      assert.equal(await page.locator('#contact-adult').count(),0);
+      assert.equal(await page.locator('#contact-email').evaluate(el=>el.required&&el.type==='email'),true);
+      assert.equal(await page.locator('#contact-weekly').evaluate(el=>el.required),false);
+      assert.equal(await page.locator('form :required').count(),1);
       async function tabs(advance) {
         await page.locator('#contact-email').focus();
         const sequence=[];
-        for(let i=0;i<3;i++){
+        for(let i=0;i<2;i++){
           await key(advance);
           sequence.push(await focus());
         }
@@ -224,16 +228,15 @@ async function visit(browser, width, height) {
       }
       report.formTabs=await tabs('Tab');
       let order=report.formTabs;
-      if(engine==='webkit' && order[0]!=='contact-adult'){
+      if(engine==='webkit' && order[0]!=='contact-weekly'){
         const plain=report.plainControls;
         if(plain.form[0]!=='document'||order[0]!=='document')report.warnings.push('Unexpected checkbox focus order with Tab');
-        assert.deepEqual(plain.optionForm,['adult','weekly','submit']);
+        assert.deepEqual(plain.optionForm,['weekly','submit']);
         order=report.formOptionTabs=await tabs('Alt+Tab');
       }
       await view('form-keyboard');
-      assert.equal(order[0],'contact-adult');
-      assert.equal(order[1],'contact-weekly');
-      assert.match(order[2],/Request access/);
+      assert.equal(order[0],'contact-weekly');
+      assert.match(order[1],/Request access/);
     });
     await scenario('sign-in',async()=>{
       // Public GET to the anonymous landing page. Never activate any identity control.

@@ -4,7 +4,7 @@ Use before a major release. The first decision is whether 5–10 invited people 
 
 ## Give this prompt to the computer-use tester
 
-Run `node scripts/beta-release.cjs --cards-only` to generate 68 individual cards, a private observation sheet and a machine-readable queue in missions.json. This step runs without a build, Docker or Stripe. Give a fresh agent **only one** file under cards/ together with its prepared window and allowed assets. Keep the evaluator key and the observation sheet with the operator. The regular runs produce the same files.
+Run `node scripts/beta-release.cjs --cards-only` to generate 83 individual cards, a private observation sheet and a machine-readable queue in missions.json. This step runs without a build, Docker or Stripe. Give a fresh agent **only one** file under cards/ together with its prepared window and allowed assets. Keep the evaluator key and the observation sheet with the operator. The regular runs produce the same files.
 
 > Use the supplied test profile and app window. Read only the assigned mission below on your first attempt. Act through what you can see, by name, role, keyboard or the current screenshot. Re-read the window after each transition. Never save screen coordinates. Do not inspect source, use a deep link, open a console or read the answer key to find a control. Before each meaningful action record what you expect. Record the first wrong turn even if you recover. If stuck for 60 seconds or after two unsuccessful paths, capture the last safe screen, mark the attempt assisted and request one hint from the evaluator. Stop before real spending, publication, sending, permanent deletion or changing an existing account. Do not take a screenshot during login, payment or file selection. At the end show the result, close and reopen it where possible, and explain in one sentence what changed and what it cost.
 
@@ -19,11 +19,12 @@ Start with the [cohort protocol](beta-cohort.md) for seven initial simulated use
 | Homepage, guide, pricing, access, sign-in | [E1–E5](beta-entry.md) | Public GET requests only. Inspect keyboard and small screens. |
 | End-to-end work and account safety | 01–15 below | Isolated service, separate browsers and native Mac. |
 | Game, files, media, Copper, collaboration boundaries, export and undo | [C01–C32](beta-creative.md) | Match the device, fixtures and external verification listed per row. |
+| Community starters, asset download, kit recovery and Godot exports | [F01–F15](beta-foundations.md) | Run one generation exercise per profile with a fresh workspace. Include temporary WebKit storage and reconnect. |
 | Onboarding, limits, privacy, billing and recovery | [U01–U16](beta-cohort.md) | Fresh agents each see one card. Keep all unrehearsed rows open. |
 | Pricing, dates, failure, cancellation, spent balances and expiration | [P01–P08](beta-plans.md) | Guided service and UI simulations plus separate Stripe test API runs. |
 | Recovery, service health, help and triage | [Operations](beta-operations.md), [reports](beta-reports.md), [identity](beta-journeys.md) | Private operator evidence and authorized manual steps. |
 
-The 68 user cards describe goals. The eight P rows are additional evaluator checks. A script completing a workflow does not mark a card as passed. Give each reported defect a matching card and a regression test.
+The 83 user cards describe goals. The eight P rows are additional evaluator checks. A script completing a workflow does not mark a card as passed. Give each reported defect a matching card and a regression test.
 
 ## Mission cards
 

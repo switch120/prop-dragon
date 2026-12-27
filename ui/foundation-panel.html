@@ -2,7 +2,7 @@
   <div class="top">
     <gam-icon name="mountain"/><div><small>GODOT 4 · GAME PREVIEW</small>
     <h2 id="foundation-title">{{record()?.name||'Start a playable game'}}</h2></div>
-    @if(!pilot()){<button style="margin-left:auto" [disabled]="busy()" (click)="library()?library.set(false):libraryView()">{{library()?'Back to preview':'Saved game kits'}}</button>}@else{<small style="margin-left:auto">Private copy</small>}
+    @if(!pilot()){<button style="margin-left:auto" [disabled]="busy()" (click)="library()?backToPreview():libraryView()">{{library()?'Back to preview':'Saved game kits'}}</button>}@else{<small style="margin-left:auto">Private copy</small>}
     <button class="dismiss" [disabled]="busy()" aria-label="Close game preview" (click)="requestClose(discard)"><gam-icon name="x"/></button>
   </div>
   @if(library()){
@@ -11,8 +11,9 @@
       <p>Load a saved kit into this preview. Save changes separately to keep it in your project.</p>
       @for(k of kits();track k.id){
         <button [disabled]="busy()" (click)="reuse(k)"><gam-icon name="layers"/>{{kitTitle(k)}}</button>
-      }@empty{<p>{{busy()?'Opening your library…':'Save a foundation to keep its assets here.'}}</p>}
-      @if(cursor){<button [disabled]="busy()" (click)="libraryView(true)">More kits</button>}
+      }@empty{ @if(!error()){<p>{{busy()?'Opening your library…':'Save a foundation to keep its assets here.'}}</p>} }
+      @if(kitRetry()){<button [disabled]="busy()" (click)="retryKits()">Retry loading kits</button>}
+      @else if(cursor){<button [disabled]="busy()" (click)="libraryView(true)">More kits</button>}
     </div>
   }@else if(open()){
     @let r=recipe();

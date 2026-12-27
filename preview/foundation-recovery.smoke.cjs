@@ -1,0 +1,143 @@
+'use strict';
+// Run the actual Web Studio in a temporary profile. All service requests end here.
+// In particular, persistent WebKit profiles can mask failures writing Blobs to IndexedDB.
+const assert=require('node:assert/strict');
+const {randomUUID}=require('node:crypto');
+const {readFileSync}=require('node:fs');
+const {join}=require('node:path');
+const {unzipSync}=require('three/examples/jsm/libs/fflate.module.js');
+
+async function run(){
+  const engine=process.env.PD_BROWSER||'chromium';
+  assert(['chromium','firefox','webkit'].includes(engine));
+  const html=readFileSync(process.env.PD_BETA_HTML||'dist/pilot/index.html','utf8');
+  const {pilot}=JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]);
+  assert(pilot.emailLogin&&pilot.starter,'Build the pilot with email and Starter enabled.');
+  const studio=pilot.origin+'/studio',title='Fox Crossing';
+  const headers={'access-control-allow-origin':pilot.origin,'access-control-allow-headers':'authorization,content-type',
+    'access-control-allow-methods':'POST,OPTIONS'};
+  const member={memberId:randomUUID(),plan:'Community',folders:false,hasModel:false,
+    usage:{agent:{remaining:60},bonus:{remaining:0},render:{remaining:50},monthlyReset:'2027-01-01'}};
+  const cursor=Date.now()+'#'+randomUUID(),requests=[],errors=[];
+  let offline=false,failMore=true,expired=false,project;
+  const browser=await require('playwright')[engine].launch(engine==='chromium'?{
+    executablePath:process.env.PW_CHROMIUM,args:['--enable-unsafe-swiftshader']}:{});
+  try{
+    const context=await browser.newContext({serviceWorkers:'block',viewport:{width:1050,height:710}});
+    await context.routeWebSocket('**/*',ws=>ws.close());
+    await context.route('**/*',route=>{
+      const req=route.request(),url=new URL(req.url());
+      const send=(json,status=200)=>route.fulfill({headers,json,status});
+      if(url.protocol==='blob:'&&url.origin===pilot.origin)return route.continue();
+      if(offline)return route.abort();
+      if(req.method()==='OPTIONS')return send({});
+      if(url.origin===pilot.origin&&url.pathname==='/studio')return route.fulfill({contentType:'text/html',body:html});
+      if(url.origin===pilot.domain&&url.pathname==='/oauth2/authorize'){
+        const state=encodeURIComponent(url.searchParams.get('state'));
+        return route.fulfill({contentType:'text/html',body:'<meta http-equiv="refresh" content="0;url='+studio+'?code=test&amp;state='+state+'">'});
+      }
+      if(url.href===pilot.domain+'/oauth2/token')return send({id_token:'test',expires_in:3600});
+      if(url.href===pilot.starter+'/starter'&&req.headers().authorization==='Bearer test'){
+        const r=req.postDataJSON();
+        if(['account','join'].includes(r.op))return send(member);
+        if(r.op==='workspace')return send({workspace:true,projects:project?[project]:[]});
+        if(r.op==='saveProject'&&!project){
+          project={...r.data,key:r.key,rev:randomUUID()};
+          return send({workspace:true,projects:[project]});
+        }
+        if(r.op==='kits'&&project){
+          if(expired)return send({error:'expired fixture'},401);
+          requests.push(r.cursor||'first');
+          const kit={id:project.rev,project:project.key,name:title,recipe:project.foundation,updated:Date.now()};
+          if(!r.cursor)return send({workspace:true,kits:[kit],cursor});
+          if(r.cursor===cursor){
+            if(failMore){failMore=false;return send({error:'fixture unavailable'},503);}
+            return send({workspace:true,kits:[{...kit,id:'older',name:'Earlier crossing'}]});
+          }
+        }
+        errors.push('Unexpected operation '+r.op);
+      }else errors.push('Unexpected request '+url.pathname);
+      return route.abort();
+    });
+    const page=await context.newPage();
+    page.setDefaultTimeout(15000);
+    page.on('pageerror',e=>errors.push(e.message));
+    const button=name=>page.getByRole('button',{name,exact:true});
+    const panel=page.locator('pd-foundation dialog[open]');
+    const shot=async name=>{
+      if(process.env.SHOTS)await page.screenshot({path:join(process.env.SHOTS,engine+'-'+name+'.png')});
+    };
+    const download=async name=>{
+      const [file]=await Promise.all([page.waitForEvent('download'),button(name).click()]);
+      return readFileSync(await file.path());
+    };
+
+    await page.goto(studio);
+    await button('Continue with email').click();
+    await button(/Start a game/).click();
+    await panel.getByPlaceholder('Name your game').fill(title);
+    await panel.locator('select').selectOption('platform');
+    await button('Fit Fox').click();
+    await button('Save game').click();
+    await button('Saved').waitFor();
+    const alert=panel.getByRole('alert');
+    assert.deepEqual(await alert.allTextContents(),[],'Saving a game should also save the local asset inventory');
+    const files=unzipSync(await download('Download Godot ZIP'));
+    const manifest=JSON.parse(Buffer.from(files['foundation.json']));
+    assert.equal(manifest.slots[0].model,'Fox');
+    assert.deepEqual(manifest.recipe,project.foundation);
+    async function checkAssets(){
+      await panel.locator('summary').click();
+      for(const path of ['assets/pilot.svg','sounds/pickup.wav']){
+        const original=Buffer.from(files[path]);
+        assert(original.length>0);
+        assert((await download(path.split('/')[1])).equals(original),path+' differs from Godot ZIP');
+      }
+    }
+    await checkAssets();
+    await shot('assets');
+
+    // Intercepted routes may still be fulfilled while the browser is offline.
+    offline=true;
+    await context.setOffline(true);
+    await button('Saved game kits').click();
+    const retry=button('Retry loading kits'),first=button(/^Fox Crossing/);
+    await retry.waitFor();
+    assert.match(await alert.innerText(),/offline/i);
+    assert.equal(await panel.getByText('Save a foundation to keep its assets here.').count(),0);
+    await shot('offline');
+    await button('Back to preview').click();
+    await panel.locator('canvas').waitFor();
+    assert.deepEqual(await alert.allTextContents(),[]);
+    await button('Saved game kits').click();
+    await retry.waitFor();
+    offline=false;
+    await context.setOffline(false);
+    await first.waitFor();
+    assert.equal(await retry.count(),0);
+    assert.deepEqual(await alert.allTextContents(),[]);
+
+    // A failed second page keeps the first page and retries the same cursor.
+    await button('More kits').click();
+    await retry.waitFor();
+    assert(await first.isVisible());
+    assert.doesNotMatch(await alert.innerText(),/fixture unavailable|offline/i);
+    await retry.click();
+    await button(/^Earlier crossing/).waitFor();
+    assert.deepEqual(await alert.allTextContents(),[]);
+    assert.equal(await panel.locator('.kitlist button').count(),2);
+    assert.deepEqual(requests,['first',cursor,cursor]);
+    await shot('reconnected');
+    await first.click();
+    await button('Saved').waitFor();
+    await checkAssets();
+    expired=true;
+    await button('Saved game kits').click();
+    await alert.waitFor();
+    assert.match(await alert.innerText(),/sign in again/i);
+    assert.equal(await retry.count(),0);
+    assert.deepEqual(errors,[]);
+    console.log('PASS',engine,browser.version(),'saved assets match ZIP, automatic reconnect, paginated retry and kit reopen');
+  }finally{await browser.close();}
+}
+run().catch(error=>{console.error(error);process.exitCode=1;});

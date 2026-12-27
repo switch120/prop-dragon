@@ -35,23 +35,24 @@ function cards(){
   const guide=fs.readFileSync('docs/beta-computer-use.md','utf8');
   const intro=guide.match(/^> (.+)$/m)?.[1];
   const rows=[...guide.matchAll(/^\| (\d{2}) \| ([^|]+) \| “([^|]+)” \|$/gm)];
-  for(const [source,prefix,count] of [['creative','C',32],['entry','E',5],['cohort','U',16]]){
+  for(const [source,prefix,count] of [['creative','C',32],['entry','E',5],['cohort','U',16],['foundations','F',15]]){
     const doc=fs.readFileSync('docs/beta-'+source+'.md','utf8').split('## Coordinator')[0];
-    const missions=[...doc.matchAll(/^\| ([CEU]\d+) \| ([^|]+) \| ([^|]+) \|$/gm)];
+    const missions=[...doc.matchAll(/^\| ([CEUF]\d+) \| ([^|]+) \| ([^|]+) \|$/gm)];
     if(missions.length!==count||missions.some(([,id],i)=>id[0]!==prefix||Number(id.slice(1))!==i+1))
       throw Error('Review the '+source+' mission table.');
     rows.push(...missions);
   }
   const record=guide.match(/```text\n([\s\S]+?)\n```/)?.[1];
-  if(!intro||!record||rows.length!==68||new Set(rows.map(r=>r[1])).size!==rows.length)
+  if(!intro||!record||rows.length!==83||new Set(rows.map(r=>r[1])).size!==rows.length)
     throw Error('Review the mission card format before running the rehearsal.');
   fs.mkdirSync(path.join(run,'cards'));
   const sheet=['# Computer-use observations','',new Date().toISOString()+' · Base '+head,'',
     'Give the tester only the selected card, a safe starting profile and the approved files. Record the first attempt before revealing any help. Keep credentials, private links and personal files out of the record.','',
     '| Mission | Start | Result | Evidence and retest |','|---|---|---|---|'];
+  const maker=fs.readFileSync('docs/beta-foundations.md','utf8').split('\n\n')[1];
   for(const [,id,start,task] of rows){
     fs.writeFileSync(path.join(run,'cards',id+'.md'),[
-      '# Mission '+id+' · '+start,'',intro,'','## Your task','',task,'',
+      '# Mission '+id+' · '+start,'',intro,'','## Your task','',...(id.startsWith('F')?[maker,'']:[]),task,'',
       'Use only the prepared test profile. Stop if the environment, identity or payment mode is uncertain. Do not read the other cards, implementation or operator notes.',''
     ].join('\n'),{flag:'wx'});
     sheet.push('| ['+id+'](cards/'+id+'.md) | '+start+' | Unrun | |');
@@ -60,7 +61,7 @@ function cards(){
     '## Decision','','Free Web · HOLD  ','Connected Desktop · HOLD  ','Payments · HOLD','');
   fs.writeFileSync(path.join(run,'observations.md'),sheet.join('\n'),{flag:'wx'});
   fs.writeFileSync(path.join(run,'missions.json'),JSON.stringify(rows.map(([,id,start,task])=>
-    ({id,start,task,card:'cards/'+id+'.md',outcome:'unrun'})),null,2)+'\n',{flag:'wx'});
+    ({id,start,task:id.startsWith('F')?maker+' '+task:task,card:'cards/'+id+'.md',outcome:'unrun'})),null,2)+'\n',{flag:'wx'});
 }
 function report(){
   const rows=results.map(r=>'| '+r.name+' | '+r.status+' | '+r.seconds+' | ['+r.name+'.log]('+r.name+'.log) |');
@@ -81,7 +82,7 @@ function snapshot(){
   // Include edits in the working tree, excluding credentials and ignored local builds.
   const files=new Set(exec('git','ls-files','-z').split('\0').filter(Boolean));
   for(const name of ['scripts/beta-release.cjs','preview/beta-journey.smoke.cjs','preview/beta-sandbox.cjs',
-    'preview/beta-keyboard.smoke.cjs','desktop/tests/beta-native.cjs','desktop/tests/beta-fixture.cjs',
+    'preview/foundation-recovery.smoke.cjs','preview/beta-keyboard.smoke.cjs','desktop/tests/beta-native.cjs','desktop/tests/beta-fixture.cjs',
     'preview/beta-entry.cjs','preview/beta-plans.smoke.cjs','preview/beta-plans-fixture.cjs','preview/beta-webhooks.cjs',
     'scripts/beta-persona.cjs','scripts/beta-linux.sh','scripts/beta-check-export.cjs',
     'docs/beta-cohort.md','docs/beta-entry.md','docs/beta-plans.md','docs/beta-creative.md'])files.add(name);
@@ -176,6 +177,7 @@ async function main(){
     }
     for(const engine of flags.matrix?['chromium','firefox','webkit']:['chromium']){
       const profile={...artifact,PD_BROWSER:engine};
+      check('foundation-recovery-'+engine,['preview/foundation-recovery.smoke.cjs'],profile);
       if(flags.matrix){
         if(engine!=='chromium')check('journey-'+engine,['preview/beta-journey.smoke.cjs',...strict],profile);
         check('plans-'+engine,['preview/beta-plans.smoke.cjs'],profile);

@@ -2,7 +2,7 @@
 
 For browser coverage on Windows, see [the manual Edge and Chrome tests](windows-web.md). Record the operating system separately from the browser engine and native Desktop edition.
 
-Before a major release, run the [computer-use rehearsal](beta-computer-use.md) for the mixed invite cohort. It includes [68 blind missions](beta-cohort.md), cross-browser tests, an isolated native profile, optional [plan and Stripe sandbox checks](beta-plans.md) and the release decision.
+Before a major release, run the [computer-use rehearsal](beta-computer-use.md) for the mixed invite cohort. It includes [83 blind missions](beta-computer-use.md#coverage-map), cross-browser tests, an isolated native profile, optional [plan and Stripe sandbox checks](beta-plans.md) and the release decision.
 
 ## Cloud uploads in Brave
 
