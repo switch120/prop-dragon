@@ -93,6 +93,8 @@ export class BrowserCopper implements OnDestroy {
   info=input<ModelInfo>();count=input.required<number>();topic=input.required<string>();
   install=output<void>();
   question=signal('');notice=signal('');answer=signal('');busy=signal(false);manual=signal(false);
+  initialQuestion=input('');
+  ngOnInit(){this.question.set(this.initialQuestion());}
   ready=signal(false);
   foundation=input<Recipe>();
   context=input('');

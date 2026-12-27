@@ -84,6 +84,7 @@ export class MiniWave implements OnDestroy{
   sound=input<Sound>();
   cue=input<Cue>();
   project=input('');
+  stopOnExit=input(false);
   beforePlay=output<void>();
   private player=inject(ListPlayer);
   item=computed(()=>this.sound()??(this.cue()?projectSound(this.project(),this.cue()!):null));
@@ -136,5 +137,8 @@ export class MiniWave implements OnDestroy{
       if(off)cleanup(off);
     });
   }
-  ngOnDestroy(){visibleRows.unobserve(this.host);entries.delete(this.host);}
+  ngOnDestroy(){
+    if(this.stopOnExit()&&this.current())this.player.transport.stop();
+    visibleRows.unobserve(this.host);entries.delete(this.host);
+  }
 }

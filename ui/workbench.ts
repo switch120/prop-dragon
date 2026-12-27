@@ -30,6 +30,7 @@ export class Workbench {
   title=input.required<string>();
   projectKey=input.required<string>();
   organizer=input.required<GameOrganizer>();
+  categories=input(new Map<string,string>());
   inspectChanges=output<void>();
   create=output<void>();add=output<void>();checks=output<void>();
   opened=output<File|{path:string}>();
@@ -88,7 +89,7 @@ export class Workbench {
   items=signal<Creation[]>([]);cursor='';query=signal('');
   projects=signal<ProjectBrief[]>([]);
   filtered=computed(()=>this.items().filter(i=>i.title.toLowerCase().includes(this.query().toLowerCase().trim())));
-  results=computed(()=>this.organizer().entries().filter(a=>[a.name,a.kind,...this.organizer().labels(a)].join(' ').toLowerCase().includes(this.query().toLowerCase().trim())));
+  results=computed(()=>this.organizer().entries().filter(a=>[a.name,a.kind,this.categories().get(a.id),...this.organizer().labels(a)].join(' ').toLowerCase().includes(this.query().toLowerCase().trim())));
   form:Brief={name:'',genre:'',description:'',directions:'',platform:''};
   private key='';private rev='';private sequence=0;
   private pendingSave?:Promise<unknown>;

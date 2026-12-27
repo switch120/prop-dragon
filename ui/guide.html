@@ -23,7 +23,7 @@
     <div class="actions"><small>
       @if(provider()==='propdragon'){Prop Dragon AI · {{topic()==='Optimize'?4:2}} Agent per reply.}
       @else{0 Prop Dragon credits. Your provider’s rates apply.}
-      {{provider()==='codex'?'Codex · ChatGPT plan':'OpenAI API'}} receives your message, asset context and relevant measurements. @if(asset().creation){Recent replies are included. This conversation syncs to My Creations.}@else{Local recordings stay here. Save takes before closing.}</small>
+      {{provider()==='codex'?'Codex · ChatGPT plan':'OpenAI API'}} receives your message, asset details, relevant measurements, project notes and recent replies. @if(asset().creation){This conversation syncs to My Creations.}@else{This can include caller filenames. Local recordings stay here. Save takes before closing.}</small>
       <button class="send" [disabled]="blocked()||!enabled()||!text().trim()" (click)="send()">{{busy()?'Working…':'Send'}}</button></div>
   </div>
 </dialog>

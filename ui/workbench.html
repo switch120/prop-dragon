@@ -83,7 +83,8 @@
     @if(game();as g){
       @if(connected()){
         <div class="copper"><strong>Copper organization</strong>
-          <p>Send game name, engine settings, input action names and asset names to OpenAI. Luna suggests details and labels changed items while this project is open. Each batch of up to 24 costs 1 Agent. No source code or media is sent.</p>
+          <p>Copper suggests categories and tags for new or changed assets while this project is open. Each batch of up to 24 costs 1 Agent. Your category choices take priority.</p>
+          <p>OpenAI receives game name, genre, engine settings, input actions, asset names, catalog counts and suggested groups. Source code, media and personal category choices stay on this device.</p>
           <div class="actions">
             <button class="quiet" [disabled]="busy()" (click)="ai.set(!ai.enabled())">{{ai.enabled()?'Pause automatic labels':'Enable auto-labeling · '+ai.cost()+' Agent now'}}</button>
             @if(ai.draft()){<button (click)="fill()">Fill blank fields</button>}
@@ -93,9 +94,9 @@
         </div>
       }
       <details><summary>Catalog · {{ai.entries().length}} items</summary>
-        <input type="search" placeholder="Find by name, type or tag" aria-label="Search project catalog" [value]="query()" (input)="query.set($any($event.target).value)">
+        <input type="search" placeholder="Find by name, category or tag" aria-label="Search project catalog" [value]="query()" (input)="query.set($any($event.target).value)">
         @for(a of results().slice(0,100);track a.id){
-          <div class="file"><span>{{a.name}}</span><small>{{a.kind}} · {{ai.labels(a).join(' · ')}}</small></div>
+          <div class="file"><span>{{a.name}}</span><small>{{a.kind}}@if(categories().get(a.id);as group){ · {{group}}}@if(ai.labels(a).length){ · {{ai.labels(a).join(' · ')}}}</small></div>
         }
         @if(results().length>100){<p>Showing the first 100 matches. Narrow your search to see more.</p>}
       </details>

@@ -373,6 +373,7 @@ export class FeedbackPanel {
     this.optimizationMode.set(false);
     this.notice.set('');
     const draft=this.rows().find(r=>r.state==='draft'&&r.asset===asset?.id&&
+      r.capture.finding===capture.finding&&
       r.capture.candidate?.sha256===capture.candidate?.sha256&&r.capture.trigger===capture.trigger&&
       r.capture.modelPath===capture.modelPath&&r.capture.clip===capture.clip&&!this.status(r));
     this.current.set(asset?(draft??feedback(asset,capture)):null);

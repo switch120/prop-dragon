@@ -120,6 +120,7 @@
                 <pd-feedback-model [row]="original.row" [url]="original.url"/>
               }@else{
                 <div class="lineup note-title"><b>Review note</b><button class="subtle" (click)="editNote(row)" [disabled]="busy()"><gam-icon name="pen-line"/>Edit note</button></div>
+                @if(row.capture.finding){<small>Project checks · {{row.capture.finding}}</small>}
                 <p class="review-note">{{row.note||'Add a note to describe the change.'}}</p>
                 @if(status(row)&&!installed(row)){<p role="alert">{{status(row)}}. Review the current asset before applying.</p>}
                 @if(preview){
@@ -153,6 +154,7 @@
     @let a=asset(row);
     <div class="subject">
       <b>{{row.name}}</b><small>{{row.path}}</small>
+      @if(row.capture.finding){<small>Project checks · {{row.capture.finding}}</small>}
       @if(a&&reason(a)){<small>{{reason(a)}}</small>}
       @if(row.format;as f){<small>Preserve {{formatName(f)}}</small>}
       @if(row.capture.clip){<small>{{row.capture.clip}} · {{row.capture.seconds}} s</small>}

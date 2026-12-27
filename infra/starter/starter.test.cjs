@@ -118,7 +118,7 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
       assert.equal(data.input[0].content[2].image_url,'data:image/jpeg;base64,/9j/AAAA');
     }
     const text=broken?'invalid':props?.edits?JSON.stringify({diagnosis:'Widen the center',edits:[{index:0,scale:[1.08,1,1],move:[0,0,0],sweep:[0,0,0],color:'eea205',metal:.1,rough:.5,profile:2,detail:'keep'}],add:[]}):props?.winner?'{"winner":"revision","reason":"Better proportions"}':data.text?.format?.schema?.properties?.surfaces?JSON.stringify(loft):data.text?.format?.schema?.properties?.seed?
-      JSON.stringify({theme:'dusk',speed:6,count:4,seed:89,seconds:45,fits:3}):data.text?.format?.schema?.properties?.directions?JSON.stringify({description:'Find the key',genre:'Puzzle',directions:'Jump',tags:['Prop|Lantern']}):data.text?'{"reply":"OK"}':data.max_output_tokens===2100?palette:'Hello';
+      JSON.stringify({theme:'dusk',speed:6,count:4,seed:89,seconds:45,fits:3}):props?.categories?JSON.stringify({description:'Find the key',genre:'Puzzle',directions:'Jump',tags:['Prop|Lantern'],categories:['Props']}):data.text?'{"reply":"OK"}':data.max_output_tokens===2100?palette:'Hello';
     return {ok:true,json:async()=>({status:'completed',usage:{input_tokens:100,output_tokens:20},
       output:[{type:'message',content:[{type:'output_text',text}]}]})};
   };
@@ -568,9 +568,12 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   const batch={op:'organize',id:randomUUID(),summary:'Puzzle, jump',items:['glb lantern.glb']};
   const result=await call(batch,auth,true);
   assert.deepEqual(result.tags,[['Prop','Lantern']]);
+  assert.deepEqual(result.categories,['Props']);
   assert.equal(result.usage.agent.remaining,46);
   assert.equal(models.at(-1),'gpt-6-luna');
-  assert.equal((await call(batch,auth,true)).usage.agent.remaining,46);
+  const replayedBatch=await call(batch,auth,true);
+  assert.equal(replayedBatch.usage.agent.remaining,46);
+  assert.deepEqual(replayedBatch.categories,result.categories);
   assert.equal((await call({...batch,items:new Array(25).fill('test')})).code,400);
   const tune={op:'tune',request:'Dusk, faster, use a rover and tower',recipe,id:randomUUID()};
   assert.equal((await call({...tune,recipe:{...recipe,speed:10}})).code,400);

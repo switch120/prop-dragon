@@ -150,6 +150,10 @@ button.row-choice {text-align:left;justify-content:stretch;grid-template-columns
 .thumb.scene {color:#baa2ed;background:#2e2540}
 .thumb.procedural {color:#edb577;background:#393023}
 .thumb gam-icon svg {width:21px;height:21px}
+gam-performance .thumb{width:var(--edge);height:var(--edge);grid-template:100% / 100%}
+gam-performance .thumb img,.library .thumb.model img{object-fit:contain}
+gam-performance .thumb.sound{height:36px}
+gam-performance .thumb.sound gam-wave{width:100%;height:100%}
 .name {display:grid;min-width:0;gap:4px}
 .name b,.name small {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 b {font-weight:600}
@@ -307,6 +311,22 @@ dl+.art-actions,.clip-info {margin-top:12px}
 .tagbar,.chips,.model-tabs,.quick{display:flex;align-items:center;gap:6px}
 .tagbar{padding:12px 0;color:var(--muted);font-size:12px;border-bottom:1px solid var(--line)}
 .tagbar select{font-size:12px;min-width:0;max-width:62%}
+.category-picker{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.category-picker select{min-width:0;flex:1;padding:6px 8px;background:var(--base);color:var(--ink);font-weight:550;border:1px solid var(--line);border-radius:7px;text-overflow:ellipsis}
+.library .category-picker{margin-top:10px}
+.library .category-picker+.tagbar{padding-block:5px}
+.category-picker button{gap:1px;color:var(--copper);font-weight:620;padding:6px 0 6px 4px}
+.category-picker button:hover{text-decoration:underline}
+.category-picker button svg{width:15px;height:15px}
+.category-editor{padding-block:14px}
+.category-editor small{display:block;margin-top:6px;font-size:11px}
+.category-editor .install small{margin:0 0 12px;color:var(--copper)}
+.category-editor .install .row{justify-content:flex-end}
+.library .map-empty{display:grid;justify-items:center;gap:9px;padding:18px 14px;text-align:center}
+.map-empty b{color:var(--ink)}
+.map-empty gam-icon,.map-empty button{color:var(--copper)}
+.asset-label .chips .category-chip{color:var(--mint);background:#193330;font-weight:600}
+.asset-label .chips .category-chip:hover{background:#224943}
 
 .explain{display:block;margin:10px 0 2px}
 .asset-label{min-width:0;flex:1}
@@ -536,21 +556,17 @@ body:has(.workspace.browser){min-width:0}
 .cloud-panel .cloud-entry small{text-transform:capitalize}
 @media(max-width:660px){.browser header:has(pd-starter) :is(.desktop-link,.brand,.line){display:none}.browser header:has(pd-starter) .switch{min-width:145px}}
 
-.browser .rail .destination[aria-label="Environments"]{min-width:82px}
-.browser.compact .rail .destination[aria-label="Environments"]{min-width:0}
 @media(max-width:660px){
   .browser:not(.focused) .rail{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:4px;gap:2px}
   .browser:not(.focused) .rail:has([aria-label="Concept art"]){grid-template-columns:repeat(5,minmax(0,1fr))}
   .browser .rail .space{display:none}
-  .browser .rail :is(.destination,.account),.browser .rail .destination[aria-label="Environments"]{width:100%;min-width:0;height:50px;font-size:11px}
+  .browser .rail :is(.destination,.account){width:100%;min-width:0;height:50px;font-size:11px}
   .browser .rail .avatar{width:24px;height:24px}
   .browser .rail .destination span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .browser .rail .destination[aria-label="Environments"] span{font-size:10px}
   .browser #profile-menu{top:107px}
   .browser:not(.focused) .rail:has([aria-label="Concept art"]):has(.usage-link){grid-template-columns:0.9fr 1.24fr 0.82fr 1fr 1.05fr 1.1fr}
   .browser .rail .destination[aria-label="Report a bug"] span{font-size:10px;letter-spacing:-.25px}
-  .browser .rail .destination:is([aria-label="Report a bug"],[aria-label="Community"],[aria-label="Environments"]){padding-inline:0}
-  .browser .rail .destination[aria-label="Environments"] span{letter-spacing:-.45px}
+  .browser .rail .destination:is([aria-label="Report a bug"],[aria-label="Community"]){padding-inline:0}
   .browser .rail .destination[aria-label="Community"] span{font-size:10px;letter-spacing:-.3px}
   .browser .rail .destination{padding-inline:0}
   .browser .shell:not(.full)>header{order:-2}
