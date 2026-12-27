@@ -69,10 +69,18 @@ async function build(){
 let app,page,executablePath;
 const button=name=>page.getByRole('button',{name,exact:true});
 const field=name=>page.getByLabel(name,{exact:true});
+async function closeApp(){
+ const proc=app.process();
+ const timer=setTimeout(()=>{console.error('Windows shutdown exceeded 20s');proc.kill();process.exitCode=1;},20000);
+ try{await app.close();}finally{clearTimeout(timer);app=null;}
+}
 async function launch(){
- app=await _electron.launch({executablePath,cwd:root,args:['--user-data-dir='+profile,'--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1','--enable-unsafe-swiftshader']});
+ console.log('Starting isolated Windows Desktop');
+ app=await _electron.launch({timeout:45000,executablePath,cwd:root,args:['--user-data-dir='+profile,'--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1','--enable-unsafe-swiftshader']});
  app.process().stderr.on('data',d=>{if(/Error|Index failed/.test(d))console.error(String(d).slice(0,300));});
- page=await app.firstWindow();
+ console.log('Connected to Electron main process');
+ page=await app.firstWindow({timeout:30000});
+ console.log('Desktop window opened');
  page.setDefaultTimeout(20000);
  page.on('response',r=>{if(new URL(r.url()).pathname.endsWith('/thumbnail'))console.log('Thumbnail response',r.status());});
  page.on('pageerror',e=>console.error(e.message.slice(0,200)));
@@ -124,7 +132,7 @@ async function run(){
   await page.keyboard.press('Control+,');
   await button('Close settings').click();
   console.log('PASS local project, model scan, category, guided Checks and Windows keyboard shortcut');
-  await app.close();app=null;
+  await closeApp();
   await launch();
   await button('Models').first().click();
   await page.locator('.model-row').filter({hasText:'Relay'}).first().waitFor();
@@ -132,16 +140,19 @@ async function run(){
   assert.equal(before,digest());
   console.log('PASS restart, saved category and unchanged model in a Unicode path');
  }catch(e){
+  console.error('Desktop check failed',e.message.slice(0,380));
   if(page&&!page.isClosed()){
    await page.screenshot({path:join(evidence,'failure.png'),timeout:5000}).catch(()=>{});
    console.log((await page.locator('body').innerText({timeout:3000}).catch(()=>'' )).slice(0,420));
   }
   throw e;
  }finally{
-  try{if(app)await app.close();}finally{
+  try{if(app)await closeApp();}finally{
    if(started)pg('pg_ctl','stop','-D',db,'-m','fast','-w');
    fs.rmSync(key,{force:true});
   }
  }
 }
+// A hung launch can leave an Electron child and an open Playwright connection.
+setTimeout(()=>{console.error('Windows smoke timeout');process.exit(1);},300000).unref();
 run().catch(e=>{console.error(e);process.exitCode=1;});
