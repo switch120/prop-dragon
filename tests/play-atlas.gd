@@ -1,0 +1,44 @@
+extends SceneTree
+# Repeat the winning keyboard routes from the browser rehearsal with fixed 16 ms steps.
+func _initialize():
+    verify.call_deferred()
+
+func verify():
+    var game = load("res://Main.tscn").instantiate()
+    root.add_child(game)
+    await process_frame
+    game.set_process(false)
+    var routes = {
+        "prism":" d d dd d ",
+        "burrow":"awwsddsdwwssasswaawass",
+        "corsair":"ss d w a ",
+        "batter":" w  e s w e"
+    }
+    var moves = {
+        "kindle":[["ds",27],["d",2],["dw",28],["w",49],["as",64],["a",31],["",65],["aw",55],["a",31],["as",35],["s",53],["dw",55],["d",54]],
+        "trench":[["aw",5],["a",32],["",240],["s",30],["ds",53],["ds",41],["d",35],["dw",6],["d",129],["a",143],["aw",130],["",65],["d",116],["ds",73],["aw",64],["a",22],["aw",10],["a",94]]
+    }
+    if game.game in routes:
+        for k in routes[game.game]:
+            game.act(k.to_upper().unicode_at(0))
+    else:
+        for leg in moves[game.game]:
+            var dir = Vector2.ZERO
+            for k in leg[0]:
+                dir += {"w":Vector2.UP,"a":Vector2.LEFT,"d":Vector2.RIGHT,"s":Vector2.DOWN}[k]
+            for i in leg[1]: game.travel(0.016,dir)
+    game.queue_redraw()
+    await process_frame
+    print("FINISH ",game.game," ",game.outcome," ",game.score,"/",game.b.n)
+    if game.score < game.b.n or game.outcome == "" or game.life <= 0:
+        quit(1)
+        return
+    game.act(KEY_R)
+    var reset = game.score == 0 and game.outcome == ""
+    # The headless test clock runs faster than the real audio mixer.
+    game.sound.stop()
+    OS.delay_msec(200)
+    await create_timer(1.5).timeout
+    game.queue_free()
+    await process_frame
+    quit(0 if reset else 1)

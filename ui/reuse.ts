@@ -1,4 +1,4 @@
-import {catalog,initial,keys,modes,roles,starterAssets,type Recipe,type Theme} from './foundation';
+import {catalog,initial,keys,classicModes,roles,starterAssets,type Recipe,type Theme} from './foundation';
 import type {Sculpture} from './sculpture';
 
 export type Starter=ReturnType<typeof starterAssets>[number];
@@ -20,7 +20,7 @@ export function fitStarter(id:string,theme:Theme,base?:Recipe){
     return;
   };
   if(base)return apply(base);
-  for(const mode of keys(modes)){
+  for(const mode of keys(classicModes)){
     const r=apply({...initial,v:version,mode});
     if(r)return r;
   }

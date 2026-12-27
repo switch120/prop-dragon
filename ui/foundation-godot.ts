@@ -1,5 +1,7 @@
 import {zipSync} from 'three/examples/jsm/libs/fflate.module.js';
-import {featured,sceneryPart,extent,wayfinding,instructions,catalog,keys,layout,modes,palettes,valid,type Recipe} from './foundation';
+import {board} from './atlas';
+import atlasCode from './atlas.gd';
+import {atlas,featured,sceneryPart,extent,wayfinding,instructions,catalog,keys,layout,modes,palettes,valid,type Recipe} from './foundation';
 import {scenarioColors} from './scenario-world';
 import {effects,terrain,png,backdrop} from './foundation-world';
 import {starterFile,parts,landscape} from './foundation-art';
@@ -304,7 +306,12 @@ export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
     ...slot,model:pilot.spec.title,id:'private-'+pilot.sourceHash,fitted:true,fit:'Up to 1.8 m · base pivot'
   }:slot);
   const stock=new Map(slots.map(s=>[s.path,s.id]));
-  if(r.mode==='platform')files['textures/horizon.svg']=text(backdrop(r));
+  const game=atlas(r);
+  if(game){
+    const prop=sceneryPart(r)!;
+    stock.set(prop.path,prop.id);
+    stock.set('textures/backdrop.jpg','pd-v2-'+game+'-backdrop');
+  }else if(r.mode==='platform')files['textures/horizon.svg']=text(backdrop(r));
   else{
     const prop=sceneryPart(r);
     if(prop){files[prop.path]=await starterFile(r,prop.path);stock.set(prop.path,prop.id);}
@@ -323,8 +330,13 @@ export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
     return {path,sha256:await fingerprint(data),bytes:data.length,source};
   }));
   files['project.godot']=text(settings(r,name));
-  files['Main.tscn']=text(scene(r));
-  files['controller.gd']=text(controller(r));
+  if(game){
+    files['Main.tscn']=text('[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://controller.gd" id="1"]\n\n[node name="Main" type="Node2D"]\nscript = ExtResource("1")\n');
+    files['controller.gd']=text(atlasCode.replace('__BOARD__',JSON.stringify(board(r))));
+  }else{
+    files['Main.tscn']=text(scene(r));
+    files['controller.gd']=text(controller(r));
+  }
   files['foundation.json']=text(JSON.stringify({godot:stable,format:'pd-foundation/1',generator:'pd-foundation/'+r.v,recipe:r,slots,assets},null,2));
   files['CREDITS.txt']=text(['Prop Dragon · Foundation assets',...assets.map(a=>a.path+' · '+
     (a.source.origin==='private-render'?'Private Copper render · fitted copy · no sharing rights granted':

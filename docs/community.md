@@ -2,7 +2,7 @@
 
 ## Playable games
 
-Community opens on Games. Choose from 13 first-party projects in five genres. Play runs inside the detail view, Fork this game opens an editable private copy and Download Godot ZIP includes the project, source, art, sound effects and credits. Use the individual GLB, SVG or WAV downloads to take just one part. Desktop forks start locally. No sharing step is part of a fork.
+Community opens on Games. Choose from 19 first-party projects in eight genres. Play runs inside the detail view, Fork this game opens an editable private copy and Download Godot ZIP includes the project, source, art, sound effects and credits. Use the individual GLB, SVG, PNG or WAV downloads to take just one part. Desktop forks start locally. No sharing step is part of a fork.
 
 | Type | First starter | Second starter |
 | --- | --- | --- |
@@ -11,6 +11,11 @@ Community opens on Games. Choose from 13 first-party projects in five genres. Pl
 | RPG | Midnight Strays · lead each stray home | Maple Post · carry two letters per trip |
 | Shooter | Petal Patrol · track moving beetles within 14 m | Reactor Rush · approach within 8 m before firing |
 | Simulation | Copper Outpost · choose any dock | Beacon Bay · build a lighthouse chain in order |
+| Puzzle | Prismwake · turn mirrors to light a gem | Bramble Burrow · push acorns into pots |
+| Strategy | Cloud Corsairs · claim islands before the pirates | Batter Brigade · aim a jam cannon and time a volley |
+| Survival | Kindlefall · collect firewood between blizzards | Midnight Trench · bring pearls to the diving bell |
+
+Each illustrated starter uses four original transparent PNGs. Download them individually from the game detail. The Godot ZIP also includes the painted setting, award, sound effects and an editable controller. These illustrations stay the same across palettes. The selected palette changes the scene lighting. Part IDs combine the scenario and role. The fourth PNG can be a hazard, scenery or a bonus.
 
 Three featured starters add a fourth reusable model to their three gameplay parts. The landscape contains the placed scenery, while `assets/scenery.glb` is a standalone prop for other scenes. Its individual download has the same bytes and credit ID. These models and environments are built into the clients. No member data or model call is needed.
 
@@ -20,7 +25,7 @@ Three featured starters add a fourth reusable model to their three gameplay part
 | Lilylight | Leap across a pond, call a tadpole and walk it home | Frog, Lotus, Tadpole, Irises |
 | Umbra Station | Aim within eight metres on a lunar deck. A miss costs three seconds | Prospector, Repeater, Sentry, Satellite |
 
-The ten scenario kits add original first-party mesh and sprite designs. IDs use the game palette and the part name, for example <code>pd-v2-snow-biplane</code>. The manifest records each ID and digest. The scenery is generated per layout. An optional scenario field is restricted to a known version 2 game and its matching mode. Switching mode starts the ordinary rules for that type. Undo restores the previous scenario. A saved fork contains the recipe and project description, without the Copper request or an attached project folder.
+The ten earlier scenario kits add original first-party mesh and sprite designs. IDs use the game palette and the part name, for example <code>pd-v2-snow-biplane</code>. The manifest records each ID and digest. The scenery is generated per layout. An optional scenario field is restricted to a known version 2 game and its matching mode. Switching to Puzzle, Strategy or Survival opens its first starter. The Starter menu also offers the second ruleset. Undo restores the previous scenario. A saved fork contains the recipe and project description, without the Copper request or an attached project folder.
 
 ## Invite-only beta
 

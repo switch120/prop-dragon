@@ -8,7 +8,7 @@ import * as T from 'three';
 import {GLTFExporter} from 'three/examples/jsm/exporters/GLTFExporter.js';
 import {curatedFile} from './curated';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
-import {featured,kitAssets,catalog,palettes,type Recipe} from './foundation';
+import {atlas,featured,kitAssets,catalog,palettes,type Recipe} from './foundation';
 import type {PrivateModel} from './reuse';
 
 export function model(r:Recipe,name:string){
@@ -149,6 +149,7 @@ export async function loadWorld(r:Recipe,privatePilot=false){
 export async function starterFile(r:Recipe,path:string){
   const slot=kitAssets(r).find(a=>a.path===path);
   if(!slot)throw Error('Unknown starter slot.');
+  if(atlas(r))return (await import('./atlas-art')).artFiles(r)[path];
   const key=featured(r);
   if(key&&!slot.fitted)return curatedFile(r,key,slot.role);
   let result=cache.get(slot.id);
@@ -177,7 +178,8 @@ export async function pilotFile(render:PrivateModel){
   finally{release();}
 }
 export async function parts(r:Recipe,pilot?:PrivateModel){
-  if(pilot&&(r.mode==='platform'||r.mode==='shooter'))throw Error('Select a visible 3D pilot.');
+  if(pilot&&(atlas(r)||r.mode==='platform'||r.mode==='shooter'))throw Error('Select a visible 3D pilot.');
+  if(atlas(r))return (await import('./atlas-art')).artFiles(r);
   const files:Record<string,Uint8Array>={};
   for(const {path,role} of catalog(r)){
     files[path]=role==='pilot'&&pilot?await pilotFile(pilot):await starterFile(r,path);

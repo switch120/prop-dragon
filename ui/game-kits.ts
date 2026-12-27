@@ -11,6 +11,12 @@ function mission(title:string,scenario:Scenario,seed:number,count:number,speed:n
 
 // Featured games first. These never read the current member project.
 export const gameKits=[
+  mission('Prismwake','prism',17,6,5),
+  mission('Cloud Corsairs','corsair',24,6,5),
+  mission('Kindlefall','kindle',81,4,6),
+  mission('Bramble Burrow','burrow',29,4,5),
+  mission('Batter Brigade','batter',16,5,5),
+  mission('Midnight Trench','trench',11,5,6),
   mission('Sunspoke Rally','rally',2,5,5),
   mission('Lilylight','lotus',97,3,7),
   mission('Umbra Station','umbra',55,5,8,80),

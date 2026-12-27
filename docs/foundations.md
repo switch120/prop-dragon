@@ -1,6 +1,6 @@
 # Godot foundations
 
-A foundation gives a creator a running project and three concrete assets to fit. The first visit to an empty member workspace offers a foundation, an existing Godot root, a blank project, a prop or a way to skip setup. Return with **+ → Start a game**. The standalone preview and Local also have the **+** entry.
+A foundation gives a creator a running project with reusable assets. The first visit to an empty member workspace offers a foundation, an existing Godot root, a blank project, a prop or a way to skip setup. Return with **+ → Start a game**. The standalone preview and Local also have the **+** entry.
 
 ## First five minutes
 
@@ -18,6 +18,17 @@ A foundation gives a creator a running project and three concrete assets to fit.
 | Countdown shooter | Move with WASD, turn with arrow keys and fire with Space before the timer expires. |
 | 2D platformer | Move with A and D and jump with Space to reach raised collectibles. |
 | 3D simulation | Move to a construction pad and press E to place a landmark. |
+| Puzzle | Redirect light with mirrors or push acorns into pots. Press U to undo a move. |
+| Strategy | Claim a skyport or defend a lane. Choose with the arrows and act with Space. |
+| Survival | Walk over wood or pearls and bring them home. Refill before the next trip. |
+
+### Illustrated starters
+
+Pick **Puzzle**, **Strategy** or **Survival** under **Game type** and choose one of the two games in **Starter**. Changing starter loads its default settings. Use **Undo last change** to go back. A fork starts with the selected game and remains private.
+
+Try “8 mirrors”, “3 acorns”, “8 waves”, “4 points”, “6 log bundles” or “4 pearls” in the corresponding game. Ask for another palette to tint the setting, or shuffle to change its layout. Only Survival uses movement speed in these three genres. Puzzle and Strategy wait for your next move. Play with a keyboard. Click a mirror, lane or available port for direct control.
+
+The four illustrated sprites are specific to each game. Use the game detail to download all four, or edit the PNGs in your own Godot copy. Automatic mesh fitting is available in compatible 3D projects.
 
 ## Start with an existing model
 
@@ -57,7 +68,7 @@ Each round uses up to 6 Agent and 10 Render credits. Starting with a new build a
 
 ## Project limits and deletion
 
-Community includes one Cloud project, Creator ten and Workshop thirty. Studio and the verified owner have no plan limit. All five foundations are available on Community. Existing projects remain accessible above a lower plan limit.
+Community includes one Cloud project, Creator ten and Workshop thirty. Studio and the verified owner have no plan limit. All eight foundation types are available on Community. Existing projects remain accessible above a lower plan limit.
 
 In **Project settings**, choose **Delete project…**, type its saved name and choose **Delete permanently**. This frees a slot and deletes the project, its synced asset versions, gallery, reviews and associated saved kits. Other devices clear project drafts when they refresh. Already used credits stay spent. Independent library items, downloads, storage folders and attached Godot files stay intact. Older kit snapshots without a project identifier remain if their revision cannot establish ownership.
 

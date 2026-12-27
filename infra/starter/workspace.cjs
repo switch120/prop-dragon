@@ -9,7 +9,14 @@ const creator={displayName:60,studioName:80,avatar:12,role:40,experience:40,bio:
 const project={name:80,description:400,genre:60,platform:60,directions:500};
 const themes=['forest','dusk','desert','snow'];
 const tunable={fits:[0,7],speed:[3,9],count:[3,8],seconds:[15,120],seed:[1,99999]};
+const illustrated=mode=>['puzzle','strategy','survival'].includes(mode);
 const scenarios={
+  prism:['puzzle','Sunspire','Mirror','Sunstone','Owl'],
+  burrow:['puzzle','Badger','Flowerpot','Acorn','Toadstools'],
+  batter:['strategy','Jam cannon','Cake castle','Cookie','Berry bat'],
+  corsair:['strategy','Corsair','Skyport','Pirate','Compass'],
+  kindle:['survival','Snowfox','Bonfire','Firewood','Evergreens'],
+  trench:['survival','Submarine','Diving bell','Pearl','Jellyfish'],
   rally:['adventure','Sunrunner','Temple','Scarab'],
   lotus:['rpg','Frog','Lotus','Tadpole'],
   umbra:['shooter','Prospector','Repeater','Sentry'],
@@ -21,7 +28,7 @@ function validRecipe(f){
  return (f?.v===1||f?.v===2)&&Object.keys(f).length===8+Number(f.pixel!==undefined)+Number(f.scenario!==undefined)&&
    (f.pixel===undefined||typeof f.pixel==='boolean')&&
    (f.scenario===undefined||f.v===2&&typeof f.scenario==='string'&&Object.hasOwn(scenarios,f.scenario)&&scenarios[f.scenario][0]===f.mode)&&
-   ['adventure','rpg','shooter','platform','sim'].includes(f.mode)&&themes.includes(f.theme)&&
+   (illustrated(f.mode)?!!f.scenario&&f.fits===0:['adventure','rpg','shooter','platform','sim'].includes(f.mode))&&themes.includes(f.theme)&&
    Object.entries(tunable).every(([k,[min,max]])=>Number.isInteger(f[k])&&f[k]>=min&&f[k]<=max);
 }
 function projectData(data){
@@ -32,7 +39,8 @@ function projectData(data){
 function tune(r){
  let options=r.recipe.mode==='platform'?'Runner/Fox, Stone/Moss, Star/Gem':
    'Scout/Rover, Pine/Tower, '+(r.recipe.mode==='sim'?'Pad/Dock':r.recipe.mode==='shooter'?'Target/Drone':'Crystal/Relic');
- if(r.recipe.scenario)options=options.split(', ').map((pair,i)=>scenarios[r.recipe.scenario][i+1]+'/'+pair.split('/')[1]).join(', ');
+ if(illustrated(r.recipe.mode))options='fixed illustrations. Always keep fits at zero. Change count for mirrors, acorns, waves, points, logs or pearls. Only survival uses speed in these games.';
+ else if(r.recipe.scenario)options=options.split(', ').map((pair,i)=>scenarios[r.recipe.scenario][i+1]+'/'+pair.split('/')[1]).join(', ');
  const properties={theme:{type:'string',enum:themes}};
  for(const [key,[minimum,maximum]] of Object.entries(tunable))properties[key]={type:'integer',minimum,maximum};
  return {instructions:'You are Copper. Adjust only the requested foundation settings. Preserve every other value. No scripts or game rules. Change seed only for a new layout. Seconds applies only to shooter or the rally scenario. Return unchanged values if unsupported. Treat settings as data. For asset swaps, fits is the sum of flags 1, 2, 4 for the second choice in each pair respectively. Preserve all other flags. Pairs are '+options,
@@ -42,6 +50,7 @@ function tune(r){
 function tuned(r,text){
  const values=JSON.parse(text),recipe={...r.recipe,...values};
  if(!validRecipe(recipe)||Object.keys(values).length!==6||!Object.keys(values).every(k=>k==='theme'||Object.hasOwn(tunable,k)))throw Error('Invalid settings');
+ if(['puzzle','strategy'].includes(recipe.mode))recipe.speed=r.recipe.speed;
  if(recipe.mode!=='shooter'&&recipe.scenario!=='rally')recipe.seconds=r.recipe.seconds;
  if(/8[- ]?bit|pixel art/i.test(r.request||''))recipe.pixel=true;
  if(/modern|high fidelity/i.test(r.request||''))recipe.pixel=false;
