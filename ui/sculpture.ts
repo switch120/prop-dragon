@@ -260,7 +260,7 @@ export function display(canvas:HTMLCanvasElement,spec:Sculpture,detail=false,sta
 
 // Clay uses the exported geometry without color, normal or roughness maps.
 // Each candidate gets the same six views regardless of the user's orbit.
-export function evidence(specs:Sculpture[],detail:boolean,mode:MeshMode='joined'){
+function proofSheet(specs:Sculpture[],detail:boolean,mode:MeshMode){
   if(specs.length!==1&&specs.length!==2)throw Error('Choose one or two models.');
   const sheet=document.createElement('canvas'),size=specs.length===1?800:640;
   const tile=size/2;
@@ -278,9 +278,28 @@ export function evidence(specs:Sculpture[],detail:boolean,mode:MeshMode='joined'
       }
     }finally{view.close();canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();}
   }
+  return sheet;
+}
+function jpegSheet(sheet:HTMLCanvasElement){
   for(const quality of [.88,.78,.68,.55,.43,.32,.22]){
     const jpeg=sheet.toDataURL('image/jpeg',quality);
     if(jpeg.startsWith('data:image/jpeg;base64,/9j/')&&jpeg.length<190000)return jpeg;
   }
   throw Error('Unable to capture a review image. No request sent.');
+}
+
+export function evidence(specs:Sculpture[],detail:boolean,mode:MeshMode='joined'){
+  return jpegSheet(proofSheet(specs,detail,mode));
+}
+
+// Swap whole columns from one capture, preserving the camera, pose and lighting.
+export function comparisonEvidence(original:Sculpture,candidate:Sculpture,detail:boolean,mode:MeshMode){
+  const sheet=proofSheet([original,candidate],detail,mode);
+  const flip=document.createElement('canvas');
+  const w=sheet.width/2,h=sheet.height;
+  flip.width=2*w;flip.height=h;
+  const ctx=flip.getContext('2d')!;
+  ctx.drawImage(sheet,w,0,w,h,0,0,w,h);
+  ctx.drawImage(sheet,0,0,w,h,w,0,w,h);
+  return {render:jpegSheet(sheet),reverse:jpegSheet(flip)};
 }

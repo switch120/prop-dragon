@@ -7,7 +7,7 @@ const fs=require('node:fs');
 const {spawnSync}=require('node:child_process');
 
 const bundle=buildSync({stdin:{contents:"export * from './ui/foundation';export * from './ui/game-kits';export * from './ui/foundation-godot';export * from './ui/reuse';export {starterFile} from './ui/foundation-art'",resolveDir:process.cwd()},
-  target:'node22',loader:{'.wav':'binary'},bundle:true,platform:'node',write:false,format:'cjs'});
+  target:'node22',loader:{'.gz':'binary','.wav':'binary'},bundle:true,platform:'node',write:false,format:'cjs'});
 const lib={};
 const Reader=class{readAsArrayBuffer(blob){blob.arrayBuffer().then(bytes=>{this.result=bytes;this.onloadend();});}};
 new Function('module','FileReader',bundle.outputFiles[0].text)(lib,Reader);
@@ -212,10 +212,10 @@ test('private inventory checks source receipts, legacy compatibility, altered an
   await assert.rejects(openRender(photo,{item:photo,image:'AA=='}),/verify/);
 });
 
-test('every type has two private-fork compatible Community kits with bounded settings',async t=>{
+test('every type has at least two private-fork compatible Community kits with bounded settings',async t=>{
   const {validRecipe,tune,tuned}=require('../infra/starter/workspace.cjs');
   const {gameKits}=lib.exports;
-  for(const mode of Object.keys(modes))assert.equal(gameKits.filter(k=>k.recipe.mode===mode).length,2);
+  for(const mode of Object.keys(modes))assert.equal(gameKits.filter(k=>k.recipe.mode===mode).length,['sim','platform'].includes(mode)?2:3);
   for(const {title,recipe:r} of gameKits){
     assert(valid(r)&&validRecipe(r),title);
     if(!r.scenario)continue;
@@ -233,6 +233,15 @@ test('every type has two private-fork compatible Community kits with bounded set
     for(const slot of catalog(r)){
       assert.deepEqual(files[slot.path],await lib.exports.starterFile(r,slot.path));
       assert.equal(manifest.assets.find(a=>a.path===slot.path).source.id,slot.id);
+    }
+    const prop=lib.exports.sceneryPart(r);
+    if(prop){
+      assert.deepEqual(files[prop.path],await lib.exports.starterFile(r,prop.path));
+      assert.equal(manifest.assets.find(a=>a.path===prop.path).source.id,prop.id);
+      const edited=localEdit(r,'60 seconds');
+      if(scenario==='rally')assert.equal(edited.seconds,60);
+      const swapped=unzipSync(await archive({...r,fits:7},title));
+      for(const slot of catalog(r))assert(!Buffer.from(files[slot.path]).equals(swapped[slot.path]));
     }
     if(mode!=='platform'){
       const alt=localEdit(r,r.theme==='snow'?'dusk':'snow');

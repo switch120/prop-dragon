@@ -126,7 +126,10 @@ async function run(){
               if(source.parent)assert.equal(data.feedback,items[0].id);
               assert.equal(data.weathered,items.filter(x=>x.type==='mesh'&&!x.parent).length===1);
               Object.assign(item,{type:'mesh',parent:source.id,weathered:data.weathered,sources:source.sources});
-            }else Object.assign(item,{type:'review',paired:true,winner:'revision'});
+            }else {
+              assert.ok(data.reverse.startsWith('data:image/jpeg;base64,/9j/')&&data.reverse.length<190000);
+              Object.assign(item,{type:'review',paired:true,winner:'revision'});
+            }
           }
           items.unshift(item);return send({workspace:true,item:{...item,maximum:data.maximum,status:'queued'}});
         }

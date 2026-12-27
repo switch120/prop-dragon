@@ -2,18 +2,20 @@ import {scenarioColors} from './scenario-world';
 import {backdrop,terrain,sky as makeSky,scenery,effects} from './foundation-world';
 import * as T from 'three';
 import {extent,wayfinding,layout,catalog,palettes,type Recipe} from './foundation';
-import {model,sprite,dispose} from './foundation-art';
+export {loadWorld} from './foundation-art';
+import {loadWorld,model,sprite,dispose} from './foundation-art';
 
 // The live preview interprets the same bounded scene plan as the Godot exporter.
 // It never evaluates source files, including scripts in an attached project.
-export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>void,muted:()=>boolean,customPilot?:T.Group){
+export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>void,muted:()=>boolean,customPilot?:T.Group,world?:Awaited<ReturnType<typeof loadWorld>>){
   const flat=r.mode==='platform',sim=r.mode==='sim',shoot=r.mode==='shooter',over=sim||r.mode==='rpg';
   const {land:span,edge,width,overhead}=extent(r),guide=wayfinding(r);
   const {pads,decor}=layout(r),names=catalog(r).map(x=>x.model);
   const [,sky,land]=palettes[r.theme];
+  const rally=r.scenario==='rally',lotus=r.scenario==='lotus',umbra=r.scenario==='umbra';
   const flight=r.scenario==='airmail',clock=r.scenario==='clock',bugs=r.scenario==='swarm';
-  const ordered=flight||r.scenario==='harbor',post=r.scenario==='post',rescue=r.scenario==='spirit';
-  const range=bugs?14:r.scenario==='reactor'?8:Infinity;
+  const ordered=flight||r.scenario==='harbor',post=r.scenario==='post',rescue=lotus||r.scenario==='spirit';
+  const range=bugs?14:umbra||r.scenario==='reactor'?8:Infinity;
   const scene=new T.Scene();
   const camera=over?new T.OrthographicCamera(-overhead*8/9,overhead*8/9,overhead/2,-overhead/2,.1,150):new T.PerspectiveCamera(58,16/9,.05,120);
   const ctx=flat?canvas.getContext('2d'):null;
@@ -41,12 +43,12 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
     }
     const bg=new Image();bg.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(backdrop(r));sprites.push(bg);
   }else{
-    scene.background=makeSky(r);
+    scene.background=world?new T.Color(0x628199):makeSky(r);
     if(r.v===1)scene.fog=new T.Fog(sky,14,59);
-    else if(!over)scene.fog=new T.Fog(r.scenario?scenarioColors(r)[0]:sky,24,85);
+    else if(!over&&!world)scene.fog=new T.Fog(r.scenario?scenarioColors(r)[0]:sky,24,85);
     renderer!.shadowMap.enabled=true;
     renderer!.shadowMap.type=T.PCFShadowMap;
-    const sun=new T.DirectionalLight(0xffeed4,2.25);
+    const sun=new T.DirectionalLight(lotus||umbra?0xeff5ff:0xffeed4,world?2.15:2.25);
     sun.position.set(-10,18,6).multiplyScalar(r.v===2?3:1);sun.castShadow=true;
     const resolution=r.v===2?2048:1024,bound=r.v===2?44:24;
     sun.shadow.mapSize.set(resolution,resolution);
@@ -58,11 +60,11 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
     texture.colorSpace=T.SRGBColorSpace;texture.flipY=true;texture.needsUpdate=true;
     if(!r.pixel){texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearMipmapLinearFilter;texture.generateMipmaps=true;}
     const ground=new T.Mesh(new T.BoxGeometry(span,.5,span),new T.MeshStandardMaterial({map:texture,roughness:1}));
-    scene.add(scenery(r));
+    scene.add(world?.stage??scenery(r));
     ground.receiveShadow=true;ground.position.y=-.25;scene.add(ground);
     const templates=new Map<number,T.Group>();
     const add=(i:number,x:number,z:number,s=1)=>{
-      if(!templates.has(i))templates.set(i,i===0&&customPilot?customPilot:model(r,names[i]));
+      if(!templates.has(i))templates.set(i,i===0&&customPilot?customPilot:world?.models[i]??model(r,names[i]));
       const m=i===0?templates.get(i)!:templates.get(i)!.clone();
       m.traverse(o=>o.castShadow=true);m.position.set(x,0,z);
       m.scale.setScalar(s*(i===0?guide.pilot:i===2?guide.goal:1));
@@ -70,11 +72,11 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
         // Keep beacons attached to each goal so collecting it removes both.
         for(const [size,color] of [[.257,0x182640],[.177,0xfffb9f]]){
           const diamond=new T.Mesh(new T.OctahedronGeometry(size),new T.MeshBasicMaterial({color,side:size>.2?T.BackSide:T.FrontSide}));
-          diamond.position.y=guide.beacon;
+          diamond.name='Guide';diamond.position.y=guide.beacon;
           diamond.scale.y=1.54;m.add(diamond);
         }
         const ring=new T.Mesh(new T.RingGeometry(.93,1,48),new T.MeshBasicMaterial({color:0xfffb9f}));
-        ring.position.y=.04;ring.rotation.x=-Math.PI/2;m.add(ring);
+        ring.name='Guide';ring.position.y=.04;ring.rotation.x=-Math.PI/2;m.add(ring);
       }
       scene.add(m);return m;
     };
@@ -88,12 +90,14 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
   }
   const keys=new Set<string>(),pressed=new Set<string>(),done=new Set<number>();
   const clamp=(x:number,min:number,max:number)=>Math.max(min,Math.min(max,x));
-  let letters=2,follower=-1;
+  let letters=2,follower=-1,leap=0,notice=0;
   let frame=0,last=performance.now(),yaw=0,x=0,z=0,y=0,dy=0,grounded=true,remaining=0,status='';
   function reset(){
     yaw=dy=0;z=post||rescue?6:0;x=flat?40:0;y=flat?464:0;grounded=true;remaining=r.seconds;done.clear();
-    letters=2;follower=-1;
+    letters=2;follower=-1;leap=notice=0;
+    if(lotus)pilot.rotation.y=0;
     goals.forEach((g,i)=>{
+      if(lotus)for(const child of g.children)if(child.name==='Guide')child.visible=true;
       g.visible=!ordered||i===0;
       g.position.set(pads[i][0],0,pads[i][1]);
     });buildings.forEach(b=>b.visible=false);
@@ -118,9 +122,14 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
       grounded=y+22>=floor&&dy>=0;
       if(grounded){y=floor-22;dy=0;}
     }else{
-      if(shoot)remaining-=dt;
+      if(shoot||rally)remaining-=dt;
+      notice=Math.max(0,notice-dt);
+      if(lotus){
+        leap=Math.max(0,leap-dt);
+        if((dx||dz)&&pressed.has('Space')&&!leap&&follower<0){notice=0;leap=1.15;sound('jump');}
+      }
       if(!over)yaw+=2*dt*axis('ArrowLeft','ArrowRight');
-      const amount=dt*r.speed*(flight&&keys.has('Space')?1.85:1)/Math.max(1,Math.hypot(dx,dz));
+      const amount=dt*r.speed*(leap>.79?2:1)*(flight&&keys.has('Space')?1.85:1)/Math.max(1,Math.hypot(dx,dz));
       x=clamp(x+amount*(dx*Math.cos(yaw)+dz*Math.sin(yaw)),-edge,edge);
       z=clamp(z+amount*(dz*Math.cos(yaw)-dx*Math.sin(yaw)),-edge,edge);
       if(r.mode==='adventure'&&!flight){
@@ -140,6 +149,7 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
       }
       return;
     }
+    const before=done.size;
     for(const [i,[base,pz]] of pads.entries()){
       if(done.has(i)||ordered&&i!==done.size)continue;
       const px=bugs?base+2.4*Math.sin(remaining*1.5+i):base;
@@ -149,7 +159,13 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
         pressed.has('Space')&&Math.hypot(a,b)<=range&&a*Math.sin(yaw)+b*Math.cos(yaw)<0&&Math.abs(a*Math.cos(yaw)-b*Math.sin(yaw))<.62:
         over?Math.hypot(a,b)<2.2&&pressed.has('KeyE'):Math.hypot(a,b,y)<(flight?2.9:1.5);
       if(hit){
-        if(rescue){follower=i;sound('pulse');break;}
+        if(rescue){
+          follower=i;notice=leap=0;
+          if(lotus)for(const child of goals[i].children)if(child.name==='Guide')child.visible=false;
+          sound('pulse');break;
+        }
+        if(rally)remaining+=8;
+        if(umbra)notice=0;
         if(post)letters--;
         sound('pickup');done.add(i);
         if(!flat)goals[i].visible=false;
@@ -158,6 +174,8 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
         break;
       }
     }
+    if(umbra&&pressed.has('Space')&&before===done.size){remaining=Math.max(0,remaining-3);notice=1.25;}
+    if(lotus&&pressed.has('KeyE')&&follower<0)notice=1.25;
   }
   function guidance(){
     if(r.v===1||flat||done.size===r.count||remaining<=0)return '';
@@ -165,16 +183,20 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
     const home=follower>=0||post&&letters===0;
     for(const [i,[baseX,baseZ]] of pads.entries()){
       if(done.has(i)||ordered&&i!==done.size)continue;
+      if(rally&&!done.size&&i!==0)continue;
       const px=home?0:bugs?goals[i].position.x:baseX,pz=home?0:baseZ;
       const d=Math.hypot(px-x,pz-z);
       if(shoot&&(px-x)*Math.sin(yaw)+(pz-z)*Math.cos(yaw)<0&&Math.abs((px-x)*Math.cos(yaw)-(pz-z)*Math.sin(yaw))<.62)aimed=Math.min(aimed,d);
       if(d<distance){distance=d;heading=Math.atan2(px-x,z-pz)+yaw;}
     }
-    if(shoot&&r.scenario&&Number.isFinite(aimed))return ' · '+(aimed<=range?'SHOOT':'Approach')+' · '+Math.ceil(aimed)+' m';
+    const miss=umbra&&notice?' · Miss −3s':'';
+    if(shoot&&r.scenario&&Number.isFinite(aimed)&&(aimed<=range||!umbra||distance>range))
+      return miss+' · '+(aimed<=range?(umbra?'SHOOT · Space':'SHOOT'):'Approach')+' · '+Math.ceil(aimed)+' m';
+    if(umbra&&distance<=range)return miss+' · Aim '+(Math.sin(heading)<0?'left':'right')+' · '+Math.ceil(distance)+' m';
     if(over&&!home&&distance<2.2)return ' · Press E';
     const direction=['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(heading*4/Math.PI)%8+8)%8];
-    const hint=home?(post?'Refill at post office':'Lead home'):post?letters+' mail':shoot&&distance<=range?'In range':'';
-    return (hint?' · '+hint:'')+' · '+direction+' '+Math.ceil(distance)+' m';
+    const hint=home?(post?'Refill at post office':lotus?'Walk to lotus':'Lead home'):post?letters+' mail':lotus?(notice?'Move closer':leap?'Charging':'Leap ready'):shoot&&distance<=range?'In range':'';
+    return miss+(hint?' · '+hint:'')+' · '+direction+' '+Math.ceil(distance)+' m';
   }
   let painted=false,wasActive=false;
   function draw(now:number){
@@ -185,7 +207,8 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
     wasActive=active;painted=sprites.every(s=>s.complete);
     if(active)step(Math.min(.035,(now-last)/1000));
     last=now;pressed.clear();
-    const label=(done.size===r.count?'Complete · ':remaining<=0?'Time up · ':!active?'Click to play · ':'')+done.size+' / '+r.count+(shoot?' · '+Math.ceil(remaining)+'s':'')+guidance();
+    const label=(done.size===r.count?'Complete · ':remaining<=0?'Time up · ':!active?'Click to play · ':'')+done.size+' / '+r.count+(shoot||rally?' · '+Math.max(0,Math.ceil(remaining))+'s':'')+guidance()+
+      (done.size===r.count||remaining<=0?' · R to restart':'');
     if(label!==status){report(label);status=label;}
     if(ctx){
       ctx.fillStyle=sky;ctx.fillRect(0,0,960,540);ctx.fillStyle=land;ctx.fillRect(0,486,960,54);
@@ -195,9 +218,9 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
       pads.forEach(([px,py],i)=>{drawSprite(1,px-54,py);if(!done.has(i))drawSprite(2,px-16,py-68);});
       drawSprite(0,x-18,y-22);ctx.restore();
     }else if(renderer){
-      pilot.position.set(x,flight?2.7:y,z);
+      pilot.position.set(x,flight?2.7:leap>.79?1.5*Math.sin((1.15-leap)*Math.PI/.36):y,z);
       if(!over)pilot.rotation.y=yaw;
-      else if(keys.size)pilot.rotation.y=Math.atan2(-axis('KeyD','KeyA'),-axis('KeyS','KeyW'));
+      else if(axis('KeyD','KeyA')||axis('KeyS','KeyW'))pilot.rotation.y=Math.atan2(-axis('KeyD','KeyA'),-axis('KeyS','KeyW'));
       if(over&&r.v===2)camera.position.z=43+z*.35;
       if(shoot){
         camera.position.set(x,r.scenario?1:.55,z);camera.rotation.y=yaw;goals.forEach(g=>g.rotation.y=yaw);
@@ -223,6 +246,5 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
     sounds.forEach(clip=>{clip.pause();URL.revokeObjectURL(clip.src);});
     if(scene.background instanceof T.Texture)scene.background.dispose();
     if(customPilot)scene.remove(customPilot);
-    scene.traverse(o=>{if(o instanceof T.Mesh)o.material.map?.dispose();});
     dispose(scene);scene.traverse(o=>{if(o instanceof T.DirectionalLight)o.dispose();});renderer?.dispose();renderer?.forceContextLoss();};
 }

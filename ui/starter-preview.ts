@@ -1,6 +1,6 @@
 import * as T from 'three';
-import {model,sprite,dispose} from './foundation-art';
-import {catalog,starterAssets,type Theme,type Recipe} from './foundation';
+import {starterFile,loadModel,model,sprite,dispose} from './foundation-art';
+import {kitAssets,featured,starterAssets,type Theme,type Recipe} from './foundation';
 import {stock} from './stock.generated';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {effects} from './foundation-world';
@@ -21,7 +21,7 @@ export async function thumbnails(theme:Theme,version:Recipe['v'],kit?:Recipe){
       renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
       renderer.setSize(320,208,false);
     }
-    function snapshot(id:string,root:T.Group){
+    function snapshot(id:string,root:T.Group,front=false){
       if(!renderer)return;
       try{
         scene.add(root);
@@ -29,15 +29,16 @@ export async function thumbnails(theme:Theme,version:Recipe['v'],kit?:Recipe){
         const span=box.getSize(new T.Vector3());
         const h=.68*Math.max(span.y,span.x*.78,span.z*.78);
         const camera=new T.OrthographicCamera(-h*320/208,h*320/208,h,-h,.01,50);
-        camera.position.copy(center).add(new T.Vector3(-4,2.4,id.startsWith('pd-v1-prop-')?9:-9));
+        camera.position.copy(center).add(new T.Vector3(-4,2.4,front||id.startsWith('pd-v1-prop-')?9:-9));
         camera.lookAt(center);
         renderer.render(scene,camera);
         images[id]=canvas.toDataURL('image/png');
       }finally{scene.remove(root);dispose(root);}
     }
-    const assets=kit?catalog(kit).map(slot=>({...slot,recipe:kit})):starterAssets(theme,version);
-    for(const {recipe,model:name,id} of assets){
+    const assets=kit?kitAssets(kit):starterAssets(theme,version);
+    for(const {recipe,model:name,id,fitted,path,role} of assets){
       if(recipe.mode==='platform')images[id]='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(sprite(recipe,name));
+      else if(renderer&&featured(recipe)&&!fitted)snapshot(id,await loadModel(await starterFile(recipe,path)),role!=='pilot');
       else if(renderer)snapshot(id,model(recipe,name));
     }
     if(renderer&&!kit){

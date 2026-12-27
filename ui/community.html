@@ -14,12 +14,12 @@
       <section class="games">
         <div class="game-title"><h2 #gamesHeading tabindex="-1">Game foundations</h2><small>Free to play and reuse · 0 credits</small></div>
         <div class="genres" role="group" aria-label="Filter games">
-          <button [disabled]="exporting()" [attr.aria-pressed]="!filter()" (click)="filterGames(null)">All 10</button>
+          <button [disabled]="exporting()" [attr.aria-pressed]="!filter()" (click)="filterGames(null)">All {{totalGames}}</button>
           @for(mode of modes;track mode){
             <button [disabled]="exporting()" [attr.aria-pressed]="filter()===mode" (click)="filterGames(mode)">{{genres[mode]}}</button>
           }
         </div>
-        <div class="shelf" [class.pair]="filter()">
+        <div class="shelf" [class.pair]="games().length===2" [class.trio]="games().length===3">
           @for(item of games();track item.title){
             <button [attr.aria-pressed]="item===game" [disabled]="exporting()" [attr.aria-label]="item.title" (click)="selectGame(item)">
               <img [src]="item.cover" alt="">

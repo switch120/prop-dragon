@@ -6,7 +6,9 @@ import {scenery} from './foundation-world';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import * as T from 'three';
 import {GLTFExporter} from 'three/examples/jsm/exporters/GLTFExporter.js';
-import {catalog,palettes,type Recipe} from './foundation';
+import {curatedFile} from './curated';
+import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {featured,kitAssets,catalog,palettes,type Recipe} from './foundation';
 import type {PrivateModel} from './reuse';
 
 export function model(r:Recipe,name:string){
@@ -115,9 +117,11 @@ export function sprite(r:Recipe,name:string){
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${body}</svg>`;
 }
 export function dispose(root:T.Object3D){
-  root.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();o.material.dispose();}});
+  root.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();o.material.map?.dispose();o.material.dispose();}});
 }
 export async function landscape(r:Recipe){
+  const key=featured(r);
+  if(key)return curatedFile(r,key,'landscape');
   const group=scenery(r);
   try{return new Uint8Array(await new GLTFExporter().parseAsync(group,{binary:true}) as ArrayBuffer);}
   finally{dispose(group);}
@@ -131,9 +135,22 @@ async function encodeStarter(r:Recipe,name:string){
   try{return new Uint8Array(await new GLTFExporter().parseAsync(group,{binary:true}) as ArrayBuffer);}
   finally{dispose(group);}
 }
+export async function loadModel(data:Uint8Array){
+  return (await new GLTFLoader().parseAsync(Uint8Array.from(data).buffer,'')).scene;
+}
+export async function loadWorld(r:Recipe,privatePilot=false){
+  const key=featured(r);
+  if(!key)return;
+  const [stage,...models]=await Promise.all([loadModel(curatedFile(r,key,'landscape')),
+    ...catalog(r).map(slot=>slot.fitted||privatePilot&&slot.role==='pilot'?undefined:loadModel(curatedFile(r,key,slot.role)))]);
+  stage.traverse(o=>{if(o instanceof T.Mesh&&o.name!=='Horizon')o.castShadow=o.receiveShadow=true;});
+  return {stage,models,release(){dispose(stage);for(const m of models)if(m)dispose(m);}};
+}
 export async function starterFile(r:Recipe,path:string){
-  const slot=catalog(r).find(a=>a.path===path);
+  const slot=kitAssets(r).find(a=>a.path===path);
   if(!slot)throw Error('Unknown starter slot.');
+  const key=featured(r);
+  if(key&&!slot.fitted)return curatedFile(r,key,slot.role);
   let result=cache.get(slot.id);
   if(!result){
     result=encodeStarter(r,slot.model).catch(error=>{cache.delete(slot.id);throw error;});

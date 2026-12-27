@@ -1,6 +1,6 @@
 import {Component,afterNextRender,afterRenderEffect,ElementRef,viewChild,computed,inject,input,OnDestroy,output,signal} from '@angular/core';
 import {Exchange} from './exchange';
-import {catalog,instructions,type Recipe} from './foundation';
+import {kitAssets,instructions,type Recipe} from './foundation';
 import {games,genres} from './community-games';
 import {DatePipe} from '@angular/common';
 import {Icon} from './icon';
@@ -76,8 +76,11 @@ export class Community implements OnDestroy{
       this.score.set('Loading…');
       canvas.focus({preventScroll:true});
       this.controls()?.nativeElement.scrollIntoView({block:'start'});
-      void import('./foundation-play').then(({play})=>{
-        if(!closed)stop=play(canvas,game.recipe,label=>this.score.set(label),()=>this.muted());
+      void import('./foundation-play').then(async({play,loadWorld})=>{
+        if(closed)return;
+        const world=await loadWorld(game.recipe);
+        if(closed){world?.release();return;}
+        stop=play(canvas,game.recipe,label=>this.score.set(label),()=>this.muted(),undefined,world);
       }).catch(()=>{
         if(!closed){this.playing.set(false);this.message.set('Preview unavailable. You can still download the Godot ZIP.');}
       });
@@ -181,10 +184,11 @@ export class Community implements OnDestroy{
   genres=genres;
   modes=keys(genres);
   filter=signal<Recipe['mode']|null>(null);
+  totalGames=games.length;
   games=computed(()=>games.filter(game=>!this.filter()||game.recipe.mode===this.filter()));
   filterGames(mode:Recipe['mode']|null){
     this.filter.set(mode);
-    this.selectGame(this.games().find(item=>item===this.gameChoice())??this.games()[0]);
+    this.selectGame(this.games().find(item=>item===this.gameChoice())??this.games()[0],false);
   }
   stopGame(){
     this.playing.set(false);
@@ -198,13 +202,19 @@ export class Community implements OnDestroy{
   score=signal('');
   private controls=viewChild<ElementRef<HTMLElement>>('controls');
   private stage=viewChild<ElementRef<HTMLCanvasElement>>('stage');
-  selectGame(game:typeof games[number]){
+  selectGame(game:typeof games[number],reveal=true){
     this.playing.set(false);this.gameChoice.set(game);
+    if(reveal)requestAnimationFrame(()=>{
+      if(this.gameChoice()!==game||this.playing())return;
+      const controls=this.controls()?.nativeElement;
+      controls?.scrollIntoView({block:'nearest'});
+      controls?.querySelector('button')?.focus({preventScroll:true});
+    });
   }
   forkGame=output<{title:string;recipe:Recipe}>();
   gameParts=computed(()=>{
     const recipe=this.gameChoice().recipe;
-    return catalog(recipe).map(slot=>({...slot,recipe}));
+    return kitAssets(recipe);
   });
   exporting=signal(false);
   async downloadGame(){
@@ -228,7 +238,7 @@ export class Community implements OnDestroy{
   palettes=palettes;
   starterParts=computed(()=>starterAssets(this.theme(),this.recipe()?.v).filter(p=>
     (p.model+' '+p.role+' '+p.path).toLowerCase().includes(this.query().trim().toLowerCase())));
-  async downloadStarter(slot:ReturnType<typeof starterAssets>[number]){
+  async downloadStarter(slot:ReturnType<typeof kitAssets>[number]){
     try{
       const data=await (await import('./foundation-art')).starterFile(slot.recipe,slot.path);
       const a=document.createElement('a');

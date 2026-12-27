@@ -26,7 +26,7 @@ async function run(){
         }
         return Object.fromEntries(entries);
       };`,resolveDir:process.cwd(),loader:'ts'},
-    loader:{'.wav':'binary'},target:'es2022',bundle:true,platform:'browser',format:'iife',write:false
+    loader:{'.gz':'binary','.wav':'binary'},target:'es2022',bundle:true,platform:'browser',format:'iife',write:false
   });
   const browser=await playwright[engine].launch({
     headless:true,executablePath:engine==='chromium'?process.env.PW_CHROMIUM:undefined
