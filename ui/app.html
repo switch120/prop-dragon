@@ -88,8 +88,8 @@
           <span><b dir="auto">{{desktop.accountName()||'Account'}}</b><small>{{account?.plan||'View account'}}{{desktop.admin()?' · Global admin':''}}</small></span>
         </button>
       }
-      <button (click)="profile.hidePopover();settings.open()"><gam-icon name="settings"/>App settings<span class="space"></span><kbd>⌘ ,</kbd></button>
-      @if(!desktop.browser){<button (click)="profile.hidePopover();settings.open('Performance')"><gam-icon name="gauge"/>Performance<span class="space"></span><kbd>⇧ ⌘ D</kbd></button>}
+      <button (click)="profile.hidePopover();settings.open()"><gam-icon name="settings"/>App settings<span class="space"></span><kbd>{{desktop.appleKeys?'⌘ ,':'Ctrl + ,'}}</kbd></button>
+      @if(!desktop.browser){<button (click)="profile.hidePopover();settings.open('Performance')"><gam-icon name="gauge"/>Performance<span class="space"></span><kbd>{{desktop.appleKeys?'⇧ ⌘ D':'Ctrl + Shift + D'}}</kbd></button>}
       @if(desktop.admin()){
         <button (click)="profile.hidePopover();settings.open('Members')"><gam-icon name="database"/>Manage members</button>
       }

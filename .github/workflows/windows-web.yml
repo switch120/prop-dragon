@@ -1,0 +1,97 @@
+name: Windows Web smoke
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/windows-web-smoke-03015]
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Edge and Chrome on Windows Server 2025
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22.22.3
+          package-manager-cache: false
+
+      - name: Prepare browser tests
+        run: |
+          $tools = Join-Path $env:RUNNER_TEMP 'browser'
+          npm install --prefix $tools --ignore-scripts --no-save --no-package-lock --no-audit --no-fund playwright@1.62.1
+
+      - name: Build candidate Studio with fixture endpoints
+        id: candidate
+        run: |
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build:web
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:PD_WEB_CONFIG = Join-Path $env:RUNNER_TEMP 'fixture.json'
+          @{
+            client = 'fixture'
+            emailLogin = $true
+            origin = 'https://propdragon.app'
+            api = 'https://fixtureapi.execute-api.us-east-1.amazonaws.com'
+            starter = 'https://fixturestarter.execute-api.us-east-1.amazonaws.com'
+            domain = 'https://fixture.auth.us-east-1.amazoncognito.com'
+          } | ConvertTo-Json | Set-Content -Encoding utf8NoBOM $env:PD_WEB_CONFIG
+          node preview/build.mjs
+
+      - name: Check public entry and offline candidate plans separately
+        env:
+          PD_BROWSER: chromium
+        run: |
+          $env:NODE_PATH = Join-Path $env:RUNNER_TEMP 'browser\node_modules'
+          $evidence = Join-Path $env:RUNNER_TEMP 'evidence'
+          New-Item -ItemType Directory -Path $evidence | Out-Null
+          $versions = Join-Path $evidence 'versions.txt'
+          "$env:GITHUB_SHA $env:ImageOS $env:ImageVersion $env:RUNNER_ARCH" | Set-Content $versions
+          $browsers = [ordered]@{
+            Edge = 'Microsoft\Edge\Application\msedge.exe'
+            Chrome = 'Google\Chrome\Application\chrome.exe'
+          }
+          $checks = [ordered]@{
+            public = 'preview/beta-entry.cjs'
+            candidate = 'preview/beta-plans.smoke.cjs'
+          }
+          $failures = @()
+          foreach ($browser in $browsers.Keys) {
+            $exe = @($env:ProgramFiles, ${env:ProgramFiles(x86)}) |
+              ForEach-Object { Join-Path $_ $browsers[$browser] } |
+              Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
+              Select-Object -First 1
+            if (!$exe) {
+              $failures += "$browser missing from the runner"
+              continue
+            }
+            $env:PW_CHROMIUM = $exe
+            $version = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
+            "$browser $version" | Add-Content $versions
+            foreach ($check in $checks.Keys) {
+              $env:SHOTS = Join-Path $evidence "$browser\$check"
+              Write-Host "Running $browser $version $check"
+              node ($checks[$check])
+              if ($LASTEXITCODE -ne 0) { $failures += "$browser $check" }
+            }
+          }
+          if ($failures.Count) { throw ($failures -join ', ') }
+
+      - name: Keep browser reports and screenshots
+        if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-web-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: error
+          retention-days: 3

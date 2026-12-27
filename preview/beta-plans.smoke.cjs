@@ -133,6 +133,13 @@ async function run(){
     await button('Monthly').click();
     await compare('monthly');
     await button('Close settings').click();
+    if(process.platform==='win32'){
+      await button('Account menu').click();
+      await page.getByRole('button',{name:/App settings/}).getByText('Ctrl + ,',{exact:true}).waitFor();
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Control+,');
+      await button('Close settings').click();
+    }
     await button('Copper Cloud').click();
     await page.getByLabel('Describe your prop').fill('Small stone lantern');
     assert(await button('Create model · 4 Agent + 5 Render').isDisabled());

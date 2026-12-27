@@ -96,6 +96,7 @@ export class Preferences {
 
 @Injectable({providedIn:'root'})
 export class Desktop {
+  readonly appleKeys=/^(Mac|iPhone|iPad|iPod)/.test(navigator.platform);
   readonly browser=!!workshop;
   readonly api=this.browser?undefined:window.dragon;
   readonly sampleThumb=workshop?.thumb??'/api/projects/workshop/assets/rig/preview';
