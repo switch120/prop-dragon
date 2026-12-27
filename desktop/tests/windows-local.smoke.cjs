@@ -20,8 +20,7 @@ const from=path.resolve('desktop');
 for(const f of ['main.cjs','native.cjs','window-size.cjs','host.cjs','game-runner.cjs','provider.cjs','index.html','style.css','dragon.svg','preload.cjs','desktop.js'])
  fs.copyFileSync(join(from,f),join(dir,f));
 fs.writeFileSync(join(dir,'package.json'),JSON.stringify({...require('../package.json'),localOnly:true}));
-fs.cpSync('dist',join(root,'dist'),{recursive:true});
-fs.symlinkSync(path.resolve('node_modules'),join(root,'node_modules'),'junction');
+require('../foundation-build.cjs')(join(dir,'foundation-game.cjs'));
 fs.copyFileSync('preview/samples/rig.glb',model);
 fs.writeFileSync(join(game,'project.godot'),'config_version=5\n[application]\nconfig/name="Orchard"\n');
 const id=createHash('sha256').update(game).digest('hex').slice(0,16);
@@ -49,17 +48,37 @@ const secret=fs.readFileSync(${JSON.stringify(key)},'utf8').trim();
 Object.assign(process.env,{PGHOST:'127.0.0.1',PGPORT:'46382',PGUSER:'workshop',PGDATABASE:'postgres',PGPASSWORD:secret,COPPER_AUTO_LABELS:'off'});
 require('../dist/api/main.js').bootstrap().catch(()=>process.exit(1));
 `);
-let app,page;
+// Package a disposable x64 executable. No app or database leaves the runner.
+async function build(){
+ const {packager}=await import(require('node:url').pathToFileURL(require.resolve('@electron/packager')).href);
+ const name='Prop Dragon Local Test';
+ const [out]=await packager({dir,out:join(base,'out'),platform:'win32',arch:'x64',name,
+  electronVersion:require('../package.json').devDependencies.electron,prune:false,asar:true,
+  windowsMetadata:{CompanyName:'Aethercode Labs LLC',FileDescription:name}});
+ const studio=join(out,'resources','studio');
+ fs.mkdirSync(join(studio,'desktop'),{recursive:true});
+ fs.copyFileSync(join(dir,'service.cjs'),join(studio,'desktop','service.cjs'));
+ fs.cpSync('dist',join(studio,'dist'),{recursive:true});
+ fs.copyFileSync('package.json',join(studio,'package.json'));
+ // Use the checkout's locked dependencies without copying developer tools into the app.
+ fs.copyFileSync('package-lock.json',join(studio,'package-lock.json'));
+ execFileSync('cmd.exe',['/d','/c','npm ci --omit=dev --no-audit --no-fund --no-bin-links'],{cwd:studio,stdio:'inherit',timeout:180000});
+ assert(fs.existsSync(join(out,'resources','app.asar')));
+ return join(out,name+'.exe');
+}
+let app,page,executablePath;
 const button=name=>page.getByRole('button',{name,exact:true});
 const field=name=>page.getByLabel(name,{exact:true});
 async function launch(){
- app=await _electron.launch({executablePath:require('electron'),cwd:root,args:[dir,'--user-data-dir='+profile,'--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1','--enable-unsafe-swiftshader']});
+ app=await _electron.launch({executablePath,cwd:root,args:['--user-data-dir='+profile,'--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1','--enable-unsafe-swiftshader']});
  app.process().stderr.on('data',d=>{if(/Error|Index failed/.test(d))console.error(String(d).slice(0,300));});
  page=await app.firstWindow();
  page.setDefaultTimeout(20000);
  page.on('pageerror',e=>console.error(e.message.slice(0,200)));
  await page.waitForURL('http://127.0.0.1:19150/',{timeout:65000});
  assert.equal(await app.evaluate(({app})=>app.getPath('userData')),profile);
+ assert.equal(await app.evaluate(({app})=>app.isPackaged),true);
+ console.log('PASS packaged Windows executable',await app.evaluate(()=>process.versions.electron));
  assert.equal(await page.evaluate(()=>typeof window.require),'undefined');
  assert.equal((await fetch('http://127.0.0.1:19150/api/projects')).status,403);
  await button('Project checks').waitFor();
@@ -68,6 +87,7 @@ async function launch(){
 async function run(){
  let started=false;
  try{
+  executablePath=await build();
   fs.writeFileSync(key,password+'\n',{flag:'wx'});
   pg('initdb','-D',db,'--username=workshop','--auth=scram-sha-256','--encoding=UTF8','--locale=C','--pwfile='+key);
   pg('pg_ctl','start','-D',db,'-w','-l',join(base,'pg.log'),'-o','-h 127.0.0.1 -p 46382');

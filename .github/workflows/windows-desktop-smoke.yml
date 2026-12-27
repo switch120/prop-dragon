@@ -29,7 +29,7 @@ jobs:
         run: |
           $tools = Join-Path $env:RUNNER_TEMP 'win-tools'
           $versions = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).devDependencies
-          npm install --ignore-scripts --prefix $tools --no-save --no-package-lock --no-audit --no-fund playwright@1.62.1 "electron@$($versions.electron)" "@embedded-postgres/windows-x64@$($versions.'@embedded-postgres/darwin-arm64')"
+          npm install --ignore-scripts --prefix $tools --no-save --no-package-lock --no-audit --no-fund playwright@1.62.1 "@electron/packager@$($versions.'@electron/packager')" "electron@$($versions.electron)" "@embedded-postgres/windows-x64@$($versions.'@embedded-postgres/darwin-arm64')"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node (Join-Path $tools 'node_modules/electron/install.js')
       - name: Exercise Electron and local Studio in a private Windows profile
