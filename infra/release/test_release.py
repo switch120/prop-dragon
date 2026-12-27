@@ -15,6 +15,7 @@ import release
 API = "arn:aws:appsync:us-east-1:123:apis/" + "a" * 26
 RULE = "prop-dragon-starter-StudySweep-ABC123"
 HTTP_API = "abc123def4"
+COMMUNITY_API = "abc123def5"
 
 
 def candidate(name):
@@ -88,22 +89,26 @@ class Hosted(TestCase):
                     [roles[0] + "*", *roles[1:]], [roles[0].replace("123:", "456:"), *roles[1:]],
                     ["arn:aws:iam::123:role/other-ABC123", *roles[1:]]]:
             with self.assertRaises(ValueError):
-                render("123", "repo:test", "site", "id", "models", bad, API, RULE, HTTP_API)
+                render("123", "repo:test", "site", "id", "models", bad, API, RULE, HTTP_API, COMMUNITY_API)
 
     def test_reject_wider_starter_dependencies(self):
         roles = ["arn:aws:iam::123:role/" + prefix + "-ABC123" for prefix in ROLE_PREFIXES]
         for api, rule in [(API[:-1] + "*", RULE), (API.replace(":123:", ":456:"), RULE),
                           (API, RULE + "*"), (API, "other-rule")]:
             with self.assertRaises(ValueError):
-                render("123", "repo:test", "site", "id", "models", roles, api, rule, HTTP_API)
+                render("123", "repo:test", "site", "id", "models", roles, api, rule, HTTP_API, COMMUNITY_API)
         for invalid in ("", "*", HTTP_API[:-1] + "*", HTTP_API + "/routes", HTTP_API + "\n",
                         "A" + HTTP_API[1:], HTTP_API[:-1], API):
             with self.assertRaises(ValueError):
-                render("123", "repo:test", "site", "id", "models", roles, API, RULE, invalid)
+                render("123", "repo:test", "site", "id", "models", roles, API, RULE, invalid, COMMUNITY_API)
+            with self.assertRaises(ValueError):
+                render("123", "repo:test", "site", "id", "models", roles, API, RULE, HTTP_API, invalid)
+        with self.assertRaises(ValueError):
+            render("123", "repo:test", "site", "id", "models", roles, API, RULE, HTTP_API, HTTP_API)
 
     def test_trust_and_write_limits(self):
         execution = ["arn:aws:iam::123:role/" + prefix + "-ABC123" for prefix in ROLE_PREFIXES]
-        roles = render("123", "repo:test", "site", "id", "models", execution, API, RULE, HTTP_API)["Resources"]
+        roles = render("123", "repo:test", "site", "id", "models", execution, API, RULE, HTTP_API, COMMUNITY_API)["Resources"]
         for name, role in roles.items():
             props = role["Properties"]
             claims = props["AssumeRolePolicyDocument"]["Statement"][0]["Condition"]["StringEquals"]
@@ -128,7 +133,8 @@ class Hosted(TestCase):
                 self.assertEqual(rule["Condition"], {"StringEquals": condition})
             extra = {action: r["Resource"] for r in restricted for action in r["Action"]}
             self.assertEqual(extra, {
-                "apigateway:GET": "arn:aws:apigateway:us-east-1::/apis/" + HTTP_API,
+                "apigateway:GET": ["arn:aws:apigateway:us-east-1::/apis/" + api
+                                   for api in (HTTP_API, COMMUNITY_API)],
                 "iam:PassRole": role, "iam:GetRolePolicy": role, "iam:ListRolePolicies": role,
                 "iam:ListAttachedRolePolicies": role, "appsync:GetApi": API,
                 "events:DescribeRule": timer, "events:ListTagsForResource": timer,
