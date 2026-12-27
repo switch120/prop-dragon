@@ -28,6 +28,10 @@ A tester should be able to open Studio, try a built-in model, create a playable 
 
 See the [newsletter roadmap](newsletter.md), [communication guide](communication.md) and [operating guide](../infra/newsletter/README.md). Returning readers must confirm a fresh email before delivery resumes. Keep newsletter signup open to nonmembers and beta access invite-only. Store consent and withdrawals independently of the delivery provider. Review the free plan when the list reaches 250 active readers, or sooner if we need scheduling.
 
+## Founding Creators
+
+The [Founding Creators pilot](founding-creators.md) is in research. We reviewed 25 YouTube channels and shortlisted five. Keep outreach and invitations on hold until the owner approves the offer, spending limits and recipients and the beta checks pass. Start with two or three creators at a time. See whether they can take a playable project into Godot, change it and return to it before expanding. Coverage is optional.
+
 ## Memberships before paid access
 
 Keep the invite-only beta free. [Membership pricing and Stripe sandbox](memberships.md) covers test checkout, prorated upgrades and promotions. Validate cost by generation quality, align renewal and credit dates, and rehearse billing recovery in an isolated environment before deciding on live sales. No paid plan is required for the first invitation.
