@@ -30,7 +30,8 @@ async function main(){
   try{
     for(const path of [home,game])fs.mkdirSync(path,{mode:0o700});
     fs.writeFileSync(join(game,'project.godot'),'config_version=5\n[application]\nconfig/name="Footsteps"\n');
-    const b=Buffer.alloc(44+6400,1);
+    // Leave a silent tail so the preview is still active while stepping through Checks.
+    const b=Buffer.alloc(44+32000*2*6);
     b.write('RIFF');b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);
     b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);
     b.writeUInt32LE(32000,24);b.writeUInt32LE(64000,28);b.writeUInt16LE(2,32);
@@ -91,6 +92,22 @@ async function main(){
     },{project,row,slide});
     const button=name=>page.getByRole('button',{name,exact:true});
     await page.goto(origin+'/');
+    await button('Project checks').click();
+    await page.getByLabel('Checks category').selectOption('Sounds');
+    const checks=page.locator('gam-performance');
+    await checks.locator('summary').filter({hasText:'No direct link'}).click();
+    await checks.locator('.thumb.sound gam-wave svg').nth(1).waitFor();
+    await checks.getByRole('button',{name:'Review steps'}).first().click();
+    await checks.locator('.guide .thumb.sound gam-wave svg').waitFor();
+    assert.equal(await checks.locator('.listen.sounding').count(),0);
+    await checks.locator('.listen').click();
+    await checks.locator('.listen.sounding').waitFor();
+    await button('Next asset').click();
+    await checks.getByText('Asset 2 of 2').waitFor();
+    await button('Previous').click();
+    await checks.getByText('Asset 1 of 2').waitFor();
+    assert.equal(await checks.locator('.listen.sounding').count(),0,'Moving on stops the previous audition');
+    await button('Models').click();
     await button('Feedback queue').click();
     const shot=async name=>{if(process.env.SHOTS)await page.screenshot({path:join(process.env.SHOTS,name+'.png')});};
     await button('AI sync · 2').click();

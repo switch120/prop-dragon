@@ -6,10 +6,10 @@ export const workshop: {model:string;thumb:string;logo:string;download:string;pi
   JSON.parse(document.getElementById('pd-workshop')?.textContent||'null');
 
 const maxBytes=64*1024*1024;
-type Item={asset:Asset;blob:Blob;url?:string};
+type Item={asset:Asset;blob:Blob;url?:string;preview?:string};
 function item(id:string,path:string,blob:Blob):Item{
   return {blob,asset:{id,path,name:id==='rig'?'Beacon':path.split('/').pop()!,kind:'model',
-    bytes:blob.size,mtime:blob instanceof File?blob.lastModified:0,aliases:[],uses:[]}};
+    bytes:blob.size,mtime:blob instanceof File?blob.lastModified:0,aliases:[],uses:[],geometryPending:true}};
 }
 function release(entry:Item){if(entry.url)URL.revokeObjectURL(entry.url);}
 async function digest(bytes:ArrayBuffer){
@@ -84,6 +84,8 @@ export class BrowserLibrary {
       const previous=old.folder.get(id);
       if(previous&&previous.asset.version===entry.asset.version&&previous.asset.path===entry.asset.path){
         entry.url=previous.url;
+        entry.preview=previous.preview;
+        entry.asset={...entry.asset,facts:previous.asset.facts,tags:previous.asset.tags,geometryPending:previous.asset.geometryPending};
         previous.url=undefined;
       }
     }
@@ -92,6 +94,15 @@ export class BrowserLibrary {
     const entry=this.folder.get(id)??this.temporary.get(id);
     if(!entry)throw Error('Model no longer available');
     return entry.url??=URL.createObjectURL(entry.blob);
+  }
+  preview(id:string){return (this.folder.get(id)??this.temporary.get(id))?.preview;}
+  recordInspection(id:string,facts?:Asset['facts'],tags?:string[]){
+    const entry=this.folder.get(id)??this.temporary.get(id);
+    if(entry)entry.asset={...entry.asset,facts,tags,geometryPending:false};
+  }
+  rememberPreview(id:string,preview:string){
+    const entry=this.folder.get(id)??this.temporary.get(id);
+    if(entry)entry.preview=preview;
   }
   unlink(){this.folder.forEach(release);this.folder.clear();this.files=[];this.name='';}
   dispose(){this.unlink();this.temporary.forEach(release);this.temporary.clear();}

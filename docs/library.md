@@ -3,9 +3,21 @@
 Start in **Models**. Filter by type and click tags to combine them. The search also matches embedded clip names, resource paths, aliases and referring files. Use the arrow to hide the library. The search icon or slash key brings it back. Sound Studio has its own collapsible cue list.
 
 - **Models** are GLB files. Use the inspector to view materials, preview up to 48 embedded textures, toggle bones, select and play animation clips, and [compare poses](model-studio.md).
-- **Environments** in the main navigation shows GLBs with the existing Map tag. Names and Copper categories suggest environments. In **Models**, select a GLB and choose **Add to Environments** in its Modeling details. **Remove from Environments** updates the reviewed project entry when available. Membership for an unshared file stays on this device. The original file stays in Models. **Free fly** works on any loaded GLB. Drag to look with inverted vertical movement, use WASD to move, Q and E to descend and ascend, Shift for speed and Escape to reset. At normal speed you can cross the longest side of the preview in about 1.5 seconds. Click the viewport if keyboard focus moves elsewhere. Flight ignores collisions. The preview shows the exported environment, without runtime scripts, spawned objects or game logic.
+- **Maps** is a category in **Models**. Use the Maps shortcut or choose Maps in the category filter. For the first map, open its GLB and set **Category → Maps** in the inspector. Use Scenery for pieces such as walls and stairs. Existing Map tags and earlier manual additions and exclusions still count. **Free fly** works on any loaded GLB. Drag to look with inverted vertical movement, use WASD to move, Q and E to descend and ascend, Shift for speed and Escape to reset. At normal speed you can cross the longest side of the preview in about 1.5 seconds. Click the viewport if keyboard focus moves elsewhere. Flight ignores collisions. The preview shows the exported environment, without runtime scripts, spawned objects or game logic.
 - **Sounds** are WAV, OGG and MP3 cues. Click a waveform to audition from that point or select a cue to open [Studio → Sound](sound-studio.md).
 - **Scenes and scripts** stay in the project index for reference tracking and checks. The asset list shows only models and sounds.
+
+## Organize a project
+
+Each model has one primary category. Choose a category in the library, then narrow it with tags such as Rigged or Textured. The same tag can appear in multiple categories. The scan uses names, folders, tags, references and recurring asset families to suggest useful groups for this game. Maps is available even in an empty group.
+
+To move a model, use **Category** in its Model details. Choose a group or **New category…** to create one by assigning this model. Other models in the project can now use that group. Choose **Suggested** to follow the current suggestion again. Manual choices apply to Models, Checks and the project catalog on this device. They survive rescans, including new Copper suggestions for that model. They leave file paths, shared tags and game content unchanged.
+
+### Optional Copper suggestions
+
+For a connected Godot project, **Project settings → Copper organization** shows the cost of enabling automatic labels. Copper uses the game name, genre, engine settings, input actions, asset names, catalog counts, recurring model terms and suggested groups. It can propose different categories in different games. Personal category names, source code, paths and asset files stay out of these requests.
+
+New or changed items cost 1 Agent per batch of up to 24 while enabled. Large scans prioritize models. Existing labels are reused without a paid refresh. Pause automatic labels to stop future batches. Local grouping and manual changes work without Copper.
 
 ## Review assets without editing the game
 
@@ -56,7 +68,21 @@ Desktop derives tags from files and direct references. Saving an asset to a clou
 
 ## Project checks
 
-The **Checks** badge counts open Critical and High findings in the current project. Empty models, scenes and sounds start at Critical. Workshop fixtures are excluded. Groups start collapsed. Expand a priority and check to see findings sorted by occurrence count and source size. Select an asset to reveal it in the catalog or send its finding to Copper for discussion. Change the priority or mark a finding reviewed to update the badge. These preferences are saved in this browser per project. Changed evidence or a replacement file reopens the finding.
+To work through one part of your game, try **Models → Weapons → Checks → Guided review**. The shortcut carries over the category and a single selected tag. In Checks, counts refer to findings, so one model can contribute several.
+
+The **Checks** badge counts open Critical and High findings across the project. Workshop samples are excluded. Open one group at a time. The thumbnail or asset name opens the editor for a model. Sounds have a waveform you can audition. A linked Web folder can show a placeholder until you open the model. **Back to Checks** or **Esc** returns to the same check. The workspace remembers filters, the open group, guidance level and scroll position for each project during this session.
+
+**Rule priority** comes from local thresholds. For example, an empty model starts at Critical and a model above 400,000 triangles starts at High. Change the dropdown to set **Your priority** or choose **Suggested** to undo it. Priorities and review decisions stay on this device. Changed evidence or a replacement file reopens the check.
+
+### Review one asset
+
+1. Choose **Review steps** on a row or **Guided review** for the filtered list. The guide starts with the highest priority and groups checks for the same asset together. At equal priority, it puts measurable issues ahead of uncertain references.
+2. Choose **Step by step** for the reason and a pair of checks, **Quick review** for a short action, or **Technical** for measurements and verification. Switch issues above the instructions to review the same asset from another angle.
+3. For a model or sound, choose **Inspect** to see or hear it. **Ask Copper** opens an editable question focused on this issue. Review the draft and any provider cost before sending. Guided steps and filtering run locally.
+4. **Record feedback** opens a note linked to that issue. Describe the scene, what happened and what you want to preserve. **Queue feedback** saves the note locally. Sending feedback for AI sync and installing an approved change are separate actions.
+5. **Mark reviewed** moves that issue to **Show reviewed** and continues with the other checks. It leaves the asset unchanged. **Next asset** skips ahead without marking anything reviewed. Use **Reopen** to put an issue back in the queue.
+
+Use **Finding type → Exclude reference checks** to focus on file and geometry issues. For a dense model, check for existing lower-detail meshes at a distance. Compare a test copy against the original using the same camera and lighting. Verify close-up details, material slots, textures and animated attachments. Then use **Reference checks only** to trace scripts, cue banks and intentional source assets in play.
 
 Checks flag repeated files, sources of at least 16 MiB, over 100,000 estimated mesh triangles, at least 250 mesh nodes, unreadable geometry, possible overlap with procedural geometry and assets without known direct links. A matching string in a script is a possible runtime link. Cue sheets can provide direct file references. Generated paths, UID references and external libraries can escape detection. Never delete a file on this evidence alone.
 

@@ -89,13 +89,17 @@ async function run(){
           return send({workspace:true,key:data.key,revision,name:'Copper lantern.glb',bytes:glb({...model,parts:revision.parts}).toString('base64')});
         }
         if(data.op==='organize'){
+          assert.match(data.summary,/1 models/);
+          assert.doesNotMatch(JSON.stringify(data),/Private data|My Gear/);
           if(ops.filter(op=>op==='organize').length>1){
             assert.deepEqual(data.items,['gd player.gd']);
             return send({workspace:true,description:'Changed',genre:'Adventure',directions:'Jump',tags:[['Movement']]});
           }
           assert.equal(data.items.length,2);
           assert.ok(!JSON.stringify(data).includes('Private data'));
-          return send({workspace:true,description:'Collect objects',genre:'Adventure',directions:'Jump',tags:[['Prop'],['Player']]});
+          return send({workspace:true,description:'Collect objects',genre:'Adventure',directions:'Jump',
+            categories:data.items.map(item=>item.startsWith('glb ')?'Light Sources':''),
+            tags:data.items.map(item=>item.startsWith('glb ')?['Prop']:['Player'])});
         }
         if(['model','chat'].includes(data.op))assert.equal(data.provider,'propdragon-v1');
         if(data.op==='chat')assert.equal(data.kind,ops.filter(o=>o==='chat').length===1?'custom':'deep');
@@ -336,16 +340,25 @@ async function run(){
       await button('Refresh folder').click();
       await page.getByText('Watching while viewing models',{exact:false}).waitFor();
       await button('Close panel').click();
+      const category=page.getByLabel('Asset category',{exact:true});
+      await category.locator('option').filter({hasText:'Suggested · Light Sources'}).waitFor({state:'attached'});
+      await category.selectOption('+');
+      await page.getByLabel('Category name').fill('My Gear');
+      await button('Use category').click();
+      await button('Filter by My Gear').waitFor();
       await page.evaluate(async()=>{window.source[2][1]+='\n# change';window.source[2][2]+=5000;await window.rescan();});
       await page.waitForFunction(()=>Object.values(localStorage).some(v=>v.includes('Movement')));
       await page.evaluate(()=>window.rescan());
       const select=page.getByRole('combobox',{name:'Project',exact:true});
       await select.selectOption('browser');
       await select.selectOption(selected);
+      await button('Filter by My Gear').waitFor();
+      assert.equal(await category.inputValue(),'My Gear');
       await button('Project settings').click();
       await page.getByText('Watching while viewing models',{exact:false}).waitFor();
       await page.locator('pd-workbench summary').click();
       await page.getByText('gd · Movement').waitFor();
+      await page.getByText('glb · My Gear · Prop').waitFor();
       await page.getByRole('button',{name:/Review Godot guidance/}).click();
       await page.getByText(/Show players their current controls/).waitFor();
       await page.getByText(/Support remappable controls/).waitFor();

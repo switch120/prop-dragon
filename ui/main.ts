@@ -19,8 +19,9 @@ import {gameFiles,inspectGame,type Directory} from './browser-library';
 import type {GameInfo} from '../api/game-details';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { untracked, Component, signal, effect, inject, computed, ViewChild, ElementRef, OnDestroy, HostListener, afterNextRender, Injector, linkedSignal } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { DecimalPipe,NgTemplateOutlet } from '@angular/common';
 import {accept,category,icons as fileIcons,packStudio,unpackStudio,uploadFile} from './asset-transfer';
+import {assetCategory,categoryCounts,categoryKey,categoryName,classify,modelCategories,readCategories,saveCategories,scanGroups,suggestedCategory,tagCounts} from './asset-categories';
 import {purgeKits} from './foundation-vault';
 import {CloudStarter} from './cloud-starter';
 import {Pilot,enter,account,browserScope,type RemoteFile} from './pilot';
@@ -51,7 +52,7 @@ import {MotionStudio,RigReference} from './motion-studio';
 import {Community,type BrowseItem} from './community';
 
 import {findings,urgentCount,type Asset} from './findings';
-import {PerformancePanel,savedChoices} from './performance';
+import {ChecksView,checksKey,PerformancePanel,savedChoices} from './performance';
 import {Guide,type Topic} from './guide';
 type Tags={byId:Record<string,string[]>;count:number;running:boolean;enabled:boolean;error?:string;revision:string};
 interface Project {
@@ -63,11 +64,11 @@ type Snapshot = Project & {assets:Asset[];game?:GameInfo;catalog?:Indexed[]};
 type Report = {blender?:{verified:boolean;version:string;vertices:number;bones:string[];action:string;socket:string;elapsed_seconds:number;native_verified?:boolean},
   godot?:{renderer:string;version:string;driver:string;adapter:string;render_ms:number;width:number;height:number},
   audio?:{verified:boolean;rate:number;channels:number;duration:number;version:string}};
-type Space='Models'|'Environments'|'Studio'|'Community'|'Project checks';
+type Space='Models'|'Studio'|'Community'|'Project checks';
 type Layout='preview'|'split'|'chat';
 type Tool='animation'|'rig'|'sound';
 
-@Component({selector:'gam-root',imports:[ProjectChanges,BugReport,Tour,RunHistory,FeedbackModel,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
+@Component({selector:'gam-root',imports:[NgTemplateOutlet,ProjectChanges,BugReport,Tour,RunHistory,FeedbackModel,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
 class Workspace implements OnDestroy {
   frame=inject(WorkspaceFrame);
   preview=inject(ListPlayer);
@@ -99,12 +100,34 @@ class Workspace implements OnDestroy {
     this.preview.transport.stop();
   }
   feedbackLink=signal('');
+  private checkViews=new Map<string,ChecksView>();
+  checksView=computed(()=>{
+    const scope=this.feedbackScope();
+    if(!this.checkViews.has(scope))this.checkViews.set(scope,new ChecksView());
+    return this.checkViews.get(scope)!;
+  });
+  private checksLink=signal('');
+  fromChecks=computed(()=>this.checksLink()===this.feedbackScope()&&!this.frame.page()&&!this.separate()&&!this.fromFeedback());
+  openCategoryChecks(category:string){
+    const view=this.checksView();
+    view.reset(category);
+    if(this.tagSet().length===1)view.tag.set(this.tagSet()[0]);
+    view.done.set(false);view.guided.set(false);
+    this.navigate('Project checks');
+  }
+  inspectCheck({asset,question}:{asset:Asset;question?:string}){
+    this.checksLink.set(this.feedbackScope());
+    this.reviewOnly.set(false);
+    this.inspect(asset);
+    if(question)this.ask('Discuss',question);
+  }
   fromFeedback=computed(()=>!!this.feedbackLink()&&this.feedbackLink()===this.feedbackScope()&& !this.frame.page());
   returnToFeedback(){
     this.feedbackLink.set('');
     this.feedbackPanel?.resume();
   }
   visitFeedback(a:Asset){
+    this.checksLink.set('');
     this.feedbackLink.set(this.feedbackScope());
     if(a.kind==='sound'&&this.studio()&&this.soundPanel){this.soundPanel.focusCue(a.id);return;}
     this.reviewOnly.set(false);
@@ -225,7 +248,7 @@ class Workspace implements OnDestroy {
       assets.push({id:'project:'+a.id,name:a.name,kind:a.kind==='model'?'model':'sound',path:a.name,aliases:[],uses:[],
         tags:a.tags,bytes:a.size,mtime:r.version,facts:a.facts,review:a.review==='review'||a.review==='replace'?{reason:'Needs review'}:undefined});
     }
-    return assets;
+    return assets.map(a=>this.organizedAsset(a));
   });
   rowStatus(r:Cached){return availability(r,this.files()!);}
   activateAsset(a:Asset){
@@ -395,6 +418,9 @@ class Workspace implements OnDestroy {
     if(active){this.building++;this.switchProject(this.desktop.browser?'cloud-browser':'workshop',true);}
     for(const id of ids){
       this.folders.get(id)?.dispose();this.folders.delete(id);
+      localStorage.removeItem(categoryKey(this.feedbackOwner(),id));
+      this.checkViews.delete(reviewKey(this.feedbackOwner(),id));
+      localStorage.removeItem(checksKey(id,this.desktop.browser?account()?.memberId:undefined));
       for(const prefix of ['map-list:','environment:','selection:','model:'])localStorage.removeItem(prefix+id);
       const prefix='pd.organize.v1.'+browserScope()+'.'+id+'.';
       for(const item of Object.keys(localStorage))if(item.startsWith(prefix))localStorage.removeItem(item);
@@ -1024,7 +1050,7 @@ class Workspace implements OnDestroy {
       updated:new Date().toISOString(),version:'',renderer:'On device',failed:false,assets};
     this.doc.set(doc);this.loadMap();
     const asset=chosen??this.preferred();
-    if((this.environments()||this.frame.page())&&!chosen){if(asset&&!this.separate())this.select(asset);return;}
+    if(this.frame.page()&&!chosen){if(asset&&!this.separate())this.select(asset);return;}
     if(asset)this.inspect(asset);
     else this.openSpace('Models');
   }
@@ -1037,7 +1063,6 @@ class Workspace implements OnDestroy {
   preferences=inject(Preferences);
   destinations:{name:Space;icon:string;label:string}[]=[
     {name:'Models',icon:'boxes',label:'Models'},
-    {name:'Environments',icon:'mountain',label:'Environments'},
     {name:'Studio',icon:'sliders-horizontal',label:'Studio'},
     {name:'Community',icon:'users-round',label:'Community'},
     {name:'Project checks',icon:'scan-search',label:'Checks'},
@@ -1109,6 +1134,7 @@ class Workspace implements OnDestroy {
     this.openSpace('Studio');
   }
   navigate(name:Space){
+    this.checksLink.set('');
     this.feedbackLink.set('');
     this.frame.leave();
     if(name===this.space())return;
@@ -1145,8 +1171,7 @@ class Workspace implements OnDestroy {
     });
   }
   performancePage=computed(()=>this.space()==='Project checks');
-  environments=computed(()=>this.space()==='Environments');
-  separate=computed(()=>this.space()!=='Models'&&!this.environments());
+  separate=computed(()=>this.space()!=='Models');
   art=computed(()=>!this.separate()&&this.selected()?.kind==='model');
   mode=signal('Modeling');
   modes=['Modeling','Textures','Rigging','Animation','Sounds'];
@@ -1214,21 +1239,12 @@ class Workspace implements OnDestroy {
   textures=computed(()=>this.mode()==='Textures'?this.viewer()?.textures()??[]:[]);
   private tagGeneration=0;
   private tagTimer?:ReturnType<typeof setTimeout>;
-  private mapKey(){return 'map-list:'+this.project();}
-  private loadMap(){try{this.mapped.set(JSON.parse(localStorage.getItem(this.mapKey())||'{}'));}catch{this.mapped.set({});}}
-  markMap(a:Asset){
-    const shared=this.projectRow(a.id),store=this.files();
-    if(shared&&store){
-      const tags=shared.entry.tags.includes('Map')?shared.entry.tags.filter(t=>t!=='Map'):['Map',...shared.entry.tags];
-      if(tags.length>40){this.importError.set('Remove a tag before adding Map.');return;}
-      void store.save({...shared.entry,tags},undefined,shared.binding,shared.token).catch(e=>this.importError.set(e.message));
-    }else this.mapped.update(m=>({...m,[a.id]:!a.tags?.includes('Map')}));
-    localStorage.setItem(this.mapKey(),JSON.stringify(this.mapped()));
-    if(this.environments()){
-      const next=this.visible()[0]??this.collection()[0];
-      if(next)this.select(next);
-      else{this.unload();this.key.set('');this.layout.set('preview');}
-    }
+  private loadMap(){
+    // The previous Environments view stored both additions and exclusions.
+    try{
+      const data=JSON.parse(localStorage.getItem('map-list:'+this.project())||'{}');
+      this.mapped.set(Object.fromEntries(Object.entries(data).filter((pair):pair is [string,boolean]=>typeof pair[1]==='boolean')));
+    }catch{this.mapped.set({});}
   }
   collapse(){this.collapsed.update(v=>!v);localStorage.setItem('library-hidden',this.collapsed()?'yes':'no');}
   fly(enable:boolean){this.viewer()?.flight(enable);this.flight.set(enable);this.camera.set('perspective');}
@@ -1293,21 +1309,23 @@ class Workspace implements OnDestroy {
     this.frame.leave();
     if(this.space()===name&&!chosen)return;
     this.preview.transport.clear();this.brief.set('');
-    if(this.environments()||name==='Environments'){
-      this.query.set('');this.chooseFilter('');this.key.set('');
-      this.projectChat.set(false);this.layout.set('preview');this.collapsed.set(false);
-    }
     this.space.set(name);this.full.set(false);
     this.inspector.nativeElement.scrollTop=0;
     if(this.separate()){this.unload();this.layout.set('preview');return;}
-    if(chosen){this.query.set('');this.chooseFilter('');}
+    if(chosen){
+      this.query.set('');this.chooseFilter('');this.reviewOnly.set(false);
+      const row=this.assets().find(a=>a.id===chosen.id)??chosen;
+      if(this.activeCategory()&&this.activeCategory()!==assetCategory(row))this.categoryFilter('');
+    }
     const asset=chosen??this.preferred();
     if(!asset){this.unload();this.key.set('');return;}
     this.select(asset);
   }
-  private selectionKey(){return (this.environments()?'environment:':'selection:')+this.project();}
+  private selectionKey(){return (this.activeCategory()==='Maps'?'environment:':'selection:')+this.project();}
   preferred(){
-    const options=this.collection().filter(a=>this.assets().some(item=>item.id===a.id));
+    const items=this.assets().filter(a=>a.kind==='model'||a.kind==='sound');
+    const inCategory=this.activeCategory()?items.filter(a=>assetCategory(a)===this.activeCategory()):[];
+    const options=inCategory.length?inCategory:items;
     const last=localStorage.getItem(this.selectionKey());
     return options.find(a=>a.id===this.key())??options.find(a=>a.id===last)??options[0];
   }
@@ -1350,28 +1368,120 @@ class Workspace implements OnDestroy {
   icons={model:'box',sound:'audio-lines',scene:'clapperboard',procedural:'file-code'};
   labels={model:'Model',sound:'Sound',scene:'Scene',procedural:'Script'};
   filters=[{key:'',name:'All'},{key:'model',name:'Models'},{key:'sound',name:'Sounds'}];
+  assetCategory=assetCategory;
+  categoryName=categoryName;
+  modelCategories=computed(()=>{
+    const names=new Set(modelCategories);
+    for(const a of this.collection())if(a.kind==='model'){
+      names.add(assetCategory(a));
+      if(a.categoryHint)names.add(a.categoryHint);
+    }
+    names.delete('Maps');
+    return ['Maps',...[...names].sort((a,b)=>a.localeCompare(b))];
+  });
+  private gameGenre=computed(()=>this.briefs().find(b=>b.key===this.projectKey())?.genre||'');
+  private scan=computed(()=>{
+    const assets=this.doc()?.assets??[];
+    const groups=scanGroups(assets,[this.gameGenre(),...this.game()?.actions??[]].join(' '));
+    // Give Copper anonymous role hints derived from the scan. Never send
+    // project paths, script names as callers, personal overrides or notes.
+    const hints=new Map<string,string>();
+    for(const a of assets)if(a.kind==='model'){
+      const family=suggestedCategory(a);
+      const group=family==='Props'?groups.get(a.id):family;
+      if(group)hints.set(a.id,group);
+    }
+    return {groups,hints};
+  });
+  private organizedAsset(a:Asset){
+    return classify(a,this.categoryOverrides().get(a.id),this.organizer.category(a),this.scan().groups.get(a.id),this.mapped()[a.id]);
+  }
+  catalogCategories=computed(()=>new Map(this.assets().filter(a=>a.kind==='model').map(a=>[a.id,assetCategory(a)])));
+  private categoryScope=computed(()=>categoryKey(this.feedbackOwner(),this.project()));
+  private categories=linkedSignal(()=>readCategories(this.categoryScope()));
+  categorySaveFailed=linkedSignal(()=>{this.categoryScope();return false;});
+  categoryOverrides=computed(()=>this.categories().overrides);
+  activeCategory=computed(()=>this.categories().active);
+  hasMaps=computed(()=>this.collection().some(a=>assetCategory(a)==='Maps'));
+  browseModels(){
+    this.query.set('');this.reviewOnly.set(false);this.chooseFilter('model');
+    this.chooseCategory('');this.details.set(true);this.mode.set('Modeling');
+  }
+  newCategory=signal('');
+  private categoryTarget='';
+  editCategory(a:Asset,select:HTMLSelectElement,dialog:HTMLDialogElement){
+    if(select.value!=='+'){this.setCategory(a,select.value);return;}
+    select.value=this.categoryOverrides().get(a.id)||'';
+    this.categoryTarget=JSON.stringify([this.categoryScope(),a.id]);
+    this.newCategory.set('');dialog.showModal();
+  }
+  addCategory(a:Asset,dialog:HTMLDialogElement){
+    if(!categoryName(this.newCategory()))return;
+    if(this.categoryTarget===JSON.stringify([this.categoryScope(),a.id]))this.setCategory(a,this.newCategory());
+    dialog.close();
+  }
+  chooseCategory(active:string){
+    const returning=this.activeCategory()==='Maps'&&!active;
+    this.categoryFilter(active);
+    // Selection follows the filter for local models. A category change must
+    // never download a linked drive file or a catalog-only cloud asset.
+    if(this.portable()||(!active&&!returning))return;
+    const candidates=this.visible().filter(a=>!a.id.startsWith('project:'));
+    const current=candidates.find(a=>a.id===this.key());
+    const prior=localStorage.getItem(this.selectionKey());
+    const last=candidates.find(a=>a.id===prior);
+    const next=(returning?last:current)??(returning?current:last)??candidates[0];
+    if(next&&next.id!==this.key())this.select(next,true);
+  }
+  categoryFilter(active:string,overrides=this.categoryOverrides()){
+    const next={active,overrides};
+    this.categories.set(next);
+    this.categorySaveFailed.set(!saveCategories(this.categoryScope(),next));
+    this.list.nativeElement.scrollTop=0;
+  }
+  setCategory(a:Asset,value:string){
+    if(a.kind!=='model'||value&&!categoryName(value))return;
+    const overrides=new Map(this.categoryOverrides());
+    if(value)overrides.set(a.id,categoryName(value));
+    else overrides.delete(a.id);
+    const next=categoryName(value)||a.categoryHint||suggestedCategory(a);
+    // Follow the edited model into its new group if the list was scoped.
+    this.categoryFilter(this.activeCategory()?next:'',overrides);
+    if(this.query()&&!this.visible().some(row=>row.id===a.id))this.query.set('');
+  }
   assets=computed(()=> (this.doc()?.assets??[]).map((a):Asset=>{
     const shared=this.projectRow(a.id)?.entry;
     const raw=shared?.tags??[...new Set([...this.organizer.labels(a),...(this.tags()?.byId[a.id]??a.tags??[])])];
     const tags=this.demo()?raw.filter(t=>t!=='Unlinked'):raw;
     const review=shared?{...a.review,reason:shared.review==='review'||shared.review==='replace'?'Needs review':undefined}:a.review;
-    return {...a,review,tags:shared||this.mapped()[a.id]===undefined?tags:[...(this.mapped()[a.id]?['Map']:[]),...tags.filter(t=>t!=='Map')]};
+    return this.organizedAsset({...a,review,tags});
   }));
-  findingChoices=linkedSignal(()=>savedChoices(this.project()));
-  findings=computed(()=>findings(this.assets(),this.findingChoices(),this.demo(),!this.portable()));
+  findingKey=computed(()=>checksKey(this.project(),this.desktop.browser?account()?.memberId:undefined));
+  findingChoices=linkedSignal(()=>savedChoices(this.findingKey()));
+  checkAssets=computed(()=>this.project()==='cloud-browser'?this.assets().filter(a=>a.id!=='rig'):this.assets());
+  findings=computed(()=>findings(this.checkAssets(),this.findingChoices(),this.demo(),!this.portable()));
   urgent=computed(()=>urgentCount(this.findings()));
   urgentLabel=computed(()=>this.urgent()+' open critical or high priority '+(this.urgent()===1?'finding':'findings'));
-  collection=computed(()=>[...this.assets(),...this.catalogExtras()].filter(a=>this.environments()?
-    a.kind==='model'&&a.tags?.includes('Map'):a.kind==='model'||a.kind==='sound'));
-  tagOptions=computed(()=>[...new Set(this.collection().flatMap(a=>a.tags??[]))].sort());
+  collection=computed(()=>[...this.assets(),...this.catalogExtras()].filter(a=>a.kind==='model'||a.kind==='sound'));
+  tagOptions=computed(()=>tagCounts(this.visible()));
   dependencies=computed(()=>this.assets().filter(a=>a.uses.includes(this.selected()?.path??'')));
   typeMatch(a:Asset,kind:string){return !kind||a.kind===kind;}
   models=computed(()=>this.assets().filter(a=>a.kind==='model'));
-  visible=computed(()=> {
+  categoryCandidates=computed(()=> {
     if(this.separate())return [];
     const q=this.query().trim().toLowerCase(),kind=this.filter();
     return this.collection().filter(a=>this.typeMatch(a,kind)&&this.tagSet().every(t=>a.tags?.includes(t))
-      &&(!this.reviewOnly()||!!reason(a))&&matches(a,q));
+      &&(!this.reviewOnly()||!!reason(a))&&(matches(a,q)||assetCategory(a).toLowerCase().includes(q)));
+  });
+  categoryOptions=computed(()=>{
+    const choices=categoryCounts(this.categoryCandidates()),active=this.activeCategory();
+    if(this.filter()!=='sound'&&!choices.some(c=>c.name==='Maps'))choices.push({name:'Maps',count:0});
+    if(active&&!choices.some(c=>c.name===active))choices.push({name:active,count:0});
+    return choices.sort((a,b)=>Number(b.name==='Maps')-Number(a.name==='Maps'));
+  });
+  visible=computed(()=>{
+    const active=this.activeCategory();
+    return active?this.categoryCandidates().filter(a=>assetCategory(a)===active):this.categoryCandidates();
   });
   selected=computed(()=> this.assets().find(a=>a.id===this.key()));
   demo=computed(()=>this.project()==='workshop');
@@ -1419,7 +1529,9 @@ class Workspace implements OnDestroy {
     if(this.desktop.browser)this.gameTimer=window.setInterval(()=>void this.refreshGame(),15000);
     effect(()=>{
       const doc=this.doc(),game=this.game(),key=browserScope()+'.'+this.project()+'.'+(game?.name||'');
-      untracked(()=>this.organizer.use(key,game,doc?.catalog??doc?.assets??[]));
+      const genre=this.gameGenre(),hints=this.scan().hints;
+      const categories=[...new Set(hints.values())];
+      untracked(()=>this.organizer.use(key,game,doc?.catalog??doc?.assets??[],{genre,categories,hints}));
     });
     this.loadMap();
     if(this.pilot.driveEnabled)this.pollClock=window.setInterval(()=>this.discoverRemote(false),3000);
@@ -1514,7 +1626,7 @@ class Workspace implements OnDestroy {
   ngOnDestroy(){clearTimeout(this.resumeClock);clearInterval(this.gameTimer);clearInterval(this.pollClock);this.clearFile();this.tagGeneration++;clearTimeout(this.tagTimer);clearInterval(this.timer);this.unload();this.folders.forEach(folder=>folder.dispose());}
   @HostListener('window:keydown',['$event'])
   shortcuts(e:KeyboardEvent) {
-    if(document.querySelector('dialog[open],:popover-open'))return;
+    if(document.querySelector('dialog[open]:not(.embedded),:popover-open'))return;
     if(e.key==='Escape'&&this.alerts()){this.alerts.set(false);return;}
     if(e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLSelectElement)return;
     if(e.key==='Escape'&&this.preview.state()){this.preview.transport.stop();return;}
@@ -1523,6 +1635,9 @@ class Workspace implements OnDestroy {
     }
     if(this.separate())return;
     if(e.key==='Escape'&&this.flight()){this.fly(false);return;}
+    if(e.key==='Escape'&&!e.defaultPrevented&&!e.repeat&&this.fromChecks()&&!this.full()&&!(e.target instanceof HTMLInputElement)){
+      e.preventDefault();this.navigate('Project checks');return;
+    }
     if (e.key==='Escape') {this.full.set(false);return;}
     if (e.key==='/' && !(e.target instanceof HTMLInputElement)) {e.preventDefault();if(this.collapsed())this.collapse();requestAnimationFrame(()=>this.search.nativeElement.focus());}
   }
@@ -1565,6 +1680,7 @@ class Workspace implements OnDestroy {
     finally {this.running=false;if(this.epoch!==epoch)void this.sync();}
   }
   switchProject(id:string,refresh=false,chosen?:Asset){
+    this.checksLink.set('');
     this.feedbackLink.set('');
     if(this.desktop.browser&&id==='workshop')id='cloud-browser';
     if(id===this.project()&&!refresh)return;
@@ -1585,7 +1701,10 @@ class Workspace implements OnDestroy {
     }
     else{this.localOpen.set(true);void this.sync();}
   }
-  chooseFilter(f:string){this.tagSet.set([]);this.filter.set(f);this.list.nativeElement.scrollTop=0;}
+  chooseFilter(f:string){
+    this.tagSet.set([]);this.filter.set(f);this.list.nativeElement.scrollTop=0;
+    if(f&&this.activeCategory()&&!this.collection().some(a=>a.kind===f&&assetCategory(a)===this.activeCategory()))this.categoryFilter('');
+  }
   size(n:number){return n>=1048576?(n/1048576).toFixed(2)+' MB':Math.max(1,Math.round(n/1024))+' KB';}
   fileName(p:string){return p.split('/').pop()!;}
   select(a:Asset,fromList=false){
@@ -1625,8 +1744,15 @@ class Workspace implements OnDestroy {
         const {triangles,meshes,clips,bones,textured}=model.stats;
         const tags=[bones?'Rigged':'',clips.length?'Animated':'',textured?'Textured':''].filter(Boolean);
         const facts={triangles,instances:meshes,clips,bones,textures:textured};
-        this.doc.update(doc=>doc&&({...doc,assets:doc.assets.map(a=>a.id===this.key()?{...a,tags,facts}:a)}));
+        this.folder(this.project()).recordInspection(this.key(),facts,tags);
+        this.doc.update(doc=>doc&&({...doc,assets:doc.assets.map(a=>a.id===this.key()?{...a,tags,facts,geometryPending:false}:a)}));
         const row=this.projectRow(this.key()),store=this.files();
+        // Keep a small preview of models already opened. Browsing Checks must
+        // never hydrate the rest of a linked folder or write to the game.
+        const folder=this.folder(this.project());
+        if(!row?.entry.preview&&!folder.preview(this.key())&&this.key()!=='rig'){
+          try{folder.rememberPreview(this.key(),model.capture(144));}catch{/* Optional local preview. */}
+        }
         // Only enrich newly created project copies. Viewing an existing
         // cloud version or an external preview must never write anything.
         if(store&&row&&!row.entry.preview&&row.entry.source!=='game'&&!row.version&&(!store.cloud||row.pending)){
@@ -1639,7 +1765,15 @@ class Workspace implements OnDestroy {
           }catch{/* Optional previews must never prevent playback or replace a concurrent edit. */}
         }
       }
-    }catch{ if(!signal.aborted)this.modelError.set(true); }
+    }catch{
+      if(!signal.aborted){
+        this.modelError.set(true);
+        if(this.portable()&&this.selected()?.geometryPending){
+          this.folder(this.project()).recordInspection(this.key());
+          this.doc.update(doc=>doc&&({...doc,assets:doc.assets.map(a=>a.id===this.key()?{...a,geometryPending:false}:a)}));
+        }
+      }
+    }
     finally{if(!signal.aborted)this.loading.set(false);}
   }
   async loadWave(url:string,signal:AbortSignal){

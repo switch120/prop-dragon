@@ -2,6 +2,29 @@
 <pd-changes #changes [queue]="queue" [files]="files()" (assets)="projectPanel?.show()"/>
 <pd-tour #tour [logo]="dragon"/>
 
+<ng-template #assetPreview let-item let-root="root">
+  @let saved=projectRow(item.id)?.entry?.preview;
+  <div [class]="'thumb '+item.kind">
+    @if(saved){<img [src]="saved" alt="">}
+    @else if(portable()||item.id.startsWith('project:')){
+      @if(item.id==='rig'){<img [src]="desktop.sampleThumb" alt="">}
+      @else if(portable()&&folder(project()).preview(item.id);as image){<img [src]="image" alt="">}
+      @else{<gam-icon name="box" title="Open the model to preview it"/>}
+    }@else if(demo() && item.id!=='power'){
+      <img [src]="'/api/projects/workshop/assets/'+item.id+'/'+(item.id==='rig'?'preview':'file')+'?v='+item.mtime" alt="">
+    }@else if(item.kind==='model'){
+      @for(src of ['/api/projects/'+project()+'/assets/'+item.id+'/thumbnail?v='+(item.version??item.mtime)];track src){
+        <gam-model-thumb [src]="src" [scrollRoot]="root"/>
+      }
+    }@else if(item.kind==='sound'){
+      @for(cue of [item];track cue.id+'@'+(cue.version??cue.mtime)){
+        <gam-wave [cue]="cue" [project]="project()" [stopOnExit]="performancePage()" (beforePlay)="player?.nativeElement?.pause()"/>
+      }
+    }
+    @else{<gam-icon [name]="item.kind==='scene'?'clapperboard':'file-code'"/>}
+  </div>
+</ng-template>
+
 @if(webMember()?.usage?.owner||!desktop.browser){<gam-metrics/>}
 @if(webMember()?.usage?.owner){<pd-invitations/>}
 
@@ -103,7 +126,7 @@
 <div class="shell" [class.framed]="!!frame.page()" [class.studio]="separate()" [class.fold]="collapsed()&&!separate()" [class.full]="full()" [class.nopanel]="!separate()&&!details()">
 <pd-feedback #queue (inspectChanges)="changes.open()" [native]="!portable()" [resolve]="resolveAsset" (opening)="stopForFeedback()" [revision]="doc()?.revision||''" [scope]="feedbackScope()" [project]="project()" [title]="projectTitle()" [assets]="assets()"
   [unavailable]="offline()||stale()||!doc()||!!(desktop.hasAccount&&!desktop.member())" (visit)="visitFeedback($event)"/>
-<pd-workbench #bench (inspectChanges)="changes.open()" [projectKey]="projectKey()" [game]="game()" [title]="projectTitle()" [organizer]="organizer"
+<pd-workbench #bench (inspectChanges)="changes.open()" [projectKey]="projectKey()" [game]="game()" [title]="projectTitle()" [organizer]="organizer" [categories]="catalogCategories()"
   [syncMode]="desktop.browser?(activeGame()?.dir?'Watching while viewing models':'Snapshot · reselect to refresh'):'Watching for changes'"
   (deleted)="cleanProjects([$event])" (cleanup)="cleanProjects($event)" (sculpted)="inspectSculpture($event)" (opened)="openCreation($event)" (changed)="updateBriefs($event)" (checks)="navigate('Project checks')" (add)="pickGame()" (create)="starterPanel?.open()"/>
 @if(files();as fs){
@@ -201,7 +224,11 @@
   </header>
   @if(importError()){<button role="alert" class="import-error" (click)="importError.set('')">{{importError()}} ×</button>}
   @if(performancePage()){
-    @for(id of [project()];track id){<gam-performance [project]="id" [game]="game()" [assets]="assets()" [all]="findings()" [(choices)]="findingChoices" (inspect)="inspect($event)" (optimize)="inspect($event.asset,$event.context)"/>}
+    @for(view of [checksView()];track view){
+      <gam-performance [project]="project()" [view]="view" [game]="game()" [assets]="checkAssets()" [all]="findings()" [preview]="assetPreview"
+        [(choices)]="findingChoices" [storageKey]="findingKey()" [queued]="queue.ready()" (inspect)="inspectCheck($event)"
+        (feedback)="queue.open($event.a,{finding:$event.title})"/>
+    }
   }@else if(studio()){
     <div class="studio-desk">
       <div class="studio-tabs" role="group" aria-label="Studio tools">
@@ -279,61 +306,75 @@
           <small class="folder-note">{{game()?'Godot root · read-only scan':files()?(files()?.cloud?'Project assets sync privately.':'Project assets stay on this device.'):webMember()?'Copper models are saved in My Creations.':pilot.active?'Previews stay here until you save a copy.':desktop.edition==='self-hosted'?'Link a synced folder or add a local folder.':desktop.browser?'Temporary previews · Cloud saving is off.':'Cloud saving is off. Link a synced folder to preview models.'}}</small>
         }
       }
-      <div class="row"><h2>{{environments()?'Environments':'Asset library'}}</h2><span class="count">{{visible().length}}</span><span class="space"></span>
+      <div class="row"><h2>Asset library</h2><span class="count">{{visible().length}}</span><span class="space"></span>
         <button aria-label="Collapse library" title="Collapse library" (click)="collapse()"><gam-icon name="chevron-left"/></button></div>
-      @if(webMember()&&!environments()){
+      @if(webMember()){
         <button class="make-model" (click)="starterPanel?.open()"><gam-icon name="plus"/>Make a model</button>
       }
       <label class="search"><gam-icon name="search"/><input #search type="search" [value]="query()" placeholder="Search assets, clips, tags" (input)="query.set(search.value);list.scrollTop=0" aria-label="Search assets"><kbd>/</kbd></label>
-      @if(!environments()){
       <div class="filters">@for(option of portable()?filters.slice(0,2):filters;track option.key){
         <button [class.active]="filter()===option.key" [attr.aria-pressed]="filter()===option.key" (click)="chooseFilter(option.key)">{{option.name}}</button>
       }</div>
+      @if(collection().length||activeCategory()){
+        <div class="category-picker">
+          <select aria-label="Filter by category" (change)="chooseCategory($any($event.target).value)">
+            <option value="" [selected]="!activeCategory()">All categories · {{categoryCandidates().length}}</option>
+            @for(c of categoryOptions();track c.name){
+              <option [value]="c.name" [selected]="activeCategory()===c.name">{{c.name}} · {{c.count}}</option>
+            }
+          </select>
+          @if(activeCategory()&&!demo()&&visible().length){
+            <button [attr.aria-label]="'Checks for '+activeCategory()" (click)="openCategoryChecks(activeCategory())">Checks <gam-icon name="chevron-right"/></button>
+          }@else if(!activeCategory()&&filter()!=='sound'){
+            <button (click)="chooseCategory('Maps')" title="Show maps in this project"><gam-icon name="mountain"/>Maps</button>
+          }
+        </div>
       }
+      @if(categorySaveFailed()){<small role="status">Category changes could not be saved on this device.</small>}
       <div class="tagbar"><gam-icon name="list-filter"/>
         <select aria-label="Filter by tag" [attr.title]="files()?.cloud?'Reviewed catalog tags sync across devices.':portable()?null:'Tags are stored on this device.'" (change)="tag($any($event.target).value);$any($event.target).selectedIndex=0">
           <option value="" disabled selected>Filter by tag</option>
-          @for(t of tagOptions();track t){<option [value]="t">{{tagSet().includes(t)?'✓ ':''}}{{t}}</option>}
+          @for(t of tagOptions();track t.name){<option [value]="t.name">{{tagSet().includes(t.name)?'✓ ':''}}{{t.name}} · {{t.count}}</option>}
         </select>
-        @if(!environments()){
-          <button class="review-filter" [attr.aria-pressed]="reviewOnly()" (click)="reviewOnly.set(!reviewOnly());list.scrollTop=0">
-            <gam-icon [name]="reviewOnly()?'x':'scan-search'"/>Needs review
-          </button>
-        }
+        <button class="review-filter" [attr.aria-pressed]="reviewOnly()" (click)="reviewOnly.set(!reviewOnly());list.scrollTop=0">
+          <gam-icon [name]="reviewOnly()?'x':'scan-search'"/>Needs review
+        </button>
       </div>
       @if(tags();as state){
         @if(state.error){<button [title]="state.error" (click)="refreshTags(true,true)">Retry tags</button>}
         @else if(state.running){<small>Tagging {{state.count}}/{{assets().length}}</small>}
       }
       @if(tagSet().length){<div class="chips filterSet">@for(t of tagSet();track t){<button (click)="tag(t)">{{t}} ×</button>}<button (click)="tagSet.set([])">Clear</button></div>}
-      @if(environments()){<small class="explain">Choose Free fly to explore. Drag to look and use WASD to move.</small>}
+      @if(activeCategory()==='Maps'&&visible().length){<small class="explain">Open a map and choose Free fly to explore.</small>}
     </div>
     <div class="scroll assets" #list>
       @for(item of visible();track item.id){
         @let chosen=item.id===key();
         @let synced=projectRow(item.id);
         <div class="asset split-row" [class.model-row]="item.kind==='model'" [class.chosen]="chosen" [title]="item.path">
-          <div [class]="'thumb '+item.kind">
-            @if(synced?.entry?.preview){<img [src]="synced?.entry?.preview" alt="">}
-            @else if(portable()||item.id.startsWith('project:')){
-              @if(item.id==='rig'){<img [src]="desktop.sampleThumb" alt="">}@else{<gam-icon name="box"/>}
-            }@else if(demo() && item.id!=='power'){
-              <img [src]="'/api/projects/workshop/assets/'+item.id+'/'+(item.id==='rig'?'preview':'file')+'?v='+item.mtime" alt="">
-            }@else if(item.kind==='model'){
-              @for(src of ['/api/projects/'+project()+'/assets/'+item.id+'/thumbnail?v='+(item.version??item.mtime)];track src){
-                <gam-model-thumb [src]="src" [scrollRoot]="list"/>
-              }
-            }@else if(item.kind==='sound'){<gam-wave [cue]="item" [project]="project()" (beforePlay)="player?.nativeElement?.pause()"/>}
-            @else{<gam-icon [name]="icons[item.kind]"/>}
-          </div>
+          <ng-container [ngTemplateOutlet]="assetPreview" [ngTemplateOutletContext]="{$implicit:item,root:list}"/>
           <div class="asset-label"><button class="name row-choice" [attr.aria-pressed]="chosen" (click)="activateAsset(item)"><b>{{displayName(item)}} @if(item.review?.label&&item.name!==item.review?.label){ · {{item.name}}}</b>
             <small>@if(synced){<span class="queued">{{rowStatus(synced)}} · </span>}@if(queue.ids().has(item.id)){<span class="queued">Queued · </span>}{{reviewReason(item)||labels[item.kind]+' · '+size(item.bytes)}}</small></button>
-            <div class="chips">@for(t of item.tags?.slice(0,3);track t){<button [class.on]="tagSet().includes(t)" (click)="tag(t)">{{t}}</button>}</div>
+            <div class="chips">
+              @if(item.kind==='model'&&!activeCategory()){
+                <button class="category-chip" [attr.aria-label]="'Filter by '+assetCategory(item)" (click)="chooseCategory(assetCategory(item))">{{assetCategory(item)}}</button>
+              }
+              @for(t of item.tags?.slice(0,3);track t){<button [class.on]="tagSet().includes(t)" (click)="tag(t)">{{t}}</button>}
+            </div>
           </div>
           @if(chosen){<span class="dot"></span>}
         </div>
       }@empty{
-        <div class="empty">{{!doc()?.revision?'Indexing…':collection().length?'No matching assets':environments()?'No environments yet':foundation()?'Your game is ready to play. Extra assets you add will appear here.':'No supported assets yet'}}</div>
+        @if(activeCategory()==='Maps'&&doc()?.revision){
+          <div class="empty map-empty">
+            <gam-icon name="mountain"/>
+            @if(hasMaps()){<b>No maps match these filters</b>}
+            @else{<b>No maps yet</b><span>Open a model and choose Maps under Category in its details.</span>}
+            <button class="web-action" (click)="browseModels()">Browse models</button>
+          </div>
+        }@else{
+          <div class="empty">{{!doc()?.revision?'Indexing…':collection().length?'No matching assets':foundation()?'Your game is ready to play. Extra assets you add will appear here.':'No supported assets yet'}}</div>
+        }
       }
     </div>
     <div class="lib-base">{{visible().length}} of {{collection().length}} assets <span class="space"></span>
@@ -344,6 +385,7 @@
   <main [class.split]="layout()==='split'" [class.chat-only]="layout()==='chat'">
     <div class="bar">
       @if(fromFeedback()){<button class="feedback-link" title="Return to feedback queue (Esc)" (click)="returnToFeedback()"><gam-icon name="chevron-left"/>Feedback</button>}
+      @if(fromChecks()){<button class="feedback-link" aria-label="Back to Checks" title="Back to Checks (Esc)" (click)="navigate('Project checks')"><gam-icon name="chevron-left"/>Checks</button>}
       @if(selected();as a){
         <gam-icon [name]="icons[a.kind]"/><h1>{{displayName(a)}}</h1><span class="format">{{a.path.split('.').pop()}}</span>
       }
@@ -411,18 +453,12 @@
         }@else if(!separate()&&layout()!=='chat'&&(a.kind==='scene'||a.kind==='procedural')){
           <pd-scene-preview [project]="project()" [asset]="a" [assets]="assets()" [revision]="doc()?.revision??''" (visit)="inspect($event)"/>
         }
-      }@else if(environments()&&doc()?.revision&&!offline()){
-        <div class="placeholder"><gam-icon name="mountain"/><h2>Explore an environment</h2>
-          <p>Choose a GLB in Models, then select Add to Environments in its details.</p>
-          <button class="to-studio" (click)="navigate('Models');details.set(true)">Browse models</button>
-        </div>
       }@else{
         <div class="placeholder">
           <gam-icon name="boxes"/>
           @if(offline()){<h2>Unable to connect</h2>}
           @else if(!doc()?.revision){<h2>Indexing project</h2>}
           @else if(collection().length){<h2>{{visible().length?'Select an asset to preview':'No matching assets'}}</h2>}
-          @else if(environments()){<h2>No environments yet</h2>}
           @else if(foundation();as game){
             <h2>{{game.name}}</h2>
             <button class="web-action primary" (click)="foundry.show(game.name,game)">Play &amp; edit</button>
@@ -494,8 +530,8 @@
       </div>
       @if(!separate()&&(drawerMounted()||layout()!=='preview')){
         @if(portable()){
-          @for(id of [inProject()?'project':key()+'/'+subject()];track id){
-            <pd-browser-copper [cloudProject]="files()?.cloud?projectKey():''" [context]="copperContext()" [foundation]="foundation()?.foundation" [linked]="!inProject()&&selected()?.creation?key():''" [browser]="desktop.browser" [info]="inProject()?undefined:info()" [count]="models().length" [topic]="inProject()?'Project':subject()" (install)="install.showModal()"/>
+          @for(id of [inProject()?'project':key()+'/'+subject()+'/'+evidence()];track id){
+            <pd-browser-copper [initialQuestion]="inProject()?'':evidence()" [cloudProject]="files()?.cloud?projectKey():''" [context]="copperContext()" [foundation]="foundation()?.foundation" [linked]="!inProject()&&selected()?.creation?key():''" [browser]="desktop.browser" [info]="inProject()?undefined:info()" [count]="models().length" [topic]="inProject()?'Project':subject()" (install)="install.showModal()"/>
           }
         }@else if(inProject()){
           @if(doc()?.revision){
@@ -504,7 +540,7 @@
             }
           }@else{<div class="empty">Waiting for the project catalog…</div>}
         }@else if(selected();as a){
-          @for(identity of [project()+'/'+a.id+'/'+(a.version??a.mtime)+'/'+subject()+'/'+runId()];track identity){
+          @for(identity of [project()+'/'+a.id+'/'+(a.version??a.mtime)+'/'+subject()+'/'+runId()+'/'+evidence()];track identity){
             @if(subject()==='Review'){
               <gam-copper [initial]="brief()" [initialRun]="runId()" [asset]="a" [project]="project()"/>
             }@else{
@@ -528,6 +564,31 @@
         <section class="quick">
           @if(projectRow(a.id);as record){<button (click)="projectPanel?.show(record.entry.id)">{{rowStatus(record)}} · Details</button>}
           @if(!a.id.startsWith('project:')){<button (click)="projectPanel?.review([a])">{{files()?.cloud?'Keep in cloud…':'Save to project…'}}</button>}
+        </section>
+      }
+      @if(a.kind==='model'&&mode()==='Modeling'){
+        <section class="category-editor">
+          <label class="category-picker">Category
+            <select #categorySelect aria-label="Asset category" (change)="editCategory(a,categorySelect,createCategory)">
+              <option value="" [selected]="!categoryOverrides().has(a.id)">Suggested · {{a.categoryHint}}</option>
+              @for(name of modelCategories();track name){<option [value]="name" [selected]="categoryOverrides().get(a.id)===name">{{name}}</option>}
+              <option value="+">New category…</option>
+            </select>
+          </label>
+          @if(categoryOverrides().has(a.id)){<small>Your choice stays on this device across scans.</small>}
+          @else{<small>{{a.categoryByCopper?'Suggested by Copper':'From the catalog'}} · Change it here for Models and Checks.</small>}
+          <dialog #createCategory class="install" aria-labelledby="category-title">
+            <form (submit)="$event.preventDefault();addCategory(a,createCategory)">
+              <h2 id="category-title">New category</h2>
+              <p>Group {{displayName(a)}} in this project. You can use the same category for other models on this device.</p>
+              <input autofocus aria-label="Category name" maxlength="24" placeholder="e.g. Puzzle Pieces" [value]="newCategory()" (input)="newCategory.set($any($event.target).value)">
+              @if(newCategory()&&!categoryName(newCategory())){<small>Use 2–24 characters with letters, numbers, spaces or hyphens. Choose a distinct model category.</small>}
+              <div class="row">
+                <button type="button" class="web-action" (click)="createCategory.close()">Cancel</button>
+                <button class="web-action primary" [disabled]="!categoryName(newCategory())">Use category</button>
+              </div>
+            </form>
+          </dialog>
         </section>
       }
       @if(a.tags?.length){<section class="chips">@for(t of a.tags;track t){<button [class.on]="tagSet().includes(t)" (click)="tag(t)">{{t}}</button>}</section>}
@@ -583,10 +644,9 @@
           }
         }
       }
-      @if(a.kind==='model'&&mode()==='Modeling'){
+      @if(a.kind==='model'&&mode()==='Modeling'&&!portable()){
         <section class="quick">
-          @if(!portable()){<button (click)="openContribution()"><gam-icon name="users-round"/> Prepare to share</button>}
-          <button (click)="markMap(a)">{{a.tags?.includes('Map')?'Remove from Environments':'Add to Environments'}}</button>
+          <button (click)="openContribution()"><gam-icon name="users-round"/> Prepare to share</button>
         </section>
       }
       @if(a.kind==='scene'||a.kind==='procedural'){

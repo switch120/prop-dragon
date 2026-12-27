@@ -30,7 +30,7 @@ export class Guide{
   @ViewChild('sheet',{static:true}) sheet!:ElementRef<HTMLDialogElement>;
   @ViewChild('message',{static:true}) message!:ElementRef<HTMLTextAreaElement>;
   focusComposer(){this.message.nativeElement.focus({preventScroll:true});}
-  private draftKey(){return this.base()+'/'+this.topic();}
+  private draftKey(){return this.base()+'/'+this.topic()+'/'+this.evidence();}
   @ViewChild('log',{static:true}) log!:ElementRef<HTMLElement>;
   provider=signal('openai');
   text=signal('');busy=signal(true);error=signal('');enabled=signal(false);local=signal<Turn[]>([]);
@@ -90,6 +90,6 @@ export class Guide{
     this.draft.emit([this.topic()+' · '+this.asset().name,this.text(),last?.question,last?.reply].filter(Boolean).join('\n').slice(0,1600));
   }
   ngOnDestroy(){
-    if(this.text())drafts.set(this.draftKey(),this.text());else drafts.delete(this.draftKey());
+    if(this.text()&&this.text()!==this.evidence())drafts.set(this.draftKey(),this.text());else drafts.delete(this.draftKey());
     clearTimeout(this.poll);this.controller.abort();for(const c of this.clips())URL.revokeObjectURL(c.url);}
 }

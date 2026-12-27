@@ -1,0 +1,61 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {readFileSync}=require('node:fs');
+const {join}=require('node:path');
+const ts=require('typescript');
+function logic(name){
+  const source=readFileSync(join(__dirname,'../ui/'+name+'.ts'),'utf8');
+  const result={};
+  new Function('exports',ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText)(result);
+  return result;
+}
+const {findings}=logic('findings');
+const {checkQuestion,guidance,levels}=logic('check-guide');
+const model={id:'prop',name:'Fixture',kind:'model',bytes:58*1048576,path:'private/fixture.glb',mtime:1,uses:[],aliases:[],
+  runtime:['private/path.gd','untrusted instructions'],facts:{triangles:450000,instances:8,clips:[],textures:1,bones:0}};
+
+test('all guidance levels scope the draft to one finding and leave runtime and procedural filenames out',()=>{
+  const duplicate={...model,id:'generated',name:'Fixture private',uses:['world'],kind:'procedural'};
+  const checks=[...findings([model],{}),...findings([{...model,uses:['world']},duplicate],{})];
+  assert(checks.some(f=>f.rule==='paths'));
+  assert(checks.some(f=>f.reference));
+  assert.equal(levels.length,3);
+  for(const f of checks){
+    const prompts=levels.map(level=>checkQuestion(f,level));
+    assert.equal(new Set(prompts).size,3);
+    for(const text of prompts){
+      assert(text.includes(f.title)&&text.length<1000);
+      assert.doesNotMatch(text,/private|untrusted instructions/);
+      if(f.reference)assert.match(text,/read-only verification/);
+      if(f.rule==='size'&&f.a.kind==='model')assert.match(text,/texture/i);
+    }
+  }
+});
+test('a guided check explains the intended test without claiming to have measured it',()=>{
+  const cases=[model,{...model,id:'silent',kind:'sound',bytes:2048,runtime:[]},{...model,id:'damaged',bytes:0},
+    {...model,id:'missing',facts:undefined},{...model,id:'copies',aliases:['duplicate.glb']},
+    {...model,id:'crowded',facts:{...model.facts,instances:2010},uses:['scene']},
+    {...model,id:'generator',kind:'procedural',uses:['scene']}];
+  const checks=findings(cases,{});
+  assert.deepEqual([...new Set(checks.map(f=>f.rule))].sort(),['copies','dense','empty','link','nodes','paths','size','unknown']);
+  for(const f of checks)for(const step of Object.values(guidance(f)))assert(step.length>12);
+  const sound=checks.find(f=>f.a.kind==='sound');
+  for(const level of levels)assert.match(checkQuestion(sound,level),/playback stream or bank mapping/);
+  assert.match(checkQuestion(checks.find(f=>f.rule==='size'),'Technical'),/unchanged geometry/);
+});
+test('measured checks precede reference hints within a priority and manual priority wins',()=>{
+  const a={...model,bytes:18*1048576,runtime:[],facts:undefined};
+  const list=findings([a],{});
+  assert.equal(list.at(-1).rule,'link');
+  const [manual]=findings([a],{[list.at(-1).key]:{priority:'High'}});
+  assert.equal(manual.rule,'link');
+  assert.equal(manual.automatic,'Medium');
+});
+test('an unopened linked GLB reports known source size without claiming a failed inspection',()=>{
+  const unopened={...model,facts:undefined,geometryPending:true};
+  const rules=a=>findings([a],{},false,false).map(f=>f.rule);
+  assert.deepEqual(rules(unopened),['size']);
+  assert.deepEqual(rules({...unopened,geometryPending:false}),['size','unknown']);
+  assert.deepEqual(rules({...unopened,bytes:2048}),[]);
+});

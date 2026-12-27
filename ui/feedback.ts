@@ -5,7 +5,7 @@ export type Comparison={
   title:string;sha256:string;format?:WaveFormat;matched:boolean;pitch:number;
 };
 export type Capture={
-  candidate?:Comparison;sourceHash?:string;clip?:string;seconds?:number;
+  candidate?:Comparison;sourceHash?:string;clip?:string;seconds?:number;finding?:string;
   modelPath?:string;trigger?:string;backing?:string;gain?:number;
 };
 export type Feedback={
@@ -77,7 +77,7 @@ export function restorePass(raw:string,project:string,assets:Asset[]):Feedback[]
     if(!a||a.kind!==r.kind||!['model','sound'].includes(a.kind)||r.state!=='queued'||
        conflict(r,a)||!text(r.note).trim())throw Error('Missing or stale asset');
     const c=r.capture,capture:Capture={};
-    for(const key of ['clip','trigger','modelPath','backing'] as const){
+    for(const key of ['clip','trigger','modelPath','backing','finding'] as const){
       if(c[key]!==undefined)capture[key]=text(c[key]);
     }
     for(const key of ['gain','seconds'] as const){

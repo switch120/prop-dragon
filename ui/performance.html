@@ -1,40 +1,172 @@
-<div class="desk scroll">
-  <div class="top"><div><h1>Project checks</h1><p>Copper checks {{assets().length}} assets as the catalog changes. Findings are leads for review. Dynamic references can be missed.</p></div>
-    <button class="toggle" (click)="done.set(!done());priority.set('')">{{done()?'Show open':'Reviewed'}} · {{done()?open().length:all().length-open().length}}</button>
+@let v=view;
+<div class="desk scroll" #desk (scroll)="remember()">
+<div class="content">
+  <div class="top">
+    <div>
+      <h1>Project checks</h1>
+      <p>{{assets().length}} {{assets().length===1?'asset':'assets'}} · Local rules suggest priorities. You can change them.</p>
+      @if(pending()){<small>Geometry pending for {{pending()}} {{pending()===1?'model':'models'}}. Open each in Models to check it.</small>}
+    </div>
+    <div class="actions">
+      <button class="toggle" (click)="showReviewed()">{{v.done()?'Show open':'Show reviewed'}} · {{otherCount()}}</button>
+      @if(v.guided()){
+        <button class="toggle" (click)="back()"><gam-icon name="rows-2"/>All checks</button>
+      }@else{
+        <button class="primary" (click)="review()" [disabled]="!visible().length"><gam-icon name="copper-chat"/>Guided review</button>
+      }
+    </div>
   </div>
-  @for(t of tips();track t.key){
-    @let key='game-'+t.key;
-    @let stamp=t.code+t.evidence;
-    @if(done()===(choices()[key]?.ack===stamp)){
-      <details class="code-tip">
-        <summary><i data-level="Medium"></i>Godot · {{t.title}}</summary>
-        <section><p>{{t.evidence}}</p><p>{{t.tip}}</p><pre>{{t.code}}</pre>
-          <button class="toggle" (click)="update(key,{ack:done()?'':stamp})">{{done()?'Reopen':'Mark reviewed'}}</button>
-        </section>
+  <div class="totals" role="group" aria-label="Filter by priority">
+    <button [attr.aria-pressed]="!v.priority()" (click)="v.priority.set('')"><strong>{{current().length}}</strong><span>{{v.done()?'Reviewed':'Open'}}<span class="suffix"> findings</span></span></button>
+    @for(t of totals();track t.priority){
+      <button [attr.aria-pressed]="v.priority()===t.priority" (click)="v.priority.set(t.priority)"><i [attr.data-level]="t.priority"></i><strong>{{t.n}}</strong><span>{{t.priority}}<span class="suffix"> priority</span></span></button>
+    }
+  </div>
+  <div class="tools">
+    <label class="check-search"><gam-icon name="search"/><input type="search" aria-label="Search findings" [value]="v.query()" placeholder="Search assets or checks" (input)="v.query.set($any($event.target).value)"></label>
+    <select aria-label="Checks category" (change)="v.category.set($any($event.target).value);v.tag.set('')">
+      <option value="" [selected]="!v.category()">All categories</option>
+      @for(c of categories();track c.name){<option [value]="c.name" [selected]="v.category()===c.name">{{c.name}} · {{c.count}}</option>}
+      @if(v.category()&&!hasCategory()){<option [value]="v.category()" selected>{{v.category()}} · 0</option>}
+    </select>
+    <select aria-label="Checks tag" (change)="v.tag.set($any($event.target).value)">
+      <option value="" [selected]="!v.tag()">All tags</option>
+      @for(t of tags();track t.name){<option [value]="t.name" [selected]="v.tag()===t.name">{{t.name}} · {{t.count}}</option>}
+      @if(v.tag()&&!hasTag()){<option [value]="v.tag()" selected>{{v.tag()}} · 0</option>}
+    </select>
+    <select aria-label="Finding type" (change)="v.group.set($any($event.target).value)">
+      <option value="" [selected]="!v.group()">All checks</option>
+      <option value="other" [selected]="v.group()==='other'">Exclude reference checks</option>
+      <option value="references" [selected]="v.group()==='references'">Reference checks only</option>
+      @for(g of groups();track g){<option [selected]="v.group()===g">{{g}}</option>}
+      @if(v.group()&&!['other','references'].includes(v.group())&&!groups().includes(v.group())){<option selected>{{v.group()}}</option>}
+    </select>
+    <button class="link" (click)="v.reset()" [disabled]="!filtered()">Clear filters</button>
+  </div>
+  @if(saveFailed()){<p role="alert">Could not save your review on this device. It will be lost on reload.</p>}
+  @if(!v.guided()){
+    <div class="caption"><span>{{visible().length}} {{v.done()?'reviewed':'open'}} · {{stops().length}} {{stops().length===1?'asset':'assets'}}</span>
+      <span>Reviewing a check leaves your files unchanged.</span>
+    </div>
+    @for(s of sections();track s.key){
+      @let open=v.expanded()===s.key;
+      <details [open]="open">
+        <summary (click)="toggle(s.key,$event)">
+          <gam-icon [name]="open?'chevron-down':'chevron-right'"/><i [attr.data-level]="s.first.priority"></i>
+          {{s.key}} <span>{{s.items.length}} {{s.items.length===1?'asset':'assets'}}</span>
+        </summary>
+        @if(open){
+          <div class="intro">{{guide(s.first).reason}}</div>
+          @for(f of s.items;track f.key){
+            <div class="item" [class.recent]="v.active()===f.key">
+              <div class="check-asset">
+                <ng-container [ngTemplateOutlet]="preview()" [ngTemplateOutletContext]="{$implicit:f.a,root:desk}"/>
+                <div>
+                  <button class="link asset-name" [class.with-image]="f.a.kind!=='sound'" [title]="f.a.path" [attr.data-finding]="f.key" (click)="editable(f.a)?visit(f):review(f)">{{name(f.a)}}</button>
+                  <small>{{category(f.a)}} @if(hasNote(f)){ · <b>Feedback queued</b>}</small>
+                </div>
+              </div>
+              <div class="evidence">{{f.evidence}}<small>{{f.tip}}</small></div>
+              <ng-container [ngTemplateOutlet]="priority" [ngTemplateOutletContext]="{$implicit:f}"/>
+              <button class="toggle" (click)="review(f)">Review steps</button>
+              <button class="link quiet" (click)="resolve(f)">{{f.ack?'Reopen':'Mark reviewed'}}</button>
+            </div>
+          }
+        }
       </details>
     }
-  }
-  <div class="totals">
-    <button [class.on]="!priority()" (click)="show('')"><strong>{{open().length}}</strong>Open findings</button>
-    @for(t of totals();track t.priority){<button [class.on]="priority()===t.priority" (click)="show(t.priority)"><i [attr.data-level]="t.priority"></i><strong>{{t.n}}</strong>{{t.priority}} priority</button>}
-  </div>
-  <div class="tools"><input type="search" aria-label="Search findings" [value]="query()" placeholder="Search assets, tags or checks" (input)="query.set($any($event.target).value)">
-    <select aria-label="Finding type" (change)="group.set($any($event.target).value)"><option value="">All checks</option>@for(g of groups();track g){<option>{{g}}</option>}</select>
-    <span>{{visible().length}} {{done()?'reviewed':'open'}} · {{saveFailed()?'Could not save changes on this device':'Overrides saved on this device'}}</span>
-  </div>
-  @for(s of sections();track s.priority+s.title){
-    <details><summary><i [attr.data-level]="s.priority"></i>{{s.priority}} · {{s.title}} <span>{{s.items.length}} {{s.items.length===1?'asset':'assets'}}</span></summary>
-      @for(f of s.items;track f.key){
-        <div class="item">
-          <div><button class="link" [title]="f.a.path" (click)="inspect.emit(f.a)">{{f.a.name}}</button><small>@for(t of f.a.tags?.slice(0,3);track t){<button (click)="query.set(t)">{{t}}</button>}</small></div>
-          <div>{{f.evidence}}<small>{{f.tip}}</small></div>
-          <select [attr.aria-label]="'Priority for '+f.a.name" [value]="choices()[f.key]?.priority||''" (change)="update(f.key,{priority:$any($event.target).value||undefined})">
-            <option value="">Auto · {{f.automatic}}</option>@for(p of priorities;track p){<option [value]="p">{{p}}</option>}
-          </select>
-          <button class="link" (click)="optimize.emit({asset:f.a,context:f.title+' · '+f.evidence+' '+f.tip+' How should we investigate this?'})">{{f.a.kind==='model'?'Optimize':'Ask Copper'}}</button>
-          <button (click)="update(f.key,{ack:f.ack?'':f.stamp})">{{f.ack?'Reopen':'Reviewed'}}</button>
+  }@else if(active();as f){
+    @let advice=guide(f);
+    @let group=stops()[index()];
+    <section class="guide" aria-label="Guided review">
+      <div class="check-line">
+        <span class="eyebrow"><gam-icon name="copper-chat"/>Copper guide</span>
+        <span class="position" aria-live="polite">Asset {{index()+1}} of {{stops().length}}</span>
+        <div class="modes" role="group" aria-label="Amount of guidance">
+          @for(level of levels;track level){
+            <button [attr.aria-pressed]="v.level()===level" (click)="v.level.set(level)">{{level}}</button>
+          }
         </div>
+      </div>
+      <div class="check-line subject">
+        <div class="check-asset">
+          @if(f.a.kind==='model'){
+            <button class="open-image" [attr.aria-label]="'Open '+name(f.a)" (click)="visit(f)">
+              <ng-container [ngTemplateOutlet]="preview()" [ngTemplateOutletContext]="{$implicit:f.a,root:desk}"/>
+            </button>
+          }@else{
+            <ng-container [ngTemplateOutlet]="preview()" [ngTemplateOutletContext]="{$implicit:f.a,root:desk}"/>
+          }
+          <div><h2 tabindex="-1">{{name(f.a)}}</h2><small>{{category(f.a)}} · {{f.a.path}}</small></div>
+        </div>
+        <ng-container [ngTemplateOutlet]="priority" [ngTemplateOutletContext]="{$implicit:f}"/>
+      </div>
+      <div class="issues" role="group" aria-label="Checks on this asset">
+        @for(issue of group;track issue.key){
+          <button [attr.aria-pressed]="issue.key===f.key" (click)="v.active.set(issue.key)"><i [attr.data-level]="issue.priority"></i>{{issue.title}}</button>
+        }
+      </div>
+      <div class="instruction">
+        <h3>{{f.evidence}}</h3>
+        @if(v.level()==='Step by step'){
+          <p>{{advice.reason}}</p>
+          <ol><li>{{advice.first}}</li><li>{{advice.verify}}</li></ol>
+        }@else if(v.level()==='Technical'){
+          <p>{{advice.technical}}</p>
+          <div class="metrics">{{f.a.bytes.toLocaleString()}} bytes · {{f.a.uses.length}} direct references · {{f.a.runtime?.length||0}} possible runtime matches
+            @if(f.a.facts;as facts){ · {{facts.triangles.toLocaleString()}} triangles · {{facts.textures}} textures · {{facts.bones}} bones}
+          </div>
+        }@else{<p>{{f.tip}}</p>}
+        <p class="record"><gam-icon name="pen-line"/>{{advice.record}}</p>
+      </div>
+      @if(editable(f.a)){
+        <div class="check-line choices">
+          <button class="toggle" [attr.data-finding]="f.key" (click)="visit(f)"><gam-icon name="eye"/>Inspect {{f.a.kind}}</button>
+          <button class="toggle" (click)="visit(f,true)"><gam-icon name="copper-chat"/>Ask Copper</button>
+          <button class="toggle" (click)="feedback.emit(f)"><gam-icon name="pen-line"/>Record feedback</button>
+          @if(hasNote(f)){<b role="status">Feedback queued</b>}
+        </div>
+        <small>Ask Copper opens a draft. Check the cost before sending. Feedback stays local until you choose to sync.</small>
       }
-    </details>
-  }@empty{<p class="empty">{{project()==='workshop'?'Workshop fixtures are excluded. Choose a game to inspect its library.':'No matching findings.'}}</p>}
+      <div class="check-line progress">
+        <button class="link" [disabled]="index()===0" (click)="move(-1)"><gam-icon name="chevron-left"/>Previous</button>
+        <button class="link" [disabled]="index()+1===stops().length" (click)="move(1)">Next asset<gam-icon name="chevron-right"/></button>
+        <button class="primary" (click)="resolve(f)"><gam-icon name="check"/>{{f.ack?'Reopen check':'Mark reviewed'}}</button>
+      </div>
+    </section>
+  }
+  @if(!visible().length){
+    <div class="empty">
+      @if(project()==='workshop'){<h2 tabindex="-1">Choose a game to check</h2><p>Workshop samples are excluded.</p>}
+      @else if(filtered()){<h2 tabindex="-1">No matching {{v.done()?'reviewed':'open'}} findings</h2><p>Try another category or clear the filters to see the full project.</p>}
+      @else if(v.done()){<h2 tabindex="-1">No reviewed findings yet</h2><p>Mark an open check reviewed to keep it here.</p>}
+      @else{<gam-icon name="circle-check"/><h2 tabindex="-1">No open asset checks</h2><p>New findings appear when the catalog changes.</p>}
+    </div>
+  }
+  @if(!v.guided()&&!filtered()){
+    @for(t of tips();track t.key){
+      @let key='game-'+t.key;
+      @let stamp=t.code+t.evidence;
+      @if(v.done()===(choices()[key]?.ack===stamp)){
+        <details class="code-tip" [open]="v.expanded()===key">
+          <summary (click)="toggle(key,$event)"><gam-icon [name]="v.expanded()===key?'chevron-down':'chevron-right'"/>Godot · {{t.title}}</summary>
+          @if(v.expanded()===key){
+            <section><p>{{t.evidence}}</p><p>{{t.tip}}</p><pre>{{t.code}}</pre>
+              <button class="toggle" (click)="update(key,{ack:v.done()?'':stamp})">{{v.done()?'Reopen':'Mark reviewed'}}</button>
+            </section>
+          }
+        </details>
+      }
+    }
+  }
 </div>
+</div>
+<ng-template #priority let-f>
+  <label class="priority">
+    <span>{{choices()[f.key]?.priority?'Your priority':'Rule priority'}}</span>
+    <select [attr.aria-label]="'Priority for '+name(f.a)" (change)="changePriority(f,$any($event.target).value)">
+      <option value="" [selected]="!choices()[f.key]?.priority">Suggested · {{f.automatic}}</option>
+      @for(p of priorities;track p){<option [value]="p" [selected]="choices()[f.key]?.priority===p">{{p}}</option>}
+    </select>
+  </label>
+</ng-template>

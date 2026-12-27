@@ -72,6 +72,28 @@ Use after the first pass. Capture the **visible outcome**, then confirm the stor
 | 13 | Inspect Community, creator preferences, opt-out and recording attachments. Imported and local material stays private. Only the selected attachment travels. Publication and reuse require separate decisions. Check catalog-only and full fixtures. | catalog, full, recordings, session |
 | 15 | In Project settings inspect pending assets and conflicts. On Desktop approve two disposable sounds, apply one, change it externally, refresh Changes and verify the disk bytes remain unchanged. In Report a bug omit the current view, preview, edit and retry a simulated timeout. Confirm one receipt, no identifiers and an empty draft on reopen. Use only the intercepted fixture. See [operator triage](beta-reports.md). |
 
+### Disposable game review for missions 05, 06 and 15
+
+Use a private copy of an authorized game with known tests, a separate profile and a disposable database. Save the source revision and hashes for every affected file. Record the initial findings without copying personal review choices. Replay saved proposals or use a fixture unless a new provider call has been authorized.
+
+Run the [Checks walkthrough](library.md#project-checks) three ways using the same catalog. Start each run in a clean test profile. Record the first selection, time to a useful action, wrong turns and what the tester believes **Mark reviewed** does. Label automated sessions separately from human feedback.
+
+| Tester's goal | Evidence to collect |
+|---|---|
+| First game · Find out why one model needs attention | Start with a clean project and then the populated game. Open two headings in turn using the keyboard. Only one group should remain open. Identify a model from its thumbnail, open **Review steps** and explain what to try and when to keep the original. Verify the on-screen steps require no AI call. |
+| Regular developer · Finish a pass on weapons | In Models choose Weapons and a tag, then open the category's Checks. Verify the matching thumbnails and counts. Correct a category and restore Suggested. In **Quick review**, inspect a model, return, queue feedback for one issue and check that other issues on that asset remain independent. Skip one asset, go back, mark one issue reviewed, reopen it and verify the counts. |
+| Experienced developer · Verify a high-priority finding | Use **Technical**. Compare measurements with the source, change priority and restore Suggested. Keep the same issue in focus when it still matches. Verify that **Ask Copper** prepares a draft about that issue and sends nothing. Return to the saved filter and position. Confirm a changed source reopens the review. Check another project and member for leaked state. |
+
+Repeat at 1050 × 710 and a larger window. Try returning through the rail, **Back to Checks** and Esc. Check a missing preview, a long list and a sound waveform. Sounds start only on request. On Web, a linked file without a preview should stay unopened until selected. Confirm no change to source hashes, cloud versions or balances during local review.
+
+For organization, start with an empty Maps category, put a model there and try Free fly. Move the same model to a new project-specific category. Confirm its tags survive, follow it into Checks and reopen the project. In the intercepted Copper fixture, label a mixed catalog, change one script and rescan. Expect only the changed item in the new batch. Confirm the model keeps its manual category in Models, Checks and Project settings. Restore **Suggested** and verify the current recommendation. Run on Web and Desktop without enabling a live account's automatic labeling.
+
+1. Open Checks. Search for a model with both a reference warning and a geometry warning. Switch between **Reference checks only** and **Exclude reference checks**. Confirm the priority counts match the filtered entries in both Open and Reviewed. Inspect a dynamically loaded asset. Trace its use in play before classifying it. Preserve library inputs and anything with uncertain ownership or usage.
+2. Inspect existing levels of detail before reducing a model. Compare the same camera, distances, motion, lighting and materials. Include close views of grips, tile seams and rail edges. Check attachments, bounds, collision and animation in the game. Record source size, export size and frame cost separately when available. A reduction in warnings alone cannot pass this step.
+3. Compare cue timing, impacts and warnings with and without the ambient bed. Use the same gameplay event and gain for both mixes. Check loop joins across several repetitions. Record what a listener can distinguish separately from automated playback checks.
+
+Keep synthetic decisions separate from human reviews. Store only authorized, private evaluation evidence. An automated approval is never a preference label.
+
 ### Upgrade and payment boundary
 
 Use the [membership comparison](memberships.md) to evaluate the same buying questions as Kling, Higgsfield and Meshy. Can someone find more capacity from their balance, see what they gain, know the total due and next renewal, cancel safely and resume the original work? Proposed targets are two choices from the workspace to a visible billing next step, 30 seconds to explain availability, and five minutes of active use to a first saved or exported result. Track detours and hesitation even when the function works.

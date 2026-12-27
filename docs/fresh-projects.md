@@ -4,7 +4,7 @@
 
 **[Godot foundations](foundations.md)** give new creators a playable starting point. Generate one of five small projects from a recipe, fit starter assets and tune the exposed settings. Keep a blank workspace and a read-only Godot connection equally accessible. Deeper gameplay direction is a candidate for an optional Gameplay Mechanics skill after launch.
 
-**Environments** is a dedicated view of existing GLBs. Browse the project, add or remove models from the collection, explore with Free fly and discuss a selection with Copper. Godot scene inspection stays in Models. Launch requires no layout editor or new export format.
+**Models → Maps** filters the same GLB library by category. Explore a map with Free fly, adjust its materials or ask Copper about the selected model. Godot scene inspection stays in Models. Placement and layout editing belong to the later authoring milestone.
 
 ## Flagship release after launch — Environment authoring
 
