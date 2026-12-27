@@ -91,7 +91,7 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
   let letters=2,follower=-1;
   let frame=0,last=performance.now(),yaw=0,x=0,z=0,y=0,dy=0,grounded=true,remaining=0,status='';
   function reset(){
-    yaw=z=dy=0;x=flat?40:0;y=flat?464:0;grounded=true;remaining=r.seconds;done.clear();
+    yaw=dy=0;z=post||rescue?6:0;x=flat?40:0;y=flat?464:0;grounded=true;remaining=r.seconds;done.clear();
     letters=2;follower=-1;
     goals.forEach((g,i)=>{
       g.visible=!ordered||i===0;
@@ -161,17 +161,19 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
   }
   function guidance(){
     if(r.v===1||flat||done.size===r.count||remaining<=0)return '';
-    let distance=Infinity,heading=0;
+    let distance=Infinity,heading=0,aimed=Infinity;
     const home=follower>=0||post&&letters===0;
     for(const [i,[baseX,baseZ]] of pads.entries()){
       if(done.has(i)||ordered&&i!==done.size)continue;
       const px=home?0:bugs?goals[i].position.x:baseX,pz=home?0:baseZ;
       const d=Math.hypot(px-x,pz-z);
+      if(shoot&&(px-x)*Math.sin(yaw)+(pz-z)*Math.cos(yaw)<0&&Math.abs((px-x)*Math.cos(yaw)-(pz-z)*Math.sin(yaw))<.62)aimed=Math.min(aimed,d);
       if(d<distance){distance=d;heading=Math.atan2(px-x,z-pz)+yaw;}
     }
+    if(shoot&&r.scenario&&Number.isFinite(aimed))return ' · '+(aimed<=range?'SHOOT':'Approach')+' · '+Math.ceil(aimed)+' m';
     if(over&&!home&&distance<2.2)return ' · Press E';
     const direction=['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(heading*4/Math.PI)%8+8)%8];
-    const hint=home?(post?'Refill at post office':'Lead home'):post?letters+' left':shoot&&distance<=range?'In range':'';
+    const hint=home?(post?'Refill at post office':'Lead home'):post?letters+' mail':shoot&&distance<=range?'In range':'';
     return (hint?' · '+hint:'')+' · '+direction+' '+Math.ceil(distance)+' m';
   }
   let painted=false,wasActive=false;

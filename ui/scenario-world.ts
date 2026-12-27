@@ -1,3 +1,4 @@
+import {grade} from './scenario-palette';
 import * as T from 'three';
 import {layout,type Recipe} from './foundation';
 
@@ -12,7 +13,9 @@ const skies={
 } as const;
 export function scenarioColors(r:Recipe){
   const id=r.scenario;
-  return id&&Object.hasOwn(skies,id)?skies[id as keyof typeof skies]:skies.airmail;
+  const colors=id&&Object.hasOwn(skies,id)?skies[id as keyof typeof skies]:skies.airmail;
+  const tint=grade(r);
+  return colors.map(c=>'#'+tint(parseInt(c.slice(1),16)).toString(16).padStart(6,'0'));
 }
 
 export function scenarioSky(r:Recipe):T.Texture{
@@ -61,9 +64,11 @@ export function scenarioTerrain(r:Recipe){
     return ((1-u)*lattice[k]+u*lattice[(k+1)&65535])*(1-v)+
       ((1-u)*lattice[(k+256)&65535]+u*lattice[(k+257)&65535])*v;
   }
+  const tone=grade(r);
   // Integers below are sRGB swatches. Keep the inner loop allocation-free.
   function paint(k:number,a:number,b:number,t:number,tint:number){
     const mix=clamp(t);
+    a=tone(a);b=tone(b);
     for(let h=0;h<3;h++){
       const shift=16-h*8;
       const channel=(a>>shift&255)*(1-mix)+(b>>shift&255)*mix+tint;
@@ -116,13 +121,14 @@ type Band=[height:number,radius:number,color:number];
 // Indexed batches share a single material per lighting treatment. All
 // pigments are linear vertex colours and survive the GLB round trip.
 class Batch{
+  constructor(private tone:ReturnType<typeof grade>){}
   private xyz:number[]=[];
   private rgb:number[]=[];
   private triangles:number[]=[];
   private colors=new Map<number,T.Color>();
   point([x,y,z]:V,c:number,shade=1){
     let color=this.colors.get(c);
-    if(!color){color=new T.Color(c);this.colors.set(c,color);}
+    if(!color){color=new T.Color(this.tone(c));this.colors.set(c,color);}
     this.rgb.push(color.r*shade,color.g*shade,color.b*shade);
     return this.xyz.push(x,y,z)/3-1;
   }
@@ -433,7 +439,8 @@ function reactor(body:Batch,lights:Batch){
 }
 
 export function scenarioScenery(r:Recipe):T.Group{
-  const group=new T.Group(),body=new Batch(),sky=new Batch(),lights=new Batch(),rnd=random(r.seed+1281);
+  const tone=grade(r),group=new T.Group(),rnd=random(r.seed+1281);
+  const body=new Batch(tone),sky=new Batch(tone),lights=new Batch(tone);
   group.name='Scenery '+r.scenario;
   switch(r.scenario){
     case 'airmail':cloudways(body,sky,lights,rnd);break;

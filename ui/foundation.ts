@@ -28,6 +28,9 @@ export const scenarios={
   clock:['platform','Finch','Spring','Gear']
 } as const;
 export type Scenario=keyof typeof scenarios;
+export const originalThemes:Record<Scenario,Theme>={
+  airmail:'snow',harbor:'snow',post:'desert',spirit:'dusk',swarm:'forest',reactor:'dusk',clock:'forest'
+};
 export type Recipe={v:1|2;scenario?:Scenario;pixel?:boolean;mode:Mode;theme:Theme;speed:number;count:number;seconds:number;seed:number;fits:number};
 export const initial:Recipe={v:2,mode:'adventure',theme:'forest',speed:5,count:5,seconds:45,seed:1,fits:0};
 export const keys=<T extends object>(o:T)=>Object.keys(o) as (keyof T)[];
@@ -93,7 +96,11 @@ export function layout(r:Recipe){
       return [Math.round(Math.sin(a)*d),-Math.round(Math.cos(a)*d)];
     });
     switch(r.scenario){
-      case 'post':case 'spirit':return {pads,decor:[[0,-2.5,1.55]]};
+      case 'post':return {pads,decor:[[0,-2.5,1.55]]};
+      case 'spirit':{
+        const offset=[[-16,-8],[16,-14],[14,13],[-18,10],[-2,-18],[22,1],[-4,17],[-21,0]];
+        return {pads:offset.slice(0,r.count).map(([x,z])=>[x+Math.round(3*rnd()),z+Math.round(3*rnd())]),decor:[[0,-2.5,2]]};
+      }
       case 'reactor':return {pads,decor:[[0,14,1.5]]};
       case 'harbor':return {pads,decor:[[-27,-21,1.7]]};
       case 'airmail':return {pads,decor:[[-15,-26,2]]};

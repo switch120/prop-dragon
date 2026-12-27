@@ -40,6 +40,7 @@
           <div class="player">
             <canvas #stage width="960" height="540" tabindex="0" [attr.aria-label]="'Play '+game.title" (click)="stage.focus()" (keydown.escape)="stopGame()"></canvas>
             <span>{{score()}}</span>
+            @if(game.recipe.mode==='shooter'){<b class="target" [class.locked]="score().includes('SHOOT')" aria-hidden="true">+</b>}
             <button (click)="muted.set(!muted())">{{muted()?'Unmute':'Mute'}}</button>
           </div>
           <p>Click the game to resume · R to reset · Esc to stop</p>

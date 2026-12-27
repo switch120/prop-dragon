@@ -234,6 +234,13 @@ test('every type has two private-fork compatible Community kits with bounded set
       assert.deepEqual(files[slot.path],await lib.exports.starterFile(r,slot.path));
       assert.equal(manifest.assets.find(a=>a.path===slot.path).source.id,slot.id);
     }
+    if(mode!=='platform'){
+      const alt=localEdit(r,r.theme==='snow'?'dusk':'snow');
+      const tinted=unzipSync(await archive(alt,title));
+      for(const path of ['textures/terrain.png','assets/landscape.glb','Main.tscn',...catalog(r).map(a=>a.path)]){
+        assert(!Buffer.from(files[path]).equals(tinted[path]),title+' palette must affect '+path);
+      }
+    }
     if(!process.env.FOUNDATION_GODOT)continue;
     const root=fs.mkdtempSync(join(require('node:os').tmpdir(),'pd-scenario-'));
     t.after(()=>fs.rmSync(root,{force:true,recursive:true}));

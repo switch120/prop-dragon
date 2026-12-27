@@ -62,6 +62,7 @@ module.exports=async function games(page,download=async(button,name)=>{
     await get('Play').click();
     const game=hub.getByLabel('Play '+title,{exact:true});
     await hub.locator('.player span').filter({hasText:'0 / '+count}).waitFor();
+    assert.equal(await hub.locator('.player .target').count(),mode==='shooter'?1:0);
     await game.click();
     await page.keyboard.press(mode==='platform'?'Space':'w');
     if(process.env.SHOTS)await page.screenshot({path:join(process.env.SHOTS,title+'-play.png')});

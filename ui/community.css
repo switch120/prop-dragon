@@ -120,12 +120,18 @@ summary{cursor:pointer;color:var(--copper);margin-top:10px;font-size:13px}
 .games .prop small:last-child{font-size:11px;text-transform:none}
 .games .prop span{padding:8px}
 .games .prop{max-width:none}
-@media(max-width:960px){
-  .shelf{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-height:800px){
+  .content:has(.games){padding-block:16px}
+  .genres{margin:7px 0 12px}
+  .shelf span{margin-top:6px}
+  .shelf strong{margin-bottom:8px}
+  .choice{margin-top:12px}
 }
-@media(max-width:720px){
+.player .target{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:white;text-shadow:0 1px 3px #000;font:26px var(--mono);pointer-events:none}
+.player .target.locked{color:#7affaa}
+@media(max-width:960px){
   .shelf{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px}
-  .shelf button{flex:0 0 min(78%,295px);scroll-snap-align:center}
+  .shelf button{flex:0 0 min(68%,255px);scroll-snap-align:center}
   .shelf img{height:auto}
   .shelf span{display:block}
   .genres button{padding:6px 8px}

@@ -133,7 +133,7 @@ mesh = SubResource("Land")
 fov = 58.0
 ${decor.map(([x,z,s],i)=>at('landmark','Prop'+i,x,z,s)).join('\n')}`}
 ${pads.map(([x,y],i)=>at('objective','Goal'+i,x,flat?y-52:y,guide.goal)+(ordered&&i?'\nvisible = false':'')+marker(i)).join('\n')}
-${at('pilot','Pilot',flat?40:0,flat?464:0,guide.pilot)}
+${at('pilot','Pilot',flat?40:0,flat?464:r.scenario==='post'||r.scenario==='spirit'?6:0,guide.pilot)}
 
 [node name="Overlay" type="CanvasLayer" parent="."]
 [node name="Panel" type="ColorRect" parent="Overlay"]
@@ -173,16 +173,21 @@ function controller(r:Recipe){
   const homeCue=post?'Refill at post office':'Lead home';
   const compass=guide?`
     var cue := ""
-    var nearest := INF
+    var nearest := INF${range?'\n    var aimed := INF':''}
     for i in TOTAL:
         var point: Node3D = get_node("Goal%d" % i)
         if not point.visible: continue
         var offset := ${home?'(Vector3.ZERO if '+home+' else point.position)':'point.position'} - pilot.position
         var distance := Vector2(offset.x, offset.z).length()
-        if distance < nearest:
+        ${range?`var sight := offset.rotated(Vector3.UP, -yaw)
+        if sight.z < 0 and absf(sight.x) < 0.62: aimed = minf(aimed, distance)
+        `:''}if distance < nearest:
             nearest = distance
             var direction := roundi((atan2(offset.x, -offset.z) + yaw) * 4.0 / PI)
-            cue = "  %s %dm" % [["↑","↗","→","↘","↓","↙","←","↖"][posmod(direction, 8)], ceili(distance)]${over?'\n    if nearest < 2.2: cue = "  Press E"':''}${home?'\n    if '+home+': cue = "  '+homeCue+'" + cue':''}${range?'\n    if nearest <= '+range+': cue = "  In range" + cue':''}`:'';
+            cue = "  %s %dm" % [["↑","↗","→","↘","↓","↙","←","↖"][posmod(direction, 8)], ceili(distance)]${over?'\n    if nearest < 2.2: cue = "  Press E"':''}${home?'\n    if '+home+': cue = "  '+homeCue+'" + cue':''}${post?'\n    else: cue = "  %d mail" % letters + cue':''}${range?`
+    if aimed < INF:
+        cue = ("  SHOOT " if aimed <= ${range} else "  Approach ") + str(ceili(aimed)) + "m"
+    $Overlay/Reticle.modulate = Color(0.48, 1.0, 0.65) if aimed <= ${range} else Color.WHITE`:''}`:'';
   return `extends Node${flat?'2D':'3D'}
 
 const SPEED = ${r.speed}.0

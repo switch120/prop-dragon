@@ -1,3 +1,4 @@
+import {grade} from './scenario-palette';
 import * as T from 'three';
 import type {Recipe} from './foundation';
 
@@ -16,14 +17,15 @@ const heights:Record<string,number>={
 
 // Bake the tiny details into shared vertex-colored surfaces. Clones of a
 // landmark share at most three geometries and require no texture lookups.
-function workshop(name:string){
+function workshop(name:string,r:Recipe){
+  const tone=grade(r);
   const batches=new Map<Surface,Batch>();
   let bottom=Infinity,top=-Infinity;
   const clean=(n:number)=>Math.abs(n)<1e-12?0:n;
   function add(g:T.BufferGeometry,color:string,p:Point,finish:Surface='Paint',rotation?:Point){
     if(rotation)g.applyQuaternion(new T.Quaternion().setFromEuler(new T.Euler(...rotation,'YXZ')));
     if(!batches.has(finish))batches.set(finish,{positions:[],normals:[],colors:[],indices:[]});
-    const b=batches.get(finish)!,start=b.positions.length/3,tint=new T.Color(color);
+    const b=batches.get(finish)!,start=b.positions.length/3,tint=new T.Color(tone(parseInt(color.slice(1),16)));
     // The villagers share the courier's construction but look toward the
     // overhead camera (+Z), like the kittens in the other rescue scene.
     g.translate(...p);
@@ -503,9 +505,9 @@ function energy(name:string,{oval,block,rod,tier,ring,gem}:Kit){
 
 // Names are unique across all scenario kits. Ordinary catalog swaps continue
 // to the standard sculptor without creating empty meshes.
-export function scenarioModel(_r:Recipe,name:string):T.Group|undefined{
+export function scenarioModel(r:Recipe,name:string):T.Group|undefined{
   if(!Object.hasOwn(heights,name))return undefined;
-  const kit=workshop(name);
+  const kit=workshop(name,r);
   switch(name){
     case 'Biplane':case 'Windmill':case 'Hoop':flight(name,kit);return kit.finish(gold);
     case 'Tugboat':case 'Lighthouse':case 'Buoy':coast(name,kit);return kit.finish('#ffe766');
