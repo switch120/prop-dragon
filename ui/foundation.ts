@@ -19,6 +19,9 @@ export const roles=['pilot','landmark','objective'] as const;
 export type Role=typeof roles[number];
 // Each scenario keeps the base movement type but supplies its own kit and rules.
 export const scenarios={
+  rally:['adventure','Sunrunner','Temple','Scarab'],
+  lotus:['rpg','Frog','Lotus','Tadpole'],
+  umbra:['shooter','Prospector','Repeater','Sentry'],
   airmail:['adventure','Biplane','Windmill','Hoop'],
   harbor:['sim','Tugboat','Lighthouse','Buoy'],
   post:['rpg','Courier','Posthouse','Neighbor'],
@@ -29,7 +32,7 @@ export const scenarios={
 } as const;
 export type Scenario=keyof typeof scenarios;
 export const originalThemes:Record<Scenario,Theme>={
-  airmail:'snow',harbor:'snow',post:'desert',spirit:'dusk',swarm:'forest',reactor:'dusk',clock:'forest'
+  rally:'desert',lotus:'dusk',umbra:'dusk',airmail:'snow',harbor:'snow',post:'desert',spirit:'dusk',swarm:'forest',reactor:'dusk',clock:'forest'
 };
 export type Recipe={v:1|2;scenario?:Scenario;pixel?:boolean;mode:Mode;theme:Theme;speed:number;count:number;seconds:number;seed:number;fits:number};
 export const initial:Recipe={v:2,mode:'adventure',theme:'forest',speed:5,count:5,seconds:45,seed:1,fits:0};
@@ -38,6 +41,20 @@ export const valid=(r:Recipe)=>!!r&&(r.v===1||r.v===2)&&Object.keys(r).length===
   (r.pixel===undefined||typeof r.pixel==='boolean')&&
   (r.scenario===undefined||r.v===2&&typeof r.scenario==='string'&&Object.hasOwn(scenarios,r.scenario)&&scenarios[r.scenario][0]===r.mode)&&typeof r.mode==='string'&&typeof r.theme==='string'&&Object.hasOwn(modes,r.mode)&&Object.hasOwn(palettes,r.theme)&&
   [[r.speed,3,9],[r.count,3,8],[r.seconds,15,120],[r.seed,1,99999],[r.fits,0,7]].every(([n,a,b])=>Number.isInteger(n)&&n>=a&&n<=b);
+export function featured(r:Recipe){
+  const s=r.scenario;
+  return s==='lotus'||s==='umbra'||s==='rally'?s:undefined;
+}
+export function sceneryPart(recipe:Recipe){
+  const key=featured(recipe);
+  if(!key)return;
+  const model={rally:'Mesa',lotus:'Irises',umbra:'Satellite'}[key];
+  return {id:'pd-v2-'+recipe.theme+'-'+model.toLowerCase(),role:'scenery' as const,model,path:'assets/scenery.glb',fit:'Landscape prop · separate model',fitted:false,recipe};
+}
+export function kitAssets(recipe:Recipe){
+  const extra=sceneryPart(recipe);
+  return [...catalog(recipe).map(slot=>({...slot,recipe})),...extra?[extra]:[]];
+}
 export const fitted=(r:Recipe,i:number)=>!!(r.fits&(1<<i));
 export function extent(r:Recipe){
   return r.v===2?
@@ -47,7 +64,7 @@ export function extent(r:Recipe){
 // Markers belong to the level. A downloaded Community prop stays clean.
 export function wayfinding(r:Recipe){
   const over=r.mode==='sim'||r.mode==='rpg';
-  return {pilot:over?extent(r).focusScale:1,goal:r.scenario&&r.mode==='shooter'?1.85:r.scenario==='airmail'&&!fitted(r,2)?9:over?extent(r).focusScale:r.v===2&&r.mode==='adventure'?1.38:1,
+  return {pilot:over?extent(r).focusScale:1,goal:featured(r)&&!over&&!fitted(r,2)?1:r.scenario&&r.mode==='shooter'?1.85:r.scenario==='airmail'&&!fitted(r,2)?9:over?extent(r).focusScale:r.v===2&&r.mode==='adventure'?1.38:1,
     marker:r.scenario!=='airmail'&&r.v===2&&r.mode!=='platform'&&r.mode!=='shooter',beacon:over?1.67:1.58};
 }
 export function instructions(r:Recipe){
@@ -55,6 +72,9 @@ export function instructions(r:Recipe){
     case 'airmail':return 'Fly the lit route. WASD to steer, ← → to turn, hold Space to boost.';
     case 'harbor':return 'Sail with WASD. Press E at the next lit buoy to build a beacon.';
     case 'post':return 'WASD to move. E to deliver. Return to the post office for more letters.';
+    case 'rally':return 'W/S drive · A/D slide · ← → steer · Space hop · +8s per scarab';
+    case 'lotus':return 'WASD to move. Tap Space while moving to leap. E by a tadpole, then walk back to the lotus.';
+    case 'umbra':return 'WASD to close to 8 m. Aim with ← →. Space to fire. Misses cost 3s.';
     case 'spirit':return 'WASD to move. E to call a stray. Lead it home to the shrine.';
     case 'swarm':return 'Track moving targets with ← →. WASD to approach. Space fires within 14 m.';
     case 'reactor':return 'Close to 8 m with WASD. Turn with ← → and fire with Space.';
@@ -76,12 +96,12 @@ export function layout(r:Recipe){
         const x=Math.cos(a),z=Math.sin(a),radius=(29+5*rnd())/Math.max(Math.abs(x),Math.abs(z));
         // Sparse towers read as landmarks. Keep one template for sim builds.
         if(z<0&&Math.abs(x)<.25)continue;
-        const sparse=fitted(r,1)&&i%5!==0;
+        const sparse=(fitted(r,1)||r.scenario==='rally')&&i%5!==0;
         const scale=+(.8+rnd()*1.3).toFixed(2);
         if(!sparse)decor.push([Math.round(x*radius),Math.round(z*radius),scale]);
       }
       // Give the opening trail a single skyline landmark beside the first goal.
-      if(r.mode==='adventure'&&fitted(r,1))decor.push([-13,-30,2.65]);
+      if(r.mode==='adventure'&&(fitted(r,1)||r.scenario==='rally'))decor.push([-13,-30,2.65]);
     }
     const pads=Array.from({length:r.count},(_,i)=>{
       if(r.mode==='platform'){
@@ -89,7 +109,7 @@ export function layout(r:Recipe){
         return [148+Math.round(i*1536/(r.count-1)),398-39*Math.floor(rnd()*3)];
       }
       // Keep the first challenge on the centerline, including in the shooter.
-      if(!i&&r.scenario==='reactor')return [0,-9];
+      if(!i&&(r.scenario==='reactor'||r.scenario==='umbra'))return [0,-9];
       if(!i&&r.scenario==='swarm')return [0,-8];
       if(!i)return [0,-14-Math.floor(rnd()*5)];
       const a=(i+.35*(rnd()-.5))*2*Math.PI/r.count,d=12+10*rnd();
@@ -97,11 +117,12 @@ export function layout(r:Recipe){
     });
     switch(r.scenario){
       case 'post':return {pads,decor:[[0,-2.5,1.55]]};
-      case 'spirit':{
+      case 'rally':return {pads,decor:decor.map(([x,z,s])=>[x,z,Math.min(1.29,s)])};
+      case 'lotus':case 'spirit':{
         const offset=[[-16,-8],[16,-14],[14,13],[-18,10],[-2,-18],[22,1],[-4,17],[-21,0]];
         return {pads:offset.slice(0,r.count).map(([x,z])=>[x+Math.round(3*rnd()),z+Math.round(3*rnd())]),decor:[[0,-2.5,2]]};
       }
-      case 'reactor':return {pads,decor:[[0,14,1.5]]};
+      case 'umbra':case 'reactor':return {pads,decor:[[0,14,1.5]]};
       case 'harbor':return {pads,decor:[[-27,-21,1.7]]};
       case 'airmail':return {pads,decor:[[-15,-26,2]]};
     }
@@ -126,7 +147,7 @@ export function catalog(r:Recipe){
       [['Scout','Rover'],['Pine','Tower'],r.mode==='sim'?['Pad','Dock']:r.mode==='shooter'?['Target','Drone']:['Crystal','Relic']];
     const model:string=r.scenario&&!alt?scenarios[r.scenario][i+1]:names[i][+alt];
     return {role,model,id:'pd-v'+r.v+'-'+r.theme+'-'+model.toLowerCase(),path:'assets/'+role+(flat?'.svg':'.glb'),
-      fitted:alt,fit:flat?['36 × 44','108 × 20','32 × 32'][i]+' px · centered':
+      fitted:alt,fit:featured(r)&&!alt?'Game scale · base pivot':flat?['36 × 44','108 × 20','32 × 32'][i]+' px · centered':
         ['1.8 m · base pivot','3 m · base pivot','1 m · base pivot'][i]};
   });
 }
@@ -153,7 +174,7 @@ export function localEdit(r:Recipe,words:string){
   const count=/\b([3-8]) (?:pads|docks|crystals|relics|targets|drones|stars|gems|objectives|platforms)\b/.exec(text);
   if(count)next.count=+count[1];
   const seconds=/\b(\d{2,3})\s*(?:s|seconds?)\b/.exec(text);
-  if(seconds&&r.mode==='shooter')next.seconds=+seconds[1];
+  if(seconds&&(r.mode==='shooter'||r.scenario==='rally'))next.seconds=+seconds[1];
   if(/\b(remix|shuffle)\b/.test(text))next.seed=1+r.seed%99999;
   const defaults=catalog({...r,fits:0}),alternates=catalog({...r,fits:7});
   for(let i=0;i<3;i++){
@@ -163,4 +184,4 @@ export function localEdit(r:Recipe,words:string){
   }
   return next;
 }
-export const brief=(r:Recipe)=>[...(r.pixel?['8-bit']:[]),palettes[r.theme][0],r.speed+' speed',r.count+' objectives',...(r.mode==='shooter'?[r.seconds+' seconds']:[]),'layout '+r.seed].join(' · ');
+export const brief=(r:Recipe)=>[...(r.pixel?['8-bit']:[]),palettes[r.theme][0],r.speed+' speed',r.count+' objectives',...(r.mode==='shooter'||r.scenario==='rally'?[r.seconds+' seconds']:[]),'layout '+r.seed].join(' · ');

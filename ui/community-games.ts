@@ -1,4 +1,7 @@
 import {gameKits} from './game-kits';
+import rally from './games/sunspoke-rally.webp';
+import lotus from './games/lilylight.webp';
+import umbra from './games/umbra-station.webp';
 import trail from './games/lantern-trail.webp';
 import chase from './games/star-chase.webp';
 import outpost from './games/copper-outpost.webp';
@@ -11,7 +14,7 @@ import swarm from './games/petal-patrol.webp';
 import reactor from './games/reactor-rush.webp';
 
 // These are actual opening frames. The same recipe drives play, parts and export.
-const covers={clock,harbor,airmail,post,spirit,swarm,reactor,adventure:trail,platform:chase,sim:outpost};
+const covers={rally,lotus,umbra,clock,harbor,airmail,post,spirit,swarm,reactor,adventure:trail,platform:chase,sim:outpost};
 export const genres={adventure:'Adventure',platform:'Platformer',rpg:'RPG',shooter:'Shooter',sim:'Simulation'};
 export const games=gameKits.map(({title,recipe})=>{
   const key=recipe.scenario??recipe.mode;

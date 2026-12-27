@@ -31,7 +31,7 @@ function generators(){
     export {cueId,cues} from './ui/reuse';
     export {bodies,skeleton,motions,motionTrack} from './ui/motion-library';
     export {planData} from './ui/contribution';
-  `,resolveDir:join(__dirname,'..')},loader:{'.wav':'binary'},target:'node22',bundle:true,platform:'node',format:'cjs',write:false});
+  `,resolveDir:join(__dirname,'..')},loader:{'.gz':'binary','.wav':'binary'},target:'node22',bundle:true,platform:'node',format:'cjs',write:false});
   const mod={};
   // GLTFExporter reads its own binary output via this browser API.
   class Reader{

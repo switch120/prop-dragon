@@ -120,12 +120,14 @@ export class FoundationPanel {
       if(!canvas)return;
       let disposed=false,stop:(()=>void)|undefined;
       cleanup(()=>{disposed=true;stop?.();});
-      untracked(()=>void import('./foundation-play').then(async({play})=>{
+      untracked(()=>void import('./foundation-play').then(async({play,loadWorld})=>{
         if(disposed)return;
         const fit=pilot?await (await import('./foundation-art')).pilotModel(pilot):undefined;
         if(disposed){fit?.release();return;}
         try{
-          const end=play(canvas,r,s=>this.status.set(s),()=>this.muted(),fit?.group);
+          const world=await loadWorld(r,!!fit);
+          if(disposed){world?.release();fit?.release();return;}
+          const end=play(canvas,r,s=>this.status.set(s),()=>this.muted(),fit?.group,world);
           stop=()=>{end();fit?.release();};
         }catch(e){fit?.release();throw e;}
       }).catch(()=>{if(!disposed)this.error.set('Preview unavailable. Try downloading the Godot project.');}));

@@ -116,8 +116,14 @@
             </div>
           }
           @if(verdict();as vote){
-            <div class="note"><strong>{{vote.winner==='revision'?'Revision preferred':vote.winner==='tie'?'Tie · keep previous mesh':'Previous mesh preferred'}}</strong>
+            <div class="note"><strong>{{vote.split?'Reviews split · kept previous mesh':vote.winner==='revision'?'Revision preferred':vote.winner==='tie'?'Tie · keep previous mesh':'Previous mesh preferred'}}</strong>
               <p>{{vote.reason}}</p>
+              @if(vote.reviews;as notes){
+                <details><summary>Both viewing orders</summary>
+                  <p><b>Previous on left</b> · {{notes[0]}}</p>
+                  <p><b>Revision on left</b> · {{notes[1]}}</p>
+                </details>
+              }
               @if(retained()){<button [disabled]="busy()" (click)="select(retained())">Inspect alternate</button>}
             </div>
           }@else if(c?.parent&&!phase()){
@@ -138,7 +144,7 @@
             </label>
             <button class="primary" [disabled]="!ready()||busy()||waiting()||q.unavailable||q.refine.short" (click)="runLoop()">Review &amp; refine · {{q.refine.agent}} Agent + {{q.refine.render}} Render max</button>
             <p class="estimate" [class.short]="q.refine.short">{{q.refine.text}}</p>
-            <p>Copper sends the approved art, mesh data, four clay views and two shaded views to OpenAI. It checks shape first, then the finish. Each revision costs 4 Agent + 10 Render, then 2 Agent for a fresh check. Copper stops on a tie or a worse result. All versions stay saved.</p>
+            <p>Copper sends the approved art, mesh data, four clay views and two shaded views to OpenAI. It checks shape first, then the finish. Each revision costs 4 Agent + 10 Render, then 2 Agent total for two checks with the sides swapped. Copper keeps the previous mesh unless the revision wins both. All versions stay saved.</p>
           </div>
           <button [disabled]="!ready()||busy()||waiting()||q.review.short" (click)="submit('review')">Compare with Copper · 2 Agent</button>
           <p class="estimate" [class.short]="q.review.short">{{q.review.text}}</p>
@@ -167,7 +173,7 @@
                       </select>
                     </label>
                     <button [attr.aria-pressed]="weathered()" [disabled]="busy()||waiting()" (click)="weathered.set(!weathered())">Weathered metal · {{weathered()?'On':'Off'}}</button>
-                    <p>Sends the approved image, geometry and fixed renders to OpenAI. Each revision costs 4 Agent + 10 Render and each check 2 Agent. A tie or a worse result stops the loop. Keep this gallery open.</p>
+                    <p>Sends the approved image, geometry and fixed renders to OpenAI. Each revision costs 4 Agent + 10 Render and both viewing orders together cost 2 Agent. Only two wins advance the revision. Keep this gallery open.</p>
                     <button class="primary" [disabled]="busy()||waiting()||q.unavailable||q.build.short" (click)="runLoop(false,true)">Build &amp; refine · {{q.build.agent}} Agent + {{q.build.render}} Render max</button>
                     <p class="estimate" [class.short]="q.build.short">{{q.build.text}}</p>
                   </div>

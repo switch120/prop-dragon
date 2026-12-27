@@ -11,7 +11,7 @@ import type {Workbench} from './workbench';
 import type {MeshMode,Sculpture} from './sculpture';
 import {downloadFile} from './foundation-vault';
 
-type Verdict={winner:'original'|'revision'|'tie';reason:string};
+type Verdict={reviews?:string[];split?:boolean;winner:'original'|'revision'|'tie';reason:string};
 type Study={maximum?:boolean;progress?:string;parent?:string;weathered?:boolean;paired?:boolean;winner?:Verdict['winner'];id:string;type:'image'|'mesh'|'review';status:'queued'|'working'|'ready'|'failed';created:number;prompt:string;sources:string[];approved?:boolean;error?:string};
 type Detail={image?:string;result?:string|Sculpture|Verdict};
 const pending=(s:Study)=>s.status==='queued'||s.status==='working';
@@ -230,10 +230,10 @@ export class ConceptGallery {
         this.details.update(d=>({...d,[id]:{result:data.result}}));
         return data.result;
       };
-      const step=async(type:'mesh'|'refine'|'judge',source:string,render?:string,feedback?:string)=>{
+      const step=async(type:'mesh'|'refine'|'judge',source:string,render?:string,feedback?:string,reverse?:string)=>{
         ensure();
         const id=crypto.randomUUID();
-        const {item:queued}=await memberRequest({op:'generateArt',key,id,type,sources:[source],...(render?{render}:{}),
+        const {item:queued}=await memberRequest({op:'generateArt',key,id,type,sources:[source],...(render?{render}:{}),...(reverse?{reverse}:{}),
           ...(type==='refine'?{weathered:detail}:{}),...(feedback?{feedback}:{})});
         ensure();
         if(queued)this.entries.update(list=>[queued,...list.filter(e=>e.id!==id)]);
@@ -255,7 +255,7 @@ export class ConceptGallery {
         throw Error('Review timed out. Refresh before trying again.');
       };
       try{
-        const {evidence}=await import('./sculpture');
+        const {evidence,comparisonEvidence}=await import('./sculpture');
         ensure();
         let previous=current.id,original=mesh,feedback=this.decision()?.id;
         if(build){
@@ -276,8 +276,9 @@ export class ConceptGallery {
             const res=await step('refine',previous,evidence([original],detail,mode),feedback);
             id=res.id;candidate=res.value;
           }
-          this.phase.set(checkOnly?'Checking the saved revision…':label+'Comparing shape and finish with the concept…');
-          const vote=await step('judge',id,evidence([original,candidate],detail,mode));
+          this.phase.set(label+'Checking both viewing orders against the approved concept…');
+          const {render,reverse}=comparisonEvidence(original,candidate,detail,mode);
+          const vote=await step('judge',id,render,undefined,reverse);
           ensure();
           if(vote.value.winner!=='revision'){
             this.select(previous);this.weathered.set(detail);this.retained.set(id);return;

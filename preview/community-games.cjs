@@ -16,15 +16,18 @@ module.exports=async function games(page,download=async(button,name)=>{
   const get=name=>button(hub,name);
   await hub.getByRole('heading',{name:'Game foundations'}).waitFor();
   assert.equal(await get('Games').getAttribute('aria-pressed'),'true');
-  assert.equal(await hub.locator('.shelf button').count(),10);
+  assert.equal(await hub.locator('.shelf button').count(),13);
   for(const genre of ['Adventure','RPG','Platformer','Shooter','Simulation']){
     await get(genre).click();
-    await hub.locator('.shelf.pair').waitFor();
+    await hub.locator('.shelf.pair,.shelf.trio').waitFor();
     await hub.getByRole('button',{name:genre,pressed:true,exact:true}).waitFor();
-    assert.equal(await hub.locator('.shelf button').count(),2);
+    assert.equal(await hub.locator('.shelf button').count(),['Platformer','Simulation'].includes(genre)?2:3);
   }
-  await get('All 10').click();
+  await get('All 13').click();
   for(const [title,mode,theme,fits,models,scenario,seed=2,count=5,speed=5,seconds=45] of [
+    ['Sunspoke Rally','adventure','desert',0,['Sunrunner','Temple','Scarab'],'rally'],
+    ['Lilylight','rpg','dusk',0,['Frog','Lotus','Tadpole'],'lotus',97,3,7],
+    ['Umbra Station','shooter','dusk',0,['Prospector','Repeater','Sentry'],'umbra',55,5,8,80],
     ['Lantern Trail','adventure','dusk',7,['Rover','Tower','Relic']],
     ['Star Chase','platform','snow',1,['Fox','Stone','Star']],
     ['Copper Outpost','sim','desert',6,['Scout','Tower','Dock']],
@@ -44,6 +47,11 @@ module.exports=async function games(page,download=async(button,name)=>{
     const manifest=JSON.parse(new TextDecoder().decode(files['foundation.json']));
     assert.deepEqual(manifest.recipe,{v:2,mode,theme,speed,count,seconds,seed,fits,...(scenario?{scenario}:{})});
     assert.deepEqual(manifest.slots.map(s=>s.model),models);
+    const prop={rally:'Mesa',lotus:'Irises',umbra:'Satellite'}[scenario];
+    if(prop){
+      const data=await download(get('Download '+prop),'pd-v2-'+theme+'-'+prop.toLowerCase()+'.glb');
+      assert.deepEqual(data,Buffer.from(files['assets/scenery.glb']));
+    }
     for(const slot of manifest.slots){
       const bytes=await download(get('Download '+slot.model),slot.id+slot.path.slice(-4));
       assert.deepEqual(bytes,Buffer.from(files[slot.path]));
@@ -64,7 +72,32 @@ module.exports=async function games(page,download=async(button,name)=>{
     await hub.locator('.player span').filter({hasText:'0 / '+count}).waitFor();
     assert.equal(await hub.locator('.player .target').count(),mode==='shooter'?1:0);
     await game.click();
-    await page.keyboard.press(mode==='platform'?'Space':'w');
+    const hud=hub.locator('.player span');
+    if(prop)assert(await game.evaluate(el=>document.activeElement===el&&document.hasFocus()&&!document.hidden),title+' must be active for controls');
+    if(scenario==='rally')await hud.filter({hasText:'↑ 17 m'}).waitFor();
+    if(scenario==='lotus'){
+      await page.keyboard.press('e');
+      await hud.filter({hasText:'Move closer'}).waitFor();
+      await page.keyboard.down('w');
+      try{
+        await page.keyboard.press('Space');
+        await hud.filter({hasText:'Charging'}).waitFor();
+      }finally{await page.keyboard.up('w');}
+    }
+    if(scenario==='umbra'){
+      await hud.filter({hasText:'Approach · 9 m'}).waitFor();
+      await page.keyboard.press('Space');
+      await hud.filter({hasText:'Miss −3s'}).waitFor();
+      await page.keyboard.down('w');
+      try{await hud.filter({hasText:'SHOOT · Space'}).waitFor();}
+      finally{await page.keyboard.up('w');}
+      await page.keyboard.press('Space');
+      await hud.filter({hasText:'1 / 5'}).waitFor();
+    }
+    if(prop){
+      await page.keyboard.press('r');
+      await hud.filter({hasText:scenario==='umbra'?'0 / 5':scenario==='lotus'?'Leap ready':'↑ 17 m'}).waitFor();
+    }else await page.keyboard.press(mode==='platform'?'Space':'w');
     if(process.env.SHOTS)await page.screenshot({path:join(process.env.SHOTS,title+'-play.png')});
     await get('Fork this game').click();
     await game.waitFor({state:'detached'});
@@ -87,6 +120,6 @@ module.exports=async function games(page,download=async(button,name)=>{
     await button(panel,'Close game preview').click();
     await panel.waitFor({state:'hidden'});
     assert.equal(await get(title).getAttribute('aria-pressed'),'true');
-    console.log('Community',title,'preview, ZIP and 6 matching parts');
+    console.log('Community',title,'preview, ZIP and',prop?7:6,'matching parts');
   }
 };

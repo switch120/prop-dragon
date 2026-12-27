@@ -20,7 +20,12 @@ const styles={
   desert:['#eaac63','#f5cb8b','#a55e45','#6ba0ca','#ffdea7'],
   snow:['#ebf6ff','#adcfe0','#556996','#477aaf','#fff6df']
 };
+import {curatedTerrain} from './curated';
+import {featured} from './foundation';
+
 export function terrain(r:Recipe){
+  const key=featured(r);
+  if(key)return curatedTerrain(r,key);
   if(r.scenario)return scenarioTerrain(r);
   if(r.v===2)return valleyTerrain(r);
   const [a,b]=styles[r.theme].map(rgb),rnd=random(r.seed),size=r.pixel?64:512;

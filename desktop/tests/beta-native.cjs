@@ -268,6 +268,38 @@ function nativePilot({env,browser,shot,friction,title}){
     await signIn(outsider,false);
     console.log('Native · sign-in cancelled, then uninvited callback refused before database creation');
     await signIn(maker,true);
+    await button(page,'Community').click();
+    await app.evaluate(({BrowserWindow})=>{
+      const win=BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith('http://127.0.0.1:19732'));
+      global.receipts={};
+      global.testDownload=(event,item)=>{
+        const name=item.getFilename();
+        const filename=global.saveTarget;
+        if(!filename||name!==global.expect){event.preventDefault();return}
+        item.setSavePath(filename);
+        item.once('done',(_,state)=>{global.receipts[filename]=state});
+      };
+      win.webContents.session.on('will-download',global.testDownload);
+    });
+    // The disposable shell never shows its window. Emulate focus so the
+    // preview runs normally without taking focus from the operator.
+    const focus=await page.context().newCDPSession(page);
+    await focus.send('Emulation.setFocusEmulationEnabled',{enabled:true});
+    let seq=0;
+    await require('../../preview/community-games.cjs')(page,async (control,name)=>{
+      const dest=path.join(root,'transfer-'+(++seq));
+      await app.evaluate((_,[dest,name])=>{global.saveTarget=dest;global.expect=name},[dest,name]);
+      await control.click();
+      const status=await until(()=>app.evaluate((_,dest)=>global.receipts[dest],dest),'download '+name);
+      assert.equal(status,'completed');return fs.readFileSync(dest);
+    });
+    await focus.detach();
+    await app.evaluate(({BrowserWindow})=>{
+      const win=BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith('http://127.0.0.1:19732'));
+      win.webContents.session.off('will-download',global.testDownload);
+    });
+    await button(page,'Models').click();
+
     await projects().filter({hasText:title}).first().waitFor({state:'attached'});
     await button(page,'New project').click();
     const limit=page.getByRole('region',{name:'Cloud project limit'});

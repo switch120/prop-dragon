@@ -9,8 +9,11 @@ function mission(title:string,scenario:Scenario,seed:number,count:number,speed:n
   return {title,recipe};
 }
 
-// One of each genre in each row. These never read the current member project.
+// Featured games first. These never read the current member project.
 export const gameKits=[
+  mission('Sunspoke Rally','rally',2,5,5),
+  mission('Lilylight','lotus',97,3,7),
+  mission('Umbra Station','umbra',55,5,8,80),
   classic('Lantern Trail','adventure','dusk',7),
   mission('Clockwork Canopy','clock',51,7,6),
   mission('Midnight Strays','spirit',97,3,7),

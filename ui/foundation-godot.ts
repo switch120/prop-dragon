@@ -1,8 +1,8 @@
 import {zipSync} from 'three/examples/jsm/libs/fflate.module.js';
-import {extent,wayfinding,instructions,catalog,keys,layout,modes,palettes,valid,type Recipe} from './foundation';
+import {featured,sceneryPart,extent,wayfinding,instructions,catalog,keys,layout,modes,palettes,valid,type Recipe} from './foundation';
 import {scenarioColors} from './scenario-world';
 import {effects,terrain,png,backdrop} from './foundation-world';
-import {parts,landscape} from './foundation-art';
+import {starterFile,parts,landscape} from './foundation-art';
 
 import {cues,cuePath,cueId,fingerprint,type PrivateModel} from './reuse';
 
@@ -104,13 +104,13 @@ sky_material = SubResource("Weather")
 [sub_resource type="Environment" id="Sky"]
 background_mode = 2
 sky = SubResource("Dome")
-fog_enabled = ${r.v===1||!over}
+fog_enabled = ${!featured(r)&&(r.v===1||!over)}
 fog_density = ${r.v===1?0.013:0.006}
 fog_light_color = ${color(r.scenario?horizon:palettes[r.theme][1])}
 background_color = ${color(palettes[r.theme][1])}
 ambient_light_source = 3
 ambient_light_color = Color(1,1,1,1)
-ambient_light_energy = 0.6${markerMaterials}`}
+ambient_light_energy = ${featured(r)?0.85:0.6}${markerMaterials}`}
 
 [node name="Foundation" type="Node${dim}"]
 script = ExtResource("logic")
@@ -133,7 +133,7 @@ mesh = SubResource("Land")
 fov = 58.0
 ${decor.map(([x,z,s],i)=>at('landmark','Prop'+i,x,z,s)).join('\n')}`}
 ${pads.map(([x,y],i)=>at('objective','Goal'+i,x,flat?y-52:y,guide.goal)+(ordered&&i?'\nvisible = false':'')+marker(i)).join('\n')}
-${at('pilot','Pilot',flat?40:0,flat?464:r.scenario==='post'||r.scenario==='spirit'?6:0,guide.pilot)}
+${at('pilot','Pilot',flat?40:0,flat?464:r.scenario==='post'||r.scenario==='spirit'||r.scenario==='lotus'?6:0,guide.pilot)}
 
 [node name="Overlay" type="CanvasLayer" parent="."]
 [node name="Panel" type="ColorRect" parent="Overlay"]
@@ -143,7 +143,7 @@ color = Color(0.05,0.08,0.12,0.86)
 [node name="Status" type="Label" parent="Overlay"]
 offset_left = 12.0
 offset_top = 9.0
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = ${featured(r)?13:15}
 ${r.mode==='shooter'?`[node name="Reticle" type="Label" parent="Overlay"]
 offset_left = 472.0
 offset_top = 251.0
@@ -155,9 +155,10 @@ function controller(r:Recipe){
   const flat=r.mode==='platform',sim=r.mode==='sim',shooter=r.mode==='shooter',over=r.mode==='rpg'||sim;
   const {edge,width,overhead}=extent(r);
   const guide=r.v===2&&!flat;
+  const rally=r.scenario==='rally',lotus=r.scenario==='lotus',umbra=r.scenario==='umbra';
   const flight=r.scenario==='airmail',clock=r.scenario==='clock',bugs=r.scenario==='swarm';
-  const ordered=flight||r.scenario==='harbor',post=r.scenario==='post',rescue=r.scenario==='spirit';
-  const range=bugs?14:r.scenario==='reactor'?8:0;
+  const ordered=flight||r.scenario==='harbor',post=r.scenario==='post',rescue=lotus||r.scenario==='spirit';
+  const range=bugs?14:umbra||r.scenario==='reactor'?8:0;
   const travel=post?`
     if letters == 0 and pilot.position.length() < 3:
         letters = 2
@@ -170,23 +171,45 @@ function controller(r:Recipe){
             friend = null
             $pickup.play()`:'';
   const home=post?'letters == 0':rescue?'friend != null':'';
-  const homeCue=post?'Refill at post office':'Lead home';
+  const homeCue=post?'Refill at post office':lotus?'Walk to lotus':'Lead home';
+  const notice=lotus||umbra;
+  const leap=lotus?`
+    leap = maxf(0, leap - delta)
+    if axis.length() > 0 and leap == 0 and friend == null and Input.is_action_just_pressed("action"):
+        leap = 1.15
+        $jump.play()
+    pilot.position.y = 1.5 * sin((1.15 - leap) * PI / 0.36) if leap > 0.79 else 0.0
+    if leap > 0.79: movement *= 2`:'';
+  const penalty=umbra?`
+    if Input.is_action_just_pressed("action"):
+        if score == before:
+            remaining = maxf(0, remaining - 3)
+            notice = 1.25
+        else: notice = 0`:lotus?`
+    if Input.is_action_just_pressed("interact") and friend == null: notice = 1.25`:'';
   const compass=guide?`
     var cue := ""
-    var nearest := INF${range?'\n    var aimed := INF':''}
+    var nearest := INF${umbra?'\n    var aim_right := false':''}${range?'\n    var aimed := INF':''}
     for i in TOTAL:
         var point: Node3D = get_node("Goal%d" % i)
-        if not point.visible: continue
+        if not point.visible: continue${rally?'\n        if score == 0 and i != 0: continue':''}
         var offset := ${home?'(Vector3.ZERO if '+home+' else point.position)':'point.position'} - pilot.position
         var distance := Vector2(offset.x, offset.z).length()
         ${range?`var sight := offset.rotated(Vector3.UP, -yaw)
         if sight.z < 0 and absf(sight.x) < 0.62: aimed = minf(aimed, distance)
         `:''}if distance < nearest:
-            nearest = distance
+            nearest = distance${umbra?'\n            aim_right = sight.x >= 0':''}
             var direction := roundi((atan2(offset.x, -offset.z) + yaw) * 4.0 / PI)
-            cue = "  %s %dm" % [["↑","↗","→","↘","↓","↙","←","↖"][posmod(direction, 8)], ceili(distance)]${over?'\n    if nearest < 2.2: cue = "  Press E"':''}${home?'\n    if '+home+': cue = "  '+homeCue+'" + cue':''}${post?'\n    else: cue = "  %d mail" % letters + cue':''}${range?`
-    if aimed < INF:
-        cue = ("  SHOOT " if aimed <= ${range} else "  Approach ") + str(ceili(aimed)) + "m"
+            cue = "  %s %dm" % [["↑","↗","→","↘","↓","↙","←","↖"][posmod(direction, 8)], ceili(distance)]${lotus?`
+    if friend == null:
+        if nearest < 2.2: cue = "  Press E"
+        elif notice > 0: cue = "  Move closer" + cue
+        else: cue = ("  Charging" if leap > 0 else "  Leap ready") + cue`:over?'\n    if nearest < 2.2: cue = "  Press E"':''}${home?'\n    if '+home+': cue = "  '+homeCue+'" + cue':''}${post?'\n    else: cue = "  %d mail" % letters + cue':''}${range?`
+    if aimed < INF${umbra?' and (aimed <= 8 or nearest > 8)':''}:
+        cue = ("  SHOOT ${umbra?'Space ':''}" if aimed <= ${range} else "  Approach ") + str(ceili(aimed)) + "m"${umbra?`
+    elif nearest <= 8:
+        cue = ("  Aim right " if aim_right else "  Aim left ") + str(ceili(nearest)) + "m"
+    if notice > 0: cue = "  Miss −3s" + cue`:''}
     $Overlay/Reticle.modulate = Color(0.48, 1.0, 0.65) if aimed <= ${range} else Color.WHITE`:''}`:'';
   return `extends Node${flat?'2D':'3D'}
 
@@ -197,7 +220,7 @@ var score := 0
 var vertical := 0.0
 var grounded := true
 var yaw := 0.0
-var remaining := ${r.seconds}.0${post?'\nvar letters := 2':rescue?'\nvar friend: Node3D':bugs?'\nconst BASE_X = '+JSON.stringify(layout(r).pads.map(p=>p[0])):''}
+var remaining := ${r.seconds}.0${notice?'\nvar notice := 0.0':''}${lotus?'\nvar leap := 0.0':''}${post?'\nvar letters := 2':rescue?'\nvar friend: Node3D':bugs?'\nconst BASE_X = '+JSON.stringify(layout(r).pads.map(p=>p[0])):''}
 @onready var pilot: Node${flat?'2D':'3D'} = $Pilot
 
 func _physics_process(delta: float) -> void:
@@ -207,7 +230,7 @@ func _physics_process(delta: float) -> void:
     if score == TOTAL or remaining <= 0:
         $Overlay/Status.text = ("Complete!" if score == TOTAL else "Time up") + "    %d / %d    R to restart" % [score, TOTAL]
         return
-    var axis := Input.get_vector("left", "right", "forward", "back")
+    var axis := Input.get_vector("left", "right", "forward", "back")${rally?'\n    remaining -= delta':''}${notice?'\n    notice = maxf(0, notice - delta)':''}${umbra?'\n    var before := score':''}
     ${flat?`pilot.position.x = clampf(pilot.position.x + axis.x * SPEED * 52 * delta, 18, ${width-18})${r.v===2?`\n    $View.position.x = clampf(pilot.position.x + 80, 480, ${width-480})`:''}
     if grounded${clock?'':' and Input.is_action_just_pressed("action")'}:
         ${clock?'if Input.is_action_just_pressed("action"): ':''}$jump.play()
@@ -227,7 +250,7 @@ func _physics_process(delta: float) -> void:
 `    ${over?'if axis.length() > 0: pilot.rotation.y = atan2(-axis.x, -axis.y)':
 `yaw += Input.get_axis("turn_right", "turn_left") * 2.0 * delta
     pilot.rotation.y = yaw` }
-    var movement := Vector3(axis.x, 0, axis.y).rotated(Vector3.UP, yaw)
+    var movement := Vector3(axis.x, 0, axis.y).rotated(Vector3.UP, yaw)${leap}
     pilot.position += movement * SPEED * delta${flight?' * (1.85 if Input.is_action_pressed("action") else 1.0)':''}
     pilot.position.x = clampf(pilot.position.x, -${edge}, ${edge})
     pilot.position.z = clampf(pilot.position.z, -${edge}, ${edge})
@@ -255,17 +278,22 @@ func _physics_process(delta: float) -> void:
         if Input.is_action_just_pressed("action") and offset.z < 0 and absf(offset.x) < 0.62${range?' and Vector2(offset.x, offset.z).length() <= '+range:''}:`:
 flight?`goal.rotation.y = yaw
         if Vector2(goal.position.x - pilot.position.x, goal.position.z - pilot.position.z).length() < 2.9:`:
-`if goal.position.distance_to(pilot.position) < ${flat?'38':over?'2.2 and Input.is_action_just_pressed("interact")':'1.5'}:`}
-            ${rescue?`friend = goal
+`if ${lotus?'Vector2(goal.position.x - pilot.position.x, goal.position.z - pilot.position.z).length()':'goal.position.distance_to(pilot.position)'} < ${flat?'38':over?'2.2 and Input.is_action_just_pressed("interact")':'1.5'}:`}
+            ${rescue?`friend = goal${lotus?`
+            leap = 0
+            notice = 0
+            pilot.position.y = 0
+            for marker in ["Beacon", "Outline", "Ring"]:
+                goal.get_node(marker).visible = false`:''}
             $pulse.play()`:`goal.visible = false
-            score += 1
+            score += 1${rally?'\n            remaining += 8':''}
             $pickup.play()${post?'\n            letters -= 1':''}${ordered?'\n            if score < TOTAL: get_node("Goal%d" % score).visible = true':''}`}
             ${sim?`var built := $Prop0.duplicate()
             add_child(built)
             built.position = goal.position
             built.scale = Vector3.ONE`:''}
-            break${compass}
-    $Overlay/Status.text = "%d / %d   " % [score, TOTAL] + ${shooter?'("%ds   " % ceili(remaining)) + ':''}${guide?'cue + "   " + ':''}HINT + "   R to reset"
+            break${penalty}${compass}
+    $Overlay/Status.text = "%d / %d   " % [score, TOTAL] + ${shooter||rally?'("%ds   " % ceili(remaining)) + ':''}${guide?'cue + "   " + ':''}HINT + "   R to reset"
 `;
 }
 export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
@@ -277,6 +305,8 @@ export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
   const stock=new Map(slots.map(s=>[s.path,s.id]));
   if(r.mode==='platform')files['textures/horizon.svg']=text(backdrop(r));
   else{
+    const prop=sceneryPart(r);
+    if(prop){files[prop.path]=await starterFile(r,prop.path);stock.set(prop.path,prop.id);}
     files['textures/terrain.png']=png(terrain(r));
     files['assets/landscape.glb']=await landscape(r);
   }

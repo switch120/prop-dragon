@@ -509,7 +509,7 @@ async function run(){
       if(page?.url().startsWith(studio)&&!page.url().includes('?code='))await shot(page,'last-web').catch(()=>{});
     }
     // Never log redirect URLs, raw page dumps, test IDs or credentials.
-    console.error('FAIL at',stage,e.name,e.code||'',e.stack?.split('\n').find(line=>/beta-(journey.smoke|native|sandbox)\.cjs:\d+/.test(line))?.trim());
+    console.error('FAIL at',stage,e.name,e.code||'',e.stack?.split('\n').find(line=>/(community-games|beta-journey.smoke|beta-native|beta-sandbox)\.cjs:\d+/.test(line))?.trim());
     process.exitCode=1;
   }finally{
     try{await native?.close();}finally{try{await browser?.close();}finally{await env.cleanup();}}

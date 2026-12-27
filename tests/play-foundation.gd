@@ -82,7 +82,7 @@ func run():
         push_error("First beetle did not move")
     if scenario == "airmail" and not is_equal_approx(game.pilot.position.y, 2.7):
         push_error("Plane did not reach flight altitude")
-    if scenario == "reactor":
+    if scenario in ["reactor", "umbra"]:
         # The first core is straight ahead but beyond the weapon's range.
         Input.action_press("action")
         await physics_frame
@@ -128,7 +128,7 @@ func run():
                     if not goal.visible:
                         break
                     await physics_frame
-        elif scenario in ["swarm", "reactor"]:
+        elif scenario in ["swarm", "reactor", "umbra"]:
             await approach_and_fire(game, goal, 14.0 if scenario == "swarm" else 8.0)
         elif mode == "shooter":
             # Find the bearing of the target from spawn and turn until within
@@ -157,7 +157,7 @@ func run():
                 Input.action_press("interact")
                 await physics_frame
                 Input.action_release("interact")
-            if scenario == "spirit":
+            if scenario in ["spirit", "lotus"]:
                 if game.score != i or not goal.visible:
                     push_error("Kitten %d scored before reaching home" % i)
                     quit(1)

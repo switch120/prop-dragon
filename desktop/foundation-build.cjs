@@ -6,7 +6,7 @@ const {join}=require('node:path');
 module.exports=function buildFoundation(outfile){
   require('esbuild').buildSync({
     entryPoints:[join(__dirname,'foundation-game.ts')],outfile,
-    target:'node22',platform:'node',format:'cjs',bundle:true,loader:{'.wav':'binary'},
+    target:'node22',platform:'node',format:'cjs',bundle:true,loader:{'.gz':'binary','.wav':'binary'},
     banner:{js:'class FileReader { readAsArrayBuffer(blob){blob.arrayBuffer().then(data=>{this.result=data;this.onloadend()})} }'}
   });
 };

@@ -113,6 +113,7 @@ summary{cursor:pointer;color:var(--copper);margin-top:10px;font-size:13px}
 .game-title h2:focus{outline:none}
 .genres{gap:4px;margin:12px 0 18px}
 .shelf{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.shelf.trio{grid-template-columns:repeat(3,minmax(0,1fr))}
 .shelf.pair{grid-template-columns:repeat(2,minmax(0,1fr));max-width:880px}
 .shelf span{margin:10px 11px 2px;font-size:10px}
 .shelf strong{margin:0 11px 12px;font-size:clamp(15px,1.26vw,20px);line-height:1.2}

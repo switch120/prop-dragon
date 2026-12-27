@@ -115,9 +115,9 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
     }
     if(props?.edits||props?.winner){
       assert.equal(data.input[0].content[1].image_url,'data:image/jpeg;base64,'+jpeg);
-      assert.equal(data.input[0].content[2].image_url,'data:image/jpeg;base64,/9j/AAAA');
+      assert.match(data.input[0].content[2].image_url,/^data:image\/jpeg;base64,\/9j\/(AAAA|BBBB)$/);
     }
-    const text=broken?'invalid':props?.edits?JSON.stringify({diagnosis:'Widen the center',edits:[{index:0,scale:[1.08,1,1],move:[0,0,0],sweep:[0,0,0],color:'eea205',metal:.1,rough:.5,profile:2,detail:'keep'}],add:[]}):props?.winner?'{"winner":"revision","reason":"Better proportions"}':data.text?.format?.schema?.properties?.surfaces?JSON.stringify(loft):data.text?.format?.schema?.properties?.seed?
+    const text=broken?'invalid':props?.edits?JSON.stringify({diagnosis:'Widen the center',edits:[{index:0,scale:[1.08,1,1],move:[0,0,0],sweep:[0,0,0],color:'eea205',metal:.1,rough:.5,profile:2,detail:'keep'}],add:[]}):props?.winner?.enum.includes('left')?JSON.stringify({winner:data.input[0].content[2].image_url.endsWith('BBBB')?'left':'right',reason:'Better proportions'}):props?.winner?'{"winner":"revision","reason":"Better proportions"}':data.text?.format?.schema?.properties?.surfaces?JSON.stringify(loft):data.text?.format?.schema?.properties?.seed?
       JSON.stringify({theme:'dusk',speed:6,count:4,seed:89,seconds:45,fits:3}):props?.categories?JSON.stringify({description:'Find the key',genre:'Puzzle',directions:'Jump',tags:['Prop|Lantern'],categories:['Props']}):data.text?'{"reply":"OK"}':data.max_output_tokens===2100?palette:'Hello';
     return {ok:true,json:async()=>({status:'completed',usage:{input_tokens:100,output_tokens:20},
       output:[{type:'message',content:[{type:'output_text',text}]}]})};
@@ -802,8 +802,13 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal(candidate.item.weathered,true);assert.equal(candidate.result.surfaces[0].sections[1][3],.54);
   assert.equal((await call(ref,second)).item.status,'ready');
   assert.deepEqual((await call({op:'artwork',key:pk,id:mesh.id},second)).result,loft);
-  const vote=generate('judge',[ref.id],{render});
-  assert.equal((await run(vote)).result.winner,'revision');
+  const vote=generate('judge',[ref.id],{render,reverse:render.replace('AAAA','BBBB')});
+  assert.equal((await call({...vote,reverse:'broken'},second)).code,400);
+  assert.equal((await call({...vote,maximum:true},second)).code,400);
+  const judged=(await run(vote)).result;
+  assert.equal(judged.winner,'revision');
+  assert.equal(judged.split,false);
+  assert.equal(judged.reviews.length,2);
   assert.equal((await call({...ref,id:randomUUID(),feedback:vote.id},second)).code,400);
   const again=generate('refine',[ref.id],{weathered:true,render,feedback:vote.id});
   assert.equal((await run(again)).result.surfaces[0].sections[1][3],.5832);
@@ -876,7 +881,7 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal((await call(metrics,{aud:'desktop'},true)).code,400);
   await db.send(new sdk.PutItemCommand({TableName:env.CATALOG,Item:{...Key,committedMicros:{N:String(report.limit)}}}));
   assert.equal((await call({...model(),op:'chat',kind:'custom'})).code,429);
-  assert.equal(calls,27);
+  assert.equal(calls,28);
   await db.send(new sdk.UpdateItemCommand({TableName:env.MEMBERS,Key:{id:{S:sub}},UpdateExpression:'SET #s=:v',
     ExpressionAttributeNames:{'#s':'status'},ExpressionAttributeValues:{':v':{S:'suspended'}}}));
   assert.equal((await call(join)).code,403);
@@ -983,4 +988,29 @@ test('contour and bend controls are optional, bounded and preserved across spars
  }
  const patch={index:0,scale:[1,1,1],move:[0,0,0],sweep:[0,0,0],detail:'keep',patch:{follow:null,contours:null,color:'ee6633'}};
  assert.deepEqual(applyRevision(read({}),JSON.stringify({diagnosis:'Brightened',edits:[patch],add:[]})).surfaces[0],{...host,color:'ee6633'});
+});
+
+test('blind review requires agreement across orders and accounts for both calls',async()=>{
+  const {consensus}=require('./artwork.cjs');
+  const {doubleCheck}=require('./artwork.cjs');
+  const answer=winner=>JSON.stringify({winner,reason:'visible change'});
+  const vote=(a,b)=>consensus([answer(a),answer(b)]);
+  assert.equal(vote('left','right').winner,'original');
+  assert.equal(vote('right','left').winner,'revision');
+  for(const v of [vote('left','left'),vote('right','right'),vote('tie','left')]){
+    assert.equal(v.winner,'tie');assert.equal(v.split,true);
+  }
+  assert.equal(vote('tie','tie').split,false);
+  assert.throws(()=>vote('left','revision'));
+  const partial={},complete={},price={hold:90};
+  const invoke=async(side,_price,m)=>{
+    m.sent=true;
+    if(!side)throw Error('interrupted');
+    m.total=7;m.usage={input:10,output:3};
+    return answer(side);
+  };
+  await assert.rejects(doubleCheck(['left',null],price,partial,invoke),/Incomplete/);
+  assert.equal(partial.total,97);
+  assert.equal((await doubleCheck(['right','left'],price,complete,invoke)).winner,'revision');
+  assert.equal(complete.total,14);assert.equal(complete.usage.input,20);
 });

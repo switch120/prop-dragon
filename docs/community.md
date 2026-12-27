@@ -2,7 +2,7 @@
 
 ## Playable games
 
-Community opens on Games. Each type offers two first-party projects. Play runs inside the detail view, Fork this game opens an editable private copy and Download Godot ZIP includes the project, source, art, sound effects and credits. Use the individual GLB, SVG or WAV downloads to take just one part. Desktop forks start locally. No sharing step is part of a fork.
+Community opens on Games. Choose from 13 first-party projects in five genres. Play runs inside the detail view, Fork this game opens an editable private copy and Download Godot ZIP includes the project, source, art, sound effects and credits. Use the individual GLB, SVG or WAV downloads to take just one part. Desktop forks start locally. No sharing step is part of a fork.
 
 | Type | First starter | Second starter |
 | --- | --- | --- |
@@ -12,7 +12,15 @@ Community opens on Games. Each type offers two first-party projects. Play runs i
 | Shooter | Petal Patrol · track moving beetles within 14 m | Reactor Rush · approach within 8 m before firing |
 | Simulation | Copper Outpost · choose any dock | Beacon Bay · build a lighthouse chain in order |
 
-The seven scenario kits add original first-party mesh and sprite designs. IDs use the game palette and the part name, for example <code>pd-v2-snow-biplane</code>. The manifest records each ID and digest. The scenery is generated per layout. An optional scenario field is restricted to a known version 2 game and its matching mode. Switching mode starts the ordinary rules for that type. Undo restores the previous scenario. A saved fork contains the recipe and project description, without the Copper request or an attached project folder.
+Three featured starters add a fourth reusable model to their three gameplay parts. The landscape contains the placed scenery, while `assets/scenery.glb` is a standalone prop for other scenes. Its individual download has the same bytes and credit ID. These models and environments are built into the clients. No member data or model call is needed.
+
+| Starter | What makes it different | Reusable models |
+| --- | --- | --- |
+| Sunspoke Rally | Desert drive with eight seconds earned per scarab | Sunrunner, Temple, Scarab, Mesa |
+| Lilylight | Leap across a pond, call a tadpole and walk it home | Frog, Lotus, Tadpole, Irises |
+| Umbra Station | Aim within eight metres on a lunar deck. A miss costs three seconds | Prospector, Repeater, Sentry, Satellite |
+
+The ten scenario kits add original first-party mesh and sprite designs. IDs use the game palette and the part name, for example <code>pd-v2-snow-biplane</code>. The manifest records each ID and digest. The scenery is generated per layout. An optional scenario field is restricted to a known version 2 game and its matching mode. Switching mode starts the ordinary rules for that type. Undo restores the previous scenario. A saved fork contains the recipe and project description, without the Copper request or an attached project folder.
 
 ## Invite-only beta
 

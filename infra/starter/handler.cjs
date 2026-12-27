@@ -115,6 +115,7 @@ async function workspace(r,actor,member,state,desktop=false){
 const limits=member=>member.owner?null:memberships.plans.find(p=>p.name===member.plan)?.projects;
 const projectId=s=>typeof s==='string'&&(s==='workshop'||s.startsWith('pd-')&&uuid(s.slice(3)));
 const meshy=require('./meshy.cjs');
+const jpeg=value=>typeof value==='string'&&value.length<190000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/=]+$/.test(value);
 const projectOps=['gallery','artwork','approveArt','generateArt','deleteProject'];
 function projectRequest(r){
  if(!projectId(r.key))return false;
@@ -126,13 +127,14 @@ function projectRequest(r){
  if(r.op!=='generateArt'||!Array.isArray(r.sources)||!r.sources.every(uuid))return false;
  if(r.type==='image')return n===6&&r.sources.length<=2&&typeof r.prompt==='string'&&r.prompt.trim().length>=3&&r.prompt.length<=900;
  if('maximum' in r){
-  if(r.maximum!==true)return false;
+  if(r.maximum!==true||'reverse' in r)return false;
   const {maximum,...standard}=r;
   return projectRequest(standard);
  }
  if(r.type==='mesh')return n===5&&r.sources.length===1;
  const refinement=r.type==='refine'&&(n===7||(n===8&&uuid(r.feedback)))&&typeof r.weathered==='boolean';
- return (refinement||(['judge','review'].includes(r.type)&&n===6))&&r.sources.length===1&&typeof r.render==='string'&&r.render.length<190000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/=]+$/.test(r.render);
+ const both=r.type==='judge'&&n===7&&jpeg(r.reverse);
+ return (refinement||both||(['judge','review'].includes(r.type)&&n===6))&&r.sources.length===1&&jpeg(r.render);
 }
 async function rows(pk,prefix,projection){
  const all=[];
@@ -232,7 +234,7 @@ async function projectsRoute(r,actor,member,desktop,ok){
  await setProjects(pk,loaded,member,next,extra);
  return ok({projects:next,limit});
 }
-const {paint,plan,imagePrice,sculpture,refinePlan,applyRevision,judgePlan,verdict}=require('./artwork.cjs');
+const {doubleCheck,blindPlan,paint,plan,imagePrice,sculpture,refinePlan,applyRevision,judgePlan,verdict}=require('./artwork.cjs');
 async function getStudy(pk,key,id){
  const row=await read(jobKey(pk,key,id));
  return row&&summary(row);
@@ -286,7 +288,7 @@ async function gallery(r,actor,member,desktop,pk,projectGuard,ok){
  const event={studioWorker:true,owner:actor.id,key,id};
  const enqueue=job.maximum?[{Put:{TableName:CATALOG,Item:{...ticket(event).Key,
   payload:S(JSON.stringify(event)),pilotExpiresAt:N(Math.floor(created/1000)+86400)},ConditionExpression:'attribute_not_exists(pk)'}}]:[];
- await transaction([member.check,projectGuard,...enqueue,{Put:{TableName:CATALOG,Item:{...addr.Key,study:S(JSON.stringify(job)),phase:S('queued'),desktop:bool(desktop),...(r.render?{rendering:S(r.render)}:{})},ConditionExpression:'attribute_not_exists(pk)'}},
+ await transaction([member.check,projectGuard,...enqueue,{Put:{TableName:CATALOG,Item:{...addr.Key,study:S(JSON.stringify(job)),phase:S('queued'),desktop:bool(desktop),...(r.render?{rendering:S(r.render)}:{}),...(r.reverse?{reverse:S(r.reverse)}:{})},ConditionExpression:'attribute_not_exists(pk)'}},
  {Put:{TableName:CATALOG,Item:{...lock.Key,requestId:S(id),busyUntil:N(created+projectMs(job))},ConditionExpression:'attribute_not_exists(pk) OR busyUntil<:t',ExpressionAttributeValues:{':t':N(created)}}}]);
  try{await dispatchJob(event);}
  catch{return ok({item:job,uncertain:true});}
@@ -368,9 +370,10 @@ async function worker(event){
   if(row.rendering)images.push(row.rendering.S);
   const previous=job.parent?JSON.parse((await read(jobKey(pk,key,job.parent))).result.S):undefined;
   const feedback=job.feedback?JSON.parse((await read(jobKey(pk,key,job.feedback))).result.S):undefined;
-  const body=previous?refinePlan(previous,images,job.weathered,feedback?.winner==='revision'?feedback.reason:undefined):job.paired?judgePlan(images):plan(job,images);
+  const body=previous?refinePlan(previous,images,job.weathered,feedback?.winner==='revision'?feedback.reason:undefined):row.reverse?blindPlan(images):job.paired?judgePlan(images):plan(job,images);
   if(job.maximum&&age>=backgroundMs&&!resume)throw Error('Expired');
-  const study={job,finish,body,previous,resume,responseId,checkpoint};
+  const reverse=row.reverse?blindPlan([...images.slice(0,-1),row.reverse.S]):undefined;
+  const study={job,finish,body,reverse,previous,resume,responseId,checkpoint};
   const response=await billed(actor,member,row.desktop.BOOL,{op:'generateArt',id},study);
   if(response.statusCode===200)return;
   error=JSON.parse(response.body).error;
@@ -458,7 +461,7 @@ async function handle(event){
   if(event.isBase64Encoded||typeof event.body!=='string'||Buffer.byteLength(event.body)>(desktop?4500000:2900000))return fail(400,'Invalid request.');
   let r;
   try{r=JSON.parse(event.body);}catch{}
-  if(!desktop&&r?.op==='generateArt'&&Buffer.byteLength(event.body)>195000)return fail(400,'Invalid request.');
+  if(!desktop&&r?.op==='generateArt'&&Buffer.byteLength(event.body)>(r.type==='judge'?385000:195000))return fail(400,'Invalid request.');
   if(r?.op==='community'&&Buffer.byteLength(event.body)>(r.action==='publish'?410000:2000))return fail(400,'Invalid contribution.');
   if(!desktop&&r?.op!=='projectSync'&&r?.op!=='community'&&r?.op!=='generateArt'&&r?.op!=='putPieces'&&Buffer.byteLength(event.body)>(r?.op==='revise'?24000:12000))return fail(400,'Invalid request.');
   const concept=r?.op==='concept';
@@ -555,7 +558,9 @@ async function billed(actor,member,desktop,r,study){
     if(saved.settledMicros)return fail(409,'Already settled.');
     Object.assign(price,JSON.parse(saved.rate.S));
   }
-  const {hold,agent}=price;
+  // Reserve both provider calls before either starts. The creator pays
+  // for one comparison only after both responses validate.
+  const hold=price.hold*(study?.reverse?2:1),agent=price.agent;
   const quota=totals();
   if(!saved&&(quota.agent.remaining+quota.bonus.remaining<agent||quota.render.remaining<render))
     return fail(429,'Insufficient pilot credits. Local work remains free.');
@@ -587,7 +592,8 @@ async function billed(actor,member,desktop,r,study){
   const meter={};
   let result;
   try{
-    if(kind==='image')result=await paint(body,price,meter,await providerKey());
+    if(study?.reverse)result=await doubleCheck([body,study.reverse],price,meter,infer,meshMs);
+    else if(kind==='image')result=await paint(body,price,meter,await providerKey());
     else{
     let text;
     if(background){

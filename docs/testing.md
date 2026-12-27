@@ -79,6 +79,9 @@ Open Community with a disposable member profile on both Web and Desktop. Games s
 
 | Game | Look for | Try |
 | --- | --- | --- |
+| Sunspoke Rally | Forward arrow and first scarab at 17 m | Collect it and check the clock gains 8 s |
+| Lilylight | Try E at spawn, then move and tap Space | Call a tadpole, check the marker disappears and walk it to the lotus |
+| Umbra Station | Approach at 9 m, miss costs 3 s | At 8 m turn off target and check aim guidance. Fire when the crosshair turns green |
 | Lantern Trail | Rover, Tower, Relic in Violet dusk | Drive with WASD and collect a relic |
 | Star Chase | Fox, Stone, Star at Frost peak | Jump with Space and collect a star |
 | Copper Outpost | Scout, Tower, Dock in Copper canyon | Walk to a marked dock and press E |
@@ -90,10 +93,10 @@ Open Community with a disposable member profile on both Web and Desktop. Games s
 | Petal Patrol | Ranger, Blossom, Beetle | Lead a moving target and fire within 14 m |
 | Reactor Rush | Bot, Reactor, Core | Confirm a shot from spawn misses, then move within 8 m |
 
-Check that every genre filter returns exactly two games. Run the Foundation test suite with FOUNDATION_GODOT set to verify every scenario from spawn to its completion message using controller input.
+Check All 13, three each in Adventure, RPG and Shooter, and two each in Platformer and Simulation. Run the Foundation test suite with FOUNDATION_GODOT set to verify every scenario from spawn to its completion message using controller input.
 
 1. Play in the game detail. Check mute, R to restart, Escape to stop, switching games, and returning from the model catalog. Resize to a narrow window.
-2. Download a Godot ZIP, each of its three parts and all three sounds. Compare the files with the ZIP and verify the credits and asset hashes. Import project.godot in Godot 4 and play to completion.
+2. Download a Godot ZIP, all its models including the separate scenery prop where available and all three sounds. Compare the files with the ZIP and verify the credits and asset hashes. Import project.godot in Godot 4 and play to completion.
 3. Fork Star Chase. Try “Forest, faster and 6 objectives” locally. Check the preview, undo, rename and save a private copy. Reopen it and check the original is unchanged. Confirm closing an untouched fork is immediate and discarding edits requires confirmation.
 4. Repeat with a full cloud allowance. Download an edited ZIP without freeing a slot. Desktop should still offer local save. Do not use real member projects. Exercise the two-credit Copper action only with a metered fixture or an approved test account.
-5. Run `node preview/foundations.smoke.cjs` after the offline build. It includes `preview/community-games.cjs` for in-place play, local fork edits, ZIP recipes and individual byte comparisons. Set SHOTS to a private temporary directory for screenshots and ZIPs.
+5. Run `node preview/foundations.smoke.cjs` after the offline build. It includes `preview/community-games.cjs` for in-place play, local fork edits, ZIP recipes and individual byte comparisons. The native beta journey uses this same script in Electron and intercepts file saves in its temporary directory. Set SHOTS to a private temporary directory for screenshots and ZIPs.
