@@ -102,9 +102,37 @@ summary{cursor:pointer;color:var(--copper);margin-top:10px;font-size:13px}
 
 .actions .start{background:var(--copper);color:#201711}
 .actions .start:hover{filter:brightness(1.12)}
-.player{position:relative;width:min(100%,960px,max(320px,calc(177.78dvh - 455px)));margin:16px auto 0}
+.player{position:relative;width:min(100%,960px,max(300px,calc(177.78dvh - 600px)));margin:16px auto 0}
 .player canvas{display:block;aspect-ratio:16/9;width:100%;height:auto;border-radius:12px;background:#13161b}
 .player canvas:focus{outline:2px solid var(--copper)}
 .player span,.player button{position:absolute;top:12px;background:#0d111be6;color:white;padding:7px 12px;border-radius:7px}
 .player span{pointer-events:none;left:12px;font:12px var(--mono)}
 .player button{right:12px}
+
+.game-title,.genres{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
+.game-title h2:focus{outline:none}
+.genres{gap:4px;margin:12px 0 18px}
+.shelf{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.shelf.pair{grid-template-columns:repeat(2,minmax(0,1fr));max-width:880px}
+.shelf span{margin:10px 11px 2px;font-size:10px}
+.shelf strong{margin:0 11px 12px;font-size:clamp(15px,1.26vw,20px);line-height:1.2}
+.shelf button{align-content:start}
+.games .prop small:last-child{font-size:11px;text-transform:none}
+.games .prop span{padding:8px}
+.games .prop{max-width:none}
+@media(max-height:800px){
+  .content:has(.games){padding-block:16px}
+  .genres{margin:7px 0 12px}
+  .shelf span{margin-top:6px}
+  .shelf strong{margin-bottom:8px}
+  .choice{margin-top:12px}
+}
+.player .target{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:white;text-shadow:0 1px 3px #000;font:26px var(--mono);pointer-events:none}
+.player .target.locked{color:#7affaa}
+@media(max-width:960px){
+  .shelf{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px}
+  .shelf button{flex:0 0 min(68%,255px);scroll-snap-align:center}
+  .shelf img{height:auto}
+  .shelf span{display:block}
+  .genres button{padding:6px 8px}
+}

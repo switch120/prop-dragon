@@ -1,7 +1,7 @@
-import {Component,afterRenderEffect,ElementRef,viewChild,computed,inject,input,OnDestroy,output,signal} from '@angular/core';
+import {Component,afterNextRender,afterRenderEffect,ElementRef,viewChild,computed,inject,input,OnDestroy,output,signal} from '@angular/core';
 import {Exchange} from './exchange';
 import {catalog,instructions,type Recipe} from './foundation';
-import {games} from './community-games';
+import {games,genres} from './community-games';
 import {DatePipe} from '@angular/common';
 import {Icon} from './icon';
 import {Drawing} from './motion-drawing';
@@ -64,7 +64,9 @@ export class Community implements OnDestroy{
   cues=cues;
   cueKeys=keys(cues);
   private scroller=viewChild.required<ElementRef<HTMLElement>>('scroller');
+  private heading=viewChild<ElementRef<HTMLElement>>('gamesHeading');
   constructor(){
+    afterNextRender(()=>this.heading()?.nativeElement.focus({preventScroll:true}));
     afterRenderEffect(cleanup=>{
       const canvas=this.stage()?.nativeElement;
       if(!canvas)return;
@@ -84,12 +86,13 @@ export class Community implements OnDestroy{
       const page=this.page();
       if(page!=='Library'&&page!=='Games')return;
       const r=page==='Games'?this.gameChoice().recipe:this.recipe();
-      const theme=page==='Games'?this.gameChoice().recipe.theme:this.theme(),version=r?.v??initial.v,key=version+'-'+theme;
+      const theme=page==='Games'?this.gameChoice().recipe.theme:this.theme(),version=r?.v??initial.v,kit=page==='Games'?r:undefined;
+      const key=kit?'game-'+this.gameChoice().title:version+'-'+theme;
       let stopped=false;
       cleanup(()=>{stopped=true;});
       void import('./starter-preview').then(async({thumbnails,soundFile})=>{
         if(stopped)return;
-        if(!this.thumbnails.has(key))this.thumbnails.set(key,await thumbnails(theme,version));
+        if(!this.thumbnails.has(key))this.thumbnails.set(key,await thumbnails(theme,version,kit));
         if(stopped)return;
         this.pictures.set(this.thumbnails.get(key)!);
         if(!this.clips.size){
@@ -175,7 +178,19 @@ export class Community implements OnDestroy{
   recipe=input<Recipe>();
   openCopy=output<File>();
   toTop(){this.scroller().nativeElement.scrollTop=0;}
-  games=games;
+  genres=genres;
+  modes=keys(genres);
+  filter=signal<Recipe['mode']|null>(null);
+  games=computed(()=>games.filter(game=>!this.filter()||game.recipe.mode===this.filter()));
+  filterGames(mode:Recipe['mode']|null){
+    this.filter.set(mode);
+    this.selectGame(this.games().find(item=>item===this.gameChoice())??this.games()[0]);
+  }
+  stopGame(){
+    this.playing.set(false);
+    this.toTop();
+    this.heading()?.nativeElement.focus({preventScroll:true});
+  }
   gameChoice=signal(games[0]);
   instructions=instructions;
   playing=signal(false);

@@ -1,3 +1,4 @@
+import {scenarioColors} from './scenario-world';
 import {backdrop,terrain,sky as makeSky,scenery,effects} from './foundation-world';
 import * as T from 'three';
 import {extent,wayfinding,layout,catalog,palettes,type Recipe} from './foundation';
@@ -10,6 +11,9 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
   const {land:span,edge,width,overhead}=extent(r),guide=wayfinding(r);
   const {pads,decor}=layout(r),names=catalog(r).map(x=>x.model);
   const [,sky,land]=palettes[r.theme];
+  const flight=r.scenario==='airmail',clock=r.scenario==='clock',bugs=r.scenario==='swarm';
+  const ordered=flight||r.scenario==='harbor',post=r.scenario==='post',rescue=r.scenario==='spirit';
+  const range=bugs?14:r.scenario==='reactor'?8:Infinity;
   const scene=new T.Scene();
   const camera=over?new T.OrthographicCamera(-overhead*8/9,overhead*8/9,overhead/2,-overhead/2,.1,150):new T.PerspectiveCamera(58,16/9,.05,120);
   const ctx=flat?canvas.getContext('2d'):null;
@@ -39,7 +43,7 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
   }else{
     scene.background=makeSky(r);
     if(r.v===1)scene.fog=new T.Fog(sky,14,59);
-    else if(!over)scene.fog=new T.Fog(sky,24,85);
+    else if(!over)scene.fog=new T.Fog(r.scenario?scenarioColors(r)[0]:sky,24,85);
     renderer!.shadowMap.enabled=true;
     renderer!.shadowMap.type=T.PCFShadowMap;
     const sun=new T.DirectionalLight(0xffeed4,2.25);
@@ -84,10 +88,15 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
   }
   const keys=new Set<string>(),pressed=new Set<string>(),done=new Set<number>();
   const clamp=(x:number,min:number,max:number)=>Math.max(min,Math.min(max,x));
+  let letters=2,follower=-1;
   let frame=0,last=performance.now(),yaw=0,x=0,z=0,y=0,dy=0,grounded=true,remaining=0,status='';
   function reset(){
-    yaw=z=dy=0;x=flat?40:0;y=flat?464:0;grounded=true;remaining=r.seconds;done.clear();
-    goals.forEach(g=>g.visible=true);buildings.forEach(b=>b.visible=false);
+    yaw=dy=0;z=post||rescue?6:0;x=flat?40:0;y=flat?464:0;grounded=true;remaining=r.seconds;done.clear();
+    letters=2;follower=-1;
+    goals.forEach((g,i)=>{
+      g.visible=!ordered||i===0;
+      g.position.set(pads[i][0],0,pads[i][1]);
+    });buildings.forEach(b=>b.visible=false);
   }
   reset();
   const axis=(a:string,b:string)=>Number(keys.has(a))-Number(keys.has(b));
@@ -96,12 +105,12 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
     if(remaining<=0||done.size===r.count)return;
     if(pressed.has('Space')){
       if(shoot)sound('pulse');
-      else if(flat?grounded:r.mode==='adventure'&&y<=0)sound('jump');
+      else if(flat?grounded:!flight&&r.mode==='adventure'&&y<=0)sound('jump');
     }
     const dx=axis('KeyD','KeyA'),dz=axis('KeyS','KeyW');
     if(flat){
       x=clamp(x+dt*dx*r.speed*52,18,width-18);
-      if(grounded&&pressed.has('Space'))dy=-660;
+      if(grounded&&(clock||pressed.has('Space')))dy=clock&&keys.has('Space')?-475:-660;
       const foot=y+22;
       dy+=1150*dt;y+=dy*dt;
       let floor=486;
@@ -111,34 +120,61 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
     }else{
       if(shoot)remaining-=dt;
       if(!over)yaw+=2*dt*axis('ArrowLeft','ArrowRight');
-      const amount=dt*r.speed/Math.max(1,Math.hypot(dx,dz));
+      const amount=dt*r.speed*(flight&&keys.has('Space')?1.85:1)/Math.max(1,Math.hypot(dx,dz));
       x=clamp(x+amount*(dx*Math.cos(yaw)+dz*Math.sin(yaw)),-edge,edge);
       z=clamp(z+amount*(dz*Math.cos(yaw)-dx*Math.sin(yaw)),-edge,edge);
-      if(r.mode==='adventure'){
+      if(r.mode==='adventure'&&!flight){
         if(y<=0&&pressed.has('Space'))dy=7;
         dy-=18*dt;y=Math.max(0,y+dt*dy);
       }
     }
-    for(const [i,[px,pz]] of pads.entries()){
-      if(done.has(i))continue;
+    if(post&&letters===0){
+      if(Math.hypot(x,z)<3){letters=2;sound('pulse');}
+      return;
+    }
+    if(follower>=0){
+      const friend=goals[follower];
+      friend.position.set(x+1.8,0,z+1.2);
+      if(Math.hypot(x,z)<3){
+        done.add(follower);friend.visible=false;follower=-1;sound('pickup');
+      }
+      return;
+    }
+    for(const [i,[base,pz]] of pads.entries()){
+      if(done.has(i)||ordered&&i!==done.size)continue;
+      const px=bugs?base+2.4*Math.sin(remaining*1.5+i):base;
+      if(bugs)goals[i].position.x=px;
       const a=px-x,b=pz-z;
       const hit=flat?Math.hypot(a,pz-52-y)<38:shoot?
-        pressed.has('Space')&&a*Math.sin(yaw)+b*Math.cos(yaw)<0&&Math.abs(a*Math.cos(yaw)-b*Math.sin(yaw))<.62:
-        over?Math.hypot(a,b)<2.2&&pressed.has('KeyE'):Math.hypot(a,b,y)<1.5;
-      if(hit){sound('pickup');done.add(i);if(!flat)goals[i].visible=false;if(sim)buildings[i].visible=true;break;}
+        pressed.has('Space')&&Math.hypot(a,b)<=range&&a*Math.sin(yaw)+b*Math.cos(yaw)<0&&Math.abs(a*Math.cos(yaw)-b*Math.sin(yaw))<.62:
+        over?Math.hypot(a,b)<2.2&&pressed.has('KeyE'):Math.hypot(a,b,y)<(flight?2.9:1.5);
+      if(hit){
+        if(rescue){follower=i;sound('pulse');break;}
+        if(post)letters--;
+        sound('pickup');done.add(i);
+        if(!flat)goals[i].visible=false;
+        if(sim)buildings[i].visible=true;
+        if(ordered&&done.size<r.count)goals[done.size].visible=true;
+        break;
+      }
     }
   }
   function guidance(){
     if(r.v===1||flat||done.size===r.count||remaining<=0)return '';
-    let distance=Infinity,heading=0;
-    for(const [i,[px,pz]] of pads.entries()){
-      if(done.has(i))continue;
+    let distance=Infinity,heading=0,aimed=Infinity;
+    const home=follower>=0||post&&letters===0;
+    for(const [i,[baseX,baseZ]] of pads.entries()){
+      if(done.has(i)||ordered&&i!==done.size)continue;
+      const px=home?0:bugs?goals[i].position.x:baseX,pz=home?0:baseZ;
       const d=Math.hypot(px-x,pz-z);
+      if(shoot&&(px-x)*Math.sin(yaw)+(pz-z)*Math.cos(yaw)<0&&Math.abs((px-x)*Math.cos(yaw)-(pz-z)*Math.sin(yaw))<.62)aimed=Math.min(aimed,d);
       if(d<distance){distance=d;heading=Math.atan2(px-x,z-pz)+yaw;}
     }
-    if(over&&distance<2.2)return ' · Press E';
+    if(shoot&&r.scenario&&Number.isFinite(aimed))return ' · '+(aimed<=range?'SHOOT':'Approach')+' · '+Math.ceil(aimed)+' m';
+    if(over&&!home&&distance<2.2)return ' · Press E';
     const direction=['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(heading*4/Math.PI)%8+8)%8];
-    return ' · '+direction+' '+Math.ceil(distance)+' m';
+    const hint=home?(post?'Refill at post office':'Lead home'):post?letters+' mail':shoot&&distance<=range?'In range':'';
+    return (hint?' · '+hint:'')+' · '+direction+' '+Math.ceil(distance)+' m';
   }
   let painted=false,wasActive=false;
   function draw(now:number){
@@ -159,14 +195,15 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
       pads.forEach(([px,py],i)=>{drawSprite(1,px-54,py);if(!done.has(i))drawSprite(2,px-16,py-68);});
       drawSprite(0,x-18,y-22);ctx.restore();
     }else if(renderer){
-      pilot.position.set(x,y,z);
+      pilot.position.set(x,flight?2.7:y,z);
       if(!over)pilot.rotation.y=yaw;
       else if(keys.size)pilot.rotation.y=Math.atan2(-axis('KeyD','KeyA'),-axis('KeyS','KeyW'));
       if(over&&r.v===2)camera.position.z=43+z*.35;
       if(shoot){
-        camera.position.set(x,.55,z);camera.rotation.y=yaw;goals.forEach(g=>g.rotation.y=yaw);
+        camera.position.set(x,r.scenario?1:.55,z);camera.rotation.y=yaw;goals.forEach(g=>g.rotation.y=yaw);
       }else if(!over){
-        camera.position.set(.65,3,5).applyEuler(pilot.rotation).add(pilot.position);
+        if(flight)goals.forEach(g=>g.rotation.y=yaw);
+        camera.position.set(flight?0:.65,flight?3.8:3,flight?7:5).applyEuler(pilot.rotation).add(pilot.position);
         camera.lookAt(new T.Vector3(0,.7,-3).applyEuler(pilot.rotation).add(pilot.position));
       }
       renderer.render(scene,camera);

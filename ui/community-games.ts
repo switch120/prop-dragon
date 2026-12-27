@@ -1,17 +1,22 @@
-import {type Recipe} from './foundation';
+import {gameKits} from './game-kits';
 import trail from './games/lantern-trail.webp';
 import chase from './games/star-chase.webp';
 import outpost from './games/copper-outpost.webp';
+import clock from './games/clockwork-canopy.webp';
+import harbor from './games/beacon-bay.webp';
+import airmail from './games/cloudwake-run.webp';
+import post from './games/maple-post.webp';
+import spirit from './games/midnight-strays.webp';
+import swarm from './games/petal-patrol.webp';
+import reactor from './games/reactor-rush.webp';
 
-// First-party Studio captures. The same recipe drives play, parts and export.
-function game(title:string,genre:string,cover:Uint8Array,mode:Recipe['mode'],theme:Recipe['theme'],fits:number){
-  const recipe:Recipe={v:2,mode,theme,speed:5,count:5,seconds:45,seed:2,fits};
+// These are actual opening frames. The same recipe drives play, parts and export.
+const covers={clock,harbor,airmail,post,spirit,swarm,reactor,adventure:trail,platform:chase,sim:outpost};
+export const genres={adventure:'Adventure',platform:'Platformer',rpg:'RPG',shooter:'Shooter',sim:'Simulation'};
+export const games=gameKits.map(({title,recipe})=>{
+  const key=recipe.scenario??recipe.mode;
+  if(key==='shooter'||key==='rpg')throw Error('Missing game cover');
   let binary='';
-  for(const byte of cover)binary+=String.fromCharCode(byte);
-  return {title,genre,cover:'data:image/webp;base64,'+btoa(binary),recipe};
-}
-export const games=[
-  game('Lantern Trail','3D adventure',trail,'adventure','dusk',7),
-  game('Star Chase','2D platformer',chase,'platform','snow',1),
-  game('Copper Outpost','Building sim',outpost,'sim','desert',6)
-];
+  for(const byte of covers[key])binary+=String.fromCharCode(byte);
+  return {title,recipe,genre:genres[recipe.mode],cover:'data:image/webp;base64,'+btoa(binary)};
+});

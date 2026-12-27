@@ -5,9 +5,56 @@ extends SceneTree
 func _initialize():
     run.call_deferred()
 
+func release_movement():
+    for key in ["left", "right", "forward", "back"]:
+        Input.action_release(key)
+
+func walk_to(game, destination: Vector3, goal = null, radius := 1.0):
+    for tick in 1200:
+        release_movement()
+        if goal != null and not goal.visible:
+            break
+        var offset: Vector3 = destination - game.pilot.position
+        # Steering is relative to the current view, even after aiming a shot.
+        offset = offset.rotated(Vector3.UP, -game.yaw)
+        if Vector2(offset.x, offset.z).length() < radius:
+            break
+        if absf(offset.x) > 0.08:
+            Input.action_press("right" if offset.x > 0 else "left")
+        if absf(offset.z) > 0.08:
+            Input.action_press("back" if offset.z > 0 else "forward")
+        await physics_frame
+    release_movement()
+
+func approach_and_fire(game, goal: Node3D, reach: float):
+    # Leave room for a beetle to move while we turn. Recheck its bearing
+    # every tick, and approach again if it drifts beyond the weapon's reach.
+    for attempt in 6:
+        await walk_to(game, goal.position, goal, reach - 3.0)
+        for tick in 150:
+            var offset: Vector3 = goal.position - game.pilot.position
+            if not goal.visible or game.remaining <= 0:
+                return
+            if offset.length() > reach - 0.1:
+                break
+            var angle := angle_difference(game.yaw, atan2(-offset.x, -offset.z))
+            if absf(angle) < 0.03:
+                Input.action_press("action")
+                await physics_frame
+                Input.action_release("action")
+                if not goal.visible:
+                    return
+                await physics_frame
+            else:
+                var turn := "turn_left" if angle > 0 else "turn_right"
+                Input.action_press(turn)
+                await physics_frame
+                Input.action_release(turn)
+
 func run():
     var manifest = JSON.parse_string(FileAccess.get_file_as_string("res://foundation.json"))
     var mode: String = manifest.recipe.mode
+    var scenario: String = manifest.recipe.get("scenario", "")
     var count := int(manifest.recipe.count)
     for asset in manifest.assets:
         var path = "res://" + asset.path
@@ -29,6 +76,19 @@ func run():
     var game = load("res://Main.tscn").instantiate()
     root.add_child(game)
     await physics_frame
+    var initial_x: float = game.get_node("Goal0").position.x
+    await physics_frame
+    if scenario == "swarm" and is_equal_approx(initial_x, game.get_node("Goal0").position.x):
+        push_error("First beetle did not move")
+    if scenario == "airmail" and not is_equal_approx(game.pilot.position.y, 2.7):
+        push_error("Plane did not reach flight altitude")
+    if scenario == "reactor":
+        # The first core is straight ahead but beyond the weapon's range.
+        Input.action_press("action")
+        await physics_frame
+        Input.action_release("action")
+        if game.score != 0:
+            push_error("Shot from spawn destroyed an out-of-range core")
     if InputMap.action_get_events("turn_left")[0].physical_keycode != KEY_LEFT or InputMap.action_get_events("turn_right")[0].physical_keycode != KEY_RIGHT:
         push_error("Wrong turn keys")
     # Use only action input, starting at spawn and running the ordinary controller.
@@ -39,21 +99,26 @@ func run():
             push_error("Goal %d already completed" % i)
             quit(1)
             return
+        if scenario in ["airmail", "harbor"]:
+            for j in count:
+                if j != i and game.get_node("Goal%d" % j).visible:
+                    push_error("Route exposed goal %d while pursuing %d" % [j, i])
+                    quit(1)
+                    return
         if mode == "platform":
-            # Move along the floor, then jump directly under the star.
+            # A jump can catch a goal while running. Completion freezes physics.
             Input.action_press("right")
             for tick in 360:
-                if game.pilot.position.x >= goal.position.x - 2:
+                if game.pilot.position.x >= goal.position.x - 2 or not goal.visible:
                     break
                 await physics_frame
             Input.action_release("right")
-            # A jump can also catch the next lower star while running.
-            # Completion freezes physics, even when the pilot is midair.
-            for tick in 120:
-                if game.grounded or not goal.visible:
+            # The clock spring launches automatically. Do not press action.
+            for tick in 150:
+                if not goal.visible or (scenario != "clock" and game.grounded):
                     break
                 await physics_frame
-            if goal.visible:
+            if scenario != "clock" and goal.visible:
                 if not game.grounded:
                     push_error("Could not get footing under star %d" % i)
                 Input.action_press("action")
@@ -63,6 +128,8 @@ func run():
                     if not goal.visible:
                         break
                     await physics_frame
+        elif scenario in ["swarm", "reactor"]:
+            await approach_and_fire(game, goal, 14.0 if scenario == "swarm" else 8.0)
         elif mode == "shooter":
             # Find the bearing of the target from spawn and turn until within
             # half a physics step (2 radians/sec, 60 ticks/sec). No yaw writes.
@@ -79,25 +146,23 @@ func run():
             await physics_frame
             Input.action_release("action")
         else:
-            for tick in 950:
-                if not goal.visible:
-                    break
-                var offset: Vector3 = goal.position - game.pilot.position
-                if offset.length() < 1.0:
-                    break
-                for key in ["left", "right", "forward", "back"]:
-                    Input.action_release(key)
-                if absf(offset.x) > 0.08:
-                    Input.action_press("right" if offset.x > 0 else "left")
-                if absf(offset.z) > 0.08:
-                    Input.action_press("back" if offset.z > 0 else "forward")
-                await physics_frame
-            for key in ["left", "right", "forward", "back"]:
-                Input.action_release(key)
+            if scenario == "post" and i > 0 and i % 2 == 0:
+                if game.letters != 0:
+                    push_error("Two deliveries did not empty the mailbag")
+                await walk_to(game, Vector3.ZERO)
+                if game.letters != 2:
+                    push_error("Mailbag did not refill at the post office")
+            await walk_to(game, goal.position, goal)
             if mode in ["rpg", "sim"]:
                 Input.action_press("interact")
                 await physics_frame
                 Input.action_release("interact")
+            if scenario == "spirit":
+                if game.score != i or not goal.visible:
+                    push_error("Kitten %d scored before reaching home" % i)
+                    quit(1)
+                    return
+                await walk_to(game, Vector3.ZERO, goal)
         await physics_frame
         await physics_frame
         if game.score != i+1 or goal.visible:

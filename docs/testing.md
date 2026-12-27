@@ -82,6 +82,15 @@ Open Community with a disposable member profile on both Web and Desktop. Games s
 | Lantern Trail | Rover, Tower, Relic in Violet dusk | Drive with WASD and collect a relic |
 | Star Chase | Fox, Stone, Star at Frost peak | Jump with Space and collect a star |
 | Copper Outpost | Scout, Tower, Dock in Copper canyon | Walk to a marked dock and press E |
+| Beacon Bay | Tugboat, Lighthouse, Buoy | Build the lit route in order |
+| Cloudwake Run | Biplane, Windmill, Hoop | Hold Space to boost through the active gate |
+| Clockwork Canopy | Finch, Spring, Gear | Steer with no jump input |
+| Midnight Strays | Wisp, Shrine, Kitten | Call one stray with E and lead it back |
+| Maple Post | Courier, Posthouse, Neighbor | Deliver twice and return to refill |
+| Petal Patrol | Ranger, Blossom, Beetle | Lead a moving target and fire within 14 m |
+| Reactor Rush | Bot, Reactor, Core | Confirm a shot from spawn misses, then move within 8 m |
+
+Check that every genre filter returns exactly two games. Run the Foundation test suite with FOUNDATION_GODOT set to verify every scenario from spawn to its completion message using controller input.
 
 1. Play in the game detail. Check mute, R to restart, Escape to stop, switching games, and returning from the model catalog. Resize to a narrow window.
 2. Download a Godot ZIP, each of its three parts and all three sounds. Compare the files with the ZIP and verify the credits and asset hashes. Import project.godot in Godot 4 and play to completion.

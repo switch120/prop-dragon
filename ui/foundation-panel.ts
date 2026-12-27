@@ -162,7 +162,10 @@ export class FoundationPanel {
     if(!valid(next)||this.pilot()&&(next.mode==='shooter'||next.mode==='platform'))return;
     this.releaseFiles();this.previous.set(this.recipe());this.recipe.set(next);this.error.set('');this.note.set('');
   }
-  changeMode(mode:Mode){if(mode!==this.recipe().mode)this.update({mode,fits:0});}
+  changeMode(mode:Mode){
+    const {scenario,...other}=this.recipe();
+    if(mode!==other.mode)this.replaceRecipe({...other,mode,fits:0});
+  }
   swap(i:number){this.update({fits:this.recipe().fits^(1<<i)});}
   alternate(i:number){const r=this.recipe();return catalog({...r,fits:r.fits^(1<<i)})[i].model;}
   private async run(job:()=>Promise<void>){
