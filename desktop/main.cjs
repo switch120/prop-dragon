@@ -121,12 +121,16 @@ async function showStartup(message) {
   await win.loadURL(homePage);
   win.webContents.navigationHistory.clear();
   win.show();
-  if(message)win.webContents.send('startup',message);
+  const notice=await message;
+  if(notice)win.webContents.send('startup',notice);
 }
 
 async function openStudio(restore,remember) {
   if(!auth&&!localOnly)throw new Friendly('Account setup is missing. Reinstall Prop Dragon or contact support.');
-  if(restore&&(locking||busy))return false;
+  // The startup page requests resume while sign-out is still in progress.
+  // Keep its controls disabled and never restore the departing account.
+  if(restore&&locking){await locking;return false;}
+  if(restore&&busy)return false;
   if(busy||closing||locking||unlocked)throw new Friendly('Another task is running. Please try again shortly.');
   busy='login';
   try {
@@ -180,9 +184,12 @@ function lockStudio(message) {
   unlocked=false;
   runner.clear();
   try{runner.stop();}catch{/* Lock the session even if Godot is offline. */}
-  locking=Promise.all([syncing?.catch(()=>{}),auth.signOut().catch(()=>{
-    win.webContents.send('startup','Could not remove the saved sign-in. Check this Mac’s file permissions.');
-  }),native.stop(),showStartup(message)]).finally(()=>{locking=undefined;});
+  // Replace the old workspace immediately. Both the notice and the resume
+  // reply can enable login, so neither may arrive before cleanup finishes.
+  const cleanup=Promise.all([syncing?.catch(()=>{}),auth.signOut().catch(()=>{
+    message='Could not remove the saved sign-in. Check this Mac’s file permissions.';
+  }),native.stop()]).then(()=>message);
+  locking=Promise.all([cleanup,showStartup(cleanup)]).finally(()=>{locking=undefined;});
   return locking;
 }
 

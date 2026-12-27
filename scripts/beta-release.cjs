@@ -82,7 +82,7 @@ function snapshot(){
   // Include edits in the working tree, excluding credentials and ignored local builds.
   const files=new Set(exec('git','ls-files','-z').split('\0').filter(Boolean));
   for(const name of ['scripts/beta-release.cjs','preview/beta-journey.smoke.cjs','preview/beta-sandbox.cjs',
-    'preview/foundation-recovery.smoke.cjs','preview/beta-keyboard.smoke.cjs','desktop/tests/beta-native.cjs','desktop/tests/beta-fixture.cjs',
+    'preview/foundation-recovery.smoke.cjs','preview/foundation-stock.smoke.cjs','preview/beta-keyboard.smoke.cjs','desktop/tests/beta-native.cjs','desktop/tests/beta-fixture.cjs',
     'preview/beta-entry.cjs','preview/beta-plans.smoke.cjs','preview/beta-plans-fixture.cjs','preview/beta-webhooks.cjs',
     'scripts/beta-persona.cjs','scripts/beta-linux.sh','scripts/beta-check-export.cjs',
     'docs/beta-cohort.md','docs/beta-entry.md','docs/beta-plans.md','docs/beta-creative.md'])files.add(name);
@@ -179,6 +179,7 @@ async function main(){
       const profile={...artifact,PD_BROWSER:engine};
       check('foundation-recovery-'+engine,['preview/foundation-recovery.smoke.cjs'],profile);
       if(flags.matrix){
+        check('foundation-stock-'+engine,['preview/foundation-stock.smoke.cjs'],profile);
         if(engine!=='chromium')check('journey-'+engine,['preview/beta-journey.smoke.cjs',...strict],profile);
         check('plans-'+engine,['preview/beta-plans.smoke.cjs'],profile);
       }

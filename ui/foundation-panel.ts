@@ -1,7 +1,7 @@
 import {Component,HostListener,ElementRef,computed,signal,viewChild,input,output,afterRenderEffect,untracked} from '@angular/core';
 import {fitStarter,type Starter,type PrivateModel} from './reuse';
 import {Icon} from './icon';
-import {brief,catalog,initial,keys,localEdit,modes,palettes,valid,type Mode,type Recipe} from './foundation';
+import {instructions,brief,catalog,initial,keys,localEdit,modes,palettes,valid,type Mode,type Recipe} from './foundation';
 import type {ProjectBrief,Workbench} from './workbench';
 import {downloadFile,remember,history,getAsset,kitTitle,type Kit} from './foundation-vault';
 import {account,memberRequest} from './pilot';
@@ -32,6 +32,7 @@ export class FoundationPanel {
   record=signal<ProjectBrief|undefined>(undefined);
   name=signal('');
   downloadName=signal('');
+  instructions=instructions;
   modes=modes;types=keys(modes);themes=keys(palettes);palettes=palettes;
   pilot=signal<PrivateModel|undefined>(undefined);
   slots=computed(()=>catalog(this.recipe()));
@@ -99,7 +100,7 @@ export class FoundationPanel {
     });
   }
   reuse(k:Kit){
-    this.update(k.recipe);this.backToPreview();
+    this.replaceRecipe(k.recipe);this.backToPreview();
     void this.run(async()=>{await this.inventory(k);this.note.set('Loaded '+k.name+' as a preview. Save to keep these settings here.');});
   }
   extract(path:string,hash:string){
@@ -145,7 +146,11 @@ export class FoundationPanel {
     if(row&&!preview&&valid(r))void this.run(()=>this.inventory({project:row.key,id:row.rev,recipe:r,name:row.name,updated:Date.now()}));
   }
   update(change:Partial<Recipe>){
-    const next={...this.recipe(),...change};
+    this.replaceRecipe({...this.recipe(),...change});
+  }
+  // A saved kit or undo snapshot can omit pixel. Applying it as a patch
+  // would keep the style from whichever recipe happened to be open.
+  replaceRecipe(next:Recipe){
     if(!valid(next)||this.pilot()&&(next.mode==='shooter'||next.mode==='platform'))return;
     this.releaseFiles();this.previous.set(this.recipe());this.recipe.set(next);this.error.set('');this.note.set('');
   }
@@ -164,7 +169,7 @@ export class FoundationPanel {
       const next:Recipe=cloud?(await memberRequest({op:'tune',id:crypto.randomUUID(),request,recipe})).recipe:localEdit(recipe,request);
       if(!valid(next)||next.mode!==recipe.mode)throw Error('Copper returned unsupported settings.');
       if(brief(next)===brief(recipe)&&next.fits===recipe.fits)throw Error('No change. Try a palette, faster or slower movement, shuffle, or 3–8 objectives.');
-      this.update(next);
+      this.replaceRecipe(next);
       this.note.set('Copper preview · '+brief(next)+' · '+catalog(next).map(a=>a.model).join(', '));
     });
   }
@@ -173,10 +178,10 @@ export class FoundationPanel {
     void this.run(async()=>{
       const row=this.record(),name=this.name().trim(),foundation=this.recipe();
       if(!name||(!row&&this.names().some(n=>n.toLowerCase()===name.toLowerCase())))throw Error('Choose a unique project name.');
-      const [genre,directions]=modes[foundation.mode];
+      const genre=modes[foundation.mode][0],directions=instructions(foundation);
       const data={name,foundation,genre,platform:row?.platform??'Desktop',directions,description:brief(foundation)};
       if(row?.foundation){
-        const [oldGenre,oldDirections]=modes[row.foundation.mode];
+        const oldGenre=modes[row.foundation.mode][0],oldDirections=instructions(row.foundation);
         if(row.genre!==oldGenre)data.genre=row.genre;
         if(row.directions!==oldDirections)data.directions=row.directions;
         if(row.description!==brief(row.foundation))data.description=row.description;

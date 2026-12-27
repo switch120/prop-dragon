@@ -185,8 +185,10 @@ function nativePilot({env,browser,shot,friction,title}){
   }
   async function signOut(){
     await button(page,'Account menu').click();
+    await app.evaluate(()=>{global.beta.delayRemoval=true;});
     await button(page,'Sign out').click();
     await login().waitFor();
+    assert.equal(await app.evaluate(()=>global.beta.delayRemoval),false,'Login appeared before account cleanup');
     assert.equal(await page.evaluate(()=>typeof window.dragon),'undefined');
     await until(()=>!fs.existsSync(path.join(root,'remembered')),'remembered account removal');
     await until(async()=>{

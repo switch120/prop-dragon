@@ -52,7 +52,7 @@ async function run(){
           if(!r.cursor)return send({workspace:true,kits:[kit],cursor});
           if(r.cursor===cursor){
             if(failMore){failMore=false;return send({error:'fixture unavailable'},503);}
-            return send({workspace:true,kits:[{...kit,id:'older',name:'Earlier crossing'}]});
+            return send({workspace:true,kits:[{...kit,id:'older',name:'Earlier crossing',recipe:{...kit.recipe,v:1}}]});
           }
         }
         errors.push('Unexpected operation '+r.op);
@@ -84,6 +84,7 @@ async function run(){
     assert.deepEqual(await alert.allTextContents(),[],'Saving a game should also save the local asset inventory');
     const files=unzipSync(await download('Download Godot ZIP'));
     const manifest=JSON.parse(Buffer.from(files['foundation.json']));
+    assert.equal(manifest.recipe.v,2);
     assert.equal(manifest.slots[0].model,'Fox');
     assert.deepEqual(manifest.recipe,project.foundation);
     async function checkAssets(){
@@ -128,6 +129,18 @@ async function run(){
     assert.equal(await panel.locator('.kitlist button').count(),2);
     assert.deepEqual(requests,['first',cursor,cursor]);
     await shot('reconnected');
+
+    // Two generations can share an account, palette and role without sharing bytes.
+    await button(/^Earlier crossing/).click();
+    await panel.getByText(/Loaded Earlier crossing as a preview/).waitFor();
+    const original=unzipSync(await download('Download Godot ZIP'));
+    const earlier=JSON.parse(Buffer.from(original['foundation.json']));
+    assert.deepEqual(earlier.recipe,{...manifest.recipe,v:1});
+    assert.equal(earlier.slots[0].id,'pd-v1-'+manifest.recipe.theme+'-fox');
+    assert.notDeepEqual(original['assets/pilot.svg'],files['assets/pilot.svg']);
+    await panel.locator('summary').click();
+    assert((await download('pilot.svg')).equals(Buffer.from(original['assets/pilot.svg'])));
+    await button('Saved game kits').click();
     await first.click();
     await button('Saved').waitFor();
     await checkAssets();

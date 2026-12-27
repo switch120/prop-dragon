@@ -1,6 +1,6 @@
 import {Component,computed,input,signal} from '@angular/core';
 import {stock} from './stock.generated';
-import {starterAssets,type Theme} from './foundation';
+import {starterAssets,type Theme,type Recipe} from './foundation';
 import {downloadFile} from './foundation-vault';
 import type {Starter} from './reuse';
 
@@ -28,12 +28,13 @@ export function getProp(item:Prop){
 export class ReuseMatch{
   brief=input.required<string>();
   theme=input<Theme>('forest');
+  version=input<Recipe['v']>();
   error=signal('');
   downloaded=signal('');
   match=computed(()=>{
     const words=new Set(this.brief().toLowerCase().match(/[a-z]+/g));
     return stock.find(item=>words.has(item.key))??
-      starterAssets(this.theme()).find(slot=>slot.path.endsWith('.glb')&&words.has(slot.model.toLowerCase()));
+      starterAssets(this.theme(),this.version()).find(slot=>slot.path.endsWith('.glb')&&words.has(slot.model.toLowerCase()));
   });
   async download(item:Starter|Prop){
     this.error.set('');

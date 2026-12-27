@@ -50,8 +50,8 @@ async function inventory(){
     assets.push({id,kind,title,...details,sha256,bytes:bytes.length,file});
   }
   for(const prop of props())add('model',prop.id,prop.title,'glb',prop.bytes);
-  for(const theme of Object.keys(lib.palettes)){
-    for(const {id,model,path,role,fit,recipe} of lib.starterAssets(theme)){
+  for(const version of [1,2])for(const theme of Object.keys(lib.palettes)){
+    for(const {id,model,path,role,fit,recipe} of lib.starterAssets(theme,version)){
       add(path.endsWith('.svg')?'sprite':'model',id,model,path.slice(-3),
         await lib.starterFile(recipe,path),{theme,role,fit});
     }

@@ -39,7 +39,13 @@ auth.createAuth=(cfg,deps)=>create(cfg,{...deps,jose:{...jose,createRemoteJWKSet
   store:{
     save:async({id})=>fs.writeFileSync(saved,id,{mode:0o600}),
     read:async()=>fs.existsSync(saved)?{id:fs.readFileSync(saved,'utf8'),refresh:'fixture'}:null,
-    remove:async()=>fs.rmSync(saved,{force:true})
+    remove:async()=>{
+      if(fixture.delayRemoval){
+        await new Promise(resolve=>setTimeout(resolve,800));
+        fixture.delayRemoval=false;
+      }
+      fs.rmSync(saved,{force:true});
+    }
   }});
 const localFetch=global.fetch;
 global.fetch=async(url,options)=>{

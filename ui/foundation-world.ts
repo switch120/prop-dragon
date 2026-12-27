@@ -2,6 +2,8 @@ import * as T from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {zlibSync} from 'three/examples/jsm/libs/fflate.module.js';
 import {palettes,type Recipe} from './foundation';
+import {horizon} from './foundation-sprites';
+import {valleyTerrain,valleySky,valleyScenery} from './foundation-landscape';
 import pickup from './foundation-audio/pickup.wav';
 import jump from './foundation-audio/jump.wav';
 import pulse from './foundation-audio/pulse.wav';
@@ -17,6 +19,7 @@ const styles={
   snow:['#ebf6ff','#adcfe0','#556996','#477aaf','#fff6df']
 };
 export function terrain(r:Recipe){
+  if(r.v===2)return valleyTerrain(r);
   const [a,b]=styles[r.theme].map(rgb),rnd=random(r.seed),size=r.pixel?64:512;
   const data=new Uint8Array(size*size*4);
   for(let j=0;j<size;j++)for(let i=0;i<size;i++){
@@ -49,12 +52,14 @@ export function png({data,size}:ReturnType<typeof terrain>){
   let off=0;for(const block of blocks){bytes.set(block,off);off+=block.length;}return bytes;
 }
 export function sky(r:Recipe){
+  if(r.v===2)return valleySky(r);
   const [,,,top,edge]=styles[r.theme],tex=new Uint8Array(4*256);
   for(let i=0;i<256;i++)tex.set([...blend(rgb(edge),rgb(top),Math.min(1,i/220)),255],i*4);
   const t=new T.DataTexture(tex,1,256);t.colorSpace=T.SRGBColorSpace;t.magFilter=T.LinearFilter;t.needsUpdate=true;return t;
 }
 // Batch static scenery by finish. Hundreds of tufts share a draw call.
 export function scenery(r:Recipe){
+  if(r.v===2)return valleyScenery(r);
   const rnd=random(r.seed+330),group=new T.Group(),buckets=new Map<string,T.BufferGeometry[]>();
   const [,,land,dark,gold,accent,light]=palettes[r.theme], [grass,,rock]=styles[r.theme];
   const add=(g:T.BufferGeometry,c:string,x:number,y:number,z:number,w:number,h:number,d:number)=>{
@@ -93,6 +98,7 @@ export function scenery(r:Recipe){
   group.name='Landscape';return group;
 }
 export function backdrop(r:Recipe){
+  if(r.v===2)return horizon(r);
   const rnd=random(r.seed),[,,,top,edge]=styles[r.theme],[,,land,dark]=palettes[r.theme];
   const layers=[top,dark,land,dark].map((color,k)=>{
     const p=Array.from({length:26},(_,i)=>[i*40-20,130+k*70+rnd()*(k<2?110:45)]);

@@ -94,10 +94,18 @@ async function run(){
     const clip=page.waitForEvent('download');
     await button('pickup.wav').click();
     assert.deepEqual(readFileSync(await (await clip).path()),Buffer.from(data['sounds/pickup.wav']));
+    await button('8-bit style').click();
+    await panel.getByRole('button',{name:'8-bit style',pressed:true}).waitFor();
+    await button('Undo last change').click();
+    await button('Undo last change').waitFor({state:'hidden'});
+    assert.equal(await button('Modern').getAttribute('aria-pressed'),'true','undo must restore a recipe without pixel');
+    await button('8-bit style').click();
     await button('Saved game kits').click();
     await panel.locator('.kitlist button').first().waitFor();
     assert.equal(await panel.locator('.kitlist button').count(),2);
     await panel.locator('.kitlist button').first().click();
+    await panel.getByText(/Loaded Cloud Pavilion as a preview/).waitFor();
+    assert.equal(await button('Modern').getAttribute('aria-pressed'),'true','saved kit must replace the pixel flag');
     await button('Close game preview').click();
     await page.getByRole('heading',{name:'pilot.glb'}).waitFor();
     await page.reload();
@@ -116,7 +124,7 @@ async function run(){
     const getPart=page.waitForEvent('download');
     await page.locator('.kits .card').filter({hasText:'Drone'}).click();
     const shared=await getPart;
-    assert.equal(shared.suggestedFilename(),'pd-v1-snow-drone.glb');
+    assert.equal(shared.suggestedFilename(),'pd-v2-snow-drone.glb');
     assert.deepEqual(readFileSync(await shared.path()),Buffer.from(data['assets/objective.glb']));
     const community=page.locator('pd-community');
     await community.locator('.kits img').first().waitFor();

@@ -1,5 +1,5 @@
 import {zipSync} from 'three/examples/jsm/libs/fflate.module.js';
-import {catalog,keys,layout,modes,palettes,valid,type Recipe} from './foundation';
+import {extent,wayfinding,instructions,catalog,keys,layout,modes,palettes,valid,type Recipe} from './foundation';
 import {effects,terrain,png,backdrop} from './foundation-world';
 import {parts,landscape} from './foundation-art';
 
@@ -16,7 +16,7 @@ function settings(r:Recipe,name:string){
 
 [application]
 config/name="${title}"
-config/description="${modes[r.mode].join(' · ')}"
+config/description="${modes[r.mode][0]+' · '+instructions(r)}"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 run/main_scene="res://Main.tscn"
 
@@ -36,7 +36,44 @@ ${Object.entries(controls).map(([action,key])=>action+'={\n"deadzone": 0.5,\n"ev
 }
 function scene(r:Recipe){
   const flat=r.mode==='platform',dim=flat?'2D':'3D';
+  const {land}=extent(r),guide=wayfinding(r);
+  const over=r.mode==='sim'||r.mode==='rpg';
   const {pads,decor}=layout(r);
+  const markerMaterials=guide.marker?`
+[sub_resource type="StandardMaterial3D" id="Halo"]
+shading_mode = 0
+albedo_color = Color(1, 0.96, 0.35, 1)
+[sub_resource type="StandardMaterial3D" id="Outline"]
+shading_mode = 0
+cull_mode = 1
+albedo_color = Color(0.01, 0.02, 0.05, 1)
+[sub_resource type="SphereMesh" id="Beacon"]
+material = SubResource("Halo")
+radius = 0.177
+height = 0.545
+radial_segments = 4
+rings = 1
+[sub_resource type="TorusMesh" id="Rim"]
+material = SubResource("Halo")
+inner_radius = 0.93
+outer_radius = 1.0
+rings = 48
+ring_segments = 6`:'';
+  const marker=(i:number)=>guide.marker?`
+[node name="Outline" type="MeshInstance3D" parent="Goal${i}"]
+mesh = SubResource("Beacon")
+material_override = SubResource("Outline")
+position = Vector3(0, ${guide.beacon}, 0)
+scale = Vector3(1.45, 1.45, 1.45)
+cast_shadow = 0
+[node name="Beacon" type="MeshInstance3D" parent="Goal${i}"]
+mesh = SubResource("Beacon")
+position = Vector3(0, ${guide.beacon}, 0)
+cast_shadow = 0
+[node name="Ring" type="MeshInstance3D" parent="Goal${i}"]
+mesh = SubResource("Rim")
+position = Vector3(0, 0.04, 0)
+cast_shadow = 0`:'';
   const at=(role:string,name:string,x:number,y:number,s=1)=>flat?
     `[node name="${name}" type="Sprite2D" parent="."]
 texture = ExtResource("${role}")
@@ -55,7 +92,7 @@ albedo_texture = ExtResource("terrain")
 texture_filter = ${r.pixel?0:5}
 [sub_resource type="BoxMesh" id="Land"]
 material = SubResource("Grass")
-size = Vector3(38, 0.5, 38)
+size = Vector3(${land}, 0.5, ${land})
 [sub_resource type="ProceduralSkyMaterial" id="Weather"]
 sky_top_color = ${color(palettes[r.theme][1])}
 sky_horizon_color = Color(1,0.9,0.77,1)
@@ -64,13 +101,13 @@ sky_material = SubResource("Weather")
 [sub_resource type="Environment" id="Sky"]
 background_mode = 2
 sky = SubResource("Dome")
-fog_enabled = true
-fog_density = 0.013
+fog_enabled = ${r.v===1||!over}
+fog_density = ${r.v===1?0.013:0.006}
 fog_light_color = ${color(palettes[r.theme][1])}
 background_color = ${color(palettes[r.theme][1])}
 ambient_light_source = 3
 ambient_light_color = Color(1,1,1,1)
-ambient_light_energy = 0.6`}
+ambient_light_energy = 0.6${markerMaterials}`}
 
 [node name="Foundation" type="Node${dim}"]
 script = ExtResource("logic")
@@ -78,7 +115,7 @@ script = ExtResource("logic")
 ${Object.keys(effects).map(k=>'[node name="'+k+'" type="AudioStreamPlayer" parent="."]\nstream = ExtResource("'+k+'")\nvolume_db = -8.0').join('\n')}
 ${flat?`[node name="Horizon" type="Sprite2D" parent="."]
 texture = ExtResource("horizon")
-centered = false
+centered = false${r.v===2?'\n[node name="View" type="Camera2D" parent="."]\nposition = Vector2(480, 270)':''}
 ${pads.map(([x,y],i)=>at('landmark','Ledge'+i,x,y+10)).join('\n')}`:
 `[node name="Sun" type="DirectionalLight3D" parent="."]
 rotation_degrees = Vector3(-52, -30, 0)
@@ -92,8 +129,8 @@ mesh = SubResource("Land")
 [node name="View" type="Camera3D" parent="."]
 fov = 58.0
 ${decor.map(([x,z,s],i)=>at('landmark','Prop'+i,x,z,s)).join('\n')}`}
-${pads.map(([x,y],i)=>at('objective','Goal'+i,x,flat?y-52:y)).join('\n')}
-${at('pilot','Pilot',flat?40:0,flat?464:0)}
+${pads.map(([x,y],i)=>at('objective','Goal'+i,x,flat?y-52:y,guide.goal)+marker(i)).join('\n')}
+${at('pilot','Pilot',flat?40:0,flat?464:0,guide.pilot)}
 
 [node name="Overlay" type="CanvasLayer" parent="."]
 [node name="Panel" type="ColorRect" parent="Overlay"]
@@ -113,11 +150,25 @@ text = "+"`:''}
 }
 function controller(r:Recipe){
   const flat=r.mode==='platform',sim=r.mode==='sim',shooter=r.mode==='shooter',over=r.mode==='rpg'||sim;
+  const {edge,width,overhead}=extent(r);
+  const guide=r.v===2&&!flat;
+  const compass=guide?`
+    var cue := ""
+    var nearest := INF
+    for i in TOTAL:
+        var point: Node3D = get_node("Goal%d" % i)
+        if not point.visible: continue
+        var offset := point.position - pilot.position
+        var distance := Vector2(offset.x, offset.z).length()
+        if distance < nearest:
+            nearest = distance
+            var direction := roundi((atan2(offset.x, -offset.z) + yaw) * 4.0 / PI)
+            cue = "  %s %dm" % [["↑","↗","→","↘","↓","↙","←","↖"][posmod(direction, 8)], ceili(distance)]${over?'\n    if nearest < 2.2: cue = "  Press E"':''}`:'';
   return `extends Node${flat?'2D':'3D'}
 
 const SPEED = ${r.speed}.0
 const TOTAL = ${r.count}
-const HINT = "${modes[r.mode][1]}"
+const HINT = "${instructions(r)}"
 var score := 0
 var vertical := 0.0
 var grounded := true
@@ -133,7 +184,7 @@ func _physics_process(delta: float) -> void:
         $Overlay/Status.text = ("Complete!" if score == TOTAL else "Time up") + "    %d / %d    R to restart" % [score, TOTAL]
         return
     var axis := Input.get_vector("left", "right", "forward", "back")
-    ${flat?`pilot.position.x = clampf(pilot.position.x + axis.x * SPEED * 52 * delta, 18, 942)
+    ${flat?`pilot.position.x = clampf(pilot.position.x + axis.x * SPEED * 52 * delta, 18, ${width-18})${r.v===2?`\n    $View.position.x = clampf(pilot.position.x + 80, 480, ${width-480})`:''}
     if grounded and Input.is_action_just_pressed("action"):
         $jump.play()
         vertical = -660
@@ -154,12 +205,12 @@ func _physics_process(delta: float) -> void:
     pilot.rotation.y = yaw` }
     var movement := Vector3(axis.x, 0, axis.y).rotated(Vector3.UP, yaw)
     pilot.position += movement * SPEED * delta
-    pilot.position.x = clampf(pilot.position.x, -13, 13)
-    pilot.position.z = clampf(pilot.position.z, -13, 13)
+    pilot.position.x = clampf(pilot.position.x, -${edge}, ${edge})
+    pilot.position.z = clampf(pilot.position.z, -${edge}, ${edge})
     ${over?`$View.projection = Camera3D.PROJECTION_ORTHOGONAL
-    $View.size = 31
-    $View.position = Vector3(0, 32, 14)
-    $View.look_at(Vector3.ZERO)`:shooter?`remaining -= delta
+    $View.size = ${overhead}
+    $View.position = Vector3(0, ${r.v===2?'42, 43':'32, 14'})
+    $View.look_at(Vector3.ZERO)${r.v===2?'\n    $View.position.z += pilot.position.z * 0.35':''}`:shooter?`remaining -= delta
     if Input.is_action_just_pressed("action"): $pulse.play()
     pilot.visible = false
     $View.position = pilot.position + Vector3.UP * 0.55
@@ -184,8 +235,8 @@ func _physics_process(delta: float) -> void:
             add_child(built)
             built.position = goal.position
             built.scale = Vector3.ONE`:''}
-            break
-    $Overlay/Status.text = "%d / %d   " % [score, TOTAL] + ${shooter?'("%ds   " % ceili(remaining)) + ':''}HINT + "   R to reset"
+            break${compass}
+    $Overlay/Status.text = "%d / %d   " % [score, TOTAL] + ${shooter?'("%ds   " % ceili(remaining)) + ':''}${guide?'cue + "   " + ':''}HINT + "   R to reset"
 `;
 }
 export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
@@ -214,11 +265,11 @@ export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
   files['project.godot']=text(settings(r,name));
   files['Main.tscn']=text(scene(r));
   files['controller.gd']=text(controller(r));
-  files['foundation.json']=text(JSON.stringify({godot:stable,format:'pd-foundation/1',generator:'pd-foundation/1',recipe:r,slots,assets},null,2));
+  files['foundation.json']=text(JSON.stringify({godot:stable,format:'pd-foundation/1',generator:'pd-foundation/'+r.v,recipe:r,slots,assets},null,2));
   files['CREDITS.txt']=text(['Prop Dragon · Foundation assets',...assets.map(a=>a.path+' · '+
     (a.source.origin==='private-render'?'Private Copper render · fitted copy · no sharing rights granted':
       'Prop Dragon · '+(a.source.id??'Local scenery')))].join('\n'));
-  files['README.txt']=text('Open project.godot in Godot '+stable+'. Press F5 to play. '+modes[r.mode][1]+
+  files['README.txt']=text('Open project.godot in Godot '+stable+'. Press F5 to play. '+instructions(r)+
     ' R to restart.\nReplace files under assets/ with the same format, size and pivot listed in foundation.json. Keep the node names. Changes made here stay local to this copy. No add-ons required.');
   return files;
 }

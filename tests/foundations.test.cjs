@@ -16,35 +16,75 @@ test('recipe changes are bounded, repeatable, and leave the original alone',()=>
   assert.deepEqual(localEdit(initial,'snow, faster with 7 crystals'),{...initial,theme:'snow',speed:6,count:7});
   assert.deepEqual(localEdit(initial,'create a boss'),initial);
   assert.equal(localEdit(initial,'Fit Rover and use Tower').fits,3);
-  const all=Object.keys(lib.exports.palettes).flatMap(lib.exports.starterAssets);
+  const all=Object.keys(lib.exports.palettes).flatMap(theme=>lib.exports.starterAssets(theme));
   assert.equal(new Set(all.map(a=>a.id)).size,64);
   const {validRecipe,tuned}=require('../infra/starter/workspace.cjs');
   for(const slot of all)assert(validRecipe(slot.recipe));
   assert.throws(()=>tuned({recipe:initial},JSON.stringify({...initial,script:'forbidden'})));
-  for(const patch of [{seed:0},{count:9},{mode:'__proto__'},{code:'unsafe'},{fits:8},{v:2},{speed:3.5}])
+  for(const patch of [{seed:0},{count:9},{mode:'__proto__'},{code:'unsafe'},{fits:8},{v:3},{speed:3.5}])
     assert.equal(valid({...initial,...patch}),false);
   assert.deepEqual(layout(initial),layout({...initial,theme:'snow'}));
   assert.notDeepEqual(layout(initial),layout({...initial,seed:2}));
+});
+test('new levels expand without changing old recipes or hiding shuffled goals',()=>{
+  const {extent,wayfinding,fitStarter,instructions}=lib.exports;
+  const old={...initial,v:1};
+  assert.equal(initial.v,2);
+  assert.equal(extent(initial).edge,extent(old).edge*2);
+  assert.equal(extent(initial).width,extent(old).width*2);
+  for(const version of [old,initial]){
+    const compatible=catalog(version)[1].id;
+    assert.equal(fitStarter(compatible,version.theme,version).v,version.v);
+    assert.equal(fitStarter(compatible,version.theme,version.v===1?initial:old),undefined);
+  }
+  for(const mode of Object.keys(modes))for(const count of [3,5,8])for(const seed of [1,2,73,99999]){
+    const recipe={...initial,mode,count,seed};
+    const {pads,decor}=layout(recipe),{edge,width}=extent(recipe);
+    assert.equal(pads.length,count);
+    assert.equal(new Set(pads.map(String)).size,count);
+    assert.deepEqual(layout({...recipe,fits:7}).pads,pads);
+    if(mode==='platform'){
+      for(const [x,y] of pads)assert(x>54&&x<width-54&&486-y<=166);
+      assert(pads.at(-1)[0]>960);
+    }else{
+      assert(decor.length>0);
+      assert(decor.every(([x,z])=>Math.max(Math.abs(x),Math.abs(z))>edge));
+      assert(pads.every(([x,z])=>Math.max(Math.abs(x),Math.abs(z))<edge));
+      assert.equal(pads[0][0],0);
+      assert(pads[0][1]<-13);
+      assert.equal(wayfinding(recipe).marker,mode!=='shooter');
+    }
+  }
+  for(const noun of ['gems','docks','relics','drones'])assert.equal(localEdit(initial,'6 '+noun).count,6);
+  assert.match(instructions({...initial,fits:4,mode:'sim'}),/dock/);
 });
 // Hash uncompressed files in sorted order so ZIP dates and compression
 // cannot mask a changed v1 model, texture, cue, script or slot assignment.
 test('v1 starter dependencies and generated source stay pinned',async()=>{
   const hash=require('node:crypto').createHash('sha256');
   for(const mode of Object.keys(modes))for(const fits of [0,7]){
-    const r={...initial,mode,fits,pixel:!!fits,count:fits?8:3,theme:fits?'snow':'forest'};
+    const r={...initial,v:1,mode,fits,pixel:!!fits,count:fits?8:3,theme:fits?'snow':'forest'};
     const files=unzipSync(await archive(r,'Prop Dragon'));
     for(const key of Object.keys(files).sort())hash.update(key).update(files[key]);
   }
   assert.equal(hash.digest('hex'),'270028598e4da0e97335bbb71d21dbd7943513365308a449747dc19c5e33d444');
 });
-for(const mode of Object.keys(modes))test('playable export · '+mode,async t=>{
+for(const v of [1,2])for(const mode of Object.keys(modes))test('playable export v'+v+' · '+mode,async t=>{
   for(const fits of [0,7]){
-    const r={...initial,mode,fits,pixel:!!fits,count:fits?8:3,theme:fits?'snow':'forest'};
+    const r={...initial,v,mode,fits,pixel:!!fits,count:fits?8:3,theme:fits?'snow':'forest'};
     const files=unzipSync(await archive(r,'Moon "x"\n[test]\nrun/main_scene="oops"'));
     const read=f=>new TextDecoder().decode(files[f]);
     assert(!read('project.godot').includes('[test]'));
     assert.deepEqual(JSON.parse(read('foundation.json')).recipe,r);
     const manifest=JSON.parse(read('foundation.json'));
+    assert.equal(manifest.generator,'pd-foundation/'+v);
+    if(v===2){
+      if(mode==='platform')assert.match(read('Main.tscn'),/Camera2D/);
+      else {
+        assert.match(read('controller.gd'),/nearest/);
+        assert.equal(read('Main.tscn').includes('name="Beacon"'),mode!=='shooter');
+      }
+    }
     assert.equal(manifest.assets.length,mode==='platform'?7:8);
     for(const a of manifest.assets){
       assert.equal(require('node:crypto').createHash('sha256').update(files[a.path]).digest('hex'),a.sha256);
@@ -87,10 +127,16 @@ func run():
     await process_frame
     quit()
 `);
-    for(const args of [['--import'],['--quit-after','12'],['--script','verify.gd']]){
+    const checks=[['--import'],['--quit-after','12'],['--script','verify.gd']];
+    if(v===2){
+      fs.copyFileSync(join(__dirname,'play-foundation.gd'),join(root,'complete.gd'));
+      checks.push(['--fixed-fps','60','--script','complete.gd']);
+    }
+    for(const args of checks){
       const p=spawnSync(process.env.FOUNDATION_GODOT,['--headless','--path',root,...args],{timeout:45000,encoding:'utf8'});
       const log=p.stdout+' '+p.stderr;
       assert.equal(p.status,0,log);
+      if(args.includes('complete.gd'))assert.ok(log.includes('VERIFIED '+mode+' Complete!'),log);
       assert.doesNotMatch(log,/ERROR:|SCRIPT ERROR|Parse Error/,log);
     }
   }
@@ -100,7 +146,7 @@ test('Community catalog contains only reproducible stock and fits every foundati
   const {inventory}=require('../scripts/community-catalog.cjs');
   const {manifest,objects}=await inventory();
   assert.equal(manifest.origin,'prop-dragon');
-  assert.equal(manifest.assets.length,75);
+  assert.equal(manifest.assets.length,139);
   const byId=new Map(manifest.assets.map(a=>[a.id,a]));
   for(const asset of manifest.assets){
     const file=objects.get(asset.file);
@@ -118,7 +164,7 @@ test('Community catalog contains only reproducible stock and fits every foundati
     if(['animation','rig'].includes(asset.kind))assert.ok(JSON.parse(Buffer.from(file)).format);
   }
   for(const theme of Object.keys(lib.exports.palettes)){
-    for(const slot of lib.exports.starterAssets(theme)){
+    for(const v of [1,2])for(const slot of lib.exports.starterAssets(theme,v)){
       const r=lib.exports.fitStarter(slot.id,theme);
       assert.ok(valid(r)&&catalog(r).some(a=>a.id===slot.id));
       const stock=byId.get(slot.id);
@@ -130,7 +176,7 @@ test('Community catalog contains only reproducible stock and fits every foundati
   }
   assert.equal(lib.exports.fitStarter('pd-v1-forest-fox','forest',initial),undefined);
   assert.equal(lib.exports.fitStarter('private-123','forest'),undefined);
-  const row={...initial,fits:5,seed:92};
+  const row={...initial,v:1,fits:5,seed:92};
   assert.deepEqual(lib.exports.fitStarter('pd-v1-snow-tower','snow',row),{...row,theme:'snow',fits:7});
   const game=unzipSync(await archive(row,'Secret project title'));
   const {assets}=JSON.parse(Buffer.from(game['foundation.json']));

@@ -4,6 +4,10 @@
 
 In catalog mode, active invited members can open Community → Explore → Game assets or Wildlife. The Godot scenes filter includes Manor hearth. Downloads are for private review while clearance is pending. Keep the version hashes and credits with each copy for reconciliation. Member profiles, social activity and publishing remain paused. The following describes the wider pilot when enabled.
 
+## Foundation stock
+
+The bundled catalog retains 64 original Foundation parts and adds 64 version 2 parts. Each set has ten model designs and six sprites in four palettes. With the eleven shared extras the inventory has 139 entries. The active recipe chooses the matching set, so the Library shows one set per theme. Downloaded parts keep their versioned IDs. Local scenery travels in the game ZIP. Member projects, Copper renders and hosted wildlife are separate from this collection.
+
 ## Member pilot · December 2026
 
 **Community → Explore** is the same screen on connected Desktop and Web Studio. Offline Studio includes the first-party collection without member actions. These assets ship with the app, so only use work approved for unrestricted client delivery. **Library** remains the earlier starter, sound and animation library. **Prepare to share** creates private credit drafts. It does not publish them.

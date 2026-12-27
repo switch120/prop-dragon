@@ -10,7 +10,7 @@ const project={name:80,description:400,genre:60,platform:60,directions:500};
 const themes=['forest','dusk','desert','snow'];
 const tunable={fits:[0,7],speed:[3,9],count:[3,8],seconds:[15,120],seed:[1,99999]};
 function validRecipe(f){
- return f?.v===1&&(Object.keys(f).length===8&&f.pixel===undefined||Object.keys(f).length===9&&typeof f.pixel==='boolean')&&['adventure','rpg','shooter','platform','sim'].includes(f.mode)&&themes.includes(f.theme)&&
+ return (f?.v===1||f?.v===2)&&(Object.keys(f).length===8&&f.pixel===undefined||Object.keys(f).length===9&&typeof f.pixel==='boolean')&&['adventure','rpg','shooter','platform','sim'].includes(f.mode)&&themes.includes(f.theme)&&
    Object.entries(tunable).every(([k,[min,max]])=>Number.isInteger(f[k])&&f[k]>=min&&f[k]<=max);
 }
 function projectData(data){
