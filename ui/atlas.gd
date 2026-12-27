@@ -90,7 +90,7 @@ func _input(event):
                     act(KEY_SPACE)
                     return
     if event is InputEventKey and event.pressed and not event.echo:
-        act(event.keycode)
+        act(event.physical_keycode)
 
 func act(key):
     if key == KEY_R:
@@ -255,13 +255,13 @@ func _process(delta):
     queue_redraw()
     if paused or outcome != "": return
     if game == "cinder":
-        drive(min(delta,0.05),Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_S))
+        drive(min(delta,0.05),Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S))
         return
     if game not in ["kindle","trench"]: return
-    var right = int(Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D))
-    var left = int(Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A))
-    var up = int(Input.is_key_pressed(KEY_UP) or Input.is_key_pressed(KEY_W))
-    var down = int(Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_S))
+    var right = int(Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D))
+    var left = int(Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A))
+    var up = int(Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W))
+    var down = int(Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S))
     travel(min(delta,0.05),Vector2(right-left,down-up))
 
 func drive(dt,brake):

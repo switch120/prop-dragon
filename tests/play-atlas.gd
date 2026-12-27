@@ -3,6 +3,14 @@ extends SceneTree
 func _initialize():
     verify.call_deferred()
 
+# Exercise the physical positions used by KeyboardEvent.code in Studio.
+func key_event(physical, pressed):
+    var event = InputEventKey.new()
+    event.physical_keycode = physical
+    event.keycode = {KEY_A: KEY_Q, KEY_W: KEY_Z}.get(physical, physical)
+    event.pressed = pressed
+    return event
+
 func verify():
     var game = load("res://Main.tscn").instantiate()
     root.add_child(game)
@@ -33,13 +41,16 @@ func verify():
         if game.life != 3: push_error("Unexpected road damage")
     elif game.game in routes:
         for k in routes[game.game]:
-            game.act(k.to_upper().unicode_at(0))
+            game._input(key_event(k.to_upper().unicode_at(0), true))
     else:
         for leg in moves[game.game]:
-            var dir = Vector2.ZERO
             for k in leg[0]:
-                dir += {"w":Vector2.UP,"a":Vector2.LEFT,"d":Vector2.RIGHT,"s":Vector2.DOWN}[k]
-            for i in leg[1]: game.travel(0.016,dir)
+                Input.parse_input_event(key_event(k.to_upper().unicode_at(0), true))
+            Input.flush_buffered_events()
+            for i in leg[1]: game._process(0.016)
+            for k in leg[0]:
+                Input.parse_input_event(key_event(k.to_upper().unicode_at(0), false))
+            Input.flush_buffered_events()
     game.queue_redraw()
     await process_frame
     print("FINISH ",game.game," ",game.outcome," ",game.score,"/",game.b.n)
