@@ -25,6 +25,10 @@ macOS uses the app’s [designated requirement](https://developer.apple.com/libr
 
 For development run `npm run build` before `npm --prefix desktop start`. The development server uses the same native profile. The visual Workshop examples are prepared during packaging.
 
+## Private beta distribution
+
+Use the [Mac release checklist](mac-beta.md) for another person’s Mac. The connected beta command has its own Developer ID Application pin and output directory. Local signing and enrollment stay independent.
+
 ## Workspace and settings
 
 Switch between **Models**, **Studio**, **Community**, **Checks** and **Project** on the left. Choose **Maps** in Models to explore a level with Free fly. Choose **Open project** at the top to see cloud and local projects. Select a name to switch projects, or **Play & edit** to reopen a saved game and download its Godot ZIP. The arrows beside the current project still switch projects directly. Use **New project** to start something new. **Render GLB** opens a native file picker for a standalone Blender render.

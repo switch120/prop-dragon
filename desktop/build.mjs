@@ -1,7 +1,7 @@
 import {packager} from '@electron/packager';
 import buildFoundation from './foundation-build.cjs';
 import sharp from 'sharp';
-import {signingIdentity,signLocal} from './signing.mjs';
+import {signingIdentity,signApp,signingMode} from './signing.mjs';
 import {execFileSync} from 'node:child_process';
 import {cp,copyFile, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {join, dirname} from 'node:path';
@@ -12,9 +12,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = dirname(here);
 const info = JSON.parse(await readFile(join(here,'package.json'),'utf8'));
 if (process.platform !== 'darwin' || process.arch !== 'arm64') throw Error('Use an Apple silicon Mac.');
-const localOnly=process.argv.includes('--local');
+const mode=signingMode(process.argv.slice(2));
+const localOnly=mode==='local';
 if(localOnly)Object.assign(info,{productName:'Prop Dragon Local',name:'prop-dragon-local',localOnly:true});
-const signingKey=localOnly?null:signingIdentity();
+const signingKey=localOnly?null:signingIdentity(mode);
 const tmp = await mkdtemp(join(tmpdir(),'pd-build-'));
 try {
   const client = join(tmp,'client'), studio = join(tmp,'studio');
@@ -69,7 +70,7 @@ try {
     await sharp(icon).resize(size*scale).png().toFile(join(iconset,name));
   }
   execFileSync('/usr/bin/iconutil',['-c','icns',iconset]);
-  const [out] = await packager({dir:client,out:join(here,'out'),overwrite:true,
+  const [out] = await packager({dir:client,out:mode==='distribution'?join(here,'out','developer-id'):join(here,'out'),overwrite:true,
     electronVersion:devDependencies.electron,platform:'darwin',arch:'arm64',name:info.productName,
     appBundleId:localOnly?'com.aethercode.prop-dragon.local':'com.aethercode.prop-dragon',icon:join(tmp,'app.icns'),prune:false,
     asar:true,extraResource:[studio],extendInfo:{
@@ -79,7 +80,7 @@ try {
   const app = join(out,info.productName+'.app');
   for (const name of ['LICENSE','LICENSES.chromium.html'])
     await copyFile(join(out,name),join(app,'Contents/Resources',name));
-  await signLocal(app,signingKey,tmp);
+  await signApp(app,signingKey,tmp,mode);
   console.log(app);
 } finally {
   await rm(tmp,{recursive:true,force:true});
