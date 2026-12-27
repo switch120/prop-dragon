@@ -1,7 +1,8 @@
 import {DatePipe} from '@angular/common';
-import {Component,computed,input,signal} from '@angular/core';
+import {Component,computed,DestroyRef,inject,input,signal} from '@angular/core';
 import {plans,price,promotion,projectCount, type Cycle, type Plan} from '../shared/membership';
 import {account,billingIntent,memberRequest,refreshAccount} from './pilot';
+import {confirmationDelays} from './plan-refresh';
 
 type Status={enabled:boolean;email?:string;subscribed?:boolean;cycle?:Cycle;plan?:string;pending?:boolean;ending?:boolean;renewal?:number;
   checkout?:{plan:string;cycle:Cycle;state:'open'|'complete'|'expired'}};
@@ -10,6 +11,7 @@ export class Membership {
   current=input.required<string>();
   desktop=input.required<boolean>();
   desktopEmail=input<string>();
+  syncMessage=input('');
   email=computed(()=>this.desktop()?this.desktopEmail():this.status().email);
   plans=plans;
   price=price;
@@ -25,6 +27,9 @@ export class Membership {
   rank=computed(()=>plans.findIndex(p=>p.name===this.active()));
   suggested=computed(()=>plans.find(p=>p.name===this.selected())??plans[this.rank()+1]);
   changing=signal(false);
+  private readonly lifetime=inject(DestroyRef);
+  private timer?:ReturnType<typeof setTimeout>;
+  private attempts=0;
   resume=computed(()=>{
     const c=this.status().checkout;
     return c?.state==='open'&&!this.changing()?plans.find(p=>p.name===c.plan):undefined;
@@ -33,7 +38,29 @@ export class Membership {
     const s=this.status();
     return s.enabled&&!s.pending&&!s.ending&&s.checkout?.state!=='complete'&&!this.resume();
   });
-  ngOnInit(){if(billingIntent)void this.request('status');}
+  ngOnInit(){
+    this.lifetime.onDestroy(()=>clearTimeout(this.timer));
+    if(billingIntent)void this.request('status');
+  }
+  // Cancellation and success share a return URL. Only recheck the signed-in
+  // member's existing session. Never repeat a checkout or infer a purchase.
+  private awaitingPayment(state:'open'|'complete'|'pending'){
+    const id=account()?.memberId;
+    const retry=id&&!this.lifetime.destroyed&&(state==='complete'||billingIntent==='return')&&this.attempts<confirmationDelays.length;
+    if(retry){
+      this.timer=setTimeout(()=>{
+        if(this.changing()||account()?.memberId!==id)return;
+        this.attempts++;
+        void this.request('status');
+      },confirmationDelays[this.attempts]);
+    }
+    const notice={
+      open:'No active subscription yet. If you canceled, you can resume the same checkout or change plans.',
+      complete:'Checkout completed. Waiting for Stripe to confirm your subscription. Do not pay again.',
+      pending:'Payment pending. Check Manage billing for any action needed.'
+    };
+    this.message.set(notice[state]+(retry?' Checking automatically…':' If you paid, check your account email and contact support before paying again.'));
+  }
   expand(){
     if(!this.show())this.toggle();
   }
@@ -44,6 +71,7 @@ export class Membership {
   async request(action:'status'|'manage'|'choose',plan?:Plan,force=false){
     if(this.busy()||this.desktop())return;
     if(action==='choose'&&(!plan||(!this.canChoose()&&this.resume()!==plan)))return;
+    clearTimeout(this.timer);
     this.message.set('');
     this.busy.set(true);
     try{
@@ -60,9 +88,9 @@ export class Membership {
           this.selected.set(data.checkout.plan);
           this.cycle.set(data.checkout.cycle);
         }else if(data.subscribed)this.selected.set('');
-        if(data.enabled&&!data.subscribed){
-          if(data.checkout?.state==='complete')this.message.set('Checkout completed. Waiting for Stripe to confirm your subscription. Refresh to check again. Do not pay again.');
-          else if(data.checkout?.state==='open')this.message.set('No active subscription yet. If you paid, use Refresh. Otherwise resume the same checkout or change plans.');
+        if(data.enabled&&data.pending&&billingIntent==='return')this.awaitingPayment('pending');
+        else if(data.enabled&&!data.subscribed){
+          if(data.checkout?.state==='complete'||data.checkout?.state==='open')this.awaitingPayment(data.checkout.state);
           else if(data.checkout?.state==='expired')this.message.set('Checkout expired. Your selection is saved. Review the price before starting again.');
           else if(billingIntent==='return')this.message.set('No active subscription yet. If you just paid, refresh before retrying.');
         }

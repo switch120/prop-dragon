@@ -467,6 +467,19 @@ function validExtra(e){
     ['agent','render'].every(pool=>units(e.test?.[pool])&&units(e.purchased?.[pool])&&
       validOrder({pool,cents:e.prices?.[pool],revision:e.revision}));
 }
+function validActivity(value){
+  if(value.activity===undefined)return true; // Older service versions only return totals.
+  if(!Array.isArray(value.activity)||value.activity.length>31)return false;
+  let previous,agent=0,bonus=0,render=0;
+  for(const row of value.activity){
+    if(!row||Object.keys(row).length!==4||!day(row.day)||row.day>value.asOf||
+       row.day.slice(0,7)!==value.asOf.slice(0,7)||(previous&&row.day>=previous)||
+       !units(row.agent)||!units(row.bonus)||!units(row.render))return false;
+    previous=row.day;
+    agent+=row.agent;bonus+=row.bonus;render+=row.render;
+  }
+  return agent===value.agent.spent&&bonus===value.applied&&render===value.render.spent;
+}
 function validUsage(value){
   const pool=p=>p&&units(p.issued)&&units(p.spent)&&units(p.remaining)&&p.remaining===Math.max(0,p.issued-p.spent);
   const stages=['discuss','labels','plan','review','baseline','edit','render'];
@@ -477,7 +490,7 @@ function validUsage(value){
     typeof value.privateGeneration==='boolean'&&typeof value.communityModels==='boolean'&&
     day(value.monthlyReset)&&day(value.weeklyReset)&&day(value.asOf)&&units(value.applied)&&
     [value.agent,value.render,value.bonus].every(pool)&&(value.extra===undefined||validExtra(value.extra))&&
-    stages.every(k=>units(value.breakdown?.[k]));
+    stages.every(k=>units(value.breakdown?.[k]))&&validActivity(value);
 }
 
 function validSettings(arg){

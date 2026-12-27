@@ -35,24 +35,44 @@
 </div>
 <div class="composer">
   <div class="box">
-    <textarea #message rows="2" aria-label="Message Copper" placeholder="Ask Copper about this project or describe a model change…" maxlength="1200" [value]="text()" [disabled]="busy()" (input)="text.set(message.value)" (keydown)="composerKey($event)"></textarea>
+    <textarea #message rows="2" aria-label="Message Copper" aria-describedby="thread-cost" placeholder="Ask Copper about this project or describe a model change…" maxlength="1200" [value]="text()" [disabled]="busy()" (input)="text.set(message.value)" (keydown)="composerKey($event)"></textarea>
+    <small id="thread-cost" aria-live="polite">
+      @if(history();as h){
+        @if(h.provider==='propdragon'){
+          @if(command()){
+            <b>Enter starts optimization · up to {{cost.threadOptimize}} Agent</b> · Ask only · {{cost.chat}} Agent
+          }@else{
+            <b>Send · {{cost.chat}} Agent</b>
+            @if(focus()){ · Edit up to {{cost.edit}} Agent · Optimize up to {{cost.threadOptimize}} Agent}
+          }
+          @if(focus()){
+            <span>Up to {{cost.reviews}} reviews at {{cost.review}} Agent each, including retries. @if(!command()){An edit plan costs {{cost.plan}} Agent.} Optimization adds {{cost.advice}} Agent if Copper delivers LOD advice. Completed steps count even if a later step fails.</span>
+          }
+        }@else{
+          @if(command()){<b>Enter starts optimization</b> · }
+          Personal AI · 0 Prop Dragon credits. Provider fees may apply.
+        }
+      }
+    </small>
     <div class="links">
       <select aria-label="Target model" (change)="selected.set($any($event.target).value)">
         <option value="" [selected]="!selected()">Detect model by name</option>
         @for(a of models();track a.id){<option [value]="a.id" [selected]="selected()===a.id">{{a.name}} · {{a.path}}</option>}
       </select>
       @if(focus();as a){
-        @if(command()){<button [disabled]="busy()||!history()?.enabled" (click)="send('ask')">Ask only</button>}@else{
-        <button [disabled]="busy()||!history()?.reviews||!text().trim()" (click)="send('edit')">Start edit</button>
-        <button [disabled]="busy()||!history()?.reviews||!text().trim()" (click)="send('optimize')">Start optimization</button>}
+        @if(command()){<button aria-describedby="thread-cost" [disabled]="busy()||!history()?.enabled" (click)="send('ask')">Ask only</button>}@else{
+        <button aria-describedby="thread-cost" [disabled]="busy()||!history()?.reviews||!text().trim()" (click)="send('edit')">Start edit</button>
+        <button aria-describedby="thread-cost" [disabled]="busy()||!history()?.reviews||!text().trim()" (click)="send('optimize')">Start optimization</button>}
       }
       <div class="space"></div>
-      <button class="send" [disabled]="busy()||!history()?.enabled||!text().trim()||(command()&&!history()?.reviews)" (click)="send()">{{command()?'Optimize '+command()?.name:'Send'}}</button>
+      <button class="send" aria-describedby="thread-cost" [disabled]="busy()||!history()?.enabled||!text().trim()||(command()&&!history()?.reviews)" (click)="send()">{{command()?'Optimize '+command()?.name:'Send'}}</button>
     </div>
   </div>
-  @if(focus();as a){<small>Task for <b [title]="a.path">{{a.name}}</b> · {{command()?'Enter starts a metered optimization, Godot benchmark and LOD recommendation.':'Choose Start optimization to include Godot and an LOD recommendation.'}} Approval required for downloads.</small>}
+  @if(focus();as a){<small>Task for <b [title]="a.path">{{a.name}}</b> · Optimization can include a Godot benchmark and LOD recommendation. Approval required for downloads.</small>}
 
-  <small>@if(history()?.provider==='propdragon'){Prop Dragon AI · 2 Agent per chat, 4 per plan or performance analysis, 3 per review. OpenAI receives your message, recent turns, relevant catalog details and any rendered review views.}@else{ {{history()?.provider==='codex'?'Codex':'OpenAI API'}} receives your message, recent turns and relevant catalog details. Visual review uses the OpenAI API. Personal providers use 0 Prop Dragon credits.}</small>
+  @if(history();as h){
+    <small>@if(h.provider==='propdragon'){Prop Dragon AI · OpenAI receives your message, recent turns, relevant catalog details and any rendered review views.}@else{ {{h.provider==='codex'?'Codex':'OpenAI API'}} receives your message, recent turns and relevant catalog details. Visual review uses the OpenAI API.}</small>
+  }
   @if(history()&&!history()?.enabled){<small>Chat provider unavailable. Check provider settings.</small>}
   @if(error()){<small role="alert">{{error()}}</small>}
 </div>

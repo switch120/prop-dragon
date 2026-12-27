@@ -47,9 +47,9 @@
       <div role="tooltip" id="usage-popover">
         <strong>Credits left</strong>
         @if(credits;as u){
-          <div><gam-icon name="copper-chat"/>Agent<b>{{u.agent.remaining+(desktop.usage()?.extra?.test?.agent??0)|number}}</b></div>
+          <div><gam-icon name="copper-chat"/>Agent<b>{{u.agent.remaining|number}}</b></div>
           @if(u.bonus.issued){<div class="bonus">Weekly bonus<b>{{u.bonus.remaining?'+':''}}{{u.bonus.remaining|number}}</b></div>}
-          <div><gam-icon name="box"/>Render<b>{{u.render.remaining+(desktop.usage()?.extra?.test?.render??0)|number}}</b></div>
+          <div><gam-icon name="box"/>Render<b>{{u.render.remaining|number}}</b></div>
         }
         @if(desktop.usageError()){<small>{{desktop.usageError()}}</small>}
         @else{<small>{{desktop.usageBusy()?'Syncing…':'Click for usage details'}}</small>}
@@ -85,11 +85,11 @@
       @if(desktop.hasAccount){
         <button class="identity" (click)="profile.hidePopover();settings.open('Account')" aria-label="Manage account">
           <span class="avatar"><gam-icon name="user-round"/></span>
-          <span><b dir="auto">{{desktop.accountName()||'Account'}}</b><small>{{account?.plan||'View account'}}{{desktop.admin()?' · Global admin':''}}</small></span>
+          <span><b dir="auto">{{desktop.accountName()||'Account'}}</b><small>{{desktop.usage()?.plan||account?.plan||'View account'}}{{desktop.admin()?' · Global admin':''}}</small></span>
         </button>
       }
-      <button (click)="profile.hidePopover();settings.open()"><gam-icon name="settings"/>App settings<span class="space"></span><kbd>⌘ ,</kbd></button>
-      @if(!desktop.browser){<button (click)="profile.hidePopover();settings.open('Performance')"><gam-icon name="gauge"/>Performance<span class="space"></span><kbd>⇧ ⌘ D</kbd></button>}
+      <button (click)="profile.hidePopover();settings.open()"><gam-icon name="settings"/>App settings<span class="space"></span><kbd>{{desktop.appleKeys?'⌘ ,':'Ctrl + ,'}}</kbd></button>
+      @if(!desktop.browser){<button (click)="profile.hidePopover();settings.open('Performance')"><gam-icon name="gauge"/>Performance<span class="space"></span><kbd>{{desktop.appleKeys?'⇧ ⌘ D':'Ctrl + Shift + D'}}</kbd></button>}
       @if(desktop.admin()){
         <button (click)="profile.hidePopover();settings.open('Members')"><gam-icon name="database"/>Manage members</button>
       }
@@ -716,7 +716,12 @@
       }
     }
     @if(bench.connected()){
-      @if(bench.full()){
+      @if(bench.checkingLimit()){
+        @if(bench.projectListState()==='offline'){
+          <p role="alert">Couldn’t check your new cloud project limit. Your saved projects are still available.</p>
+          <button type="button" class="web-action" (click)="bench.retryProjectList()">Retry cloud limit</button>
+        }@else{<p role="status">Checking your new cloud project limit…</p>}
+      }@else if(bench.full()){
         <section class="project-limit" aria-label="Cloud project limit">
           <strong>{{bench.limit()===1?'Your cloud project slot is in use.':'All '+bench.limit()+' cloud project slots are in use.'}}</strong>
           <small>Preview plans for free. Live payments are paused. @if(desktop.browser){On Desktop you can start a local game without using a cloud slot.}</small>

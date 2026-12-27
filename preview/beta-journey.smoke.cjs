@@ -207,6 +207,10 @@ async function run(){
         if(r.op==='reportBug')return submitted.Web.push(r)===1?send({},503):send(ack);
         if(r.op==='billing'&&r.action==='choose')choices++;
         const result=await env.request(actor,r);
+        if(stripeTest&&r.op==='billing'&&r.action==='status'){
+          const status=result.json;
+          console.log('Web · billing status',result.status,status?.checkout?.state??(status?.pending?'pending':status?.subscribed?'subscribed':'none'));
+        }
         return send(result.json,result.status);
       }
       if(stripeTest&&url.origin==='https://checkout.stripe.com'&&url.pathname===new URL(env.checkout().url).pathname){
@@ -377,6 +381,7 @@ async function run(){
       await page.getByText(/Preview prices only/).waitFor();
       assert.equal(await button(page,'Choose Creator').count(),0);
       assert.equal(choices,0);
+      await native?.returnToDesktop('Community');
     }else{
       step('Test Checkout, cancel and retry without creating a second checkout');
       if(annualTest)await page.getByText('$190 billed yearly',{exact:true}).waitFor();
@@ -405,11 +410,10 @@ async function run(){
       const subscription=await env.payByTestApi();
       if(!annualTest)await login(maker,session.success_url);
       else{
-        const sync=page.waitForResponse(r=>r.url()===pilot.starter+'/starter'&&r.request().method()==='POST'&&r.request().postDataJSON().op==='account');
-        await button(page,'Refresh usage').click();
-        await sync;
+        await page.getByText('Creator plan',{exact:true}).waitFor({timeout:45000});
         await page.locator('.usage[aria-busy="false"]').waitFor();
-        assert.equal((await account()).plan,'Creator','Refresh must reconcile delayed Stripe settlement');
+        assert.equal((await account()).plan,'Creator','Web must reconcile delayed Stripe settlement automatically');
+        console.log('Web · automatic confirmation of delayed Creator subscription');
         assert.equal(await button(page,'Resume checkout').count(),0);
         assert.equal(env.sessionCount(),1);
       }
@@ -423,14 +427,16 @@ async function run(){
       const desktopUsage=await env.meter();
       for(const key of ['plan','agent','render','bonus','monthlyReset'])assert.deepEqual(desktopUsage[key],paid.usage[key]);
       await shot(page,'paid');
-      await native?.update();
-      await button(mac,'Refresh usage').click();
+      if(native)await native.returnToDesktop('Creator',{delayed:true});
+      else await button(mac,'Refresh usage').click();
       await mac.getByText('Creator plan',{exact:true}).waitFor();
       for(const pool of ['agent','render']){
         const balance=paid.usage[pool].remaining.toLocaleString('en-US')+' left';
         for(const surface of [page,mac])await surface.getByText(balance,{exact:true}).first().waitFor();
       }
       console.log('Confirmed issued Agent / Render',paid.usage.agent.issued,paid.usage.render.issued);
+      await native?.checkCapacity(10);
+      await native?.leaveForPlans();
       await button(page,'Upgrade to Workshop').click();
       await page.getByText('Test portal handoff').waitFor();
       assert.equal(seenPortal,1);
@@ -448,8 +454,8 @@ async function run(){
       assert.deepEqual(await projects(maker),saved);
       assert.equal((await env.member(neighbor)).plan.S,'Community');
       const meter=await env.meter();
-      await native?.update();
-      await button(mac,'Refresh usage').click();
+      if(native)await native.returnToDesktop('Workshop',{quotaOffline:true});
+      else await button(mac,'Refresh usage').click();
       await mac.getByText('Workshop plan',{exact:true}).waitFor();
       for(const pool of ['agent','render']){
         assert.deepEqual(meter[pool],upgraded.usage[pool]);
@@ -459,6 +465,7 @@ async function run(){
       }
       console.log('Workshop issued Agent / Render',meter.agent.issued,meter.render.issued);
       await shot(mac,'desktop-workshop');
+      await native?.checkCapacity(30,{retry:true});
       await shot(page,'workshop');
       step('Verify Manage billing handoff, schedule test cancellation, resume and rule out duplicate grants');
       await button(page,'Manage billing').click();

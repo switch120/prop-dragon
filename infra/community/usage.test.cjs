@@ -11,6 +11,7 @@ test('paid member spends one weekly bonus before monthly credits, across UTC mon
   const d=merge({},data,now);
   const local=allowance('Creator',false,d,now);
   assert.equal(local.agent.spent+local.render.spent+local.bonus.spent,0);
+  assert.deepEqual(local.activity,[]);
   assert.equal(local.equivalent.agent,14);
   assert.equal(local.equivalent.render,11);
   const m=allowance('Creator',false,d,now,d);
@@ -18,14 +19,42 @@ test('paid member spends one weekly bonus before monthly credits, across UTC mon
   assert.deepEqual(m.bonus,{issued:50,spent:50,remaining:0});
   assert.deepEqual(m.render,{issued:500,spent:11,remaining:489});
   assert.equal(m.applied,10);
+  assert.deepEqual(m.activity,[{day:'2026-05-01',agent:4,bonus:10,render:11}]);
   assert.equal(m.monthlyReset,'2026-06-01');
   assert.equal(m.weeklyReset,'2026-05-04');
   const monday=allowance('Creator',false,d,Date.parse('2026-05-04'),d);
   assert.equal(monday.bonus.remaining,50);
   assert.equal(monday.agent.spent,4);
-  const next=allowance('Creator',false,d,Date.parse('2026-06-01'));
+  assert.deepEqual(monday.activity,m.activity);
+  const next=allowance('Creator',false,d,Date.parse('2026-06-01'),d);
   assert.equal(next.agent.spent+next.render.spent,0);
+  assert.deepEqual(next.activity,[]);
   assert.equal(allowance('Studio',false,{},Date.parse('2026-12-31')).monthlyReset,'2027-01-01');
+});
+test('hosted activity combines sources before applying bonuses and omits empty, local and future days',()=>{
+  const hosted={
+    first:{
+      '2026-05-04':[0,1,2,3,0,0,0],
+      '2026-05-01':[20,1,2,3,1,2,3],
+      '2026-05-02':[0,0,0,0,0,0,0],
+      '2026-05-05':[9,0,0,0,0,0,8]
+    },
+    second:{
+      '2026-05-03':[0,0,0,0,0,0,10],
+      '2026-05-01':[30,0,0,0,0,0,5]
+    }
+  };
+  const local={device:{'2026-05-02':[100,0,0,0,0,0,200]}};
+  const result=allowance('Creator',false,local,Date.parse('2026-05-04T00:00:00Z'),hosted);
+  assert.deepEqual(result.activity,[
+    {day:'2026-05-04',agent:0,bonus:6,render:0},
+    {day:'2026-05-03',agent:0,bonus:0,render:10},
+    {day:'2026-05-01',agent:6,bonus:50,render:11}
+  ]);
+  const total=key=>result.activity.reduce((sum,row)=>sum+row[key],0);
+  assert.equal(total('agent'),result.agent.spent);
+  assert.equal(total('bonus'),result.applied);
+  assert.equal(total('render'),result.render.spent);
 });
 test('the owner alone receives the large pilot allowances, free members keep local access',()=>{
   for(const plan of ['Community','Creator','Workshop','Studio']){
@@ -201,9 +230,10 @@ test('only trusted hosted totals spend grants alongside pre-upgrade local histor
   assert.equal(a.bonus.remaining,0);
   assert.equal(a.agent.remaining,99998);
   assert.equal(a.render.remaining,99995);
+  assert.deepEqual(a.activity,[{day:'2026-05-01',agent:2,bonus:200,render:5}]);
   assert.equal(a.equivalent.agent,14);
   assert.equal(a.equivalent.render,11);
-  for(const field of ['hosted','funding','paid','settled','equivalent']){
+  for(const field of ['hosted','funding','paid','settled','equivalent','activity']){
     assert.equal((await s.read({...patch,body:JSON.stringify({...data,[field]:true})})).statusCode,400);
   }
   assert.deepEqual(JSON.parse((await s.read(event)).body),a);

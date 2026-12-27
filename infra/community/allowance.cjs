@@ -90,17 +90,20 @@ function allowance(plan, owner, local, now, hosted={}, grant) {
       values.forEach((v,i)=>counts[i]+=v);
     }
   }
-  const used=slot(), bonuses={};
+  const used=slot(), bonuses={}, activity=[];
   let applied=0;
   // Previous-month days in the same ISO week use up the bonus first.
   for (const d of Object.keys(days).sort()) {
     const key=monday(Date.parse(d));
     const remaining=bonuses[key]??bonusFor(key);
-    const bonus=Math.min(remaining,sum(days[d].slice(0,4)));
+    const agentCost=sum(days[d].slice(0,4));
+    const bonus=Math.min(remaining,agentCost);
     bonuses[key]=remaining-bonus;
     if (d.startsWith(month)) {
       applied+=bonus;
       days[d].forEach((v,i)=>used[i]+=v);
+      const renderCost=sum(days[d].slice(4));
+      if(agentCost||renderCost)activity.push({day:d,agent:agentCost-bonus,bonus,render:renderCost});
     }
   }
   const pool=(issued,spent)=>({issued,spent,remaining:Math.max(0,issued-spent)});
@@ -111,7 +114,7 @@ function allowance(plan, owner, local, now, hosted={}, grant) {
     asOf:date(now),monthlyReset:date(next),weeklyReset:date(Date.parse(week)+7*day),
     agent:monthly,render:pool(render,sum(used.slice(4))),
     bonus:pool(weekly,weekly-(bonuses[week]??weekly)),applied,
-    breakdown:breakdown(used),equivalent};
+    breakdown:breakdown(used),equivalent,activity:activity.reverse()};
 }
 
 module.exports={report,merge,allowance,upgradeGrant};

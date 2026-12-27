@@ -84,7 +84,8 @@
             <p role="alert" class="error">{{usageError()}} {{u?'Showing the last synced balance.':'Try again when connected.'}}</p>
           }
           @if(u){
-            <pd-membership [current]="desktop.usage()?.plan||webAccount()?.plan||'Community'" [desktop]="desktop.hasUsage" [desktopEmail]="desktop.member()?.email"/>
+            <pd-membership [current]="desktop.usage()?.plan||webAccount()?.plan||'Community'" [desktop]="desktop.hasUsage"
+              [desktopEmail]="desktop.member()?.email" [syncMessage]="usageError()?'':desktop.planMessage()"/>
             @if(u.bonus.remaining && (desktop.usage()?.plan||webAccount()?.plan)==='Community'){
               <p>You've kept {{u.bonus.remaining|number}} previously earned Agent credits until Monday, {{u.weeklyReset+'T00:00:00Z'|date:'MMM d':'UTC'}} at 00:00 UTC. Community earns no new weekly bonus.</p>
             }
@@ -110,6 +111,7 @@
                 <strong>{{u.bonus.remaining|number}} of {{u.bonus.issued|number}} left</strong>
               }@else{<p>Creator and higher plans include a weekly bonus of Agent credits.</p>}
             </div>
+            <pd-credit-tools [usage]="u" [stale]="!!usageError()"/>
             @if(desktop.usage()?.extra;as e){
               <details class="packs" (toggle)="refill.set(null)">
                 <summary>Credit refills <span>{{e.discount?e.discount+'% off':'Standard prices'}} · Preview</span></summary>
@@ -162,7 +164,7 @@
         @if(desktop.member();as account){
           <div class="profile">
             <span class="profile-icon"><gam-icon name="user-round"/></span>
-            <div class="space"><strong>{{account.email}}</strong><p>{{account.plan}} plan{{desktop.admin()?' · Global admin':''}}</p></div>
+            <div class="space"><strong>{{account.email}}</strong><p>{{desktop.usage()?.plan||account.plan}} plan{{desktop.admin()?' · Global admin':''}}</p></div>
             <button class="control" [disabled]="!desktop.canSignOut()" (click)="desktop.signOut()">Sign out</button>
           </div>
           <div class="membership">

@@ -1,4 +1,5 @@
 import {workshop} from './browser-library';
+import {planRefresh,type UsageNotice} from './plan-refresh';
 import {computed, DestroyRef, inject, Injectable, signal} from '@angular/core';
 
 export type Tool = 'Blender'|'Godot';
@@ -18,6 +19,7 @@ export type CreditPool='agent'|'render';
 type Order={pool:CreditPool;cents:number;revision:string};
 type Credits=Record<CreditPool,number>;
 export type Usage = {
+  activity?:{day:string;agent:number;bonus:number;render:number}[];
   extra?:{discount:number;size:number;prices:Credits;revision:string;test:Credits;purchased:Credits};
   pilot:true;pending?:true;owner:boolean;plan:Member['plan'];asOf:string;monthlyReset:string;weeklyReset:string;
   privateGeneration:boolean;communityModels:boolean;agent:Pool;render:Pool;bonus:Pool;applied:number;
@@ -50,7 +52,7 @@ interface DesktopBridge {
   provider?(choice:ChatProvider):Reply<boolean>;
   usage?():Reply<Usage>;
   live?(callback:(notice:import('../desktop/live.cjs').Notice)=>void):()=>void;
-  usageChanged?(callback:()=>void):()=>void;
+  usageChanged?(callback:(reason?:UsageNotice)=>void):()=>void;
   testRefill?(order:Order):Reply<Usage>;
   saveProfile(profile:Profile):Reply<Member>;
   generation():Reply<GenerationPreference|null>;
@@ -96,15 +98,26 @@ export class Preferences {
 
 @Injectable({providedIn:'root'})
 export class Desktop {
+  readonly appleKeys=/^(Mac|iPhone|iPad|iPod)/.test(navigator.platform);
   readonly browser=!!workshop;
   readonly api=this.browser?undefined:window.dragon;
   readonly sampleThumb=workshop?.thumb??'/api/projects/workshop/assets/rig/preview';
   readonly hasAccount=typeof this.api?.member==='function';
   readonly edition=this.browser?'browser':this.hasAccount?'desktop':'self-hosted';
   member=signal<Member|null>(null);
-  private readonly watchUsage=this.api?.usageChanged?.(()=>void this.syncUsage(true));
   readonly hasUsage=typeof this.api?.usage==='function';
   usage=signal<Usage|null>(null);
+  planMessage=signal('');
+  private readonly returns=planRefresh(()=>void this.syncUsage(true),
+    ()=>this.usage()?.plan??this.member()?.plan,text=>this.planMessage.set(text));
+  private queuedUsage=false;
+  private finishUsage(){
+    this.usageBusy.set(false);
+    if(this.queuedUsage){
+      this.queuedUsage=false;
+      void this.syncUsage(true);
+    }
+  }
   usageBusy=signal(false);
   usageError=signal('');
   refillNotice=signal('');
@@ -118,24 +131,31 @@ export class Desktop {
       this.usage.set(value);
       this.refillNotice.set('Added '+value.extra.size+' test '+(order.pool==='agent'?'Agent':'Render')+' credits. No charge.');
     }catch{this.usageError.set('Refill unconfirmed. Refresh before trying again.');}
-    finally{this.usageBusy.set(false);}
+    finally{this.finishUsage();}
   }
   private lastUsage=0;
   async syncUsage(force=false){
     const read=this.api?.usage;
-    if(!read||this.usageBusy()||(!force&&Date.now()-this.lastUsage<2500))return;
+    if(!read||(!force&&Date.now()-this.lastUsage<2500))return;
+    // A request started before focus may still return the old balance.
+    if(this.usageBusy()){if(force)this.queuedUsage=true;return;}
     this.usageBusy.set(true);
-    this.usageError.set('');
+    let plan:Member['plan']|undefined;
     try{
       const {value,error}=await read();
       if(!value)this.usageError.set(error||'Could not sync usage.');
       else{
+        plan=value.plan;
+        if(this.usage()?.plan!==plan)this.planMessage.set('');
         this.usage.set(value);
-        if(value.pending)this.usageError.set('Local activity is waiting to sync.');
+        this.usageError.set(value.pending?'Local activity is waiting to sync.':'');
         this.lastUsage=Date.now();
       }
     }catch{this.usageError.set('Could not sync usage.');}
-    finally{this.usageBusy.set(false);}
+    finally{
+      if(!this.queuedUsage)this.returns.received(plan);
+      this.finishUsage();
+    }
   }
   accountName=computed(()=>this.member()?.displayName||this.member()?.email||'');
   initial=computed(()=>Array.from(this.accountName())[0]?.toUpperCase());
@@ -175,6 +195,16 @@ export class Desktop {
   constructor(){
     const destroy=inject(DestroyRef);
     if(this.api){
+      if(this.hasUsage&&this.api.usageChanged){
+        const online=()=>this.returns.notice('online');
+        window.addEventListener('online',online);
+        destroy.onDestroy(this.api.usageChanged(this.returns.notice));
+        destroy.onDestroy(()=>{
+          window.removeEventListener('online',online);
+          this.queuedUsage=false;
+          this.returns.dispose();
+        });
+      }
       if(this.api.gameState)destroy.onDestroy(this.api.gameState(state=>{
         this.gameRevision++;this.game.set(state);
         if(state.error)this.notice(state.error,true);

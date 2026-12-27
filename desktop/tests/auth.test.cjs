@@ -492,6 +492,26 @@ test('usage sends only profile counters, never accepts an invented allowance or 
   assert(s.auth.valid());
 });
 
+test('Desktop accepts legacy usage and validates daily activity against all three settled totals',async t=>{
+  const {allowance}=require('../../infra/community/allowance.cjs');
+  const s=await setup(t,{communityUrl});
+  await s.auth.login();
+  const summary=allowance('Creator',false,{},Date.parse('2026-12-10'),{starter:{
+    '2026-12-08':[60,0,0,0,0,0,5],'2026-12-09':[2,0,0,0,0,0,0]}});
+  const report={device:other.id,days:[]};
+  const {activity,...legacy}=summary;
+  s.response=()=>ok(legacy);
+  assert.deepEqual(await s.auth.usage(report),legacy);
+  s.response=()=>ok(summary);
+  assert.deepEqual((await s.auth.usage(report)).activity,activity);
+  for(const rows of [null,[],activity.toReversed(),[...activity,...activity],
+    ...[{day:'2026-12-11'},{day:'2026-11-20'},{agent:3},{bonus:5},{render:-1},{prompt:'private'}]
+      .map(change=>[{...activity[0],...change},activity[1]])]){
+    s.response=()=>ok({...summary,activity:rows});
+    await assert.rejects(s.auth.usage(report),/sync usage/);
+  }
+});
+
 test('refills only send a pool, current quote and wallet revision to the signed-in pilot',async t=>{
   const {allowance}=require('../../infra/community/allowance.cjs');
   const {extras}=require('../../infra/community/packs.cjs');

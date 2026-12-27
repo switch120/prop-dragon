@@ -61,7 +61,10 @@ function notify(body, target) {
 
 function lockWindow(win) {
   win.webContents.setWindowOpenHandler(({url:href}) => {
-    if(usable()&&win.webContents.getURL()===url+'/'&&sourceLink(href))void shell.openExternal(href).catch(()=>{});
+    if(usable()&&win.webContents.getURL()===url+'/'&&sourceLink(href)){
+      if(!localOnly&&/\/studio#plans(?:-annual)?$/.test(href))win.webContents.send('usage-changed','plans');
+      void shell.openExternal(href).catch(()=>{});
+    }
     return {action:'deny'};
   });
   win.webContents.on('will-navigate', event => event.preventDefault());
@@ -232,7 +235,8 @@ async function syncUsage(automatic=false){
       const report=await getJSON('/api/metrics/usage');
       const key=JSON.stringify(report);
       if(automatic&&(!report.days.length||key===lastReport))return;
-      const result=await auth.usage(report);
+      // An unchanged report needs only the read-only balance endpoint on return.
+      const result=await auth.usage(key===lastReport?{...report,days:[]}:report);
       lastReport=result.pending?'':key;
       return result;
     }catch{
@@ -243,18 +247,31 @@ async function syncUsage(automatic=false){
   syncing=action();
   try{return await syncing;}finally{syncing=undefined;}
 }
-function watchAccount(){
+function watchAccount(target){
   let checking=false;
+  const active=()=>target===win&&!closing&&usable()&&target.webContents.getURL()===url+'/';
   async function check(){
-    if(!unlocked||closing||checking)return;
+    if(target!==win||!unlocked||closing||checking)return;
+    const source=native;
     checking=true;
-    try {await account('member');if(usable())await syncUsage(true);}
+    try {
+      const member=await account('member');
+      if(source!==native||!active())return;
+      // A late payment, cancellation or remote change may arrive after focus.
+      // The profile is a hint to re-read usage, never an entitlement grant.
+      target.webContents.send('usage-changed',{plan:member.plan});
+      await syncUsage(true);
+    }
     catch { /* A transient outage is bounded by token expiry. */ }
     finally {checking=false;}
   }
   const timer=setInterval(check,60_000);
-  win.on('focus',()=>{if(unlocked&&!authenticated())void check();});
-  win.once('closed',()=>clearInterval(timer));
+  target.on('focus',()=>{
+    if(unlocked&&!authenticated())void check();
+    else if(active())target.webContents.send('usage-changed','focus');
+  });
+  target.on('blur',()=>{if(active())target.webContents.send('usage-changed','blur');});
+  target.once('closed',()=>clearInterval(timer));
 }
 
 async function confirm(message,detail,button) {
@@ -458,7 +475,7 @@ function openWindow(next){
   });
   win.on('close',e=>{if (!closing) {e.preventDefault();win.hide();}});
   watchReviews();
-  if(!localOnly)watchAccount();
+  if(!localOnly)watchAccount(win);
   previous?.destroy();
 }
 

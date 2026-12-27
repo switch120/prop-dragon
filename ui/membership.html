@@ -7,17 +7,19 @@
   @if(desktop()){<a class="web" [href]="'https://propdragon.app/studio#plans'+(cycle()==='annual'?'-annual':'')" target="_blank" rel="noopener">Open plans in Web Studio ↗</a>}
   <button (click)="toggle()" [attr.aria-expanded]="show()">{{show()?'Hide plans':'Plans & upgrades'}}</button>
 </div>
-@if(show()){
+@if(show()||syncMessage()){
   <p role="status">
     @if(busy()){Checking membership and payment status…}
     @else if(message()){ {{message()}} }
-    @else if(desktop()){To check upgrade availability, open Web Studio and sign in with this account.}
+    @else if(desktop()){ {{syncMessage()||'Use the same account in Web Studio. Your plan updates automatically when you return.'}} }
     @else if(!status().enabled){Preview prices only. Paid upgrades are paused for this account. Your current plan stays active.}
     @else if(status().pending){Payment pending. Resolve it under Manage billing before upgrading.}
     @else if(status().ending){Use Manage billing to resume your subscription before upgrading.}
     @else if(status().subscribed){Test mode · Review the prorated amount at Stripe. Cancel in Manage billing.}
     @else{Test mode · Review your total or enter a promotion code in Stripe Checkout. Subscriptions renew automatically until canceled.}
   </p>
+}
+@if(show()){
   @if(resume();as choice){
     <div class="resume">
       <strong>{{choice.name}} · ${{choice[cycle()]}} {{cycle()==='annual'?'billed yearly':'billed monthly'}}</strong>
@@ -31,7 +33,9 @@
         <button [attr.aria-pressed]="cycle()===c" [disabled]="busy()||!!resume()||status().checkout?.state==='complete'||!!status().cycle&&status().cycle!==c" (click)="cycle.set(c==='annual'?'annual':'monthly')">{{c==='annual'?'Annual · 2 months free':'Monthly'}}</button>
       }
     </div>
-    <small>USD · Agent and Render credits reset monthly</small>
+    @if(desktop()&&rank()>0){
+      <small>Compare prices in USD. Check your billing period in Web Studio.</small>
+    }@else{<small>USD · Agent and Render credits reset monthly</small>}
   </div>
   <div class="plans">
     @for(p of plans;track p.name;let i=$index){
@@ -39,7 +43,9 @@
         <strong>{{p.name}}</strong>
         <small>{{p.audience}}</small>
         <span class="rate">${{price(p,cycle())}}<small> / mo</small></span>
-        <small>{{!p.monthly?'Free':cycle()==='annual'?'$'+p.annual+' billed yearly':'Billed monthly'}}</small>
+        @if(desktop()&&i===rank()&&p.monthly){
+          <small>{{cycle()==='annual'?'$'+p.annual+' annual option':'Monthly option'}}</small>
+        }@else{<small>{{!p.monthly?'Free':cycle()==='annual'?'$'+p.annual+' billed yearly':'Billed monthly'}}</small>}
         @if(i===rank()){<b>Current plan</b>}
         @else if(i>rank()&&rank()>=0&&canChoose()){
           <button class="primary" [disabled]="busy()" (click)="request('choose',p)">{{status().subscribed?'Upgrade to ':'Choose '}}{{p.name}}</button>
