@@ -145,7 +145,11 @@ function service({catalog,stripe,read,transaction,table,key,respond,fail,enabled
       // A completed Checkout can precede subscription visibility. Keep checkout
       // closed in that interval without issuing a grant from the session.
       let checkout;
-      if(!sub&&row.attempt&&row.session){
+      if(!sub&&row.attempt&&!row.session){
+        // A timeout can leave the session ID unknown. Never create a session on
+        // a status read. Let this member retry only the original saved choice.
+        checkout={plan:row.planChoice,cycle:row.cycle,state:'interrupted'};
+      }else if(!sub&&row.attempt&&row.session){
         const session=await api('checkout/sessions/'+row.session);
         if(session.livemode!==false||session.customer!==row.customer||
           !['open','complete','expired'].includes(session.status))throw Error('Unexpected checkout');

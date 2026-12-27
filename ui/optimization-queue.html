@@ -13,7 +13,7 @@
    }
   </div>
   @if(p.packed){<p>A includes the original’s external textures. Size compares GLB files only.</p>}
-  <p>Check silhouette, UV seams, surface detail and deformation in motion. Your choice records a preference for later review.</p>
+  <p>Compare both versions at gameplay distance and up close. Check thin details, texture seams and moving parts. Keep the original until the smaller model passes in-game checks. This choice records a preference only.</p>
   <textarea #note aria-label="Optimization feedback" rows="2" maxlength="3000" [value]="choices()[p.digest]?.note||''" placeholder="Record issues or changes needed before replacing the original"></textarea>
   <div class="lineup">
     <button [disabled]="loaded()!==2" [attr.aria-pressed]="status(p)==='Prefer A'" (click)="mark(p,'Prefer A',note.value)">Prefer A</button>

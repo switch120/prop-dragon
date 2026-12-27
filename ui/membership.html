@@ -24,7 +24,9 @@
     <div class="resume">
       <strong>{{choice.name}} · ${{choice[cycle()]}} {{cycle()==='annual'?'billed yearly':'billed monthly'}}</strong>
       <button class="primary" [disabled]="busy()" (click)="request('choose',choice)">Resume checkout</button>
-      <button [disabled]="busy()" (click)="changing.set(true);message.set('Review the new price and billing period. Choosing another plan will replace your open checkout.')">Change selection</button>
+      @if(status().checkout?.state==='open'){
+        <button [disabled]="busy()" (click)="changing.set(true);message.set('Review the new price and billing period. Choosing another plan will replace your open checkout.')">Change selection</button>
+      }
     </div>
   }
   <div class="chooser">

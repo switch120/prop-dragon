@@ -56,6 +56,22 @@ test('no same tier, downgrade, unpaid, ending or interval switch can open an upg
   }
   for(const flag of ['pending','ending'])await assert.rejects(billing.link(api,cfg,catalog,{...choose,plan:'Studio'},'cus_1',{...sub,[flag]:true}),/Unavailable/);
 });
+test('interrupted checkout remembers the exact selection without creating another session',async()=>{
+  const state=require('../../preview/beta-plans-fixture.cjs').fixture();
+  state.enabled=true;
+  state.loseCheckoutReply=true;
+  await assert.rejects(state.billing(choose),/lost checkout reply/);
+  for(const change of [{cycle:'annual'},{plan:'Workshop'}]){
+    const response=await state.billing(status);
+    assert.deepEqual(response.json.checkout,{plan:'Creator',cycle:'monthly',state:'interrupted'});
+    assert.equal((await state.billing({...choose,...change})).status,409);
+    assert.equal(state.plan,'Community');
+    assert.equal(state.sessions.length,1);
+  }
+  assert.equal((await state.billing(choose)).json.url,state.sessions[0].url);
+  assert.equal((await state.billing(status)).json.checkout.state,'open');
+  assert.equal(state.sessions.length,1);
+});
 test('signed checkout, retry, renewal, past due and cancellation through compiled service', {skip:!process.env.PD_LOCAL_DYNAMO},async()=>{
   const sdk=require('@aws-sdk/client-dynamodb');
   const db=new sdk.DynamoDBClient({endpoint:'http://127.0.0.1:'+(Number(process.env.PD_DYNAMO_PORT)||48181),region:'us-east-1',

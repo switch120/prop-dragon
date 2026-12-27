@@ -49,6 +49,10 @@ export function assetVersion(info: Stats) {
   return createHash('sha256').update(stamp(info)).digest('hex').slice(0, 24);
 }
 
+export function assetId(path:string) {
+  return createHash('sha256').update(path).digest('hex').slice(0, 24);
+}
+
 function transient(error: unknown) {
   // An editor may move files mid-scan. Permission failures, however, must
   // leave the last good catalog intact rather than hiding a subtree.
@@ -334,7 +338,7 @@ export async function scan(root: string,creations=false) {
     assets.push({
       ...(creation?{creation}:{}),
       ...(lodHints.length?{lodHints}:{}),
-      id: createHash('sha256').update(path).digest('hex').slice(0, 24),
+      id: assetId(path),
       version: assetVersion(stat),
       facts:details.get(path)?.facts, runtime,
       path, kind, name, bytes: stat.size, mtime: stat.mtimeMs,
@@ -356,7 +360,7 @@ export async function scan(root: string,creations=false) {
   const game={...gameDetails(source,basename(root)),scripts:scripts.length,
     inputHelp:scripts.some(f=>details.get(f.path)?.analysis?.help),
     rawKeys:scripts.filter(f=>details.get(f.path)?.analysis?.raw).slice(0,12).map(f=>f.path)};
-  const catalog=files.map(f=>({id:createHash('sha256').update(f.path).digest('hex').slice(0,24),
+  const catalog=files.map(f=>({id:assetId(f.path),
     name:basename(f.path),kind:f.ext.slice(1),version:assetVersion(f.stat),mtime:f.stat.mtimeMs}));
   return {name:game.name,version:game.version,renderer:game.renderer,game,catalog,assets};
 }

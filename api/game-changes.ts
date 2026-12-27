@@ -4,8 +4,9 @@ import {createHash,randomUUID} from 'node:crypto';
 import {closeSync,constants,existsSync,fchmodSync,fstatSync,fsyncSync,lstatSync,mkdirSync,openSync,readFileSync,realpathSync,renameSync,unlinkSync,writeFileSync} from 'node:fs';
 import {dirname,join,resolve,sep} from 'node:path';
 import {z} from 'zod';
+import {matchesThrow,throwPaths} from './feedback-profiles';
 import {flight,operation,render} from './feedback-render';
-import {assetVersion,scan} from './scan';
+import {assetId,assetVersion,scan} from './scan';
 
 const sha=(data:string|Buffer)=>createHash('sha256').update(data).digest('hex');
 const hash=z.string().regex(/^[0-9a-f]{64}$/);
@@ -26,7 +27,6 @@ type Confirm=(message:string,detail:string,action:string)=>Promise<boolean>;
 const receipt=z.object({id:z.uuid(),root:z.string(),reviews:z.array(z.object({token:z.uuid(),path:z.string()})).max(8).optional(),changes:z.array(z.object({path:z.string(),before:hash,after:hash})).min(1).max(8)});
 const script='game/field_supplies.gd';
 const originalScript='8adc858a75d7e240dfa1293e796e15a57f0536e875646b647502f139b7d50a3e';
-const props=['shockwave','snare','vortex'].map(name=>'assets/supplies/'+name+'.glb');
 export class InstallError extends Error{}
 function check(value:unknown,message='Game or review changed. Refresh and review the latest version.'):asserts value{
   if(!value)throw new InstallError(message);
@@ -67,12 +67,40 @@ function atomic(path:string,data:Buffer,expected?:string){
 
 // The raw GLB is shared by pickups, the hand rig and airborne props. Its
 // animation is disabled on import. Adapt only the known airborne presentation.
-function releasePatch(root:string,times:number[]):Change{
+function checkedScript(root:string){
   const before=read(safe(root,script));
   check(sha(before)===originalScript&&
     sha(read(safe(root,'game/field_gesture.gd')))==='2bbcb632c3b81b296ea08b4e12580a4cafc626bd1c7e9ef73bac091b84faaeb5'&&
     sha(read(safe(root,'game/throwables.gd')))==='f7c0973e8fafccb2c13d1b03950602c79eb5f2f7cadf58c9fac11a6b9b9a5840',
     'The Broadcast Zed flight code differs from the tested version. Review the adapter before applying.');
+  return before;
+}
+
+function canPatchThrows(root:string){
+  try{checkedScript(root);return true;}
+  catch{return false;}
+}
+
+function soundRoutes(root:string){
+  const path='catalog_swaps/sounds.json';
+  if(!existsSync(join(root,path)))return {};
+  const routes=JSON.parse(read(safe(root,path)).toString());
+  check(routes&&typeof routes==='object'&&!Array.isArray(routes),'Review the game sound routes first.');
+  return routes;
+}
+
+// Share catalog IDs only. A missing or unreadable status cannot establish
+// eligibility. Apply reads the actual routes again before and after confirmation.
+function compatibility(root:string){
+  let redirectedSounds:string[]|null=null;
+  try{
+    redirectedSounds=Object.keys(soundRoutes(root)).filter(path=>/\.wav$/i.test(path)).map(assetId);
+  }catch{/* A bad sound map must not block undo or unrelated model previews. */}
+  return {canPatchThrows:canPatchThrows(root),redirectedSounds};
+}
+
+function releasePatch(root:string,times:number[]):Change{
+  const before=checkedScript(root);
   const anchor='\t\t\tnode.root.rotation = Vector3(t.age*10.,t.age*6.,.37)';
   const code=[
     '# Copper release preview. Only airborne visuals change.',
@@ -109,16 +137,13 @@ async function prepare(root:string,items:Choice[],lookup:(c:Choice)=>Promise<unk
     const {candidate,summary:description}=render(before,info.operation,info.profile);
     check(sha(candidate)===info.digest);
     if(info.operation[0]==='release'){
-      const kind=props.indexOf(asset.path),p=info.profile;
-      check(kind>=0&&p?.held===0.42&&p.air===(kind===1?0.85:0.57)&&p.y===-0.073&&Number.isInteger(info.operation[1]),
+      const kind=throwPaths.indexOf(asset.path);
+      check(matchesThrow(asset.path,info.profile)&&Number.isInteger(info.operation[1]),
         'Only supported Broadcast Zed throws with the reviewed hand and flight settings can be applied.');
       times[kind]=info.operation[1];
     }else{
       check(!info.profile&&/\.wav$/i.test(asset.path));
-      if(existsSync(join(root,'catalog_swaps/sounds.json'))){
-        const routes=JSON.parse(read(safe(root,'catalog_swaps/sounds.json')).toString());
-        check(!Object.hasOwn(routes,asset.path),'This cue is redirected. Review its active game route first.');
-      }
+      check(!Object.hasOwn(soundRoutes(root),asset.path),'This cue is redirected. Review its active game route first.');
       changes.push({path:asset.path,before,after:candidate});
     }
     reviews.push({token,path:info.profile?script:asset.path});
@@ -142,7 +167,7 @@ export async function gameChanges(home:string,input:unknown,lookup:(c:Choice)=>P
   const dir=dirname(store);
   for(const d of [dir,store]){
     if(!existsSync(d)){
-      if(req.action==='status')return {undo:[] as string[],installed:[] as string[],files:[] as {path:string;state:string}[]};
+      if(req.action==='status')return {...compatibility(root),undo:[] as string[],installed:[] as string[],files:[] as {path:string;state:string}[]};
       check(req.action==='apply','No matching feedback backup for this game.');
       mkdirSync(d,{mode:0o700});
     }
@@ -169,7 +194,7 @@ export async function gameChanges(home:string,input:unknown,lookup:(c:Choice)=>P
         }catch{files.push({path:change.path,state:'Needs review'});}
       }
     }
-    return {undo:last?.root===root?last.changes.map(c=>c.path):[],installed,files};
+    return {...compatibility(root),undo:last?.root===root?last.changes.map(c=>c.path):[],installed,files};
   };
   if(req.action==='status')return status();
   const guard=()=>check(active()&&registered()===root&&config===sha(read(safe(root,'project.godot')))&&

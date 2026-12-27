@@ -31,7 +31,16 @@ function fixture(){
       items:{data:[{id:'si_mock',price:items.get(prices[tier][cycle]),quantity:1,current_period_end:end}]}
     }]:[];
   };
-  const api=async(path,form)=>{
+  const attempts=new Map();
+  const api=async(path,form,key)=>{
+    if(path==='checkout/sessions'){
+      assert(key,'Checkout creation needs an idempotency key');
+      if(attempts.has(key)){
+        const prior=attempts.get(key);
+        assert.deepEqual(form,prior.form,'An interrupted checkout must reuse the same request');
+        return prior;
+      }
+    }
     if(path==='customers')return {id:'cus_mock'};
     if(path.startsWith('subscriptions?'))return {data:state.subscriptions};
     if(path.startsWith('prices/'))return items.get(path.slice(7));
@@ -47,6 +56,13 @@ function fixture(){
       const session={id:checkout?'cs_mock':'portal_mock',form,status:'open',customer:'cus_mock',livemode:false,
         url:checkout?'https://checkout.stripe.com/mock':'https://billing.stripe.com/mock'};
       state.sessions.push(session);
+      if(checkout){
+        attempts.set(key,session);
+        if(state.loseCheckoutReply){
+          state.loseCheckoutReply=false;
+          throw Error('Simulated lost checkout reply');
+        }
+      }
       return session;
     }
     throw Error('Unhandled fixture action '+path);

@@ -7,7 +7,7 @@ const {host, completed, parseReport, permits, sourceLink, previewHeaders} = requ
 const {createRequire} = require('node:module');
 const {memberWorkspace, service} = require('./native.cjs');
 const {preference,savePreference}=require('./provider.cjs');
-const {openingBounds,rememberSize}=require('./window-size.cjs');
+const {openingBounds,rememberSize,openingDisplay,rememberDisplay}=require('./window-size.cjs');
 const localOnly=require('./package.json').localOnly===true;
 const localActions=new Set(['resume','start','status','render','add','foundation','playGame','stopGame','gameChanges','compare','export','recover','stop','provider']);
 
@@ -465,13 +465,14 @@ async function action(name, arg) {
 // Keep the replacement hidden until the previous window has been retired.
 function openWindow(next){
   const previous=win;
-  const area=screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
   const bounds=previous?.getBounds();
-  const layout=openingBounds(state,bounds?screen.getDisplayMatching(bounds).workArea:area);
+  const display=bounds?screen.getDisplayMatching(bounds):openingDisplay(state,screen);
+  const layout=openingBounds(state,display.workArea);
   configureSession(session.fromPartition(next));
   win = new BrowserWindow({title:'Prop Dragon',...layout,...bounds,
     backgroundColor:'#131619',show:false,webPreferences:{...preferences,partition:next,additionalArguments:localOnly?['--pd-local']:[],preload:path.join(__dirname,'preload.cjs')}});
   rememberSize(win,state,screen);
+  rememberDisplay(win,state,screen);
   partition=next;
   lockWindow(win);
   win.webContents.on('did-start-navigation',()=>{
@@ -522,6 +523,13 @@ async function start() {
     showWindow();
     if(authenticated()&&win.webContents.getURL()===url+'/')win.webContents.send('settings',tab);
   }
+  function spaceHelp(){
+    showWindow();
+    return dialog.showMessageBox(win,{
+      type:'info',buttons:['OK'],message:'Open Prop Dragon in one Space',
+      detail:'Switch to the desktop you want, then Control-click Prop Dragon in the Dock. Under Options → Assign To, choose This Desktop or the entry for your display.\n\nThe assignment menu appears when you have multiple Spaces. Choose None to remove the assignment.'
+    });
+  }
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     {label:'Prop Dragon',submenu:[
       {role:'about'},{type:'separator'},
@@ -532,7 +540,10 @@ async function start() {
       {label:'Performance…', accelerator:'CmdOrCtrl+Shift+D',click:()=>settings('Performance')},
       {role:'close'}]}, {role:'editMenu'},
     {label:'View',submenu:[{role:'reload'},{role:'resetZoom'},{role:'zoomIn'},{role:'zoomOut'},{role:'togglefullscreen'}]},
-    {role:'windowMenu'}
+    {role:'windowMenu'},
+    ...(process.platform==='darwin'?[{role:'help',submenu:[
+      {label:'How to Choose a Desktop Space…',click:spaceHelp}
+    ]}]:[])
   ]));
   app.on('activate',showWindow);
   await showStartup(auth||localOnly?undefined:'Account setup is missing. Reinstall Prop Dragon or contact support.');

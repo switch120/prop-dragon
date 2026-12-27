@@ -1,6 +1,6 @@
 import {NgTemplateOutlet} from '@angular/common';
 import {OptimizationQueue} from './optimization-queue';
-import {Desktop} from './desktop';
+import {Desktop,type GameCompatibility} from './desktop';
 import {WorkspaceFrame} from './frame';
 import {FeedbackCompare,digest,type Decision,type Preview} from './feedback-compare';
 import {FeedbackMedia} from './feedback-media';
@@ -10,6 +10,7 @@ import {afterNextRender,Injector,HostListener,effect,untracked,inject,Component,
 import {Icon} from './icon';
 import type {Asset} from './findings';
 import {blankReview,conflict,feedback,packet,readReview,restorePass,reason,type Capture,type Feedback,type Review} from './feedback';
+import {throwProfile,matchesThrow,type ThrowProfile} from '../api/feedback-profiles';
 import {formatName} from '../api/wav';
 
 function load(key:string){
@@ -158,10 +159,18 @@ export class FeedbackPanel {
   preparing=linkedSignal(()=>{this.store();return false;});
 
   previews=linkedSignal<Record<string,Preview>>(()=>{this.store();return {};});
-  plans=signal<{row:Feedback;air:number;selected:boolean}[]>([]);
-  hasProps=computed(()=>this.plans().some(p=>p.row.kind==='model'));
-  held=1;
-  offset=0;
+  plans=signal<({row:Feedback;selected:boolean}&ThrowProfile)[]>([]);
+  private compatibility=linkedSignal<GameCompatibility>(()=>{this.scope();this.revision();return {};});
+  matchesThrow=matchesThrow;
+  gameProfile(row:Feedback){
+    return this.compatibility().canPatchThrows&&this.installable()&&row.kind==='model'?throwProfile(row.path):undefined;
+  }
+  soundWarning(row:Feedback,compatibility=this.compatibility()){
+    if(!compatibility.redirectedSounds)return 'Could not check the game’s sound routes.';
+    return compatibility.redirectedSounds.includes(row.asset)?'This cue is redirected. Review the active sound file first.':'';
+  }
+  invalidProfile=computed(()=>this.plans().some(({selected,row,air,y,held})=>selected&&row.kind==='model'&&
+    (![air,held].every(n=>Number.isFinite(n)&&n>=.01&&n<=10)||!Number.isFinite(y)||Math.abs(y)>10)));
   count=computed(()=>this.plans().filter(v=>v.selected).length);
   missing=computed(()=>this.ready().filter(r=>!this.previews()[r.id]&&
     (r.kind==='model'&&/\.glb$/i.test(r.path)||r.kind==='sound'&&/\.wav$/i.test(r.path))));
@@ -171,11 +180,9 @@ export class FeedbackPanel {
   private passKey=computed(()=>JSON.stringify([this.scope(),this.review().pass]));
   excluded=linkedSignal<string[]>(()=>{this.passKey();return [];});
   approved=computed(()=>this.ready().filter(row=>this.previews()[row.id]?.decision==='approved'&&!this.installed(row)));
-  supported(row:Feedback,preview=this.previews()[row.id]){
-    if(row.kind==='sound')return /\.wav$/i.test(row.path);
-    const flight=preview?.info.profile;
-    return /^assets\/supplies\/(shockwave|snare|vortex)\.glb$/.test(row.path)&&
-      flight?.held===0.42&&flight.y===-0.073&&flight.air===(row.path.endsWith('/snare.glb')?0.85:0.57);
+  supported(row:Feedback,preview=this.previews()[row.id],compatibility=this.compatibility()){
+    if(row.kind==='sound')return /\.wav$/i.test(row.path)&&!this.soundWarning(row,compatibility);
+    return !!compatibility.canPatchThrows&&matchesThrow(row.path,preview?.info.profile);
   }
   selections=computed(()=>this.approved().filter(row=>this.supported(row)&&!this.excluded().includes(row.id)));
   choose(row:Feedback,checked:boolean){
@@ -188,15 +195,19 @@ export class FeedbackPanel {
     if(new Set(rows.map(r=>r.asset)).size!==rows.length)return 'Select only one change per asset.';
     return '';
   });
+  private historyRequest=0;
   private async history(){
+    const request=++this.historyRequest;
     const scope=this.scope(),project=this.project();
     if(!this.installable())return;
     try{
       const result=await window.dragon?.gameChanges?.({project,action:'status'});
-      if(this.scope()===scope&&result?.value){
+      if(request!==this.historyRequest||this.scope()!==scope||this.project()!==project)return;
+      this.compatibility.set(result?.value??{});
+      if(result?.value){
         this.undoFiles.set(result.value.undo);this.installedTokens.set(result.value.installed??[]);
       }
-    }catch{/* Leave comparisons available even when the native profile is offline. */}
+    }catch{if(request===this.historyRequest&&this.scope()===scope)this.compatibility.set({});}
   }
   async changeGame(action:'apply'|'undo'){
     const send=window.dragon?.gameChanges;
@@ -272,7 +283,7 @@ export class FeedbackPanel {
         const row=rows[keys.indexOf(p.key)];
         if(!row||p.decision!=='approved'||installed.includes(p.token))continue;
         const script=p.info.profile&&/^assets\/supplies\/(shockwave|snare|vortex)\.glb$/.test(row.path);
-        const supported=this.supported(row,p);
+        const supported=this.supported(row,p,history.value);
         proposals.push({path:script?'game/field_supplies.gd':row.path,
           state:this.status(row)?'Needs review':supported?'Approved':'Preview only',
           summary:(script?row.path+' · ':'')+p.info.summary});
@@ -298,29 +309,42 @@ export class FeedbackPanel {
       this.previews.set(previews);
     }catch(e){if(id===this.serial)this.notice.set('Cannot load previews. '+(e as Error).message);}
   }
-  prepare(){
+  async prepare(){
+    if(this.busy())return;
+    const scope=this.scope(),review=this.review();
+    if(this.installable()){
+      this.busy.set(true);
+      try{await this.history();}finally{this.busy.set(false);}
+      if(this.scope()!==scope||this.review()!==review||this.unavailable()||!this.sheet().nativeElement.open)return;
+    }
     this.enter();
-    this.plans.set(this.missing().map((row,i)=>({row,air:1,selected:i<8})));
+    let remaining=8;
+    this.plans.set(this.missing().map(row=>{
+      const blocked=this.installable()&&row.kind==='sound'&&this.soundWarning(row);
+      const selected=!blocked&&remaining>0;
+      if(selected)remaining--;
+      return {row,...(this.gameProfile(row)??{held:1,y:0,air:1}),selected};
+    }));
     this.notice.set('');this.preparing.set(true);this.top();
   }
   top(){this.sheet().nativeElement.scrollTop=0;}
-  changePlan(i:number,value:Partial<{air:number;selected:boolean}>){
+  changePlan(i:number,value:Partial<ThrowProfile&{selected:boolean}>){
     this.plans.update(list=>list.map((p,j)=>j===i?{...p,...value}:p));
   }
   unchanged(){
     if(localStorage.getItem(this.scope())!==this.store().raw)throw Error('Feedback changed. Reopen the queue.');
   }
   async sync(){
-    if(this.busy()||this.unavailable()||!this.preparing())return;
+    if(this.busy()||this.unavailable()||!this.preparing()||this.invalidProfile()||!this.count()||this.count()>8)return;
     this.busy.set(true);this.notice.set('Planning and rendering local copies…');
     const scope=this.scope();
     try{
       this.unchanged();
-      const items=await Promise.all(this.plans().filter(v=>v.selected).map(async({row,air})=>{
+      const items=await Promise.all(this.plans().filter(v=>v.selected).map(async({row,air,held,y})=>{
         if(this.status(row))throw Error('Refresh the project before syncing.');
         return {key:await this.key(row),asset:row.asset,version:row.version,use:row.use,note:row.note,
           references:await this.hash(Object.entries(row.dependencies).sort()),source:row.capture.sourceHash,
-          profile:row.kind==='model'?{held:this.held,air,y:this.offset}:undefined};
+          profile:row.kind==='model'?{held,air,y}:undefined};
       }));
       if(scope!==this.scope())return;
       const r=await this.request('/sync',{revision:this.revision(),items});

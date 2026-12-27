@@ -25,6 +25,10 @@ macOS uses the app’s [designated requirement](https://developer.apple.com/libr
 
 For development run `npm run build` before `npm --prefix desktop start`. The development server uses the same native profile. The visual Workshop examples are prepared during packaging.
 
+## Private beta distribution
+
+Use the [Mac release checklist](mac-beta.md) for another person’s Mac. The connected beta command has its own Developer ID Application pin and output directory. Local signing and enrollment stay independent.
+
 ## Workspace and settings
 
 Switch between **Models**, **Studio**, **Community**, **Checks** and **Project** on the left. Choose **Maps** in Models to explore a level with Free fly. Choose **Open project** at the top to see cloud and local projects. Select a name to switch projects, or **Play & edit** to reopen a saved game and download its Godot ZIP. The arrows beside the current project still switch projects directly. Use **New project** to start something new. **Render GLB** opens a native file picker for a standalone Blender render.
@@ -40,6 +44,12 @@ Open **Animation**, **Rigging** or **Sounds** in model details to start in **Stu
 Use the account menu in the bottom left and choose **App settings** (⌘,). Opening settings preserves the current workspace and draft. Connected Desktop defaults to Prop Dragon AI. Select a personal option under General → Copper provider on any plan. Restart after saving. General also lets you reopen the previous project or start with Workshop and switch to a compact icon toolbar. Save unsaved takes before **Stop studio** or **Sign out**. Both stop the service and require a new login. Closing the window hides it and leaves the session active. Reopen it from the Dock. Quitting preserves your sign-in if you chose to stay signed in.
 
 **Performance** (⇧⌘D) runs native sample benchmarks and exports the results as JSON. You can close settings while a benchmark runs. The **Local tools** indicator is a shortcut to this tab. Project-specific findings remain in **Checks**.
+
+### Window placement and Mac desktops
+
+Prop Dragon remembers the display you use and the last size you chose for a floating window. Drag the window to another display to change where it opens. After quitting, it reopens centered on the remembered display and fits within its current work area. If that display is disconnected, it uses the screen under the pointer. A temporary fallback keeps your saved size and display available for when you reconnect.
+
+For a specific Mission Control Space, switch to that desktop and Control-click **Prop Dragon** in the Dock. Choose **Options → Assign To → This Desktop**, or choose the desktop entry for your display. The assignment menu appears when multiple Spaces exist. Choose **None** to release the assignment. macOS manages this setting. Find the steps in **Help → How to Choose a Desktop Space…** or [Apple’s guide to Spaces](https://support.apple.com/guide/mac-help/work-in-multiple-spaces-mh14112/mac).
 
 ## Local profile
 

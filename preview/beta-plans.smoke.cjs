@@ -42,7 +42,12 @@ async function routes(context){
           return send(state.account());
         }
         if(r.op==='billing'){
-          const result=await state.billing(r);
+          let result;
+          try{result=await state.billing(r);}
+          catch(error){
+            if(error.message==='Simulated lost checkout reply')return send({},503);
+            throw error;
+          }
           return send(result.json,result.status);
         }
         throw Error('Unexpected operation '+r.op);
@@ -178,7 +183,19 @@ async function run(){
     state.enabled=true;
     await login(studio+'?plan=Creator-annual',/Review your total/);
     const annualChoice={action:'choose',plan:'Creator',cycle:'annual'};
-    const first=await handoff('Choose Creator',annualChoice);
+    state.loseCheckoutReply=true;
+    await button('Choose Creator').click();
+    await status.filter({hasText:/Checkout was interrupted/}).waitFor();
+    await locked();
+    assert.equal(state.calls.filter(c=>c.action==='choose').length,1);
+    assert.equal(state.sessions.length,1);
+    assert.equal(await button('Change selection').count(),0);
+    assert(await button('Monthly').isDisabled());
+    await login(studio+'?plan=Workshop-monthly',/Checkout was interrupted/);
+    await panel.locator('.resume').getByText(/Creator .*190 billed yearly/).waitFor();
+    await locked();
+    const first=await handoff('Resume checkout',annualChoice);
+    assert.equal(state.sessions.length,1,'A lost reply must not create a new checkout');
     assert.equal(first['line_items[0][price]'],'price_Creatorannual');
     await login(first.cancel_url,/No active subscription/);
     await balances('Community',[60,60],[50,50]);

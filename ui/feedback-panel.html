@@ -5,28 +5,40 @@
       <h2 id="feedback-title" tabindex="-1">{{title()}} · Pass {{review().pass+1}}</h2></div>
     <h2>AI sync · {{count()}} selected</h2>
     <p>Send selected notes, use labels and asset types to {{provider()==='propdragon'?'Prop Dragon AI · 2 Agent credits per batch':provider()+' · provider usage applies'}}. Files stay on this device.</p>
-    <small>Choose up to 8 cues or rigid props. Configure local scale and Y offset for thrown models in game units.</small>
-    @if(hasProps()){
-      <div class="pair">
-        <label>Held scale<input type="number" min=".01" max="10" step=".001" [value]="held" (input)="held=$any($event.target).valueAsNumber"></label>
-        <label>Original flight Y<input type="number" step=".001" [value]="offset" (input)="offset=$any($event.target).valueAsNumber"></label>
-      </div>
-    }
+    <small>Choose up to 8 cues or rigid props. Generating or approving a copy leaves your game unchanged.</small>
     @for(v of plans();track v.row.id;let i=$index){
       <article>
-        <div class="lineup">
-          <label class="lineup"><input type="checkbox" [checked]="v.selected" (change)="changePlan(i,{selected:$any($event.target).checked})">{{v.row.name}}</label>
-          @if(v.row.kind==='model'){
-            <label class="lineup">Flight scale<input type="number" min=".01" max="10" step=".001" [value]="v.air" (input)="changePlan(i,{air:$any($event.target).valueAsNumber})"></label>
+        <label class="lineup"><input type="checkbox" [disabled]="busy()" [checked]="v.selected" (change)="changePlan(i,{selected:$any($event.target).checked})">{{v.row.name}}</label>
+        @if(v.row.kind==='model'){
+          @let preset=gameProfile(v.row);
+          @if(preset&&matchesThrow(v.row.path,v)){
+            <small>Game settings matched · Apply changes the airborne motion only. The held and floor models stay unchanged.</small>
+          }@else if(preset){
+            <small>Preview only · These values differ from your game.</small>
+            <button type="button" [disabled]="busy()" (click)="changePlan(i,preset)">Use game settings</button>
+          }@else{
+            <small>Preview only · This game and model combination has no verified flight settings.</small>
           }
-        </div>
+          <div class="lineup">
+            <label>Held scale<input type="number" min=".01" max="10" step=".001" [disabled]="busy()" [value]="v.held" (input)="changePlan(i,{held:$any($event.target).valueAsNumber})"></label>
+            <label>Flight scale<input type="number" min=".01" max="10" step=".001" [disabled]="busy()" [value]="v.air" (input)="changePlan(i,{air:$any($event.target).valueAsNumber})"></label>
+            <label>Original flight Y<input type="number" min="-10" max="10" step=".001" [disabled]="busy()" [value]="v.y" (input)="changePlan(i,{y:$any($event.target).valueAsNumber})"></label>
+          </div>
+        }@else if(installable()&&soundWarning(v.row)){
+          <small>Preview only · {{soundWarning(v.row)}}</small>
+        }@else if(installable()){
+          <small>Applying this WAV changes every use of the file. Check all triggers before approving.</small>
+        }@else{
+          <small>Preview only · Applying changes requires Desktop.</small>
+        }
         <details><summary>{{v.row.use||'Review note'}}</summary><p>{{v.row.note}}</p></details>
       </article>
     }
+    @if(invalidProfile()){<p role="alert">Use scales from 0.01 to 10 and a flight Y from −10 to 10.</p>}
     @if(notice()){<p role="status">{{notice()}}</p>}
     <div class="lineup">
       <button (click)="back()" [disabled]="busy()">Cancel</button>
-      <button class="primary" [disabled]="busy()||!count()||count()>8||unavailable()" (click)="sync()">Generate copies</button>
+      <button class="primary" [disabled]="busy()||!count()||count()>8||invalidProfile()||unavailable()" (click)="sync()">Generate copies</button>
     </div>
   }@else if(frame.page()==='Feedback'){
     <div class="review-bar lineup">
@@ -126,7 +138,9 @@
                 @if(preview){
                   @if(installable()){
                     <small class="scope-note">
-                      @if(!supported(row)){Preview only · No compatible game integration}
+                      @if(installed(row)&&row.kind==='model'){Applied to flight code. The original model file is unchanged.}
+                      @else if(row.kind==='sound'&&soundWarning(row)){Preview only · {{soundWarning(row)}}}
+                      @else if(!supported(row)){Preview only · No compatible game integration}
                       @else if(row.kind==='sound'){This replaces the WAV for every use, including other triggers.}
                       @else{Flight code only. Select all desired throws together. Undo this batch before applying another throw.}
                     </small>
