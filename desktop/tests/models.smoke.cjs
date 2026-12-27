@@ -417,6 +417,7 @@ async function exercise(browser,compact){
     await button('Community',rail).click();
     await page.locator('pd-community').waitFor();
     await shot('community');
+    await button('Model catalog',page.locator('pd-community')).click();
     const exchange=page.locator('pd-community pd-exchange');
     await exchange.getByText(/First-party starters only/).waitFor();
     await exchange.getByRole('heading',{name:'Foundation collection · 60 models'}).waitFor();

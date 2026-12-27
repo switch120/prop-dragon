@@ -1,7 +1,7 @@
 <dialog #sheet aria-labelledby="foundation-title" (close)="close()" (cancel)="$event.preventDefault();requestClose(discard)">
   <div class="top">
     <gam-icon name="mountain"/><div><small>GODOT 4 · GAME PREVIEW</small>
-    <h2 id="foundation-title">{{record()?.name||'Start a playable game'}}</h2></div>
+    <h2 id="foundation-title">{{record()?.name||(communityGame()?'Fork this game':'Start a playable game')}}</h2></div>
     @if(!pilot()){<button style="margin-left:auto" [disabled]="busy()" (click)="library()?backToPreview():libraryView()">{{library()?'Back to preview':'Saved game kits'}}</button>}@else{<small style="margin-left:auto">Private copy</small>}
     <button class="dismiss" [disabled]="busy()" aria-label="Close game preview" (click)="requestClose(discard)"><gam-icon name="x"/></button>
   </div>
@@ -62,6 +62,20 @@
         @if(!record()&&!pilot()){
           <label>Project name<input autofocus maxlength="64" placeholder="Name your game" [value]="name()" (input)="name.set($any($event.target).value)"></label>
         }
+        <ng-template #tune>
+        <label class="ask">{{communityGame()?'Tell Copper what to change':'Ask Copper to adjust the foundation'}}
+          <textarea maxlength="400" [rows]="communityGame()?4:2" [value]="prompt()" (input)="prompt.set($any($event.target).value)" [placeholder]="communityGame()?'Where does it take place? How should it feel? Try a pine forest, slower movement and 6 objectives.':'Try snow, faster movement and 6 objectives'"></textarea>
+        </label>
+        <div class="actions">
+          <button [disabled]="prompt().trim().length<3" (click)="ask(false)">{{communityGame()?'Try locally · free':'Local commands'}}</button>
+          @if(bench().connected()){<button [disabled]="prompt().trim().length<3" (click)="ask(true)">Copper AI · 2 Agent</button>}
+        </div>
+        <p>Try a palette, speed, layout, count, @if(r.mode==='shooter'){timer, }or “fit {{alternate(0)}}”. @if(bench().connected()){AI sends your request and settings to OpenAI.}</p>
+        </ng-template>
+        @if(communityGame()&&!record()){
+          <p class="guide">Your copy is private. Describe the setting, pace and goal, or ask for a different starter asset.</p>
+          <ng-container *ngTemplateOutlet="tune"/>
+        }
         <label>Game type<select [value]="r.mode" (change)="changeMode($any($event.target).value)">
           @for(k of types;track k){@if(!pilot()||(k!=='shooter'&&k!=='platform')){<option [value]="k" [selected]="r.mode===k">{{modes[k][0]}}</option>}}
         </select></label>
@@ -84,14 +98,7 @@
         }
         <div class="section"><span>Layout {{r.seed}}</span><button (click)="update({seed:r.seed%99999+1})"><gam-icon name="refresh-cw"/>Shuffle</button></div>
         @if(!pilot()){
-        <label class="ask">Ask Copper to adjust the foundation
-          <textarea maxlength="400" rows="2" [value]="prompt()" (input)="prompt.set($any($event.target).value)" placeholder="Try snow, faster movement and 6 objectives"></textarea>
-        </label>
-        <div class="actions">
-          <button [disabled]="prompt().trim().length<3" (click)="ask(false)">Local commands</button>
-          @if(bench().connected()){<button [disabled]="prompt().trim().length<3" (click)="ask(true)">Copper AI · 2 Agent</button>}
-        </div>
-        <p>Try a palette, speed, layout, count, timer or “fit {{alternate(0)}}”. @if(bench().connected()){AI sends your request and settings to OpenAI.}</p>
+          @if(!communityGame()||record()){<ng-container *ngTemplateOutlet="tune"/>}
         }
         @if(previous();as prev){<button class="undo" (click)="replaceRecipe(prev);previous.set(null)">Undo last change</button>}
       </fieldset>
@@ -109,15 +116,16 @@
         <button class="primary" [disabled]="busy()" (click)="download()">Download Godot ZIP</button>
       }@else{
       <p role="status">
-        @if(!record()){Preview only. Choose Save game to keep it {{local()?'on this device':'in your cloud projects'}}.}
+        @if(communityGame()&&!record()&&!local()&&bench().full()){Your cloud slots are full. You can still play, edit and download a ZIP.}
+        @else if(!record()){Preview only. Choose Save game to keep it {{local()?'on this device':'in your cloud projects'}}.}
         @else if(dirty()){Unsaved changes. A download won’t update your saved project.}
         @else{ {{local()?'Saved on this device.':'Saved to your cloud projects.'}} Downloads are separate copies.}
       </p>
       @if(record()&&bench().desktop.api?.foundation){
         <button [disabled]="busy()||dirty()" (click)="createGame()" title="Save changes first. Creates a new folder and attaches it read-only.">Create local game</button>
       }
-      @if(record()){<button [disabled]="busy()" (click)="download()"><gam-icon name="download"/>Download Godot ZIP</button>}
-      <button class="primary" [disabled]="busy()||!dirty()||!name().trim()" (click)="save()">{{busy()?'Working…':!record()?'Save game':dirty()?'Save changes':'Saved'}}</button>}
+      @if(record()||communityGame()){<button [disabled]="busy()" (click)="download()"><gam-icon name="download"/>Download Godot ZIP</button>}
+      <button class="primary" [disabled]="busy()||!dirty()||!name().trim()||(communityGame()&&!record()&&!local()&&bench().full())" (click)="save()">{{busy()?'Working…':!record()?'Save game':dirty()?'Save changes':'Saved'}}</button>}
     </div>
   }
 </dialog>
