@@ -16,10 +16,25 @@ module.exports=async function games(page,download=async(button,name)=>{
   const get=name=>button(hub,name);
   await hub.getByRole('heading',{name:'Game foundations'}).waitFor();
   assert.equal(await get('Games').getAttribute('aria-pressed'),'true');
-  for(const [title,mode,theme,fits,models] of [
+  assert.equal(await hub.locator('.shelf button').count(),10);
+  for(const genre of ['Adventure','RPG','Platformer','Shooter','Simulation']){
+    await get(genre).click();
+    await hub.locator('.shelf.pair').waitFor();
+    await hub.getByRole('button',{name:genre,pressed:true,exact:true}).waitFor();
+    assert.equal(await hub.locator('.shelf button').count(),2);
+  }
+  await get('All 10').click();
+  for(const [title,mode,theme,fits,models,scenario,seed=2,count=5,speed=5,seconds=45] of [
     ['Lantern Trail','adventure','dusk',7,['Rover','Tower','Relic']],
     ['Star Chase','platform','snow',1,['Fox','Stone','Star']],
-    ['Copper Outpost','sim','desert',6,['Scout','Tower','Dock']]
+    ['Copper Outpost','sim','desert',6,['Scout','Tower','Dock']],
+    ['Clockwork Canopy','platform','forest',0,['Finch','Spring','Gear'],'clock',51,7,6],
+    ['Midnight Strays','rpg','dusk',0,['Wisp','Shrine','Kitten'],'spirit',97,3,7],
+    ['Petal Patrol','shooter','forest',0,['Ranger','Blossom','Beetle'],'swarm',82,6,7,90],
+    ['Cloudwake Run','adventure','snow',0,['Biplane','Windmill','Hoop'],'airmail',28,6,8],
+    ['Maple Post','rpg','desert',0,['Courier','Posthouse','Neighbor'],'post',38,5,7],
+    ['Reactor Rush','shooter','dusk',0,['Bot','Reactor','Core'],'reactor',55,5,8,80],
+    ['Beacon Bay','sim','snow',0,['Tugboat','Lighthouse','Buoy'],'harbor',67,5,6]
   ]){
     await get(title).click();
     await hub.getByText('Assets from '+title).waitFor();
@@ -27,7 +42,7 @@ module.exports=async function games(page,download=async(button,name)=>{
     const zip=await download(get('Download Godot ZIP'),title+'.zip');
     const files=unzipSync(zip);
     const manifest=JSON.parse(new TextDecoder().decode(files['foundation.json']));
-    assert.deepEqual(manifest.recipe,{v:2,mode,theme,speed:5,count:5,seconds:45,seed:2,fits});
+    assert.deepEqual(manifest.recipe,{v:2,mode,theme,speed,count,seconds,seed,fits,...(scenario?{scenario}:{})});
     assert.deepEqual(manifest.slots.map(s=>s.model),models);
     for(const slot of manifest.slots){
       const bytes=await download(get('Download '+slot.model),slot.id+slot.path.slice(-4));
@@ -46,7 +61,7 @@ module.exports=async function games(page,download=async(button,name)=>{
     }
     await get('Play').click();
     const game=hub.getByLabel('Play '+title,{exact:true});
-    await hub.locator('.player span').filter({hasText:/0 \/ 5/}).waitFor();
+    await hub.locator('.player span').filter({hasText:'0 / '+count}).waitFor();
     await game.click();
     await page.keyboard.press(mode==='platform'?'Space':'w');
     if(process.env.SHOTS)await page.screenshot({path:join(process.env.SHOTS,title+'-play.png')});
@@ -54,7 +69,7 @@ module.exports=async function games(page,download=async(button,name)=>{
     await game.waitFor({state:'detached'});
     assert.equal(await panel.getByPlaceholder('Name your game').inputValue(),title+' remix');
     assert.equal(await panel.locator('select').inputValue(),mode);
-    await panel.locator('.score').filter({hasText:/0 \/ 5/}).waitFor();
+    await panel.locator('.score').filter({hasText:'0 / '+count}).waitFor();
     await panel.locator('canvas').click();
     await page.keyboard.down(mode==='platform'?'d':'w');
     await page.waitForTimeout(180);

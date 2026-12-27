@@ -1,3 +1,5 @@
+import {scenarioSky,scenarioScenery,scenarioTerrain} from './scenario-world';
+import {scenarioBackdrop} from './scenario-sprites';
 import * as T from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {zlibSync} from 'three/examples/jsm/libs/fflate.module.js';
@@ -19,6 +21,7 @@ const styles={
   snow:['#ebf6ff','#adcfe0','#556996','#477aaf','#fff6df']
 };
 export function terrain(r:Recipe){
+  if(r.scenario)return scenarioTerrain(r);
   if(r.v===2)return valleyTerrain(r);
   const [a,b]=styles[r.theme].map(rgb),rnd=random(r.seed),size=r.pixel?64:512;
   const data=new Uint8Array(size*size*4);
@@ -52,6 +55,7 @@ export function png({data,size}:ReturnType<typeof terrain>){
   let off=0;for(const block of blocks){bytes.set(block,off);off+=block.length;}return bytes;
 }
 export function sky(r:Recipe){
+  if(r.scenario)return scenarioSky(r);
   if(r.v===2)return valleySky(r);
   const [,,,top,edge]=styles[r.theme],tex=new Uint8Array(4*256);
   for(let i=0;i<256;i++)tex.set([...blend(rgb(edge),rgb(top),Math.min(1,i/220)),255],i*4);
@@ -59,6 +63,7 @@ export function sky(r:Recipe){
 }
 // Batch static scenery by finish. Hundreds of tufts share a draw call.
 export function scenery(r:Recipe){
+  if(r.scenario)return scenarioScenery(r);
   if(r.v===2)return valleyScenery(r);
   const rnd=random(r.seed+330),group=new T.Group(),buckets=new Map<string,T.BufferGeometry[]>();
   const [,,land,dark,gold,accent,light]=palettes[r.theme], [grass,,rock]=styles[r.theme];
@@ -98,6 +103,7 @@ export function scenery(r:Recipe){
   group.name='Landscape';return group;
 }
 export function backdrop(r:Recipe){
+  if(r.scenario)return scenarioBackdrop(r);
   if(r.v===2)return horizon(r);
   const rnd=random(r.seed),[,,,top,edge]=styles[r.theme],[,,land,dark]=palettes[r.theme];
   const layers=[top,dark,land,dark].map((color,k)=>{

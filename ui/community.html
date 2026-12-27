@@ -12,10 +12,15 @@
     @if(page()==='Games'){
       @let game=gameChoice();
       <section class="games">
-        <h2>Game foundations</h2>
-        <p>Choose a game to play, change or take into Godot. All three are free to reuse · 0 credits.</p>
-        <div class="shelf">
-          @for(item of games;track item.title){
+        <div class="game-title"><h2 #gamesHeading tabindex="-1">Game foundations</h2><small>Free to play and reuse · 0 credits</small></div>
+        <div class="genres" role="group" aria-label="Filter games">
+          <button [disabled]="exporting()" [attr.aria-pressed]="!filter()" (click)="filterGames(null)">All 10</button>
+          @for(mode of modes;track mode){
+            <button [disabled]="exporting()" [attr.aria-pressed]="filter()===mode" (click)="filterGames(mode)">{{genres[mode]}}</button>
+          }
+        </div>
+        <div class="shelf" [class.pair]="filter()">
+          @for(item of games();track item.title){
             <button [attr.aria-pressed]="item===game" [disabled]="exporting()" [attr.aria-label]="item.title" (click)="selectGame(item)">
               <img [src]="item.cover" alt="">
               <span>{{item.genre}}</span>
@@ -26,26 +31,26 @@
         <section #controls class="choice" aria-live="polite">
           <div><h3>{{game.title}}</h3><p>{{instructions(game.recipe)}}</p></div>
           <div class="actions">
-            <button class="start" (click)="playing.set(!playing())"><gam-icon [name]="playing()?'square':'play'"/>{{playing()?'Stop':'Play'}}</button>
+            <button class="start" (click)="playing()?stopGame():playing.set(true)"><gam-icon [name]="playing()?'square':'play'"/>{{playing()?'Stop':'Play'}}</button>
             <button class="zip" [disabled]="exporting()" (click)="playing.set(false);forkGame.emit(game)"><gam-icon name="copy"/>Fork this game</button>
             <button class="zip" (click)="downloadGame()" [disabled]="exporting()"><gam-icon name="download"/>{{exporting()?'Preparing…':'Download Godot ZIP'}}</button>
           </div>
         </section>
         @if(playing()){
           <div class="player">
-            <canvas #stage width="960" height="540" tabindex="0" [attr.aria-label]="'Play '+game.title" (click)="stage.focus()" (keydown.escape)="playing.set(false)"></canvas>
+            <canvas #stage width="960" height="540" tabindex="0" [attr.aria-label]="'Play '+game.title" (click)="stage.focus()" (keydown.escape)="stopGame()"></canvas>
             <span>{{score()}}</span>
             <button (click)="muted.set(!muted())">{{muted()?'Unmute':'Mute'}}</button>
           </div>
           <p>Click the game to resume · R to reset · Esc to stop</p>
         }
-        <p class="game-help">Fork to change a private copy with Copper. For Godot 4, unzip the download, import <b>project.godot</b> and press F5.</p>
+        <p class="game-help">Fork to change a private copy with Copper. For Godot 4.8, unzip the download, import <b>project.godot</b> and press F5.</p>
         <h3>Assets from {{game.title}}</h3>
         <div class="parts">
           @for(part of gameParts();track part.id){
             <button class="card prop" [attr.aria-label]="'Download '+part.model" (click)="downloadStarter(part)">
               @if(pictures()[part.id];as image){<img [src]="image" alt="">}@else{<gam-icon name="box"/>}
-              <span><small>{{part.role}} · {{part.path.slice(-3).toUpperCase()}}</small><b>{{part.model}}</b></span>
+              <span><small>{{part.role}} · {{part.path.slice(-3).toUpperCase()}}</small><b>{{part.model}}</b><small>{{part.fit}}</small></span>
               <gam-icon name="download"/>
             </button>
           }

@@ -6,7 +6,7 @@ const {join}=require('node:path');
 const fs=require('node:fs');
 const {spawnSync}=require('node:child_process');
 
-const bundle=buildSync({stdin:{contents:"export * from './ui/foundation';export * from './ui/foundation-godot';export * from './ui/reuse';export {starterFile} from './ui/foundation-art'",resolveDir:process.cwd()},
+const bundle=buildSync({stdin:{contents:"export * from './ui/foundation';export * from './ui/game-kits';export * from './ui/foundation-godot';export * from './ui/reuse';export {starterFile} from './ui/foundation-art'",resolveDir:process.cwd()},
   target:'node22',loader:{'.wav':'binary'},bundle:true,platform:'node',write:false,format:'cjs'});
 const lib={};
 const Reader=class{readAsArrayBuffer(blob){blob.arrayBuffer().then(bytes=>{this.result=bytes;this.onloadend();});}};
@@ -210,4 +210,42 @@ test('private inventory checks source receipts, legacy compatibility, altered an
   const photo={...item,type:'image',render:renderReceipt('image',image,'test')};
   assert.equal((await openRender(photo,{item:photo,image})).image,'data:image/jpeg;base64,'+image);
   await assert.rejects(openRender(photo,{item:photo,image:'AA=='}),/verify/);
+});
+
+test('every type has two private-fork compatible Community kits with bounded settings',async t=>{
+  const {validRecipe,tune,tuned}=require('../infra/starter/workspace.cjs');
+  const {gameKits}=lib.exports;
+  for(const mode of Object.keys(modes))assert.equal(gameKits.filter(k=>k.recipe.mode===mode).length,2);
+  for(const {title,recipe:r} of gameKits){
+    assert(valid(r)&&validRecipe(r),title);
+    if(!r.scenario)continue;
+    for(const patch of [{v:1},{scenario:'__proto__'},{scenario:[]},{mode:r.mode==='sim'?'rpg':'sim'},{extra:1}]){
+      assert.equal(valid({...r,...patch}),false);
+      assert.equal(validRecipe({...r,...patch}),false);
+    }
+    const body=tune({recipe:r,request:'faster'});
+    for(const slot of catalog(r))assert(body.instructions.includes(slot.model+'/'));
+    const {mode,v,scenario,...settings}=r;
+    assert.equal(tuned({recipe:r},JSON.stringify({...settings,speed:6})).recipe.scenario,scenario);
+    const files=unzipSync(await archive(r,title));
+    const manifest=JSON.parse(Buffer.from(files['foundation.json']));
+    assert.deepEqual(manifest.recipe,r);
+    for(const slot of catalog(r)){
+      assert.deepEqual(files[slot.path],await lib.exports.starterFile(r,slot.path));
+      assert.equal(manifest.assets.find(a=>a.path===slot.path).source.id,slot.id);
+    }
+    if(!process.env.FOUNDATION_GODOT)continue;
+    const root=fs.mkdtempSync(join(require('node:os').tmpdir(),'pd-scenario-'));
+    t.after(()=>fs.rmSync(root,{force:true,recursive:true}));
+    for(const dir of ['assets','textures','sounds'])fs.mkdirSync(join(root,dir));
+    for(const [file,bytes] of Object.entries(files))fs.writeFileSync(join(root,file),bytes);
+    fs.copyFileSync(join(__dirname,'play-foundation.gd'),join(root,'complete.gd'));
+    for(const args of [['--import'],['--fixed-fps','60','--script','complete.gd']]){
+      const p=spawnSync(process.env.FOUNDATION_GODOT,['--headless','--path',root,...args],{timeout:45000,encoding:'utf8'});
+      const log=p.stdout+' '+p.stderr;
+      assert.equal(p.status,0,log);
+      assert.doesNotMatch(log,/ERROR:|SCRIPT ERROR|Parse Error/,log);
+      if(args.includes('complete.gd'))assert.ok(log.includes('VERIFIED '+mode+' Complete!'),log);
+    }
+  }
 });

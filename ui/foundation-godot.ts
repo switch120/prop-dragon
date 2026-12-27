@@ -1,5 +1,6 @@
 import {zipSync} from 'three/examples/jsm/libs/fflate.module.js';
 import {extent,wayfinding,instructions,catalog,keys,layout,modes,palettes,valid,type Recipe} from './foundation';
+import {scenarioColors} from './scenario-world';
 import {effects,terrain,png,backdrop} from './foundation-world';
 import {parts,landscape} from './foundation-art';
 
@@ -39,6 +40,8 @@ function scene(r:Recipe){
   const {land}=extent(r),guide=wayfinding(r);
   const over=r.mode==='sim'||r.mode==='rpg';
   const {pads,decor}=layout(r);
+  const [horizon,zenith]=scenarioColors(r);
+  const ordered=r.scenario==='airmail'||r.scenario==='harbor';
   const markerMaterials=guide.marker?`
 [sub_resource type="StandardMaterial3D" id="Halo"]
 shading_mode = 0
@@ -94,8 +97,8 @@ texture_filter = ${r.pixel?0:5}
 material = SubResource("Grass")
 size = Vector3(${land}, 0.5, ${land})
 [sub_resource type="ProceduralSkyMaterial" id="Weather"]
-sky_top_color = ${color(palettes[r.theme][1])}
-sky_horizon_color = Color(1,0.9,0.77,1)
+sky_top_color = ${color(r.scenario?zenith:palettes[r.theme][1])}
+sky_horizon_color = ${r.scenario?color(horizon):'Color(1,0.9,0.77,1)'}
 [sub_resource type="Sky" id="Dome"]
 sky_material = SubResource("Weather")
 [sub_resource type="Environment" id="Sky"]
@@ -103,7 +106,7 @@ background_mode = 2
 sky = SubResource("Dome")
 fog_enabled = ${r.v===1||!over}
 fog_density = ${r.v===1?0.013:0.006}
-fog_light_color = ${color(palettes[r.theme][1])}
+fog_light_color = ${color(r.scenario?horizon:palettes[r.theme][1])}
 background_color = ${color(palettes[r.theme][1])}
 ambient_light_source = 3
 ambient_light_color = Color(1,1,1,1)
@@ -129,7 +132,7 @@ mesh = SubResource("Land")
 [node name="View" type="Camera3D" parent="."]
 fov = 58.0
 ${decor.map(([x,z,s],i)=>at('landmark','Prop'+i,x,z,s)).join('\n')}`}
-${pads.map(([x,y],i)=>at('objective','Goal'+i,x,flat?y-52:y,guide.goal)+marker(i)).join('\n')}
+${pads.map(([x,y],i)=>at('objective','Goal'+i,x,flat?y-52:y,guide.goal)+(ordered&&i?'\nvisible = false':'')+marker(i)).join('\n')}
 ${at('pilot','Pilot',flat?40:0,flat?464:0,guide.pilot)}
 
 [node name="Overlay" type="CanvasLayer" parent="."]
@@ -152,18 +155,34 @@ function controller(r:Recipe){
   const flat=r.mode==='platform',sim=r.mode==='sim',shooter=r.mode==='shooter',over=r.mode==='rpg'||sim;
   const {edge,width,overhead}=extent(r);
   const guide=r.v===2&&!flat;
+  const flight=r.scenario==='airmail',clock=r.scenario==='clock',bugs=r.scenario==='swarm';
+  const ordered=flight||r.scenario==='harbor',post=r.scenario==='post',rescue=r.scenario==='spirit';
+  const range=bugs?14:r.scenario==='reactor'?8:0;
+  const travel=post?`
+    if letters == 0 and pilot.position.length() < 3:
+        letters = 2
+        $pulse.play()`:rescue?`
+    if friend != null:
+        friend.position = pilot.position + Vector3(1.8, 0, 1.2)
+        if pilot.position.length() < 3:
+            friend.visible = false
+            score += 1
+            friend = null
+            $pickup.play()`:'';
+  const home=post?'letters == 0':rescue?'friend != null':'';
+  const homeCue=post?'Refill at post office':'Lead home';
   const compass=guide?`
     var cue := ""
     var nearest := INF
     for i in TOTAL:
         var point: Node3D = get_node("Goal%d" % i)
         if not point.visible: continue
-        var offset := point.position - pilot.position
+        var offset := ${home?'(Vector3.ZERO if '+home+' else point.position)':'point.position'} - pilot.position
         var distance := Vector2(offset.x, offset.z).length()
         if distance < nearest:
             nearest = distance
             var direction := roundi((atan2(offset.x, -offset.z) + yaw) * 4.0 / PI)
-            cue = "  %s %dm" % [["↑","↗","→","↘","↓","↙","←","↖"][posmod(direction, 8)], ceili(distance)]${over?'\n    if nearest < 2.2: cue = "  Press E"':''}`:'';
+            cue = "  %s %dm" % [["↑","↗","→","↘","↓","↙","←","↖"][posmod(direction, 8)], ceili(distance)]${over?'\n    if nearest < 2.2: cue = "  Press E"':''}${home?'\n    if '+home+': cue = "  '+homeCue+'" + cue':''}${range?'\n    if nearest <= '+range+': cue = "  In range" + cue':''}`:'';
   return `extends Node${flat?'2D':'3D'}
 
 const SPEED = ${r.speed}.0
@@ -173,7 +192,7 @@ var score := 0
 var vertical := 0.0
 var grounded := true
 var yaw := 0.0
-var remaining := ${r.seconds}.0
+var remaining := ${r.seconds}.0${post?'\nvar letters := 2':rescue?'\nvar friend: Node3D':bugs?'\nconst BASE_X = '+JSON.stringify(layout(r).pads.map(p=>p[0])):''}
 @onready var pilot: Node${flat?'2D':'3D'} = $Pilot
 
 func _physics_process(delta: float) -> void:
@@ -185,9 +204,9 @@ func _physics_process(delta: float) -> void:
         return
     var axis := Input.get_vector("left", "right", "forward", "back")
     ${flat?`pilot.position.x = clampf(pilot.position.x + axis.x * SPEED * 52 * delta, 18, ${width-18})${r.v===2?`\n    $View.position.x = clampf(pilot.position.x + 80, 480, ${width-480})`:''}
-    if grounded and Input.is_action_just_pressed("action"):
-        $jump.play()
-        vertical = -660
+    if grounded${clock?'':' and Input.is_action_just_pressed("action")'}:
+        ${clock?'if Input.is_action_just_pressed("action"): ':''}$jump.play()
+        vertical = ${clock?'-475 if Input.is_action_pressed("action") else -660':'-660'}
     vertical += 1150 * delta
     var foot := pilot.position.y + 22
     pilot.position.y += vertical * delta
@@ -204,7 +223,7 @@ func _physics_process(delta: float) -> void:
 `yaw += Input.get_axis("turn_right", "turn_left") * 2.0 * delta
     pilot.rotation.y = yaw` }
     var movement := Vector3(axis.x, 0, axis.y).rotated(Vector3.UP, yaw)
-    pilot.position += movement * SPEED * delta
+    pilot.position += movement * SPEED * delta${flight?' * (1.85 if Input.is_action_pressed("action") else 1.0)':''}
     pilot.position.x = clampf(pilot.position.x, -${edge}, ${edge})
     pilot.position.z = clampf(pilot.position.z, -${edge}, ${edge})
     ${over?`$View.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -213,24 +232,29 @@ func _physics_process(delta: float) -> void:
     $View.look_at(Vector3.ZERO)${r.v===2?'\n    $View.position.z += pilot.position.z * 0.35':''}`:shooter?`remaining -= delta
     if Input.is_action_just_pressed("action"): $pulse.play()
     pilot.visible = false
-    $View.position = pilot.position + Vector3.UP * 0.55
-    $View.rotation.y = yaw`:`if pilot.position.y <= 0 and Input.is_action_just_pressed("action"):
+    $View.position = pilot.position + Vector3.UP * ${r.scenario?1:0.55}
+    $View.rotation.y = yaw`:flight?`pilot.position.y = 2.7
+    $View.position = pilot.position + Vector3(0, 3.8, 7).rotated(Vector3.UP, yaw)
+    $View.look_at(pilot.position + Vector3(0, 0.7, -3).rotated(Vector3.UP, yaw))`:`if pilot.position.y <= 0 and Input.is_action_just_pressed("action"):
         $jump.play()
         vertical = 7.0
     vertical -= 18 * delta
     pilot.position.y = maxf(0, pilot.position.y + vertical * delta)
     $View.position = pilot.position + Vector3(0.65, 3, 5).rotated(Vector3.UP, yaw)
-    $View.look_at(pilot.position + Vector3(0, 0.7, -3).rotated(Vector3.UP, yaw))`}`.trim()}
-    for i in TOTAL:
+    $View.look_at(pilot.position + Vector3(0, 0.7, -3).rotated(Vector3.UP, yaw))`}`.trim()}${travel}
+    for i in TOTAL:${home?'\n        if '+home+': break':''}
         var goal: Node${flat?'2D':'3D'} = get_node("Goal%d" % i)
         if not goal.visible: continue
-        ${shooter?`goal.rotation.y = yaw
+        ${shooter?`goal.rotation.y = yaw${bugs?'\n        goal.position.x = BASE_X[i] + 2.4 * sin(remaining * 1.5 + i)':''}
         var offset := (goal.position - pilot.position).rotated(Vector3.UP, -yaw)
-        if Input.is_action_just_pressed("action") and offset.z < 0 and absf(offset.x) < 0.62:`:
+        if Input.is_action_just_pressed("action") and offset.z < 0 and absf(offset.x) < 0.62${range?' and Vector2(offset.x, offset.z).length() <= '+range:''}:`:
+flight?`goal.rotation.y = yaw
+        if Vector2(goal.position.x - pilot.position.x, goal.position.z - pilot.position.z).length() < 2.9:`:
 `if goal.position.distance_to(pilot.position) < ${flat?'38':over?'2.2 and Input.is_action_just_pressed("interact")':'1.5'}:`}
-            goal.visible = false
+            ${rescue?`friend = goal
+            $pulse.play()`:`goal.visible = false
             score += 1
-            $pickup.play()
+            $pickup.play()${post?'\n            letters -= 1':''}${ordered?'\n            if score < TOTAL: get_node("Goal%d" % score).visible = true':''}`}
             ${sim?`var built := $Prop0.duplicate()
             add_child(built)
             built.position = goal.position

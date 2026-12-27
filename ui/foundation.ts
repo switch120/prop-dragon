@@ -17,10 +17,23 @@ export type Mode=keyof typeof modes;
 export type Theme=keyof typeof palettes;
 export const roles=['pilot','landmark','objective'] as const;
 export type Role=typeof roles[number];
-export type Recipe={v:1|2;pixel?:boolean;mode:Mode;theme:Theme;speed:number;count:number;seconds:number;seed:number;fits:number};
+// Each scenario keeps the base movement type but supplies its own kit and rules.
+export const scenarios={
+  airmail:['adventure','Biplane','Windmill','Hoop'],
+  harbor:['sim','Tugboat','Lighthouse','Buoy'],
+  post:['rpg','Courier','Posthouse','Neighbor'],
+  spirit:['rpg','Wisp','Shrine','Kitten'],
+  swarm:['shooter','Ranger','Blossom','Beetle'],
+  reactor:['shooter','Bot','Reactor','Core'],
+  clock:['platform','Finch','Spring','Gear']
+} as const;
+export type Scenario=keyof typeof scenarios;
+export type Recipe={v:1|2;scenario?:Scenario;pixel?:boolean;mode:Mode;theme:Theme;speed:number;count:number;seconds:number;seed:number;fits:number};
 export const initial:Recipe={v:2,mode:'adventure',theme:'forest',speed:5,count:5,seconds:45,seed:1,fits:0};
 export const keys=<T extends object>(o:T)=>Object.keys(o) as (keyof T)[];
-export const valid=(r:Recipe)=>!!r&&(r.v===1||r.v===2)&&(Object.keys(r).length===8&&r.pixel===undefined||Object.keys(r).length===9&&typeof r.pixel==='boolean')&&typeof r.mode==='string'&&typeof r.theme==='string'&&Object.hasOwn(modes,r.mode)&&Object.hasOwn(palettes,r.theme)&&
+export const valid=(r:Recipe)=>!!r&&(r.v===1||r.v===2)&&Object.keys(r).length===8+Number(r.pixel!==undefined)+Number(r.scenario!==undefined)&&
+  (r.pixel===undefined||typeof r.pixel==='boolean')&&
+  (r.scenario===undefined||r.v===2&&typeof r.scenario==='string'&&Object.hasOwn(scenarios,r.scenario)&&scenarios[r.scenario][0]===r.mode)&&typeof r.mode==='string'&&typeof r.theme==='string'&&Object.hasOwn(modes,r.mode)&&Object.hasOwn(palettes,r.theme)&&
   [[r.speed,3,9],[r.count,3,8],[r.seconds,15,120],[r.seed,1,99999],[r.fits,0,7]].every(([n,a,b])=>Number.isInteger(n)&&n>=a&&n<=b);
 export const fitted=(r:Recipe,i:number)=>!!(r.fits&(1<<i));
 export function extent(r:Recipe){
@@ -31,10 +44,19 @@ export function extent(r:Recipe){
 // Markers belong to the level. A downloaded Community prop stays clean.
 export function wayfinding(r:Recipe){
   const over=r.mode==='sim'||r.mode==='rpg';
-  return {pilot:over?extent(r).focusScale:1,goal:over?extent(r).focusScale:r.v===2&&r.mode==='adventure'?1.38:1,
-    marker:r.v===2&&r.mode!=='platform'&&r.mode!=='shooter',beacon:over?1.67:1.58};
+  return {pilot:over?extent(r).focusScale:1,goal:r.scenario&&r.mode==='shooter'?1.85:r.scenario==='airmail'&&!fitted(r,2)?9:over?extent(r).focusScale:r.v===2&&r.mode==='adventure'?1.38:1,
+    marker:r.scenario!=='airmail'&&r.v===2&&r.mode!=='platform'&&r.mode!=='shooter',beacon:over?1.67:1.58};
 }
 export function instructions(r:Recipe){
+  switch(r.scenario){
+    case 'airmail':return 'Fly the lit route. WASD to steer, ← → to turn, hold Space to boost.';
+    case 'harbor':return 'Sail with WASD. Press E at the next lit buoy to build a beacon.';
+    case 'post':return 'WASD to move. E to deliver. Return to the post office for more letters.';
+    case 'spirit':return 'WASD to move. E to call a stray. Lead it home to the shrine.';
+    case 'swarm':return 'Track moving targets with ← →. WASD to approach. Space fires within 14 m.';
+    case 'reactor':return 'Close to 8 m with WASD. Turn with ← → and fire with Space.';
+    case 'clock':return 'Auto-bounce across the gears. Steer with A and D. Space for a low jump.';
+  }
   const original=modes[r.mode][1];
   if(r.v===1||!fitted(r,2))return original;
   return original.replace('crystal','relic').replace('star','gem').replace('pad','dock');
@@ -64,10 +86,18 @@ export function layout(r:Recipe){
         return [148+Math.round(i*1536/(r.count-1)),398-39*Math.floor(rnd()*3)];
       }
       // Keep the first challenge on the centerline, including in the shooter.
+      if(!i&&r.scenario==='reactor')return [0,-9];
+      if(!i&&r.scenario==='swarm')return [0,-8];
       if(!i)return [0,-14-Math.floor(rnd()*5)];
       const a=(i+.35*(rnd()-.5))*2*Math.PI/r.count,d=12+10*rnd();
       return [Math.round(Math.sin(a)*d),-Math.round(Math.cos(a)*d)];
     });
+    switch(r.scenario){
+      case 'post':case 'spirit':return {pads,decor:[[0,-2.5,1.55]]};
+      case 'reactor':return {pads,decor:[[0,14,1.5]]};
+      case 'harbor':return {pads,decor:[[-27,-21,1.7]]};
+      case 'airmail':return {pads,decor:[[-15,-26,2]]};
+    }
     return {pads,decor};
   }
   const decor=Array.from({length:36},(_,i)=>{
@@ -87,7 +117,7 @@ export function catalog(r:Recipe){
     const alt=fitted(r,i);
     const names=flat?[['Runner','Fox'],['Stone','Moss'],['Star','Gem']]:
       [['Scout','Rover'],['Pine','Tower'],r.mode==='sim'?['Pad','Dock']:r.mode==='shooter'?['Target','Drone']:['Crystal','Relic']];
-    const model=names[i][+alt];
+    const model:string=r.scenario&&!alt?scenarios[r.scenario][i+1]:names[i][+alt];
     return {role,model,id:'pd-v'+r.v+'-'+r.theme+'-'+model.toLowerCase(),path:'assets/'+role+(flat?'.svg':'.glb'),
       fitted:alt,fit:flat?['36 × 44','108 × 20','32 × 32'][i]+' px · centered':
         ['1.8 m · base pivot','3 m · base pivot','1 m · base pivot'][i]};

@@ -35,9 +35,9 @@
               <div><strong>{{pilot()!.spec.title}}</strong> <span class="fitted">Private</span><p>Pilot · up to 1.8 m · base pivot</p></div>
             }@else{
             <button [disabled]="busy()" [attr.aria-label]="'Download '+slot.model" (click)="download(i)"><gam-icon name="download"/></button>
-            <div><strong>{{slot.model}}</strong> <span [class.fitted]="slot.fitted">{{slot.fitted?'Fitted':'Unfitted'}}</span>
+            <div><strong>{{slot.model}}</strong> <span [class.fitted]="slot.fitted">{{communityGame()?'Current':slot.fitted?'Fitted':'Unfitted'}}</span>
             <p>{{slot.role}} · {{slot.fit}}</p></div>
-            <button [disabled]="busy()" (click)="swap(i)">{{slot.fitted?'Restore':'Fit'}} {{alternate(i)}}</button>}
+            <button [disabled]="busy()" (click)="swap(i)">{{communityGame()?'Swap to':slot.fitted?'Restore':'Fit'}} {{alternate(i)}}</button>}
           </div>
         }
         @if(bench().connected()&&record()&&!dirty()&&r.mode!=='platform'){
@@ -75,6 +75,8 @@
         @if(communityGame()&&!record()){
           <p class="guide">Your copy is private. Describe the setting, pace and goal, or ask for a different starter asset.</p>
           <ng-container *ngTemplateOutlet="tune"/>
+          @if(note()){<p class="change" role="status">{{note()}}</p>}
+          @if(previous()){<button class="undo" (click)="replaceRecipe(previous()!);previous.set(null)">Undo last change</button>}
         }
         <label>Game type<select [value]="r.mode" (change)="changeMode($any($event.target).value)">
           @for(k of types;track k){@if(!pilot()||(k!=='shooter'&&k!=='platform')){<option [value]="k" [selected]="r.mode===k">{{modes[k][0]}}</option>}}
@@ -100,12 +102,12 @@
         @if(!pilot()){
           @if(!communityGame()||record()){<ng-container *ngTemplateOutlet="tune"/>}
         }
-        @if(previous();as prev){<button class="undo" (click)="replaceRecipe(prev);previous.set(null)">Undo last change</button>}
+        @if((!communityGame()||record())&&previous();as prev){<button class="undo" (click)="replaceRecipe(prev);previous.set(null)">Undo last change</button>}
       </fieldset>
     </div>
   }
   @if(error()){<p class="message error" role="alert">{{error()}}</p>}
-  @if(note()){<p class="message" role="status">{{note()}}</p>}
+  @if(note()&&(!communityGame()||record()||library())){<p class="message" role="status">{{note()}}</p>}
   @if(open()&&!library()){
     <div class="footbar">
       @if(downloadName();as zip){

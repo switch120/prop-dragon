@@ -71,3 +71,4 @@ canvas{height:auto}
 .discard .primary:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 
 .guide{margin:8px 0 12px}.guide~p{margin-bottom:12px}
+.change{color:var(--mint)}

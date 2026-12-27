@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {model,sprite,dispose} from './foundation-art';
-import {starterAssets,type Theme,type Recipe} from './foundation';
+import {catalog,starterAssets,type Theme,type Recipe} from './foundation';
 import {stock} from './stock.generated';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {effects} from './foundation-world';
@@ -8,7 +8,7 @@ import {cues,type Cue} from './reuse';
 
 // A single short-lived drawing context for the entire palette. Sprites and
 // downloads remain available without WebGL.
-export async function thumbnails(theme:Theme,version:Recipe['v']){
+export async function thumbnails(theme:Theme,version:Recipe['v'],kit?:Recipe){
   const images:Record<string,string>={};
   const scene=new T.Scene();
   const light=new T.DirectionalLight(0xfff2d9,2.2);
@@ -35,11 +35,12 @@ export async function thumbnails(theme:Theme,version:Recipe['v']){
         images[id]=canvas.toDataURL('image/png');
       }finally{scene.remove(root);dispose(root);}
     }
-    for(const {recipe,model:name,id} of starterAssets(theme,version)){
+    const assets=kit?catalog(kit).map(slot=>({...slot,recipe:kit})):starterAssets(theme,version);
+    for(const {recipe,model:name,id} of assets){
       if(recipe.mode==='platform')images[id]='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(sprite(recipe,name));
       else if(renderer)snapshot(id,model(recipe,name));
     }
-    if(renderer){
+    if(renderer&&!kit){
       const loader=new GLTFLoader();
       for(const {id,base64} of stock){
         const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));

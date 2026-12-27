@@ -1,8 +1,22 @@
 # Community library decision
 
+## Playable games
+
+Community opens on Games. Each type offers two first-party projects. Play runs inside the detail view, Fork this game opens an editable private copy and Download Godot ZIP includes the project, source, art, sound effects and credits. Use the individual GLB, SVG or WAV downloads to take just one part. Desktop forks start locally. No sharing step is part of a fork.
+
+| Type | First starter | Second starter |
+| --- | --- | --- |
+| Adventure | Lantern Trail · drive for relics | Cloudwake Run · fly through hoops in sequence, hold Space to boost |
+| Platformer | Star Chase · time jumps by hand | Clockwork Canopy · steer the bouncing finch, hold Space for a low jump |
+| RPG | Midnight Strays · lead each stray home | Maple Post · carry two letters per trip |
+| Shooter | Petal Patrol · track moving beetles within 14 m | Reactor Rush · approach within 8 m before firing |
+| Simulation | Copper Outpost · choose any dock | Beacon Bay · build a lighthouse chain in order |
+
+The seven scenario kits add original first-party mesh and sprite designs. IDs use the game palette and the part name, for example <code>pd-v2-snow-biplane</code>. The manifest records each ID and digest. The scenery is generated per layout. An optional scenario field is restricted to a known version 2 game and its matching mode. Switching mode starts the ordinary rules for that type. Undo restores the previous scenario. A saved fork contains the recipe and project description, without the Copper request or an attached project folder.
+
 ## Invite-only beta
 
-In catalog mode, active invited members can open Community → Explore → Game assets or Wildlife. The Godot scenes filter includes Manor hearth. Downloads are for private review while clearance is pending. Keep the version hashes and credits with each copy for reconciliation. Member profiles, social activity and publishing remain paused. The following describes the wider pilot when enabled.
+In catalog mode, active invited members can open Community → Model catalog → Game assets or Wildlife. The Godot scenes filter includes Manor hearth. Downloads are for private review while clearance is pending. Keep the version hashes and credits with each copy for reconciliation. Member profiles, social activity and publishing remain paused. The following describes the wider pilot when enabled.
 
 ## Foundation stock
 
@@ -10,7 +24,7 @@ The bundled catalog retains 64 original Foundation parts and adds 64 version 2 p
 
 ## Member pilot · December 2026
 
-**Community → Explore** is the same screen on connected Desktop and Web Studio. Offline Studio includes the first-party collection without member actions. These assets ship with the app, so only use work approved for unrestricted client delivery. **Library** remains the earlier starter, sound and animation library. **Prepare to share** creates private credit drafts. It does not publish them.
+**Community → Model catalog** is the same screen on connected Desktop and Web Studio. Offline Studio includes the first-party collection without member actions. These assets ship with the app, so only use work approved for unrestricted client delivery. **Library** remains the earlier starter, sound and animation library. **Prepare to share** creates private credit drafts. It does not publish them.
 
 - **Profile.** Create a separate alias, icon and optional bio. Membership, account email, Studio profile and project names do not become a member portfolio. Follow creators from their profile. Remove listings before removing a profile.
 - **Share.** Choose a starter or combine two models. Select a title, finish and visibility. The default is showcase. Explicit permission for reuse lets members keep and adapt copies for games with attribution. Private saves and follow selections stay with the viewer. Likes, followers and copies display as totals. Refresh to load new activity.
@@ -20,7 +34,7 @@ The bundled catalog retains 64 original Foundation parts and adds 64 version 2 p
 
 ### Game assets and Godot projects
 
-**Community → Explore → Game assets** contains 103 originals. The [inventory](../shared/field.json) pins their file hashes, evidence, attribution and source paths. Browse eight GLBs, play 85 WAVs and inspect ten PNGs. The 32 clips stay embedded in their rigs. Open **Godot scenes** to download one of 18 projects. Extract the ZIP and open project.godot in Godot 4.7. Run with F5, press Space to interact and drag to orbit.
+**Community → Model catalog → Game assets** contains 103 originals. The [inventory](../shared/field.json) pins their file hashes, evidence, attribution and source paths. Browse eight GLBs, play 85 WAVs and inspect ten PNGs. The 32 clips stay embedded in their rigs. Open **Godot scenes** to download one of 18 projects. Extract the ZIP and open project.godot in Godot 4.7. Run with F5, press Space to interact and drag to orbit.
 
 The two clients package the same [project scripts](../shared/scenes) with the selected assets, credits and provenance. Five projects adapt game builders. Five more demonstrate materials, woodland, footsteps, a drone and scanner effects. Eight use the approved model exports. The adapted examples use independent geometry helpers and controls. No game checkout, remote provider or plugin is required to run the examples. Model-containing exports share the model allowance below. Sounds and textures are included without using a model slot.
 
@@ -36,7 +50,7 @@ The [copy optimizer](../tools/optimize-copies/optimize.mjs) runs with its own pi
 
 ### Wildlife pilot and free downloads
 
-Choose **Community → Explore → Wildlife** on Desktop or Web Studio. Filter by group, name or clip, then open a card to inspect its provenance and animations before using a download. **Get a copy** loads the intact GLB with its textures, skeleton and animation tracks. Play a clip or turn on the rig overlay. **Download GLB + credits** saves the original, credit and provenance together in a ZIP. **Open in Models** previews a temporary copy. The source game remains read-only.
+Choose **Community → Model catalog → Wildlife** on Desktop or Web Studio. Filter by group, name or clip, then open a card to inspect its provenance and animations before using a download. **Get a copy** loads the intact GLB with its textures, skeleton and animation tracks. Play a clip or turn on the rig overlay. **Download GLB + credits** saves the original, credit and provenance together in a ZIP. **Open in Models** previews a temporary copy. The source game remains read-only.
 
 No asset price or Agent or Render credits apply. Free Community accounts can claim five new hosted model versions per UTC calendar month across wildlife and reusable member listings. Repeat copies of the same version stay free across clients and months. Authors can retrieve their own work. Creator, Workshop, Studio and the verified owner have unlimited downloads. Browsing previews, using the offline collection and failed original integrity checks consume no allowance. A verified delivery counts when the server grants the copy, even if the connection breaks. Reopen it to retry.
 
