@@ -69,3 +69,5 @@ canvas{height:auto}
 .discard p{margin:12px 0 20px;font-size:14px}
 .discard .actions{margin:0}
 .discard .primary:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+
+.guide{margin:8px 0 12px}.guide~p{margin-bottom:12px}

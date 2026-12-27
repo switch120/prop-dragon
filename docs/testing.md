@@ -72,3 +72,19 @@ node preview/foundations.smoke.cjs
 ```
 
 The pilot fixture checks on-demand owner access and clears data on a denied refresh. The starter fixture checks ordinary member navigation and the unbilled path to the optional Meshy panel. The [DynamoDB integration suite](../infra/starter/README.md#verify-and-release) separately tests authorization in the actual bundled handler. Use an existing temporary directory for SHOTS to capture workspace screenshots. Leave it unset to keep the checkout clean.
+
+## Community game foundations
+
+Open Community with a disposable member profile on both Web and Desktop. Games should be first. The original Studio captures in `ui/games` show the same version 2 recipes used for play and export.
+
+| Game | Look for | Try |
+| --- | --- | --- |
+| Lantern Trail | Rover, Tower, Relic in Violet dusk | Drive with WASD and collect a relic |
+| Star Chase | Fox, Stone, Star at Frost peak | Jump with Space and collect a star |
+| Copper Outpost | Scout, Tower, Dock in Copper canyon | Walk to a marked dock and press E |
+
+1. Play in the game detail. Check mute, R to restart, Escape to stop, switching games, and returning from the model catalog. Resize to a narrow window.
+2. Download a Godot ZIP, each of its three parts and all three sounds. Compare the files with the ZIP and verify the credits and asset hashes. Import project.godot in Godot 4 and play to completion.
+3. Fork Star Chase. Try “Forest, faster and 6 objectives” locally. Check the preview, undo, rename and save a private copy. Reopen it and check the original is unchanged. Confirm closing an untouched fork is immediate and discarding edits requires confirmation.
+4. Repeat with a full cloud allowance. Download an edited ZIP without freeing a slot. Desktop should still offer local save. Do not use real member projects. Exercise the two-credit Copper action only with a metered fixture or an approved test account.
+5. Run `node preview/foundations.smoke.cjs` after the offline build. It includes `preview/community-games.cjs` for in-place play, local fork edits, ZIP recipes and individual byte comparisons. Set SHOTS to a private temporary directory for screenshots and ZIPs.

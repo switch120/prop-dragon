@@ -119,6 +119,7 @@ async function run(){
     await button('Close game preview').click();
     await page.setViewportSize({width:1350,height:900});
     await button('Community').click();
+    await require('./community-games.cjs')(page);
     await button('Library').click();
     await button('Frost peak').click();
     const getPart=page.waitForEvent('download');

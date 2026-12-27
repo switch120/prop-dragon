@@ -258,7 +258,7 @@
   }@else if(space()==='Community'){
     @for(id of [feedbackOwner()+'|'+project()];track id){
       <pd-community [communityMode]="bench.communityMode()" [online]="bench.connected()" [recipe]="foundation()?.foundation" (openCopy)="inspectSculpture({file:$event,key:group()?.id||projectKey()})" [resolveAsset]="resolveAsset" [assets]="assets()" [initial]="contribution()" [name]="projectTitle()" (browse)="browse($event)"
-        [galleryKey]="cloudProject()?.key||''" (fit)="foundry.tryStarter($event,foundation())" (pilot)="foundry.tryPilot($event,foundation()?.foundation)"/>
+        [galleryKey]="cloudProject()?.key||''" (forkGame)="foundry.forkGame($event)" (fit)="foundry.tryStarter($event,foundation())" (pilot)="foundry.tryPilot($event,foundation()?.foundation)"/>
     }
   }
   @if(!separate()&&!full()&&collapsed()){<button class="unfold" title="Show library" aria-label="Show library" (click)="collapse()"><gam-icon name="search"/></button>}

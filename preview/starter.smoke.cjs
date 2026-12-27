@@ -453,6 +453,7 @@ async function run(){
     await button('Inspect in Models').click();
     await page.getByRole('heading',{name:/\.glb$/}).first().waitFor();
     await button('Community').click();
+    await button('Model catalog').click();
     const exchange=page.locator('pd-exchange');
     await exchange.getByText(/Foundation collection · 60 models/).waitFor();
     assert.equal(await exchange.locator('article').count(),60);
@@ -469,6 +470,7 @@ async function run(){
       await page.keyboard.press('Escape');
       await queue.getByRole('button',{name:'Compare A/B'}).first().waitFor();
       await button('Community').click();
+      await button('Model catalog').click();
     }
     if(member.communityMode==='catalog'){
       for(const name of ['Share a model','Create profile','Following','Saved','Creators'])assert.equal(await exchange.getByRole('button',{name,exact:true}).count(),0);

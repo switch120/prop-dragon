@@ -1,4 +1,5 @@
 import {Component,HostListener,ElementRef,computed,signal,viewChild,input,output,afterRenderEffect,untracked} from '@angular/core';
+import {NgTemplateOutlet} from '@angular/common';
 import {fitStarter,type Starter,type PrivateModel} from './reuse';
 import {Icon} from './icon';
 import {instructions,brief,catalog,initial,keys,localEdit,modes,palettes,valid,type Mode,type Recipe} from './foundation';
@@ -6,7 +7,7 @@ import type {ProjectBrief,Workbench} from './workbench';
 import {downloadFile,remember,history,getAsset,kitTitle,type Kit} from './foundation-vault';
 import {account,memberRequest} from './pilot';
 
-@Component({selector:'pd-foundation',imports:[Icon],templateUrl:'./foundation-panel.html',styleUrl:'./foundation-panel.css'})
+@Component({selector:'pd-foundation',imports:[Icon,NgTemplateOutlet],templateUrl:'./foundation-panel.html',styleUrl:'./foundation-panel.css'})
 export class FoundationPanel {
   bench=input.required<Workbench>();
   local=signal(false);
@@ -38,11 +39,18 @@ export class FoundationPanel {
   slots=computed(()=>catalog(this.recipe()));
   dirty=computed(()=>JSON.stringify(this.record()?.foundation)!==JSON.stringify(this.recipe()));
   private startingRecipe=initial;
+  private startingName='';
+  communityGame=signal(false);
+  forkGame(game:{title:string;recipe:Recipe}){
+    this.show(game.title+' remix',undefined,{...game.recipe},undefined,!!this.bench().desktop.api||!this.bench().connected());
+    this.startingName=this.name();this.communityGame.set(true);
+  }
   requestClose(confirm:HTMLDialogElement){
     if(this.busy())return;
     // A fresh random layout or an untouched Community preview isn't a user edit.
     const edited=JSON.stringify(this.startingRecipe)!==JSON.stringify(this.recipe());
-    if(this.open()&&!this.pilot()&&this.dirty()&&(edited||(!this.record()&&this.name().trim()))){
+    const newDraft=!this.record()&&(this.name().trim()!==this.startingName||this.communityGame()&&this.prompt().trim());
+    if(this.open()&&!this.pilot()&&this.dirty()&&(edited||newDraft)){
       confirm.showModal();
     }else this.dialog().nativeElement.close();
   }
@@ -135,7 +143,7 @@ export class FoundationPanel {
     this.show('Private pilot',undefined,compatible?{...base}:{...initial},model);
   }
   show(name:string,row?:ProjectBrief,preview?:Recipe,pilot?:PrivateModel,local=!this.bench().connected()||!!row?.local){
-    this.local.set(local);
+    this.startingName='';this.communityGame.set(false);this.local.set(local);
     this.pilot.set(pilot);this.releaseFiles();this.library.set(false);
     this.error.set('');this.note.set('');this.prompt.set('');this.previous.set(null);
     this.record.set(row);this.name.set(name);this.status.set('');

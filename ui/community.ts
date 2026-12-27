@@ -1,6 +1,7 @@
 import {Component,afterRenderEffect,ElementRef,viewChild,computed,inject,input,OnDestroy,output,signal} from '@angular/core';
 import {Exchange} from './exchange';
-import type {Recipe} from './foundation';
+import {catalog,instructions,type Recipe} from './foundation';
+import {games} from './community-games';
 import {DatePipe} from '@angular/common';
 import {Icon} from './icon';
 import {Drawing} from './motion-drawing';
@@ -61,11 +62,29 @@ export class Community implements OnDestroy{
   soundUrls=signal<Partial<Record<Cue,string>>>({});
   sounds=computed(()=>keys(cues).filter(key=>(key+' sound wav').includes(this.query().trim().toLowerCase())));
   cues=cues;
+  cueKeys=keys(cues);
   private scroller=viewChild.required<ElementRef<HTMLElement>>('scroller');
   constructor(){
     afterRenderEffect(cleanup=>{
-      const page=this.page(),theme=this.theme(),version=this.recipe()?.v??initial.v,key=version+'-'+theme;
-      if(page!=='Library')return;
+      const canvas=this.stage()?.nativeElement;
+      if(!canvas)return;
+      const game=this.gameChoice();
+      let closed=false,stop:(()=>void)|undefined;
+      cleanup(()=>{closed=true;stop?.();});
+      this.score.set('Loading…');
+      canvas.focus({preventScroll:true});
+      this.controls()?.nativeElement.scrollIntoView({block:'start'});
+      void import('./foundation-play').then(({play})=>{
+        if(!closed)stop=play(canvas,game.recipe,label=>this.score.set(label),()=>this.muted());
+      }).catch(()=>{
+        if(!closed){this.playing.set(false);this.message.set('Preview unavailable. You can still download the Godot ZIP.');}
+      });
+    });
+    afterRenderEffect(cleanup=>{
+      const page=this.page();
+      if(page!=='Library'&&page!=='Games')return;
+      const r=page==='Games'?this.gameChoice().recipe:this.recipe();
+      const theme=page==='Games'?this.gameChoice().recipe.theme:this.theme(),version=r?.v??initial.v,key=version+'-'+theme;
       let stopped=false;
       cleanup(()=>{stopped=true;});
       void import('./starter-preview').then(async({thumbnails,soundFile})=>{
@@ -96,7 +115,7 @@ export class Community implements OnDestroy{
   }
   changePage(page:typeof this.pages[number]){
     this.scroller().nativeElement.scrollTop=0;
-    this.page.set(page);this.message.set('');this.confirm.set('');
+    this.playing.set(false);this.page.set(page);this.message.set('');this.confirm.set('');
     if(page==='My renders')void this.load();
     else{this.request++;this.pending.set(false);this.render.set(null);this.renders.set([]);}
   }
@@ -156,8 +175,35 @@ export class Community implements OnDestroy{
   recipe=input<Recipe>();
   openCopy=output<File>();
   toTop(){this.scroller().nativeElement.scrollTop=0;}
-  pages=['Explore','Library','My renders','Prepare to share','Private drafts'] as const;
-  page=signal<typeof this.pages[number]>('Explore');
+  games=games;
+  gameChoice=signal(games[0]);
+  instructions=instructions;
+  playing=signal(false);
+  muted=signal(false);
+  score=signal('');
+  private controls=viewChild<ElementRef<HTMLElement>>('controls');
+  private stage=viewChild<ElementRef<HTMLCanvasElement>>('stage');
+  selectGame(game:typeof games[number]){
+    this.playing.set(false);this.gameChoice.set(game);
+  }
+  forkGame=output<{title:string;recipe:Recipe}>();
+  gameParts=computed(()=>{
+    const recipe=this.gameChoice().recipe;
+    return catalog(recipe).map(slot=>({...slot,recipe}));
+  });
+  exporting=signal(false);
+  async downloadGame(){
+    if(this.exporting())return;
+    const {title,recipe}=this.gameChoice();
+    this.exporting.set(true);this.message.set('');
+    try{
+      const bytes=await (await import('./foundation-godot')).archive(recipe,title);
+      if(!this.session.signal.aborted)this.download(new Blob([new Uint8Array(bytes)],{type:'application/zip'}),title+'.zip');
+    }catch{this.message.set('Could not prepare '+title+'. Please retry.');}
+    finally{this.exporting.set(false);}
+  }
+  pages=['Games','Model catalog','Library','My renders','Prepare to share','Private drafts'] as const;
+  page=signal<typeof this.pages[number]>('Games');
   kinds=['All','model','animation','rig','sound'] as const;
   label={All:'All',model:'Model',animation:'Animation',rig:'Rig',sound:'Sound'};
   kind=signal<typeof this.kinds[number]>('All');
