@@ -37,11 +37,20 @@ jobs:
           $env:NODE_PATH = Join-Path $env:RUNNER_TEMP 'win-tools/node_modules'
           $env:PD_WIN_ROOT = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
           New-Item -ItemType Directory -Path $env:PD_WIN_ROOT | Out-Null
-          $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-          icacls $env:PD_WIN_ROOT /inheritance:r /grant:r "*${sid}:(OI)(CI)F"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $acl = Get-Acl $env:PD_WIN_ROOT
-          if (!$acl.AreAccessRulesProtected -or $acl.Access.Count -ne 1 -or $acl.Access[0].IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value -ne $sid) { throw 'Private ACL required' }
+          $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+          $policy = [System.Security.AccessControl.DirectorySecurity]::new()
+          $policy.SetAccessRuleProtection($true, $false)
+          $policy.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new(
+            $sid, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
+          Set-Acl -LiteralPath $env:PD_WIN_ROOT -AclObject $policy
+          $acl = Get-Acl -LiteralPath $env:PD_WIN_ROOT
+          $rules = @($acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]))
+          if (!$acl.AreAccessRulesProtected -or !$rules.Count) { throw 'Expected a protected test directory' }
+          foreach ($rule in $rules) {
+            if ($rule.IdentityReference.Value -ne $sid.Value -or $rule.IsInherited -or $rule.AccessControlType -ne 'Allow') {
+              throw 'Unexpected principal or inherited access on test directory'
+            }
+          }
           node desktop/tests/windows-local.smoke.cjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
