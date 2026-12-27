@@ -1,0 +1,61 @@
+const {chromium,webkit}=require('playwright');
+const assert=require('node:assert/strict');
+const {readFileSync}=require('node:fs');
+const {join}=require('node:path');
+async function verify(engine){
+  const browser=await engine.launch(engine===chromium?{executablePath:process.env.PW_CHROMIUM,args:['--enable-unsafe-swiftshader']}:{});
+  try{
+    const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+    page.setDefaultTimeout(8000);
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    const button=(root,name)=>root.getByRole('button',{name,exact:true});
+    const hub=page.locator('pd-community'),pad=hub.locator('pd-game-controls'),score=hub.locator('.player span');
+    const shot=async k=>{if(process.env.SHOTS)await page.screenshot({path:join(process.env.SHOTS,engine.name()+'-'+k+'.png')});};
+    const url='https://studio.test/';
+    await page.route('**/*',route=>route.request().url().startsWith('blob:')?route.continue():route.request().url()===url?
+      route.fulfill({contentType:'text/html',body:readFileSync('dist/preview/index.html')}):route.abort());
+    await page.goto(url);
+    await button(page,'Community').tap();
+    await button(hub,'All 20').waitFor();
+    await button(hub,'Survival').tap();
+    await hub.locator('.shelf.trio').waitFor();
+    assert.equal(await hub.locator('.shelf button').count(),3);
+    await shot('survival');
+    await button(hub,'Cinder Mile').tap();
+    await hub.getByRole('heading',{exact:true,name:'Cinder Mile'}).waitFor();
+    await button(hub,'Play').tap();
+    await score.filter({hasText:/Fuel 100%/}).waitFor();
+    await shot('drive');
+    assert(await pad.locator('button').evaluateAll(keys=>keys.length===4&&keys.every(k=>{
+      const b=k.getBoundingClientRect();return b.width>=44&&b.height>=44&&b.left>=0&&b.right<=innerWidth;
+    })));
+    await button(pad,'Move right').tap();
+    await score.filter({hasText:/Fuel 9\d%/}).waitFor();
+    await button(pad,'Reset').tap();
+    await score.filter({hasText:/Fuel 100%/}).waitFor();
+    await button(hub,'Stop').tap();
+    await button(hub,'Puzzle').tap();
+    await button(hub,'Prismwake').tap();
+    await hub.getByRole('heading',{exact:true,name:'Prismwake'}).waitFor();
+    await button(hub,'Play').tap();
+    await score.filter({hasText:'0 / 6'}).waitFor();
+    await button(pad,'Rotate').tap();
+    await score.filter({hasText:'1 / 6'}).waitFor();
+    await button(pad,'Undo').tap();
+    await score.filter({hasText:'0 / 6'}).waitFor();
+    await button(hub,'Fork this game').tap();
+    const fork=page.locator('pd-foundation dialog[open]');
+    await fork.locator('.score').filter({hasText:'0 / 6'}).waitFor();
+    await button(fork,'Rotate').tap();
+    await fork.locator('.score').filter({hasText:'1 / 6'}).waitFor();
+    await shot('fork');
+    assert.deepEqual(errors,[]);
+    console.log(engine.name(),'phone layout, steering, fuel, reset, rotation, undo and fork passed');
+  }catch(e){
+    const page=browser.contexts()[0]?.pages()[0];
+    if(page&&process.env.SHOTS)await page.screenshot({path:join(process.env.SHOTS,engine.name()+'-touch-fail.png')});
+    throw e;
+  }finally{await browser.close();}
+}
+verify(process.env.PD_BROWSER==='webkit'?webkit:chromium).catch(e=>{console.error(e);process.exitCode=1;});

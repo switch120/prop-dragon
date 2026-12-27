@@ -1,5 +1,5 @@
-import {keys,modes} from './foundation';
-export const genres=keys(modes);
+import {keys,classicModes} from './foundation';
+export const genres=keys(classicModes);
 export const titles=[
  'Outback buggy','River canoe','Trail bike','Azure kingfisher','Canvas tent','Field binoculars','Summit backpack','Stone campfire','Storm lantern','Trail crossing','Brass compass','Footbridge',
  'Guild coffer','Sunward shield','Crown blade','Mana phial','Village well','Fruit stand','Moon gate','Aether crystal','Spellbook','Royal scroll','Laughing kookaburra','Marsh frog',

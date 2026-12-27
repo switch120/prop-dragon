@@ -137,3 +137,19 @@ summary{cursor:pointer;color:var(--copper);margin-top:10px;font-size:13px}
   .shelf span{display:block}
   .genres button{padding:6px 8px}
 }
+
+.playfield{position:relative}
+@media(max-width:820px),(pointer:coarse){
+  .player{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;width:min(960px,100%)}
+  .playfield{grid-column:1/-1}
+  .player span,.player button{position:static;padding:8px;font-size:13px}
+  .player button,.genres button,.actions button{min-height:44px}
+  .actions{gap:6px}
+  .choice{scroll-margin-top:4px}
+  .genres button{padding-inline:10px}
+}
+@media(max-width:480px){
+  .content:has(.games){padding:10px}
+  .actions button{flex-grow:1;justify-content:center}
+  .shelf button{flex-basis:75%}
+}

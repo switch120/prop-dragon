@@ -1,13 +1,15 @@
+import {GameControls} from './game-controls';
 import {Component,HostListener,ElementRef,computed,signal,viewChild,input,output,afterRenderEffect,untracked} from '@angular/core';
 import {NgTemplateOutlet} from '@angular/common';
 import {fitStarter,type Starter,type PrivateModel} from './reuse';
 import {Icon} from './icon';
-import {instructions,brief,catalog,initial,keys,localEdit,modes,palettes,valid,type Mode,type Recipe} from './foundation';
+import {gameKits} from './game-kits';
+import {atlas,illustrated,turnBased,instructions,brief,catalog,initial,keys,localEdit,modes,palettes,valid,type Mode,type Recipe} from './foundation';
 import type {ProjectBrief,Workbench} from './workbench';
 import {downloadFile,remember,history,getAsset,kitTitle,type Kit} from './foundation-vault';
 import {account,memberRequest} from './pilot';
 
-@Component({selector:'pd-foundation',imports:[Icon,NgTemplateOutlet],templateUrl:'./foundation-panel.html',styleUrl:'./foundation-panel.css'})
+@Component({selector:'pd-foundation',imports:[GameControls,Icon,NgTemplateOutlet],templateUrl:'./foundation-panel.html',styleUrl:'./foundation-panel.css'})
 export class FoundationPanel {
   bench=input.required<Workbench>();
   local=signal(false);
@@ -34,6 +36,16 @@ export class FoundationPanel {
   name=signal('');
   downloadName=signal('');
   instructions=instructions;
+  objectives=computed(()=>{
+    const key=atlas(this.recipe());
+    return key?{prism:'Mirrors',burrow:'Acorns',batter:'Waves',corsair:'Winning score',cinder:'Miles',kindle:'Log bundles',trench:'Pearls'}[key]:'Objectives';
+  });
+  illustrated=illustrated;turnBased=turnBased;
+  variants=computed(()=>gameKits.filter(g=>illustrated(g.recipe.mode)&&g.recipe.mode===this.recipe().mode));
+  chooseGame(key:string){
+    const game=this.variants().find(g=>g.recipe.scenario===key);
+    if(game)this.replaceRecipe({...game.recipe});
+  }
   modes=modes;types=keys(modes);themes=keys(palettes);palettes=palettes;
   pilot=signal<PrivateModel|undefined>(undefined);
   slots=computed(()=>catalog(this.recipe()));
@@ -74,7 +86,7 @@ export class FoundationPanel {
     const entries=JSON.parse(new TextDecoder().decode(files['foundation.json'])).assets;
     this.releaseFiles();
     this.material.set(entries.map((a:{path:string})=>{
-      const type=a.path.endsWith('.wav')?'audio/wav':a.path.endsWith('.svg')?'image/svg+xml':a.path.endsWith('.png')?'image/png':'';
+      const type=a.path.endsWith('.wav')?'audio/wav':a.path.endsWith('.svg')?'image/svg+xml':a.path.endsWith('.png')?'image/png':a.path.endsWith('.jpg')?'image/jpeg':'';
       return {...a,url:type?URL.createObjectURL(new Blob([new Uint8Array(files[a.path])],{type})):undefined};
     }));
   }
@@ -141,7 +153,7 @@ export class FoundationPanel {
     this.note.set(slot.model+(current?' · Preview in this project. Save changes to keep the palette and fit.':' · New foundation preview. Your current project stays unchanged.'));
   }
   tryPilot(model:PrivateModel,base?:Recipe){
-    const compatible=base&&base.mode!=='platform'&&base.mode!=='shooter';
+    const compatible=base&&!atlas(base)&&base.mode!=='platform'&&base.mode!=='shooter';
     this.show('Private pilot',undefined,compatible?{...base}:{...initial},model);
   }
   show(name:string,row?:ProjectBrief,preview?:Recipe,pilot?:PrivateModel,local=!this.bench().connected()||!!row?.local){
@@ -161,12 +173,14 @@ export class FoundationPanel {
   // A saved kit or undo snapshot can omit pixel. Applying it as a patch
   // would keep the style from whichever recipe happened to be open.
   replaceRecipe(next:Recipe){
-    if(!valid(next)||this.pilot()&&(next.mode==='shooter'||next.mode==='platform'))return;
+    if(!valid(next)||this.pilot()&&(atlas(next)||next.mode==='shooter'||next.mode==='platform'))return;
     this.releaseFiles();this.previous.set(this.recipe());this.recipe.set(next);this.error.set('');this.note.set('');
   }
   changeMode(mode:Mode){
     const {scenario,...other}=this.recipe();
-    if(mode!==other.mode)this.replaceRecipe({...other,mode,fits:0});
+    if(mode===other.mode)return;
+    const game=illustrated(mode)&&gameKits.find(g=>g.recipe.mode===mode);
+    this.replaceRecipe(game?{...game.recipe}:{...other,mode,fits:0});
   }
   swap(i:number){this.update({fits:this.recipe().fits^(1<<i)});}
   alternate(i:number){const r=this.recipe();return catalog({...r,fits:r.fits^(1<<i)})[i].model;}
@@ -181,7 +195,8 @@ export class FoundationPanel {
       const recipe=this.recipe(),request=this.prompt().trim();
       const next:Recipe=cloud?(await memberRequest({op:'tune',id:crypto.randomUUID(),request,recipe})).recipe:localEdit(recipe,request);
       if(!valid(next)||next.mode!==recipe.mode)throw Error('Copper returned unsupported settings.');
-      if(brief(next)===brief(recipe)&&next.fits===recipe.fits)throw Error('No change. Try a palette, faster or slower movement, shuffle, or 3–8 objectives.');
+      if(brief(next)===brief(recipe)&&next.fits===recipe.fits)throw Error(turnBased(recipe)?
+        'No change. Try a palette, shuffle, or 3–8 objectives.':'No change. Try a palette, faster or slower movement, shuffle, or 3–8 objectives.');
       this.replaceRecipe(next);
       this.note.set('Copper preview · '+brief(next)+' · '+catalog(next).map(a=>a.model).join(', '));
     });

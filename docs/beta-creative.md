@@ -108,7 +108,7 @@ The last column names relevant test sources in the repository. Short names refer
 
 ## Export check and verdict
 
-For C01 and C03–C05 repeat across [all five foundations](foundations.md), substituting each game's objective for gathering crystals. Verify movement and a pickup in adventure, E to gather in RPG, fire and timer expiry in shooter, a raised jump in platformer and E to build in simulation. Check restart, focus loss and mute. At phone width record whether a touch-only tester can actually play or can discover keyboard requirements.
+For C01 and C03–C05 repeat across [the five original foundations](foundations.md), substituting each game's objective for gathering crystals. Verify movement and a pickup in adventure, E to gather in RPG, fire and timer expiry in shooter, a raised jump in platformer and E to build in simulation. Check restart, focus loss and mute. At phone width record whether a touch-only tester can actually play or can discover keyboard requirements.
 
 For each ZIP extract to a fresh directory. Validate paths, byte lengths and SHA-256 against `foundation.json`. Check `project.godot`, editable scene and controller, art, WAVs, input settings and instructions. Import the actual download offline in a clean Godot environment. Play the same objective and compare the layout, rule and fitted slot. Mark archive validation, headless import, interactive play and human assessment separately.
 

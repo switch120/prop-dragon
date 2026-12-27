@@ -7,7 +7,7 @@ for(const item of require('../shared/heritage/sources.json')){
  assert.equal(createHash('sha256').update(b).digest('hex'),item.rgb||item.sha256);
 }
 const bundle=buildSync({stdin:{contents:"export * from './ui/collection-render';export {convert} from './ui/member-model';export * from './ui/collection';export {initial} from './ui/foundation';export {unzipSync} from 'three/examples/jsm/libs/fflate.module.js';export {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';",resolveDir:process.cwd()},
- bundle:true,loader:{'.gz':'binary','.wav':'binary'},globalName:'Kit',write:false,format:'iife'});
+ bundle:true,loader:{'.gd':'text','.gz':'binary','.wav':'binary'},globalName:'Kit',write:false,format:'iife'});
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.PW_CHROMIUM||undefined,args:['--enable-unsafe-swiftshader']});
  try{

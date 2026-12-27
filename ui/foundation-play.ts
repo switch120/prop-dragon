@@ -1,13 +1,15 @@
 import {scenarioColors} from './scenario-world';
 import {backdrop,terrain,sky as makeSky,scenery,effects} from './foundation-world';
 import * as T from 'three';
-import {extent,wayfinding,layout,catalog,palettes,type Recipe} from './foundation';
+import {playAtlas} from './atlas-play';
+import {atlas,extent,wayfinding,layout,catalog,palettes,type Recipe} from './foundation';
 export {loadWorld} from './foundation-art';
 import {loadWorld,model,sprite,dispose} from './foundation-art';
 
 // The live preview interprets the same bounded scene plan as the Godot exporter.
 // It never evaluates source files, including scripts in an attached project.
 export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>void,muted:()=>boolean,customPilot?:T.Group,world?:Awaited<ReturnType<typeof loadWorld>>){
+  if(atlas(r))return playAtlas(canvas,r,report,muted);
   const flat=r.mode==='platform',sim=r.mode==='sim',shoot=r.mode==='shooter',over=sim||r.mode==='rpg';
   const {land:span,edge,width,overhead}=extent(r),guide=wayfinding(r);
   const {pads,decor}=layout(r),names=catalog(r).map(x=>x.model);

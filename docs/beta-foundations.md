@@ -20,6 +20,24 @@ Use a clean simulated Community profile for each card. Start from the workspace 
 | F14 | Commuter · Firefox 1440 × 900 | Make Red Ridge a Copper canyon platformer with a Fox, Moss and gems. Find your saved game kit after losing connectivity. |
 | F15 | Studio contractor · Chromium 1280 × 800 | Make Snow Watch a Frost peak RPG with towers, crystals and a Rover. Verify another maker cannot see your kit. |
 
+## Seven illustrated games
+
+Give each player one goal before showing controls. Record their first attempted action, time to first success, and any wrong assumption. Pair a beginner with a second player looking for ways to break the rules.
+
+| Player | Goal | Follow-up |
+| --- | --- | --- |
+| F16 · visual puzzle fan | Light the pink gem in Prismwake. | Finish with keyboard only. Try a five-mirror layout, then undo a turn. |
+| F17 · first game | Plant every acorn in Bramble Burrow. | Get stuck, recover with U, and explain whether mushrooms can be moved. |
+| F18 · tabletop player | Beat the pirates in Cloud Corsairs. | Explain the red target and the bonus markers. Change the goal to four points. |
+| F19 · strategy fan | Defend all lanes of Batter Brigade. | Win with three hearts. Confirm E cannot fire early. Increase the number of waves. |
+| F20 · casual player | Survive a storm in Kindlefall. | Pause with focus elsewhere. Test shelter, a full pack and a safe return. |
+| F21 · challenge player | Return every pearl in Midnight Trench. | Try taking a sting and reaching safety. Repeat the farthest dive at speed 3. |
+| F22 · racing fan | Reach the refuge in Cinder Mile. | Choose a safe lane and collect fuel. Hold the brake and compare distance before the tank runs dry. |
+
+Repeat from **Start a game** and **Community**. Switch between starters in a genre and undo. Fork, change a palette, count and layout, save to a disposable fixture, close, reopen and compare the recipe in the downloaded ZIP. Compare each standalone PNG and WAV with the matching file inside the ZIP. Check the four PNG thumbnails, saved backdrop, and script. No real sign-in, subscription change or public sharing is needed for the fixture.
+
+Run `node --test tests/atlas.test.cjs` to exercise puzzle and strategy layouts, including every allowed seed and count with duplicate boards collapsed. The survival checks use the two starter seeds at all seven speeds and eight pickups. Use `FOUNDATION_GODOT` with the Foundation tests for the seven default winning routes. Godot replay drives controller methods with fixed steps. Test actual keyboard and pointer input separately in the browser and Electron.
+
 ## Coordinator
 
 Run these after the individual [blind missions](beta-cohort.md). Keep the same device profile and use a new isolated account or local profile for each generation. A denied account stays denied. Give the tester the shared goal above and a single row. Keep discovery attempts separate from scripted verification.

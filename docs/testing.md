@@ -79,6 +79,13 @@ Open Community with a disposable member profile on both Web and Desktop. Games s
 
 | Game | Look for | Try |
 | --- | --- | --- |
+| Cinder Mile | Three lanes, blue fuel and burning barricades | Start with D. Brake, check fuel falls and avoid impacts. Reset after losing and reach the refuge on the second run. |
+| Prismwake | A beam, mirrors and the pink gem | Click mirrors, undo, then win with arrows and Space. A reflected loop must never show full progress. |
+| Bramble Burrow | Pots, seeds, mushrooms and a badger | Push a seed against a blocker and undo. Check every pot has a seed before winning. |
+| Cloud Corsairs | Cyan routes and double points | Win by claiming the two southwest compass ports first. Reset, lose, then retry at four points on layout 1. |
+| Batter Brigade | Three lanes and a jam cannon | Check that a miss cannot charge a volley. Land three shots and press E. Stay in one lane to lose. |
+| Kindlefall | Fire, logs, trees and a warmth bar | Bring two loads home. Verify shelter under pines and pause by focusing another control. |
+| Midnight Trench | Diving bell, moving jellies and pearls | Take a sting, recharge, then try a slow dive. Check that only deposited pearls count. |
 | Sunspoke Rally | Forward arrow and first scarab at 17 m | Collect it and check the clock gains 8 s |
 | Lilylight | Try E at spawn, then move and tap Space | Call a tadpole, check the marker disappears and walk it to the lotus |
 | Umbra Station | Approach at 9 m, miss costs 3 s | At 8 m turn off target and check aim guidance. Fire when the crosshair turns green |
@@ -93,10 +100,10 @@ Open Community with a disposable member profile on both Web and Desktop. Games s
 | Petal Patrol | Ranger, Blossom, Beetle | Lead a moving target and fire within 14 m |
 | Reactor Rush | Bot, Reactor, Core | Confirm a shot from spawn misses, then move within 8 m |
 
-Check All 13, three each in Adventure, RPG and Shooter, and two each in Platformer and Simulation. Run the Foundation test suite with FOUNDATION_GODOT set to verify every scenario from spawn to its completion message using controller input.
+Check All 20, three each in Adventure, RPG, Shooter and Survival, and two each in Platformer, Simulation, Puzzle and Strategy. After the offline preview build, run `node preview/game-controls.smoke.cjs` on Chromium and repeat with `PD_BROWSER=webkit` for phone-width controls. Run the Foundation test suite with FOUNDATION_GODOT set to verify every scenario from spawn to its completion message using controller input.
 
 1. Play in the game detail. Check mute, R to restart, Escape to stop, switching games, and returning from the model catalog. Resize to a narrow window.
-2. Download a Godot ZIP, all its models including the separate scenery prop where available and all three sounds. Compare the files with the ZIP and verify the credits and asset hashes. Import project.godot in Godot 4 and play to completion.
+2. Download a Godot ZIP, all its models or sprites including the separate scenery prop where available and all three sounds. Compare the files with the ZIP and verify the credits and asset hashes. Import project.godot in Godot 4 and play to completion.
 3. Fork Star Chase. Try “Forest, faster and 6 objectives” locally. Check the preview, undo, rename and save a private copy. Reopen it and check the original is unchanged. Confirm closing an untouched fork is immediate and discarding edits requires confirmation.
 4. Repeat with a full cloud allowance. Download an edited ZIP without freeing a slot. Desktop should still offer local save. Do not use real member projects. Exercise the two-credit Copper action only with a metered fixture or an approved test account.
 5. Run `node preview/foundations.smoke.cjs` after the offline build. It includes `preview/community-games.cjs` for in-place play, local fork edits, ZIP recipes and individual byte comparisons. The native beta journey uses this same script in Electron and intercepts file saves in its temporary directory. Set SHOTS to a private temporary directory for screenshots and ZIPs.

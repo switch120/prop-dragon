@@ -37,7 +37,11 @@ export async function thumbnails(theme:Theme,version:Recipe['v'],kit?:Recipe){
     }
     const assets=kit?kitAssets(kit):starterAssets(theme,version);
     for(const {recipe,model:name,id,fitted,path,role} of assets){
-      if(recipe.mode==='platform')images[id]='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(sprite(recipe,name));
+      if(path.endsWith('.png')){
+        let binary='';
+        for(const byte of await starterFile(recipe,path))binary+=String.fromCharCode(byte);
+        images[id]='data:image/png;base64,'+btoa(binary);
+      }else if(recipe.mode==='platform')images[id]='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(sprite(recipe,name));
       else if(renderer&&featured(recipe)&&!fitted)snapshot(id,await loadModel(await starterFile(recipe,path)),role!=='pilot');
       else if(renderer)snapshot(id,model(recipe,name));
     }

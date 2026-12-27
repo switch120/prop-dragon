@@ -7,11 +7,11 @@ const fs=require('node:fs');
 const {spawnSync}=require('node:child_process');
 
 const bundle=buildSync({stdin:{contents:"export * from './ui/foundation';export * from './ui/game-kits';export * from './ui/foundation-godot';export * from './ui/reuse';export {starterFile} from './ui/foundation-art'",resolveDir:process.cwd()},
-  target:'node22',loader:{'.gz':'binary','.wav':'binary'},bundle:true,platform:'node',write:false,format:'cjs'});
+  target:'node22',loader:{'.gd':'text','.gz':'binary','.wav':'binary'},bundle:true,platform:'node',write:false,format:'cjs'});
 const lib={};
 const Reader=class{readAsArrayBuffer(blob){blob.arrayBuffer().then(bytes=>{this.result=bytes;this.onloadend();});}};
 new Function('module','FileReader',bundle.outputFiles[0].text)(lib,Reader);
-const {archive,initial,valid,localEdit,modes,layout,catalog}=lib.exports;
+const {archive,initial,valid,localEdit,classicModes,modes,layout,catalog,atlas}=lib.exports;
 test('recipe changes are bounded, repeatable, and leave the original alone',()=>{
   assert.deepEqual(localEdit(initial,'snow, faster with 7 crystals'),{...initial,theme:'snow',speed:6,count:7});
   assert.deepEqual(localEdit(initial,'create a boss'),initial);
@@ -37,7 +37,7 @@ test('new levels expand without changing old recipes or hiding shuffled goals',(
     assert.equal(fitStarter(compatible,version.theme,version).v,version.v);
     assert.equal(fitStarter(compatible,version.theme,version.v===1?initial:old),undefined);
   }
-  for(const mode of Object.keys(modes))for(const count of [3,5,8])for(const seed of [1,2,73,99999]){
+  for(const mode of Object.keys(classicModes))for(const count of [3,5,8])for(const seed of [1,2,73,99999]){
     const recipe={...initial,mode,count,seed};
     const {pads,decor}=layout(recipe),{edge,width}=extent(recipe);
     assert.equal(pads.length,count);
@@ -62,14 +62,14 @@ test('new levels expand without changing old recipes or hiding shuffled goals',(
 // cannot mask a changed v1 model, texture, cue, script or slot assignment.
 test('v1 starter dependencies and generated source stay pinned',async()=>{
   const hash=require('node:crypto').createHash('sha256');
-  for(const mode of Object.keys(modes))for(const fits of [0,7]){
+  for(const mode of Object.keys(classicModes))for(const fits of [0,7]){
     const r={...initial,v:1,mode,fits,pixel:!!fits,count:fits?8:3,theme:fits?'snow':'forest'};
     const files=unzipSync(await archive(r,'Prop Dragon'));
     for(const key of Object.keys(files).sort())hash.update(key).update(files[key]);
   }
   assert.equal(hash.digest('hex'),'270028598e4da0e97335bbb71d21dbd7943513365308a449747dc19c5e33d444');
 });
-for(const v of [1,2])for(const mode of Object.keys(modes))test('playable export v'+v+' · '+mode,async t=>{
+for(const v of [1,2])for(const mode of Object.keys(classicModes))test('playable export v'+v+' · '+mode,async t=>{
   for(const fits of [0,7]){
     const r={...initial,v,mode,fits,pixel:!!fits,count:fits?8:3,theme:fits?'snow':'forest'};
     const files=unzipSync(await archive(r,'Moon "x"\n[test]\nrun/main_scene="oops"'));
@@ -215,7 +215,7 @@ test('private inventory checks source receipts, legacy compatibility, altered an
 test('every type has at least two private-fork compatible Community kits with bounded settings',async t=>{
   const {validRecipe,tune,tuned}=require('../infra/starter/workspace.cjs');
   const {gameKits}=lib.exports;
-  for(const mode of Object.keys(modes))assert.equal(gameKits.filter(k=>k.recipe.mode===mode).length,['sim','platform'].includes(mode)?2:3);
+  for(const mode of Object.keys(modes))assert.equal(gameKits.filter(k=>k.recipe.mode===mode).length,['adventure','rpg','shooter','survival'].includes(mode)?3:2);
   for(const {title,recipe:r} of gameKits){
     assert(valid(r)&&validRecipe(r),title);
     if(!r.scenario)continue;
@@ -224,7 +224,12 @@ test('every type has at least two private-fork compatible Community kits with bo
       assert.equal(validRecipe({...r,...patch}),false);
     }
     const body=tune({recipe:r,request:'faster'});
-    for(const slot of catalog(r))assert(body.instructions.includes(slot.model+'/'));
+    if(atlas(r)){
+      assert(body.instructions.includes('fixed illustrations'));
+      for(const bad of [{...r,fits:1},{...r,scenario:undefined}]){
+        assert(!valid(bad)&&!validRecipe(bad));
+      }
+    }else for(const slot of catalog(r))assert(body.instructions.includes(slot.model+'/'));
     const {mode,v,scenario,...settings}=r;
     assert.equal(tuned({recipe:r},JSON.stringify({...settings,speed:6})).recipe.scenario,scenario);
     const files=unzipSync(await archive(r,title));
@@ -240,8 +245,31 @@ test('every type has at least two private-fork compatible Community kits with bo
       assert.equal(manifest.assets.find(a=>a.path===prop.path).source.id,prop.id);
       const edited=localEdit(r,'60 seconds');
       if(scenario==='rally')assert.equal(edited.seconds,60);
-      const swapped=unzipSync(await archive({...r,fits:7},title));
-      for(const slot of catalog(r))assert(!Buffer.from(files[slot.path]).equals(swapped[slot.path]));
+      if(!atlas(r)){
+        const swapped=unzipSync(await archive({...r,fits:7},title));
+        for(const slot of catalog(r))assert(!Buffer.from(files[slot.path]).equals(swapped[slot.path]));
+      }
+    }
+    if(atlas(r)){
+      assert(files['textures/backdrop.jpg'].length>20000);
+      assert.equal(localEdit(r,'8 objectives').count,8);
+      const alt=localEdit(r,r.theme==='snow'?'dusk':'snow');
+      const tinted=unzipSync(await archive(alt,title));
+      assert.notDeepEqual(tinted['controller.gd'],files['controller.gd']);
+      if(!process.env.FOUNDATION_GODOT)continue;
+      const root=fs.mkdtempSync(join(require('node:os').tmpdir(),'pd-atlas-'));
+      t.after(()=>fs.rmSync(root,{force:true,recursive:true}));
+      for(const dir of ['assets','textures','sounds'])fs.mkdirSync(join(root,dir));
+      for(const [file,bytes] of Object.entries(files))fs.writeFileSync(join(root,file),bytes);
+      fs.copyFileSync(join(__dirname,'play-atlas.gd'),join(root,'complete.gd'));
+      for(const args of [['--import'],['--fixed-fps','60','--script','complete.gd']]){
+        const p=spawnSync(process.env.FOUNDATION_GODOT,['--headless','--path',root,...args],{timeout:20000,encoding:'utf8'});
+        const log=p.stdout+' '+p.stderr;
+        assert.equal(p.status,0,log);
+        assert.doesNotMatch(log,/ERROR:|SCRIPT ERROR|Parse Error/,log);
+        if(args.includes('complete.gd'))assert.ok(log.includes('FINISH '+scenario),log);
+      }
+      continue;
     }
     if(mode!=='platform'){
       const alt=localEdit(r,r.theme==='snow'?'dusk':'snow');
