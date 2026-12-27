@@ -12,12 +12,12 @@
       <textarea autofocus id="bug-text" maxlength="1500" placeholder="What did you try? What did you expect instead?" [value]="message()" (input)="message.set($any($event.target).value);error.set('')"></textarea>
       <small>Leave out names, passwords, codes and private project information.</small>
       <label><input type="checkbox" [checked]="blocked()" (change)="blocked.set(!blocked())">This stopped me from continuing</label>
-      <label><input type="checkbox" [checked]="details()" (change)="details.set(!details())">Include screen name and Studio version</label>
+      <label><input type="checkbox" [checked]="details()" (change)="details.set(!details())">Include current view and Studio version</label>
     }@else{
       <div class="report">{{message().trim()}}</div>
     }
-    <div class="meta">Prop Dragon {{client}} @if(details()){ {{version}} · {{area}}} · {{blocked()?'Blocked':'Can continue'}}</div>
-    <p>Sentry receives this report and a reference number. A private copy is available for on-device AI triage for 14 days. No screenshots, account details or files are attached.</p>
+    <div class="meta">Prop Dragon {{client}} @if(details()){ {{version}} · {{area}}} · {{blocked()?'Blocked':'No blocker reported'}}</div>
+    <p>Every report includes your message, Web or Desktop, impact and a reference number. Sentry receives the report. The Prop Dragon team can review a private copy for 14 days using on-device AI. No screenshots, account details or files are attached.</p>
     @if(error()){<p role="alert">{{error()}}</p>}
     <footer>
       @if(preview()){

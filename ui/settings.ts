@@ -28,14 +28,18 @@ export class Settings {
   aiMetrics=output<void>();
   webBusy=signal(false);
   webError=signal('');
-  usageBusy=computed(()=>this.desktop.hasUsage?this.desktop.usageBusy():this.webBusy());
+  usageBusy=computed(()=>this.desktop.hasUsage?this.desktop.usageBusy():this.webBusy()||!!this.membership()?.busy());
   usageError=computed(()=>this.desktop.hasUsage?this.desktop.usageError():this.webError());
   async refreshUsage(force=false){
     if(this.desktop.hasUsage)return this.desktop.syncUsage(force);
     if(!account()||this.webBusy())return;
     this.webError.set('');
     this.webBusy.set(true);
-    try{await refreshWebAccount();}
+    try{
+      const panel=this.membership();
+      if(force&&panel)await panel.request('status',undefined,true);
+      else await refreshWebAccount();
+    }
     catch{this.webError.set('Could not refresh usage.');}
     finally{this.webBusy.set(false);}
   }
@@ -106,6 +110,14 @@ export class Settings {
   }
   @HostListener('window:keydown',['$event'])
   shortcut(event:KeyboardEvent) {
+    // Usage opens as a nonmodal workspace page. Escape should leave it just
+    // as it would the settings dialog, unless a child has taken the key.
+    if(event.key==='Escape'&&!event.defaultPrevented&&!event.repeat&&this.frame.page()==='Usage'&&
+      this.page()==='Usage'&&this.modal.nativeElement.open&&!document.querySelector('dialog:modal,:popover-open')){
+      event.preventDefault();
+      this.frame.leave();
+      return;
+    }
     if(!event.metaKey && !event.ctrlKey)return;
     if(event.key===',' || (event.shiftKey && event.key.toLowerCase()==='d')){
       event.preventDefault();

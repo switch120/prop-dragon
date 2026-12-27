@@ -78,11 +78,27 @@ async function run(){
       const box=await locator.boundingBox();
       const x=backdrop?1:Math.round(box.x+box.width/2),y=backdrop?1:Math.round(box.y+box.height/2);
       const send=type=>client.send('Input.dispatchDragEvent',{type,x,y,data:{items:[],files:paths,dragOperationsMask:1}});
+      const sustained=process.env.PD_DRAG==='sustained';
+      await page.evaluate(()=>{
+        window.dragTrace=[];
+        const ctrl=new AbortController();
+        window.stopDragTrace=()=>ctrl.abort();
+        for(const type of ['dragenter','dragleave','dragover','drop'])
+          document.addEventListener(type,e=>window.dragTrace.push([type,e.target.tagName,e.dataTransfer.files.length]),
+            {capture:true,signal:ctrl.signal});
+      });
       await send('dragEnter');await send('dragOver');
       if(allowed)await page.locator('.cloud-hover').waitFor();
       else assert.equal(await page.locator('.cloud-hover').count(),0);
+      // Cover both immediate release and a pointer that remains over the
+      // target as the hint changes. Never auto-retry a failed quick drop.
+      if(sustained){await send('dragOver');await send('dragOver');}
       await send('drop');
-      await page.locator('.cloud-hover').waitFor({state:'detached'});
+      try{await page.locator('.cloud-hover').waitFor({state:'detached'});}
+      finally{
+        const trace=await page.evaluate(()=>{window.stopDragTrace();return window.dragTrace;});
+        console.log(sustained?'Sustained drag':'Quick drag',JSON.stringify(trace));
+      }
     }
     await pick([path,second]);
     await panel.getByText('Uploaded 1 of 2 to Workshop.').waitFor();

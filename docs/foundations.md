@@ -1,11 +1,11 @@
 # Godot foundations
 
-A foundation gives a creator a running project and three concrete assets to fit. The first visit to an empty member workspace offers a foundation, an existing Godot root, a blank project, a prop or a way to skip setup. Return with **+ → Start a Godot foundation**. The standalone preview and Local also have the **+** entry.
+A foundation gives a creator a running project and three concrete assets to fit. The first visit to an empty member workspace offers a foundation, an existing Godot root, a blank project, a prop or a way to skip setup. Return with **+ → Start a game**. The standalone preview and Local also have the **+** entry.
 
 ## First five minutes
 
 1. Name the game and choose a starting point. Try a palette and shuffle the layout. Click the preview to play with a keyboard. Focus another field to pause. R restarts.
-2. Choose **Create foundation**. Reopen it from the project selector and **Play & edit foundation** in the library. A Cloud project saves the recipe and project details privately. A Local project keeps its recipe on this device. Connected Desktop can rebuild the same starter after sign-in and project selection. Offline builds store settings on this device. The project dialog is skipped for updates-only sign-in.
+2. Choose **Save game**. Reopen it from the project selector and **Play & edit game** in the library. A Cloud project saves the recipe and project details privately. A Local project keeps its recipe on this device. Connected Desktop can rebuild the same starter after sign-in and project selection. Offline builds store settings on this device. The project dialog is skipped for updates-only sign-in.
 3. Try “snow, faster and 6 objectives” with **Local commands**. The local parser supports palette keywords, faster/slower, 3–8 objectives, shuffle, shooter seconds and named swaps such as “fit Rover”. **Copper AI** is optional on connected clients. It sends the request and recipe to OpenAI via the metered service for 2 Agent credits. Review the preview, undo the last change or save. Changing game type resets the fitted slots.
 4. On Desktop, save your changes and choose **Create local game**. Choose a parent outside existing games. Studio builds a fresh subfolder using the saved versioned recipe, registers it read-only and indexes it under this same project. A name collision stops creation. Subsequent edits to the recipe only change the starter. Local Godot edits stay in your game folder.
 5. On either surface, choose **Download Godot ZIP**. Extract into a new folder, import `project.godot` in Godot 4.8 (also tested on 4.7.2) and press F5. Each download reflects the current preview, including unsaved adjustments. It contains the editable scene, controller, local art, input map, slot manifest and instructions. No runtime service, add-on, API key or account is required.
@@ -63,7 +63,7 @@ In **Project settings**, choose **Delete project…**, type its saved name and c
 
 ## Asset fitting and reuse
 
-**Saved kits** lists saved recipe changes. Open a kit to try it in the current preview. Choose **Save changes** to keep that version in the current project. A preview by itself creates no cloud record.
+**Saved game kits** lists saved recipe changes. Open a kit to try it in the current preview. Choose **Save changes** to keep that version in the current project. A preview by itself creates no cloud record.
 
 **Browse all saved assets** lists individual downloads and previews for images and sounds. A 3D kit contains four GLBs, one terrain PNG and three WAVs. A 2D kit contains four SVGs and three WAVs. Each export records paths, byte counts and SHA-256 digests in `foundation.json`. Studio stores asset bytes by account and digest in local IndexedDB. A connected account synchronizes the recipe history so another device can rebuild those assets. Keep a ZIP for an exact archived copy, especially before clearing browser data.
 

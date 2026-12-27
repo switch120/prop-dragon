@@ -72,6 +72,10 @@ async function run(){
           return send({workspace:true,id:bird.id,version:bird.version,terms:data.consent,at:Date.now(),bytes:original.toString('base64')});
         }
         ops.push(data.op);
+        if(data.op==='billing'){
+          assert.deepEqual(data,{op:'billing',action:'status'});
+          return send({workspace:true,enabled:false});
+        }
         if(data.op==='meshy')meshyActions.push(data.action);
         if(['model','chat'].includes(data.op))assert.equal(data.provider,'propdragon-v1');
         if(data.op==='chat')assert.equal(data.kind,ops.filter(o=>o==='chat').length===1?'custom':'deep');
@@ -174,6 +178,10 @@ async function run(){
       await tour.getByText('Start with a playable game').waitFor();
       await page.keyboard.press('Enter');
       await tour.getByText('Make a prop together').waitFor();
+      await page.keyboard.press('Tab');
+      assert(await button('Skip tour').evaluate(el=>el===document.activeElement));
+      await page.keyboard.press('Shift+Tab');
+      assert(await button('Next →').evaluate(el=>el===document.activeElement));
       await button('Back').click();
       await button('Skip tour').click();
       await button('Account menu').click();
@@ -182,6 +190,7 @@ async function run(){
       await tour.waitFor();
       await page.keyboard.press('Escape');
       await tour.waitFor({state:'hidden'});
+      await page.waitForSelector('.skip-usage:focus');
       const labels=['New project','Copper Cloud','Concept art','Models','My Creations','Usage','Account menu'];
       for(const [width,height] of [[320,650],[390,844],[1400,920]]){
         await page.setViewportSize({width,height});
@@ -226,14 +235,16 @@ async function run(){
     assert.equal(await consent.isChecked(),true);
     await button('Make a prop').click();
     const free=page.waitForEvent('download');
+    await page.getByText(/Included starter · download the GLB here/).waitFor();
     await button('Download Camp lantern · 0 credits').click();
     const starter=await free;
     assert.equal(starter.suggestedFilename(),'pd-v1-prop-lantern.glb');
+    await page.locator('pd-reuse-match [role="status"]').filter({hasText:'Download started · '+starter.suggestedFilename()}).waitFor();
     assert.equal(readFileSync(await starter.path()).toString('ascii',0,4),'glTF');
     assert.ok(!ops.includes('model'));
     await button('Create model · 4 Agent + 5 Render').click();
     const download=page.waitForEvent('download');
-    await button('Save local copy').click();
+    await button('Save model').click();
     assert.deepEqual(readFileSync(await (await download).path()),bytes);
     member.usage.agent.remaining=56;
     member.usage.render.remaining=45;
@@ -280,17 +291,17 @@ async function run(){
       await button('Close settings').click();
     }
     await button('New project').click();
-    await button(/Start a Godot foundation/).click();
+    await button(/Start a game/).click();
     const panel=page.locator('pd-foundation');
     await panel.locator('input[placeholder="Name your game"]').fill('Team adventure');
     await panel.locator('textarea').fill('A rover in the desert');
     await button('Copper AI · 2 Agent').click();
     await button('Restore Scout').waitFor();
     assert.equal(projects.length,0);
-    await button('Create foundation').click();
+    await button('Save game').click();
     await button('Download Godot ZIP').waitFor();
     assert.equal(projects[0].foundation.theme,'desert');
-    await button('Close foundation').click();
+    await button('Close game preview').click();
     await button('Concept art').click();
     const dialog=page.locator('pd-concepts dialog');
     await dialog.locator('textarea').fill('An alpine rescue robot with brass trim and teal armor');
@@ -554,7 +565,7 @@ async function run(){
       assert.equal(manifest.recipe.theme,'desert');
       assert.equal(manifest.assets.find(a=>a.path==='assets/pilot.glb').source.origin,'private-render');
       assert.ok(Buffer.from(files['assets/pilot.glb']).includes(spec.title));
-      await button('Close foundation').click();
+      await button('Close game preview').click();
       await button('Prepare private draft').click();
       await page.getByLabel('Sign your work').fill('Studio');
       await page.getByLabel('Source and rights holder').fill('Private test');
@@ -580,7 +591,7 @@ async function run(){
     await page.getByRole('heading',{name:'Prop Dragon updates'}).waitFor();
     assert.deepEqual(steps,['image','image','mesh','review','refine','judge','refine','judge',
       'mesh','refine','judge','mesh','review']);
-    assert.deepEqual(ops.filter(op=>!['workspace','account','history','artwork','approveArt','generateArt','gallery'].includes(op)),['join','updates','model','chat','chat','restore','updates','tune','saveProject','deleteProject','join']);
+    assert.deepEqual(ops.filter(op=>!['workspace','account','history','artwork','approveArt','generateArt','gallery'].includes(op)),['join','updates','model','chat','chat','restore','updates','billing','tune','saveProject','deleteProject','join']);
     assert.deepEqual(errors,[]);
     console.log('New member callback, opt-in/out, GLB download, chat, recovery and mailing link passed.');
   }catch(e){if(dir)await page.screenshot({path:dir+'/failure.png'});console.error(await page.locator('dialog[open]').allInnerTexts(),ops,errors,(await page.locator('body').innerText()).slice(0,450));throw e;}

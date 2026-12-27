@@ -39,6 +39,14 @@ async function rehearse(){
     await api('checkout/sessions/'+session.id+'/expire',{});
     console.log('Annual Checkout, USD 490, promotion field enabled. Expired.');
     await offerExample(id);
+    // A refused first invoice must not grant a membership or prevent retry.
+    const declined=await api('payment_methods/pm_card_chargeCustomerFail/attach',{customer:id});
+    assert.equal(declined.livemode,false);
+    await assert.rejects(api('subscriptions',{customer:id,'items[0][price]':cfg.prices.Creator.monthly,
+      default_payment_method:declined.id,payment_behavior:'error_if_incomplete','metadata[app]':'prop-dragon-rehearsal'}),
+      error=>/^402 card_error card_declined\b/.test(error.detail||''));
+    assert.equal(await subscription(api,id,cfg,catalog),undefined);
+    console.log('Stripe declined the first test invoice. No active membership. Retrying with a successful fixture.');
     const method=await api('payment_methods/pm_card_visa/attach',{customer:id});
     const active=await api('subscriptions',{customer:id,'items[0][price]':cfg.prices.Creator.monthly,
       default_payment_method:method.id,payment_behavior:'error_if_incomplete','metadata[app]':'prop-dragon-rehearsal'});

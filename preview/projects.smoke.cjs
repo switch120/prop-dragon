@@ -356,7 +356,7 @@ async function run(){
     await d.locator('.asset').filter({hasText:'Private.glb'}).waitFor();
     assert.equal(history.length,before);
     await d.locator('.switch select').selectOption(project);
-    await button(d,'Play & edit foundation').click();
+    await button(d,'Play & edit game').click();
     await button(d,'Create local game').click();
     await d.waitForFunction(id=>JSON.parse(localStorage.getItem('prop-dragon:project-groups:v1')).some(g=>g.folders.includes(id)),handOff);
     assert.equal(await d.locator('.switch select').inputValue(),project);

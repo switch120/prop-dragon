@@ -35,7 +35,9 @@ export class CloudStarter {
     });
   }
   open(){
+    this.mode.set('model');
     this.sheet().nativeElement.showModal();
+    this.sheet().nativeElement.scrollTop=0;
     void this.refresh();
   }
   async refresh(){
@@ -45,6 +47,10 @@ export class CloudStarter {
     try{await refreshAccount();this.stale.set(false);}
     catch{if(account()===before)this.stale.set(true);}
     finally{this.refreshing.set(false);}
+  }
+  capacity(agent:number,render:number){
+    const u=this.member()!.usage;
+    return Math.floor(Math.min((u.agent.remaining+u.bonus.remaining)/agent,u.render.remaining/render));
   }
   select(item:typeof this.examples[number]){
     this.kind.set(item.id);this.prompt.set(item.text);this.error.set('');

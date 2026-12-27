@@ -5,7 +5,8 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {createHash}=require('node:crypto');
-const {chromium}=require('playwright');
+const engine=process.env.PD_BROWSER||'chromium';
+assert(['chromium','firefox','webkit'].includes(engine));
 const {unzipSync}=require('three/examples/jsm/libs/fflate.module.js');
 const {sandbox}=require('./beta-sandbox.cjs');
 const {sourceLink}=require('../desktop/host.cjs');
@@ -13,8 +14,11 @@ const html=fs.readFileSync(process.env.PD_BETA_HTML||'dist/pilot/index.html','ut
 const {pilot}=JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]);
 const web=path.resolve(process.env.WEB||'dist/web/browser');
 const stripeTest=process.argv.includes('--stripe-test');
+const annualTest=process.argv.includes('--annual-return');
+assert(!annualTest||stripeTest);
 const useNative=process.argv.includes('--native');
-assert(process.argv.slice(2).every(a=>['--stripe-test','--strict-ux','--native'].includes(a)),'Unknown test option');
+assert(engine==='chromium'||(!stripeTest&&!useNative),'Run external sandbox and native checks only once on Chromium.');
+assert(process.argv.slice(2).every(a=>['--stripe-test','--annual-return','--strict-ux','--native'].includes(a)),'Unknown test option');
 const studio=pilot.origin+'/studio';
 const desktop='http://127.0.0.1:19150';
 const title='Sky Orchard';
@@ -37,7 +41,7 @@ async function run(){
   const index=fs.readFileSync(path.join(web,'index.html'),'utf8');
   const entry=index.match(/src="(main-[\w-]+\.js)"/)[1];
   console.log('Studio SHA-256',hash(html),'Desktop',entry,hash(fs.readFileSync(path.join(web,entry))));
-  const env=await sandbox(pilot.origin,stripeTest);
+  const env=await sandbox(pilot.origin,stripeTest,annualTest?'annual':'monthly');
   const [maker,neighbor,outsider]=env.actors;
   let browser,native,owner=maker,stage='launch',offline=false,choices=0,seenCheckout=0,seenPortal=0;
   const errors=[],friction=[];
@@ -61,9 +65,14 @@ async function run(){
     await button(p,'Preview report').click();
     await p.getByText(/Remove links/).waitFor();
     await draft.fill('The scene stopped when rotating the cube.');
-    await p.getByLabel('Include screen name and Studio version').uncheck();
+    await p.getByLabel('Include current view and Studio version').uncheck();
     await p.getByLabel('This stopped me from continuing').check();
     await button(p,'Preview report').click();
+    await button(p,'Edit report').click();
+    assert(!await p.getByLabel('Include current view and Studio version').isChecked());
+    await draft.fill('The model stopped when rotating the cube.');
+    await button(p,'Preview report').click();
+    await p.locator('pd-bug-report .report').filter({hasText:'The model stopped'}).waitFor();
     assert.equal(submitted[client].length,before);
     await shot(p,client+'-preview');
     await button(p,'Send report').click();
@@ -74,7 +83,7 @@ async function run(){
     if(client==='Web')assert.deepEqual(submitted.Web[0],submitted.Web[1]);
     const {id,...data}=submitted[client][before];
     assert.match(id,/^[0-9a-f-]{36}$/);
-    assert.deepEqual(data,{op:'reportBug',area:null,message:'The scene stopped when rotating the cube.',blocked:true});
+    assert.deepEqual(data,{op:'reportBug',area:null,message:'The model stopped when rotating the cube.',blocked:true});
     await button(p.getByRole('dialog',{name:'Report received'}),'Done').click();
     await button(p,'Report a bug').click();
     assert.equal(await draft.inputValue(),'');
@@ -110,6 +119,7 @@ async function run(){
     await mac.context().routeWebSocket('**/*',ws=>ws.close());
     await mac.context().route('**/*',route=>{
       const req=route.request(),url=new URL(req.url()),p=url.pathname;
+      if(url.protocol==='blob:'&&url.origin===desktop&&req.method()==='GET')return route.continue();
       if(url.origin===desktop&&req.method()==='GET'){
         if(p.startsWith('/api/'))return route.fulfill({json:p.endsWith('/report')?{}:[]});
         const file=path.resolve(web,'.'+(p==='/'?'/index.html':p));
@@ -166,15 +176,17 @@ async function run(){
     return {mac,href,annual};
   }
   try{
-    browser=await chromium.launch({executablePath:process.env.PW_CHROMIUM,
-      args:['--enable-unsafe-swiftshader','--host-resolver-rules=MAP localhost 127.0.0.1, MAP * ~NOTFOUND']});
+    browser=await require('playwright')[engine].launch(engine==='chromium'?{executablePath:process.env.PW_CHROMIUM,
+      args:['--enable-unsafe-swiftshader','--host-resolver-rules=MAP localhost 127.0.0.1, MAP * ~NOTFOUND']}:{});
+    console.log('Browser',engine,browser.version(),process.platform,process.arch);
     const page=await browser.newPage({viewport:{width:1280,height:800},serviceWorkers:'block'});
     check(page);
-    await page.routeWebSocket('**/*',ws=>ws.close());
+    await page.context().routeWebSocket('**/*',ws=>ws.close());
     const headers={'access-control-allow-origin':pilot.origin,'access-control-allow-headers':'authorization,content-type',
       'access-control-allow-methods':'POST,OPTIONS'};
-    await page.route('**/*',async route=>{
+    await page.context().route('**/*',async route=>{
       const req=route.request(),url=new URL(req.url());
+      if(url.protocol==='blob:'&&url.origin===pilot.origin&&req.method()==='GET')return route.continue();
       const send=(json,status=200)=>route.fulfill({headers,json,status});
       // An HTTP redirect can follow the original request without another route
       // callback. Start a fresh intercepted navigation for each synthetic login.
@@ -224,6 +236,11 @@ async function run(){
     step('Unreserved email, then invited first claim via simulated verified-email callback');
     await login(outsider,studio+'?plan=Creator-monthly');
     await page.getByText(/This beta is invite-only/).waitFor();
+    assert(await page.locator('#login-status').evaluate(el=>el===document.activeElement));
+    await page.getByRole('link',{name:'Request access'}).waitFor();
+    await page.getByRole('link',{name:'support@aethercode.com'}).waitFor();
+    await button(page,'Try another email').waitFor();
+    await shot(page,'denied');
     assert.equal(await env.member(outsider),undefined);
     assert.equal(choices,0);
     await login(maker);
@@ -237,23 +254,28 @@ async function run(){
     const before=await account();
     assert.deepEqual([before.usage.agent.remaining,before.usage.render.remaining],[60,50]);
     step('Create, export editable project, sign out and verify separation and persistence');
-    await button(page,/Start a Godot foundation/).click();
+    await button(page,/Start a game/).click();
     await page.getByPlaceholder('Name your game').fill(title);
-    await page.getByText(/Preview only.*Create foundation/).waitFor();
+    await page.getByText(/Preview only.*Save game/).waitFor();
     await button(page,'Copper canyon').click();
     await page.keyboard.press('Escape');
     await button(page,'Keep editing').click();
     assert.equal(await page.getByPlaceholder('Name your game').inputValue(),title);
     assert.equal(await button(page,'Copper canyon').getAttribute('aria-pressed'),'true');
-    await button(page,'Create foundation').click();
+    await button(page,'Save game').click();
     const download=page.waitForEvent('download');
     await button(page,'Download Godot ZIP').click();
-    const data=fs.readFileSync(await (await download).path());
+    const archive=await download;
+    const confirmation=page.locator('.export-result');
+    await confirmation.filter({hasText:/Download started.*project.godot/}).waitFor();
+    assert((await confirmation.innerText()).includes(archive.suggestedFilename()));
+    await shot(page,'export-started');
+    const data=fs.readFileSync(await archive.path());
     const files=unzipSync(data);
     assert(Buffer.from(files['project.godot']).toString().includes(title));
     const recipe=JSON.parse(Buffer.from(files['foundation.json'])).recipe;
     if(process.env.SHOTS)fs.writeFileSync(path.join(process.env.SHOTS,'sky-orchard.zip'),data);
-    await button(page,'Close foundation').click();
+    await button(page,'Close game preview').click();
     const projects=async actor=>(await env.request(actor,{op:'workspace'})).json.projects;
     const saved=await projects(maker);
     assert.equal(saved.length,1);
@@ -262,9 +284,9 @@ async function run(){
     await login(neighbor);
     await button(page,'Skip tour').click();
     await button(page,'New project').click();
-    await button(page,/Start a Godot foundation/).click();
+    await button(page,/Start a game/).click();
     await button(page,'Copper canyon').click();
-    await button(page,'Close foundation').click();
+    await button(page,'Close game preview').click();
     await button(page,'Discard draft').click();
     await page.getByPlaceholder('Name your game').waitFor({state:'hidden'});
     assert.deepEqual(await projects(neighbor),[]);
@@ -273,7 +295,7 @@ async function run(){
     await login(maker);
     step('Return straight to the saved game without opening New project');
     await page.setViewportSize({width:390,height:844});
-    await button(page,'Open project').click();
+    await page.locator('.open-project gam-icon:last-child').click();
     const savedGames=page.getByRole('dialog',{name:'Open project'});
     const playSaved=button(savedGames,'Play & edit '+title);
     await playSaved.waitFor();
@@ -281,7 +303,7 @@ async function run(){
     await shot(page,'saved-games');
     await playSaved.click();
     await button(page,'Download Godot ZIP').waitFor();
-    await button(page,'Close foundation').click();
+    await button(page,'Close game preview').click();
     step('At the Community limit, open the existing project and find the plan comparison');
     await page.setViewportSize({width:1050,height:710});
     await button(page,'New project').click();
@@ -289,14 +311,19 @@ async function run(){
     assert.equal(await button(page,'Create project').count(),0);
     assert.equal(await page.getByLabel('Project name',{exact:true}).isVisible(),false);
     await shot(page,'web-project-limit');
-    await button(page,'Open '+title).click();
-    await button(page,'Play & edit foundation').click();
+    await button(page,'Play & edit '+title).click();
     await button(page,'Download Godot ZIP').waitFor();
     await shot(page,'reopen');
-    await button(page,'Close foundation').click();
+    await button(page,'Close game preview').click();
     assert.deepEqual((await account()).usage,before.usage);
     assert.deepEqual((await env.meter()).agent,before.usage.agent);
     await report(page,'Web');
+    const skip=button(page,'Skip to membership and credits');
+    await skip.focus();
+    await page.keyboard.press('Enter');
+    await page.locator('.usage').waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('.usage').waitFor({state:'hidden'});
     await usage(page).click();
     await plans(page).click();
     await page.getByText(stripeTest?/Test mode · Review/:/Preview prices only/).waitFor();
@@ -321,7 +348,15 @@ async function run(){
     await shot(page,'web-390');
     assert.equal(choices,0);
     assert.deepEqual(await projects(maker),saved);
+    step('Leave pricing by reopening the saved game and close directly to its workspace');
     await page.setViewportSize({width:1280,height:800});
+    await page.locator('.open-project').click();
+    await playSaved.click();
+    await button(page,'Close game preview').click();
+    await page.locator('.usage').waitFor({state:'hidden'});
+    await button(page,'Play & edit game').waitFor();
+    assert.equal(await page.getByText('No supported assets yet').count(),0);
+    await shot(page,'return-workspace');
     step('Connected Desktop renderer → Web plans with the same account');
     const renderer=await desktopPage();
     if(useNative){
@@ -337,27 +372,47 @@ async function run(){
       await page.getByText(maker.email,{exact:true}).waitFor();
       assert.equal(choices,0);
     }
-    await login(maker,href);
+    await login(maker,annualTest?renderer.annual:href);
     if(!stripeTest){
       await page.getByText(/Preview prices only/).waitFor();
       assert.equal(await button(page,'Choose Creator').count(),0);
       assert.equal(choices,0);
     }else{
       step('Test Checkout, cancel and retry without creating a second checkout');
+      if(annualTest)await page.getByText('$190 billed yearly',{exact:true}).waitFor();
       await button(page,'Choose Creator').click();
       await page.getByText('Test Checkout handoff').waitFor();
       const session=env.checkout();
       await login(maker,session.cancel_url);
       await page.getByText(/No active subscription yet/).waitFor();
       assert.equal((await account()).plan,'Community');
-      await button(page,'Choose Creator').click();
+      assert.equal(await button(page,annualTest?'Annual · 2 months free':'Monthly').getAttribute('aria-pressed'),'true');
+      await page.locator('pd-membership .selected').getByText('Creator',{exact:true}).waitFor();
+      await page.getByText(annualTest?'$190 billed yearly':'$19 / mo',{exact:true}).first().waitFor();
+      assert.equal(await button(page,'Choose Creator').count(),0);
+      await shot(page,'resume-selection');
+      await button(page,'Resume checkout').click();
       await page.getByText('Test Checkout handoff').waitFor();
       assert.equal(seenCheckout,2);
       assert.equal(choices,2);
       assert.equal(env.sessionCount(),1);
       step('Settle by Stripe test API, reconcile on return, verify both surfaces');
+      if(annualTest){
+        await login(maker,session.success_url);
+        await page.getByText(/No active subscription yet/).waitFor();
+        assert.equal((await account()).plan,'Community');
+      }
       const subscription=await env.payByTestApi();
-      await login(maker,session.success_url);
+      if(!annualTest)await login(maker,session.success_url);
+      else{
+        const sync=page.waitForResponse(r=>r.url()===pilot.starter+'/starter'&&r.request().method()==='POST'&&r.request().postDataJSON().op==='account');
+        await button(page,'Refresh usage').click();
+        await sync;
+        await page.locator('.usage[aria-busy="false"]').waitFor();
+        assert.equal((await account()).plan,'Creator','Refresh must reconcile delayed Stripe settlement');
+        assert.equal(await button(page,'Resume checkout').count(),0);
+        assert.equal(env.sessionCount(),1);
+      }
       await button(page,'Upgrade to Workshop').waitFor();
       await page.getByText('Creator plan',{exact:true}).waitFor();
       const paid=await account();
@@ -442,6 +497,10 @@ async function run(){
     if(process.argv.includes('--strict-ux'))assert.deepEqual(friction,[]);
     console.log('PASS',stripeTest?'Stripe test API and intercepted redirects':'billing disabled, no external API calls');
   }catch(e){
+    if(!stripeTest&&browser?.isConnected()){
+      const page=browser.contexts()[0]?.pages()[0];
+      if(page?.url().startsWith(studio)&&!page.url().includes('?code='))await shot(page,'last-web').catch(()=>{});
+    }
     // Never log redirect URLs, raw page dumps, test IDs or credentials.
     console.error('FAIL at',stage,e.name,e.code||'',e.stack?.split('\n').find(line=>/beta-(journey.smoke|native|sandbox)\.cjs:\d+/.test(line))?.trim());
     process.exitCode=1;

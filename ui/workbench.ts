@@ -80,7 +80,7 @@ export class Workbench {
   mode=signal<Panel>('My Creations');
   ready=signal(false);busy=signal(false);error=signal('');notice=signal('');
   creator=signal<Creator>(blank);avatarOptions=Object.keys(avatars);
-  identity=computed(()=>this.desktop.member()?.displayName||this.creator().displayName||this.desktop.accountName()||'Creator');
+  identity=computed(()=>this.desktop.member()?.displayName||this.creator().displayName||this.desktop.accountName()||'My profile');
   avatar=computed(()=>this.symbol(this.creator().avatar,this.identity()));
   symbol(option:string,name:string){return avatars[option]||name.trim().charAt(0).toUpperCase()||'P';}
   edit={...blank};

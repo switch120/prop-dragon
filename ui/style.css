@@ -25,6 +25,11 @@ button,select {cursor:pointer}
 button { padding:0; display:inline-flex; align-items:center; justify-content:center; gap:7px; }
 button:hover { color:var(--ink); }
 button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible {outline:2px solid var(--copper);outline-offset:-2px}
+button.primary:focus-visible,.pilot-login button:focus-visible,.pilot-login a:focus-visible,.pilot-login summary:focus-visible{
+  outline:3px solid #96f4dd;outline-offset:2px;box-shadow:0 0 0 2px #101418
+}
+.skip-usage{position:fixed;left:12px;top:12px;z-index:500;transform:translateY(-160%);padding:10px 14px;background:#192e2b;color:var(--mint);border-radius:8px}
+.skip-usage:focus{transform:none}
 gam-icon {display:inline-flex;flex-shrink:0;vertical-align:middle}
 gam-icon svg {display:block; height:17px;width:17px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.75}
 h2 {font-size:16px;letter-spacing:-.45px;font-weight:620}
@@ -87,16 +92,15 @@ header button:disabled,.lib-base button:disabled{opacity:.47;cursor:default}
 header,footer {grid-column:1 / -1;background:var(--base);padding:0 20px;}
 header {gap:18px;border-bottom:1px solid var(--line)}
 .brand {font-size:20px;font-weight:720;letter-spacing:-.8px;gap:8px;white-space:nowrap}
-.switch {border-radius:9px;font-weight:570;gap:0;background:var(--raised);min-width:152px;max-width:36vw}
-.switch .open-project{flex:1;min-width:0;padding:5px 9px;text-align:left;border-radius:9px 0 0 9px}
+.switch {position:relative;border-radius:9px;font-weight:570;gap:0;background:var(--raised);min-width:152px;max-width:36vw}
+.switch .open-project{flex:1;min-width:0;padding:5px 9px;text-align:left;border-radius:9px}
 .open-project b{flex:1;min-width:0;line-height:1.2;font-weight:620}
 .open-project small,.open-project span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .open-project small{color:var(--copper);font-size:11px;letter-spacing:.1px}
 .open-project gam-icon{color:var(--copper)}
-.quick-switch{position:relative;align-self:stretch;display:grid;place-items:center;border-left:1px solid #3b4148;width:32px;flex:none;color:var(--muted);border-radius:0 9px 9px 0}
-.switch select{opacity:0;inset:0;position:absolute;width:100%;height:100%}
-.quick-switch:focus-within{outline:2px solid var(--copper)}
-.open-project:hover:enabled,.quick-switch:hover{background:#30363e}
+.switch select{opacity:0;pointer-events:none;inset:0;position:absolute;width:100%;height:100%}
+.switch select:focus{opacity:1;pointer-events:auto;outline:2px solid var(--copper);background:var(--raised);color:var(--ink);border-radius:9px}
+.open-project:hover:enabled{background:#30363e}
 .line {width:1px;height:16px;background:var(--line)}
 .tag,.status {color:var(--muted);font-size:13px;gap:7px}
 .tag gam-icon svg,.status gam-icon svg {width:14px;height:14px}
@@ -108,6 +112,8 @@ header {gap:18px;border-bottom:1px solid var(--line)}
 .project-chat{width:100%;margin-bottom:17px;gap:9px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--raised);color:var(--ink);font-size:15px;font-weight:640}
 .project-chat:hover,.project-chat[aria-current]{background:#332923;border-color:#694a37;color:var(--copper)}
 .project-chat small{font-weight:500}
+.library .make-model{display:flex;gap:6px;align-items:center;font-size:13px;font-weight:600;color:var(--copper);padding:7px 0 0}
+.library .make-model:hover{text-decoration:underline}
 .project-chat[aria-current] small{color:#ffd3b6}
 .project-chat gam-icon{color:var(--muted)}
 .pad .row {padding:0 4px}
@@ -516,6 +522,7 @@ body:has(.workspace.browser){min-width:0}
 .cloud-panel :is([role=status],[role=alert]){overflow-wrap:anywhere}
 .cloud-panel [role=alert]{color:#ffaf87;white-space:pre-line;max-height:18dvh;overflow:auto}
 .cloud-panel .cloud-upload{margin-top:12px;padding:8px 12px;border:1px dashed #59616b;border-radius:9px;font-size:13px;color:var(--muted)}
+.cloud-panel .cloud-upload>span{pointer-events:none}
 .cloud-panel .upload-result{color:var(--mint);margin:10px 0 0;font-size:13px}
 .cloud-panel.cloud-hover,.sources .source-row.cloud-hover{outline:2px solid var(--mint);outline-offset:-2px}
 .cloud-panel.cloud-hover .cloud-upload,.sources .source-row.cloud-hover{border-color:var(--mint);background:#18352e;color:var(--mint)}
@@ -653,7 +660,7 @@ header .game-toggle:hover:enabled{border-color:currentColor}
 .project-entry button:disabled{opacity:.5;cursor:wait}
 .project-entry .resume-game{background:#3b2d24;color:var(--copper);font-size:13px;font-weight:650}
 .project-entry .resume-game gam-icon,.project-entry button>gam-icon:first-child{color:var(--copper)}
-.project-list-footer{border-top:1px solid var(--line);padding-top:14px}
+.project-list-footer{border-top:1px solid var(--line);padding-top:14px;flex-wrap:wrap;justify-content:space-between}
 @media(max-width:480px){
   .project-entry{flex-direction:column;align-items:stretch}
   .project-entry button:first-child{flex:auto}

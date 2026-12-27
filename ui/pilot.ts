@@ -57,9 +57,13 @@ export const browserScope=()=>account()&&!account()!.folders?account()!.memberId
 let refreshing:Promise<void>|undefined;
 // Returning from Desktop is a read only operation. A delayed refresh cannot
 // overwrite a newer model, chat or consent response.
-export function refreshAccount(){
+export function refreshAccount(afterBilling=false):Promise<void>|undefined{
   const before=account();
   if(!before||!config?.starter)return;
+  // An account read already in flight can predate the billing transaction.
+  if(afterBilling&&refreshing)return refreshing.catch(()=>{}).then(()=>{
+    if(account()?.memberId===before.memberId)return refreshAccount(true);
+  });
   return refreshing??=web({op:'account'},config.starter+'/starter').then(profile=>{
     if(account()===before&&profile.memberId===before.memberId)account.set(profile);
   }).finally(()=>{refreshing=undefined;});
@@ -246,8 +250,16 @@ export async function enter(){
     return true;
   }catch(error){
     bearer='';refresh='';account.set(undefined);disable(false);
+    status.classList.add('rejected');
+    status.setAttribute('role','alert');
     status.textContent=error instanceof Error&&error.message==='invitation_required'
-      ?'This beta is invite-only. Use your invited address. Existing member? Use your original method or link another sign-in first.':'Could not open your account. Sign in again or contact support@aethercode.com.';
+      ?'This beta is invite-only. We couldn’t match this sign-in to an invitation. Try another email using your full invited address, or use your original sign-in method.':'Could not open your account. Sign in again or contact support@aethercode.com.';
+    const retry=document.querySelector<HTMLButtonElement>('#retry-email');
+    if(retry&&error instanceof Error&&error.message==='invitation_required'){
+      retry.hidden=false;
+      retry.onclick=()=>begin();
+    }
+    status.focus();
     return false;
   }
 }

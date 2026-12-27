@@ -1,6 +1,6 @@
 # Test Prop Dragon Desktop
 
-Before a major release, run the [computer-use rehearsal](beta-computer-use.md) for the mixed invite cohort. It includes uncoached tasks, the local test runner, optional Stripe sandbox coverage and the release decision.
+Before a major release, run the [computer-use rehearsal](beta-computer-use.md) for the mixed invite cohort. It includes [68 blind missions](beta-cohort.md), cross-browser tests, an isolated native profile, optional [plan and Stripe sandbox checks](beta-plans.md) and the release decision.
 
 ## Cloud uploads in Brave
 

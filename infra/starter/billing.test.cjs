@@ -73,7 +73,7 @@ test('signed checkout, retry, renewal, past due and cancellation through compile
   const prices={Creator:{monthly:'price_A'},Workshop:{monthly:'price_B'},Studio:{monthly:'price_C'}};
   const cfg={testMembers:[id],prices,upgrade:'bpc_A',manage:'bpc_B',secret:'sk_test_fixture',webhook:secret};
   const customer='cus_Dummy';
-  let subscribed=false,paid=true,upgraded=false,checkouts=0;
+  let subscribed=false,paid=true,upgraded=false,checkouts=0,checkoutState='open';
   const f=async(url,{body})=>{
     const path=new URL(url).pathname;
     const price={id:upgraded?'price_B':'price_A',livemode:false,currency:'usd',unit_amount:upgraded?4900:1900,recurring:{interval:'month',interval_count:1}};
@@ -88,7 +88,7 @@ test('signed checkout, retry, renewal, past due and cancellation through compile
       assert.equal(body.get('allow_promotion_codes'),'true');
       return Response.json({id:'cs_fixture',url:'https://checkout.stripe.com/test'});
     }
-    if(path==='/v1/checkout/sessions/cs_fixture')return Response.json({status:'open',url:'https://checkout.stripe.com/test'});
+    if(path==='/v1/checkout/sessions/cs_fixture')return Response.json({status:checkoutState,customer,livemode:false,url:'https://checkout.stripe.com/test'});
     if(path==='/v1/billing_portal/sessions'){
       assert.equal(body.get('flow_data[subscription_update_confirm][items][0][price]'),'price_B');
       assert.equal(body.get('configuration'),'bpc_A');
@@ -120,10 +120,16 @@ test('signed checkout, retry, renewal, past due and cancellation through compile
   assert.equal((await request(choose)).url,'https://checkout.stripe.com/test');
   assert.equal((await request(choose)).url,'https://checkout.stripe.com/test');
   assert.equal(checkouts,1);
+  assert.deepEqual((await request(status)).checkout,{plan:'Creator',cycle:'monthly',state:'open'});
+  checkoutState='complete';
+  assert.equal((await request(status)).checkout.state,'complete');
+  assert.equal((await request(choose)).code,409);
+  assert.equal(checkouts,1);
   assert.equal((await account()).plan,'Community');
   subscribed=true;
   assert.equal((await out.handler(event)).statusCode,200);
   assert.equal((await account()).plan,'Creator');
+  assert.equal((await request(status)).checkout,undefined);
   assert.equal((await request({...choose,plan:'Workshop'})).url,'https://billing.stripe.com/upgrade');
   upgraded=true;paid=false;
   assert.equal((await request(status)).pending,true);

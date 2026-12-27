@@ -5,7 +5,8 @@ const assert=require('node:assert/strict');
 const {setTimeout:delay}=require('node:timers/promises');
 const {_electron}=require('playwright');
 const base=path.resolve(__dirname,'..');
-const studio='http://127.0.0.1:19150/';
+// Keep the ordinary Desktop listener out of the test, even on an occupied Mac.
+const studio='http://127.0.0.1:19732/';
 const button=(p,name)=>p.getByRole('button',{name,exact:true});
 const localTitle='Sky Orchard Local';
 const note='Orchard A · close-up test';
@@ -33,6 +34,11 @@ function nativePilot({env,browser,shot,friction,title}){
       if(/\.(cjs|css|js|svg|html)$/.test(file))fs.copyFileSync(path.join(base,file),path.join(dir,file));
     }
     fs.copyFileSync(path.join(__dirname,'beta-fixture.cjs'),path.join(dir,'fixture.cjs'));
+    for(const name of ['main.cjs','native.cjs','preload.cjs','fixture.cjs']){
+      const target=path.join(dir,name),src=fs.readFileSync(target,'utf8');
+      assert(src.includes('19150'),'Inspect the fixture listener in '+name);
+      fs.writeFileSync(target,src.replaceAll('19150',new URL(studio).port));
+    }
     for(const ref of ['node_modules','desktop/node_modules','dist','workers','shared'])
       fs.symlinkSync(path.resolve(ref),path.join(root,ref),'dir');
     fs.cpSync(process.env.SAMPLES,path.join(root,'samples'),{recursive:true});
@@ -236,6 +242,9 @@ function nativePilot({env,browser,shot,friction,title}){
     assert.equal(await app.evaluate(()=>global.beta.external.length),0);
     console.log('Native · verified callback, created local project, quit and resumed in the same test profile');
     await shot(page,'native-reopened');
+    await page.locator('.lib-base').filter({hasText:/2 of 2 assets/}).waitFor();
+    assert(!await page.getByText('Library empty',{exact:true}).isVisible());
+    await page.getByText('Select an asset to preview',{exact:true}).waitFor();
     await button(page,'Report a bug').click();
     await page.getByLabel('What went wrong?').fill('Synthetic desktop preview froze.');
     await button(page,'Preview report').click();

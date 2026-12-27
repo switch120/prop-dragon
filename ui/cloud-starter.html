@@ -13,26 +13,35 @@
         </button>
       }
     </div>
+    @if(mode()!=='updates'){
+      <div class="balance">
+        <span aria-live="polite">{{m.usage.agent.remaining + m.usage.bonus.remaining}} Agent · {{m.usage.render.remaining}} Render remaining</span>
+        <button class="plain" [disabled]="refreshing()||pending()" (click)="refresh()">{{refreshing()?'Checking…':'Refresh balance'}}</button>
+      </div>
+      @if(stale()){<small role="alert">Showing your last known balance. Try refreshing again.</small>}
+      <small>Monthly reset {{m.usage.monthlyReset}} UTC. Pilot limits apply.</small>
+    }
     @if(mode()==='model'){
       <h2 id="cloud-title">{{m.hasModel?'Make another prop':'Make your first prop'}}</h2>
-      <p>Choose a starting shape and describe its colors, size and details.</p>
+      <p>Choose a shape and describe its colors, size and details.</p>
       <div class="examples">
         @for(item of examples;track item.id){
           <button [attr.aria-pressed]="kind()===item.id" [disabled]="pending()" (click)="select(item)">{{item.label}}</button>
         }
       </div>
-      <textarea aria-label="Describe your prop" rows="4" maxlength="1100" placeholder="A wooden crate with dark iron corner braces" [value]="prompt()" (input)="prompt.set($any($event.target).value)"></textarea>
+      <textarea aria-label="Describe your prop" rows="2" maxlength="1100" placeholder="A wooden crate with dark iron corner braces" [value]="prompt()" (input)="prompt.set($any($event.target).value)"></textarea>
       <pd-reuse-match [brief]="prompt()"/>
-      <p>For a close match, review an image before building in 3D. For a quick prototype, create a model from simple shapes.</p>
-      <button class="web-action primary go" [disabled]="pending()" (click)="sheet.close();reference.emit({kind:kind(),prompt:prompt()})">Start with reference art</button>
-      <button class="web-action go" [disabled]="pending()||prompt().trim().length<3||m.usage.render.remaining<5||m.usage.agent.remaining+m.usage.bonus.remaining<4" (click)="run('model')">
+      <small>Quick models use simple shapes. Your balance covers {{capacity(4,5)}}. Prompts go to OpenAI on creation. Leave out sensitive information.</small>
+      <button class="web-action primary go" [disabled]="pending()||prompt().trim().length<3||m.usage.render.remaining<5||m.usage.agent.remaining+m.usage.bonus.remaining<4" (click)="run('model')">
         {{pending()?'Working…':'Create model · 4 Agent + 5 Render'}}
       </button>
+      <button class="web-action go" aria-describedby="reference-cost" [disabled]="pending()" (click)="sheet.close();reference.emit({kind:kind(),prompt:prompt()})">Start with reference art</button>
+      <small id="reference-cost">Opens Concepts for free. A cloud project is required. Art costs 2 Agent + 5 Render. A Copper mesh adds 4 Agent + 10 Render. Together that’s 6 Agent + 15 Render, enough for {{capacity(6,15)}} with this balance.</small>
       <p>Find quick models in <b>Creations</b> or save a GLB for Godot.</p>
       @if(m.hasModel){<button class="plain" [disabled]="pending()" (click)="run('restore')">Reopen last model · Free</button>}
     }@else if(mode()==='chat'){
       <h2 id="cloud-title">Ask Copper</h2>
-      <p>Ask one question about Godot or a game asset. Your files and previous conversations stay out of this request.</p>
+      <p>Ask about Godot or a game asset. Chat sends your question to OpenAI. Leave out sensitive information. To create a model, choose Make a prop.</p>
       <div class="examples">
         <button [disabled]="pending()" [attr.aria-pressed]="!deep()" (click)="deep.set(false)">Sol · Everyday</button>
         <button [disabled]="pending()" [attr.aria-pressed]="deep()" (click)="deep.set(true)">Astra · In depth</button>
@@ -43,14 +52,6 @@
     }@else{
       <h2 id="cloud-title">Prop Dragon updates</h2>
       <p>Get occasional news from the workshop. To join or rejoin Prop Dragon Weekly, open the link we email you and confirm within 24 hours. Turning this off also stops Weekly.</p>
-    }
-    @if(mode()!=='updates'){
-      <div class="balance">
-        <span aria-live="polite">{{m.usage.agent.remaining + m.usage.bonus.remaining}} Agent · {{m.usage.render.remaining}} Render remaining</span>
-        <button class="plain" [disabled]="refreshing()||pending()" (click)="refresh()">{{refreshing()?'Checking…':'Refresh balance'}}</button>
-      </div>
-      @if(stale()){<small role="alert">Showing your last known balance. Try refreshing again.</small>}
-      <small>Monthly reset {{m.usage.monthlyReset}} UTC. Pilot limits apply. Prop Dragon AI sends your prompt to OpenAI. Leave out sensitive information.</small>
     }
     @if(mode()==='updates'){<label><input type="checkbox" [disabled]="pending()" [checked]="m.optedIn" (change)="$any($event.target).checked=m.optedIn;run('updates',!m.optedIn)">Email me Prop Dragon news and release notes (optional)</label>}
     @if(error()){<p role="alert">{{error()}}</p>}

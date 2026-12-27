@@ -65,7 +65,11 @@ small{display:block;margin-top:10px;color:var(--faint)}
 .usage .section-head>div{margin-right:auto}
 @media(max-width:540px){
   .usage .section-head,.bonus-line{flex-wrap:wrap}
-  .content{padding-inline:16px}
+  .usage .section-head>div{flex:1 1 150px}
+  .title{padding:10px 16px 4px}
+  .pages{padding-inline:16px}
+  .pages button{padding-block:7px}
+  .content{padding:12px 16px 22px}
 }
 .pools,.breakdown{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .pools{margin-top:17px}

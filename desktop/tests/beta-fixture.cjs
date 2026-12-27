@@ -61,7 +61,7 @@ global.fetch=async(url,options)=>{
     if(op==='reportBug'){
       const report=JSON.parse(options.body);
       assert.equal(report.message,'Synthetic desktop preview froze.');
-      assert.equal(report.area,'Studio');
+      assert.equal(report.area,'Models');
       assert.equal(report.version,require('./package.json').version);
       return Response.json({workspace:true,receipt:'PD-123456789ABC'});
     }

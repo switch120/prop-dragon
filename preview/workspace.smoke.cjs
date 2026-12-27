@@ -131,7 +131,7 @@ async function run(){
     await button('Open Copper lantern').click();
     await page.getByRole('heading',{name:'Copper lantern.glb'}).waitFor();
     const download=page.waitForEvent('download');
-    await button('Save local copy').click();
+    await button('Save model').click();
     assert.deepEqual(readFileSync(await (await download).path()),bytes);
     await button('Tint #61c9b8').click();
     await button('Position & size').click();
@@ -143,7 +143,7 @@ async function run(){
     assert.equal(versions[1].parts[0][5],1.44);
     assert.equal(versions[1].note,'Autosave');
     const newFile=page.waitForEvent('download');
-    await button('Save local copy').click();
+    await button('Save model').click();
     assert.deepEqual(readFileSync(await (await newFile).path()),glb({...model,parts:versions[1].parts}));
     await button('Version history').click();
     await button('Preview version 1').click();
@@ -152,7 +152,7 @@ async function run(){
     await button('Restore as v3').click();
     await page.getByText('Model version 3',{exact:true}).waitFor();
     const restored=page.waitForEvent('download');
-    await button('Save local copy').click();
+    await button('Save model').click();
     assert.deepEqual(readFileSync(await (await restored).path()),bytes);
     await button('My Creations').click();
     await button('Open Copper lantern').click();

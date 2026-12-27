@@ -22,8 +22,8 @@ export class BugReport {
   busy=signal(false);
   receipt=signal('');
   error=signal('');
-  open(){
-    this.area=this.frame.page()||'Studio';
+  open(view:string){
+    this.area=this.frame.page()||view;
     this.dialog().nativeElement.showModal();
   }
   close(){

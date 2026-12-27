@@ -1,7 +1,7 @@
 import {Component, ElementRef, HostListener, input, signal, viewChild} from '@angular/core';
 
 const stops=[
-  ['New project','Start with a playable game','Pick a Godot foundation, change something small and try it. You can also connect a game folder or start blank.'],
+  ['New project','Start with a playable game','Choose Start a game, change the scenery and try it. Choose Save game to keep it. You can also connect a game folder or start blank.'],
   ['Copper Cloud','Make a prop together','Describe an object you need, like a brass lantern for a foggy dock. Check the credit cost before you make it.'],
   ['Concept art','Try out a look','Describe the mood or sketch an idea. Use a concept as a reference before building the model.'],
   ['Models','Inspect your assets','Choose a model to see it up close. Rotate the view and check the details before bringing it into your game.'],
@@ -11,7 +11,7 @@ const stops=[
 ] as const;
 
 @Component({selector:'pd-tour',template:`
-  <dialog #modal aria-labelledby="tour-title" (keydown)="$event.stopPropagation()" (close)="reset()">
+  <dialog #modal aria-labelledby="tour-title" (keydown)="onKey($event)" (pointerdown)="keyboard=false" (close)="onClose()">
     <div class="ring" #ring></div>
     <section #card>
       <header><img [src]="logo()" alt="" width="44" height="44"><b>Copper</b>
@@ -29,7 +29,8 @@ const stops=[
   </dialog>`,styles:`
   dialog{inset:0;margin:0;max-width:none;max-height:none;width:100dvw;height:100dvh;background:transparent;border:0;box-shadow:none;padding:0;overflow:hidden}
   dialog::backdrop{background:transparent;backdrop-filter:none}
-  .ring{position:absolute;border:2px solid #ffb57c;border-radius:12px;box-shadow:0 0 0 200vmax #070b10ba,0 0 18px #ffad6444}
+  .ring{position:absolute;pointer-events:none;border:2px dashed #ffb57c;border-radius:12px;box-shadow:0 0 0 200vmax #070b10ba,0 0 18px #ffad6444}
+  button:focus{outline:3px solid #96f4dd;outline-offset:3px;border-radius:9px}
   section{position:absolute;margin:0;box-sizing:border-box;width:min(340px,100vw - 32px);background:#21262d;color:#faf6ed;border:1px solid #92684a;border-radius:18px;padding:20px;box-shadow:0 16px 60px #0007}
   section:before{content:'';position:absolute;border:11px solid transparent}
   .right:before{right:100%;top:var(--tip);border-right-color:#ffb57c}
@@ -53,11 +54,13 @@ export class Tour {
   card=viewChild.required<ElementRef<HTMLElement>>('card');
   steps=signal<ReadonlyArray<typeof stops[number]>>([]);
   index=signal(0);
+  keyboard=false;
   private frame=0;
   private target(label:string){
     return document.querySelector<HTMLElement>('.workspace button[aria-label="'+label+'"]');
   }
   start(){
+    this.keyboard=false;
     this.steps.set(stops.filter(([label])=>this.target(label)?.getClientRects().length));
     if(!this.steps().length)return;
     this.index.set(0);
@@ -65,6 +68,24 @@ export class Tour {
     this.position();
   }
   reset(){cancelAnimationFrame(this.frame);}
+  onClose(){
+    this.reset();
+    // The welcome and replay buttons disappeared when the tour opened.
+    if(this.keyboard&&!document.querySelector('dialog:modal')){
+      document.querySelector<HTMLElement>('.workspace .skip-usage, .workspace .destination')?.focus();
+    }
+  }
+  onKey(event:KeyboardEvent){
+    this.keyboard=true;
+    event.stopPropagation();
+    if(event.key!=='Tab'||event.metaKey||event.ctrlKey||event.altKey)return;
+    const controls=this.card().nativeElement.querySelectorAll<HTMLButtonElement>('button:enabled');
+    const first=controls[0],last=controls[controls.length-1];
+    if(event.target===(event.shiftKey?first:last)){
+      event.preventDefault();
+      (event.shiftKey?last:first).focus();
+    }
+  }
   move(delta:number){
     if(this.index()+delta>=this.steps().length)return this.modal().nativeElement.close();
     this.index.update(n=>Math.max(0,n+delta));
