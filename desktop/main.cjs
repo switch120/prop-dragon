@@ -1,5 +1,5 @@
 'use strict';
-const {app, BrowserWindow, dialog, ipcMain, Menu, Notification, safeStorage, session, shell} = require('electron');
+const {app, BrowserWindow, dialog, ipcMain, Menu, Notification, safeStorage, screen, session, shell} = require('electron');
 const {readFile, writeFile, mkdir, stat} = require('node:fs/promises');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -7,6 +7,7 @@ const {host, completed, parseReport, permits, sourceLink, previewHeaders} = requ
 const {createRequire} = require('node:module');
 const {memberWorkspace, service} = require('./native.cjs');
 const {preference,savePreference}=require('./provider.cjs');
+const {openingBounds,rememberSize}=require('./window-size.cjs');
 const localOnly=require('./package.json').localOnly===true;
 const localActions=new Set(['resume','start','status','render','add','foundation','playGame','stopGame','gameChanges','compare','export','recover','stop','provider']);
 
@@ -464,10 +465,13 @@ async function action(name, arg) {
 // Keep the replacement hidden until the previous window has been retired.
 function openWindow(next){
   const previous=win;
+  const area=screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
   const bounds=previous?.getBounds();
+  const layout=openingBounds(state,bounds?screen.getDisplayMatching(bounds).workArea:area);
   configureSession(session.fromPartition(next));
-  win = new BrowserWindow({title:'Prop Dragon',width:1500,height:956,...bounds,minWidth:1050,minHeight:710,
+  win = new BrowserWindow({title:'Prop Dragon',...layout,...bounds,
     backgroundColor:'#131619',show:false,webPreferences:{...preferences,partition:next,additionalArguments:localOnly?['--pd-local']:[],preload:path.join(__dirname,'preload.cjs')}});
+  rememberSize(win,state,screen);
   partition=next;
   lockWindow(win);
   win.webContents.on('did-start-navigation',()=>{
