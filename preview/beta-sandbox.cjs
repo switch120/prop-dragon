@@ -27,8 +27,15 @@ async function sandbox(origin,stripeTest,cycle='monthly'){
   async function cleanup(){
     try{
       if(customer){
-        assert.equal((await api('customers/'+customer,null)).deleted,true);
-        console.log('Removed disposable Stripe test customer and subscription.');
+        try{
+          if(session?.status==='open'){
+            assert.equal((await api('checkout/sessions/'+session.id+'/expire',{})).status,'expired');
+            console.log('Expired intercepted Stripe test checkout.');
+          }
+        }finally{
+          assert.equal((await api('customers/'+customer,null)).deleted,true);
+          console.log('Removed disposable Stripe test customer and subscription.');
+        }
       }
     }finally{
       try{for(const TableName of created)await db.send(new sdk.DeleteTableCommand({TableName}));}
@@ -79,9 +86,9 @@ async function sandbox(origin,stripeTest,cycle='monthly'){
     return Response.json(data);
   }
   async function payByTestApi(){
-    // Never automate the hosted card form. Expire the open handoff and exercise
-    // settlement against the same synthetic customer through the test API.
-    assert.equal((await api('checkout/sessions/'+session.id+'/expire',{})).status,'expired');
+    // The browser intercepts the handoff. Leave it open until cleanup so an
+    // automatic status check cannot observe an artificial expiry mid-payment.
+    assert.equal(session.status,'open');
     const method=await api('payment_methods/pm_card_visa/attach',{customer});
     const sub=await api('subscriptions',{customer,'items[0][price]':config.prices.Creator[cycle],
       default_payment_method:method.id,payment_behavior:'error_if_incomplete','expand[]':'latest_invoice',

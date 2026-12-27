@@ -1,0 +1,52 @@
+@let u=usage();
+<details>
+  <summary>Credit activity <span>This month · UTC</span></summary>
+  @if(u.activity?.length){
+    <table aria-label="Hosted credits used by day">
+      <thead><tr><th scope="col">Day</th><th scope="col">Agent</th><th scope="col">Bonus</th><th scope="col">Render</th></tr></thead>
+      <tbody>
+        @for(row of u.activity;track row.day){
+          <tr><th scope="row">{{row.day+'T00:00:00Z'|date:'MMM d':'UTC'}}</th>
+            <td>{{row.agent|number}}</td><td>{{row.bonus|number}}</td><td>{{row.render|number}}</td></tr>
+        }
+      </tbody>
+      <tfoot><tr><th scope="row">Total</th><td>{{u.agent.spent|number}}</td><td>{{u.applied|number}}</td><td>{{u.render.spent|number}}</td></tr></tfoot>
+    </table>
+    <p>Agent shows monthly credits. Bonus shows weekly Agent credits used across the month.</p>
+  }@else if(u.activity){<p>No hosted credits spent this month.</p>}
+  @else{<p>Daily activity is unavailable for this balance.</p>}
+  @if(u.breakdown;as b){
+    @if(b.discuss||b.labels||b.plan||b.review){
+      <h3>Agent use including bonuses</h3>
+      <dl>
+        @if(b.discuss){<dt>Chats, comparisons and advice</dt><dd>{{b.discuss|number}}</dd>}
+        @if(b.plan){<dt>Concepts, models and plans</dt><dd>{{b.plan|number}}</dd>}
+        @if(b.review){<dt>Desktop reviews</dt><dd>{{b.review|number}}</dd>}
+        @if(b.labels){<dt>Labeling</dt><dd>{{b.labels|number}}</dd>}
+      </dl>
+    }
+  }
+  <p>Only completed hosted steps count. A failed step costs zero. Earlier completed steps still count. If a request times out, check the saved result and refresh Usage before retrying.</p>
+</details>
+<details>
+  <summary>Estimate a prop <span>Concepts · Copper</span></summary>
+  <div class="options">
+    <label>Start with
+      <select [value]="start()" (change)="choose($any($event.target).value)">
+        <option value="new">New concept</option><option value="approved">Approved art</option><option value="mesh">Saved mesh</option>
+      </select>
+    </label>
+    <label>Refinement rounds
+      <select [value]="rounds()" (change)="rounds.set(+$any($event.target).value)">
+        <option value="0" [disabled]="start()==='mesh'">None</option><option value="1">1 round</option><option value="2">Up to 2 rounds</option>
+      </select>
+    </label>
+  </div>
+  <div class="estimate" aria-live="polite" aria-atomic="true">
+    <strong>{{price().agent}} Agent + {{price().render}} Render{{rounds()?' max':''}}</strong>
+    <p [class.short]="result().short">{{stale()?'Refresh Usage to check your balance.':result().text}}</p>
+  </div>
+  <p>@if(start()==='new'){Includes one concept and its first mesh. }@else if(start()==='approved'){Includes the first mesh. }
+    @if(rounds()){Each round includes a revision and comparison. Copper can stop early. }
+    This estimate uses no credits. Local exports are free. Meshy bills separately.</p>
+</details>

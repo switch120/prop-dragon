@@ -32,7 +32,7 @@ type DeviceAI={availability():Promise<string>;create():Promise<Session>};
   <div class="local-note"><strong>Use your own AI</strong>
     @if(browser()){<button (click)="install.emit()">Connect Codex on Desktop ↗</button>}
     @else{<small>Open a local project folder for Codex.</small>}</div>
-  <p>{{ready()?'Ask the model on this device or copy a prompt for another AI.':'Copy a prompt for your AI. No on-device model is ready here.'}}
+  <p>0 Prop Dragon credits. Your provider’s rates may apply. {{ready()?'Ask the model on this device or copy a prompt for another AI.':'Copy a prompt for your AI. No on-device model is ready here.'}}
      Includes your question, the summary and recent replies.</p>
   <small>{{summary()}}</small>
   <textarea aria-label="Ask Copper" placeholder="What would you like to change?" rows="2" maxlength="3000"

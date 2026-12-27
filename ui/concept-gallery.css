@@ -42,6 +42,8 @@ button.primary{background:var(--copper);color:#27180e}
 @media(max-width:810px){.layout{grid-template-columns:1fr}.stage{min-height:200px}.strip{grid-template-columns:repeat(3,1fr)}.body{padding:13px}header{padding:12px}header>gam-icon{display:none}select{max-width:40%}}
 
 .loop,.note{display:grid;gap:8px}
+.estimate{color:var(--mint);font-size:12px}
+.estimate.short{color:#ffb399}
 .loop{padding-top:12px;border-top:1px solid var(--line)}
 .loop label,.versions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .loop label{justify-content:space-between}

@@ -159,6 +159,15 @@ async function accountCheck(page,button,shot){
   await button('Confirm free test',account).click();
   await account.getByText('Added 500 test Render credits. No charge.').waitFor();
   await account.getByText('0 purchased · 500 test').waitFor();
+  const tools=account.locator('pd-credit-tools');
+  await tools.locator('summary').filter({hasText:'Credit activity'}).click();
+  await tools.getByText('No hosted credits spent this month.').waitFor();
+  await tools.locator('summary').filter({hasText:'Estimate a prop'}).click();
+  await tools.getByText('After completion · 100,194 Agent · 99,985 Render left. Uses 6 bonus first.').waitFor();
+  assert.equal(await page.locator('#usage-popover').getByText('100,500',{exact:true}).count(),0);
+  await shot('credit-tools');
+  await tools.locator('summary').filter({hasText:'Estimate a prop'}).click();
+  await tools.locator('summary').filter({hasText:'Credit activity'}).click();
   await shot('refill');
   const refresh=button('Refresh usage',account);
   const error=account.getByRole('alert').filter({hasText:'Could not sync usage.'});
@@ -184,6 +193,8 @@ async function exercise(browser,compact){
   await context.route('**/*',route=>{
     const request=route.request(),url=new URL(request.url()),p=url.pathname;
     if(url.origin===origin&&request.method()==='GET'){
+      if(compact&&(p.endsWith('/thread')||p.endsWith('/conversation/Discuss'))&&Object.hasOwn(data,p))
+        return route.fulfill({json:{...data[p],provider:'propdragon'}});
       if(Object.hasOwn(data,p))return route.fulfill({json:data[p]});
       if(p==='/api/projects/workshop/assets/rig/preview')return route.fulfill({path:path.join(samples,'rig.png')});
       const model=/^\/api\/projects\/cinder\/assets\/radio\d+\/(thumbnail|file)$/.exec(p);
@@ -236,6 +247,13 @@ async function exercise(browser,compact){
     await pin.click();
     await history('Cinder Bay').waitFor();
     await page.waitForFunction(()=>document.activeElement.matches('gam-thread textarea'));
+    await projectDraft.fill('Optimize Beacon');
+    const price=page.locator('#thread-cost');
+    await price.getByText('Enter starts optimization',{exact:false}).first().waitFor();
+    assert.match(await price.innerText(),compact?/up to 13 Agent/i:/0 Prop Dragon credits/);
+    assert(await price.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
+    await shot('optimize-price');
+    await projectDraft.fill('');
     // Each keystroke must reach the textarea. A bulk fill hides keydown regressions.
     await projectDraft.pressSequentially('Look at the shipe');
     await projectDraft.press('Backspace');

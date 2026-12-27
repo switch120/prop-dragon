@@ -88,6 +88,63 @@ function nativePilot({env,browser,shot,friction,title}){
     }
   }
   const external=()=>until(()=>app.evaluate(()=>global.beta.external.shift()),'external link',5000);
+  // The fixture window stays hidden. Exercise the real Electron listeners
+  // without taking focus from the operator or clicking Refresh.
+  async function leaveForPlans(){
+    await page.getByRole('link',{name:/Open plans in Web Studio/}).click();
+    const href=await external();
+    assert.equal(href,'https://propdragon.app/studio#plans');
+    await app.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows()[0].emit('blur');});
+    return href;
+  }
+  async function returnToDesktop(plan,{delayed=false,quotaOffline=false}={}){
+    if(!delayed)await update();
+    await app.evaluate(({BrowserWindow},unavailable)=>{
+      global.beta.quotaOffline=unavailable;
+      global.beta.usageReads=[];
+      BrowserWindow.getAllWindows()[0].emit('focus');
+    },quotaOffline);
+    const reads=()=>app.evaluate(()=>global.beta.usageReads);
+    const first=await until(async()=>(await reads())[0],'automatic usage read on focus',5000);
+    assert.equal(first,delayed?'Community':plan);
+    if(delayed){
+      // Publish the paid snapshot only after the first request saw the old plan.
+      await page.getByText('Community plan',{exact:true}).waitFor();
+      await update();
+    }
+    await page.getByText(plan+' plan',{exact:true}).waitFor();
+    if(plan!=='Community'){
+      await page.getByText(plan+' is active. Your credits are up to date.',{exact:true}).waitFor();
+      // Desktop knows the tier, but only Web billing knows the chosen interval.
+      await page.getByText(/Check your billing period in Web Studio/).waitFor();
+      await page.locator('pd-membership .active').getByText('Monthly option',{exact:true}).waitFor();
+    }
+    await page.locator('.usage[aria-busy="false"]').waitFor();
+    assert((await reads()).includes(plan),'Desktop must read the confirmed plan');
+    console.log('Native · automatic usage on return',plan,delayed?'after delayed settlement':'on first read');
+  }
+  async function checkCapacity(limit,{retry=false}={}){
+    await button(page,'Close settings').click();
+    await button(page,'Account menu').click();
+    const plan=limit===10?'Creator':'Workshop';
+    await button(page,'Manage account').getByText(plan,{exact:true}).waitFor();
+    await page.keyboard.press('Escape');
+    await button(page,'New project').click();
+    const dialog=page.getByRole('dialog',{name:'New project'});
+    if(retry){
+      await button(dialog,'Retry cloud limit').waitFor();
+      assert.equal(await button(dialog,'View plans').count(),0);
+      assert(await button(dialog,'Cloud').isDisabled());
+      assert(await button(dialog,'Local').isEnabled());
+      await app.evaluate(()=>{global.beta.quotaOffline=false;});
+      await button(dialog,'Retry cloud limit').click();
+    }
+    await dialog.getByText('1 cloud project · '+limit+' included',{exact:true}).waitFor();
+    assert(await button(dialog,'Cloud').isEnabled());
+    console.log('Native · confirmed cloud capacity',limit,retry?'after workspace recovery':'after automatic refresh');
+    await page.keyboard.press('Escape');
+    await button(page.getByRole('navigation',{name:'Workspace'}),'Usage').click();
+  }
   const login=()=>button(page,'Sign in to Prop Dragon');
   async function ready(){
     // The prior page can disappear mid-query when Electron replaces a member partition.
@@ -269,9 +326,7 @@ function nativePilot({env,browser,shot,friction,title}){
     assert.equal(await external(),'https://propdragon.app/studio#plans-annual');
     await button(page,'Monthly').click();
     await page.getByText('Billed monthly',{exact:true}).first().waitFor();
-    await link.click();
-    const href=await external();
-    assert.equal(href,'https://propdragon.app/studio#plans');
+    const href=await leaveForPlans();
     assert.equal(app.windows().length,1);
     console.log('Native · Desktop link passed the plans URL to the intercepted system shell');
     return {mac:page,href};
@@ -304,6 +359,7 @@ function nativePilot({env,browser,shot,friction,title}){
     await stop();
     fs.rmSync(root,{recursive:true,force:true});
   }
-  return {begin,finish,close,update,offline:flag=>app.evaluate((_,v)=>{global.beta.offline=v;},flag)};
+  return {begin,finish,close,leaveForPlans,returnToDesktop,checkCapacity,
+    offline:flag=>app.evaluate((_,v)=>{global.beta.offline=v;},flag)};
 }
 module.exports={nativePilot};

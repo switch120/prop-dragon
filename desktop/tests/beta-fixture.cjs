@@ -13,7 +13,7 @@ assert.equal(config.clientId,'example');
 const saved=path.join(root,'remembered');
 const jose=require('jose');
 const key=jose.generateKeyPair('RS256');
-const fixture=global.beta={external:[],unexpected:[],offline:false};
+const fixture=global.beta={external:[],unexpected:[],offline:false,usageReads:[]};
 app.setPath('home',root);
 app.on('browser-window-created',(_event,w)=>{
   w.show=()=>{};
@@ -55,7 +55,10 @@ global.fetch=async(url,options)=>{
   }
   if(url===config.domain+'/oauth2/revoke')return Response.json({});
   if(url===config.apiUrl+'/me')return denied?Response.json({error:denied},{status:403}):Response.json({member});
-  if(url===config.communityUrl+'/me/usage')return fixture.offline?new Response(null,{status:503}):Response.json(meter);
+  if(url===config.communityUrl+'/me/usage'){
+    fixture.usageReads.push(meter.plan);
+    return fixture.offline?new Response(null,{status:503}):Response.json(meter);
+  }
   if(url===config.starterUrl+'/desktop'){
     const {op}=JSON.parse(options.body);
     if(op==='reportBug'){
@@ -65,7 +68,7 @@ global.fetch=async(url,options)=>{
       assert.equal(report.version,require('./package.json').version);
       return Response.json({workspace:true,receipt:'PD-123456789ABC'});
     }
-    if(op==='workspace')return Response.json(workspace);
+    if(op==='workspace')return fixture.quotaOffline?new Response(null,{status:503}):Response.json(workspace);
     if(['projectSync','history','gallery','community'].includes(op))return Response.json({workspace:true,items:[]});
     fixture.unexpected.push('workspace '+op);
   }else fixture.unexpected.push('account request');

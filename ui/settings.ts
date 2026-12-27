@@ -6,6 +6,7 @@ import {Desktop, Preferences, type ChatProvider, type GenerationPreference, type
 import {MeshyPlugin} from './meshy-plugin';
 import {account,refreshAccount as refreshWebAccount} from './pilot';
 import {Membership} from './membership';
+import {CreditTools} from './credit-tools';
 import {MemberDirectory} from './members';
 
 function nameError(value:string,limit:number){
@@ -14,7 +15,7 @@ function nameError(value:string,limit:number){
 }
 
 @Component({
-  selector:'pd-settings', imports:[Membership,Icon,DatePipe,DecimalPipe,CurrencyPipe,MemberDirectory,MeshyPlugin],
+  selector:'pd-settings', imports:[Membership,CreditTools,Icon,DatePipe,DecimalPipe,CurrencyPipe,MemberDirectory,MeshyPlugin],
   templateUrl:'./settings.html',styleUrl:'./settings.css'
 })
 export class Settings {

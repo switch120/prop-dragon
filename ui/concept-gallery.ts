@@ -5,7 +5,8 @@ import {MeshyPlugin} from './meshy-plugin';
 import {DatePipe} from '@angular/common';
 import {Desktop} from './desktop';
 import {Icon} from './icon';
-import {memberRequest,refreshAccount,liveConnected} from './pilot';
+import {account,memberRequest,refreshAccount,liveConnected} from './pilot';
+import {artPrice,meshPrice,checkPrice,estimate,propPrice} from './credit-estimate';
 import type {Workbench} from './workbench';
 import type {MeshMode,Sculpture} from './sculpture';
 import {downloadFile} from './foundation-vault';
@@ -71,6 +72,7 @@ export class ConceptGallery {
   ngOnDestroy(){this.cancel();}
   show(prompt=''){
     this.visibleDialog.set(true);
+    this.refreshBalance();
     this.bench().frame.open('Concepts',this.dialog().nativeElement);
     const key=this.bench().projectKey();
     this.switch(this.bench().target()&&!this.bench().onDevice()?key:'',prompt);
@@ -112,7 +114,7 @@ export class ConceptGallery {
       const old=this.waiting();
       this.entries.set(list);
       const finished=old&&list.find(i=>i.id===old.id&&!pending(i));
-      if(finished){void this.desktop.syncUsage(true);void refreshAccount()?.catch(()=>{});}
+      if(finished)this.refreshBalance();
       const first=finished?.status==='ready'?finished:select?list.find(i=>i.status==='ready'&&i.type!=='review'):undefined;
       if(first&&selection===this.selection){
         const target=first.type==='review'?first.sources[0]:first.id;
@@ -162,7 +164,7 @@ export class ConceptGallery {
     });
   }
   submit(type:Study['type'],maximum=false){
-    if(this.waiting())return;
+    if(this.waiting()||this.quotes()[type].short)return;
     void this.task(async()=>{
       const run=this.generation,id=crypto.randomUUID(),key=this.key(),sources=[this.selected(),this.side()].filter(Boolean);
       const request={op:'generateArt',type,key,id,sources,...(maximum&&type!=='image'?{maximum:true}:{})};
@@ -177,6 +179,20 @@ export class ConceptGallery {
     });
   }
   rounds=signal(1);
+  private balanceStale=signal(false);
+  refreshBalance(){
+    if(this.desktop.hasUsage)void this.desktop.syncUsage(true);
+    else void refreshAccount()?.then(()=>this.balanceStale.set(false),()=>this.balanceStale.set(true));
+  }
+  quotes=computed(()=>{
+    const u=this.balanceStale()||this.desktop.usageError()?undefined:account()?.usage??this.desktop.usage();
+    const build=propPrice('approved',this.rounds()),refine=propPrice('mesh',this.rounds());
+    return {
+      image:estimate(u,artPrice),mesh:estimate(u,meshPrice),review:estimate(u,checkPrice),
+      build:{...estimate(u,build),...build},refine:{...estimate(u,refine),...refine},
+      unavailable:!u
+    };
+  });
   advice=computed(()=>{
     const current=this.current(),mesh=!!this.mesh(),winner=this.verdict()?.winner;
     return buildAdvice(current?.prompt||'',mesh,winner==='tie'||winner==='original',
@@ -196,6 +212,8 @@ export class ConceptGallery {
   runLoop(checkOnly=false,build=false){
     const current=this.current(),mesh=this.mesh();
     if(!current||this.waiting()||this.busy())return;
+    const quote=this.quotes();
+    if(checkOnly?quote.review.short:quote.unavailable||(build?quote.build:quote.refine).short)return;
     if(build?(current.type!=='image'||!current.approved):(!mesh||!this.ready()))return;
     const key=this.key(),run=this.generation,total=this.rounds()===2?2:1;
     const mode=this.meshMode();
@@ -230,7 +248,7 @@ export class ConceptGallery {
           const item=list.find(e=>e.id===id);
           if(!item)throw Error('Review unavailable. Reopen the gallery to check saved work.');
           if(pending(item))continue;
-          void this.desktop.syncUsage(true);void refreshAccount()?.catch(()=>{});
+          this.refreshBalance();
           if(item.status==='failed')throw Error(item.error||'Review stopped.');
           return {id,value:await result(id)};
         }

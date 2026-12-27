@@ -232,18 +232,28 @@
   <div class="box">
     <div class="angles"><button [class.current]="!optimize()" (click)="optimize.set(false)">Model edits</button><button [class.current]="optimize()" (click)="optimize.set(true)">Optimize</button>
       @if(optimize()){<small>Static GLB · Target 40%, 15% and 5% of source triangles</small>}</div>
-    <textarea aria-label="Ask Copper" maxlength="1600" rows="2" [placeholder]="optimize()?'Optional review notes, e.g. check the silhouette from a distance…':'Describe a new part, shape, joint or finish…'" [value]="text()" (input)="text.set($any($event.target).value)" (keydown.control.enter)="submit()" (keydown.meta.enter)="submit()" (keydown)="$event.stopPropagation()"></textarea>
+    <textarea aria-label="Ask Copper" aria-describedby="model-cost" maxlength="1600" rows="2" [placeholder]="optimize()?'Optional review notes, e.g. check the silhouette from a distance…':'Describe a new part, shape, joint or finish…'" [value]="text()" (input)="text.set($any($event.target).value)" (keydown.control.enter)="submit()" (keydown.meta.enter)="submit()" (keydown)="$event.stopPropagation()"></textarea>
+    <small id="model-cost" aria-live="polite">
+      @if(state()?.usage;as u){
+        @if(u.managed){
+          @let price=cost();
+          <b>Up to {{optimize()?price.modelOptimize:price.edit}} Agent</b> ·
+          @if(!optimize()){ {{price.plan}} to plan · }
+          {{price.review}} per review · Local renders free. Completed steps count even if a later step fails.
+        }@else if(!u.wallet){Personal AI · 0 Prop Dragon credits. OpenAI API fees may apply.}
+      }
+    </small>
     <div class="actions">@if(!optimize()){<select aria-label="Candidates" [value]="desired()" (change)="desired.set(+$any($event.target).value)"><option value="1">1 candidate</option><option value="2">2 candidates</option></select>
     <small>Up to 3 passes {{state()?.usage?.reviewers===3?'· Council':''}}</small>}@else{<small>Up to {{3*(state()?.usage?.reviewers||1)}} visual reviews</small>}<div class="space"></div>
     @if(quote();as q){
       @if(state()?.usage?.wallet;as w){<small>Up to {{q.max*w.perUSD+4*w.render|number:'1.0-4'}} credits for all passes</small>}
-      @if(state()?.usage?.managed){<small class="quote">{{optimize()?'':'4 Agent to plan · '}}3 per visual review · Local renders free</small>}@else{
+      @if(!state()?.usage?.managed){
       <small class="quote" [title]="optimize()?'Includes each reviewer per candidate. Local geometry processing has no API cost.':q.history?'Based on median measured call costs in this project. Includes planning and selected reviewers. Revisions cost extra.':'Starting estimate from example token counts for planning and one review per candidate. Revisions cost extra.'">
         @if(q.blocked){Insufficient allowance}
         @else{~${{q.price|number:'1.2-4'}} {{q.history?'recent rates':'initial estimate'}} · ${{q.max|number:'1.2-4'}} if all {{3*(state()?.usage?.reviewers||1)+(optimize()?0:1)}} calls reserve in full}
       </small>}
     }
-    <button class="primary" [disabled]="pending()||quote()?.blocked||(!text().trim()&&!optimize())||!state()?.usage?.configured" (click)="submit()">{{optimize()?'Generate reductions':'Ask Copper'}} <gam-icon name="play"/></button></div>
+    <button class="primary" aria-describedby="model-cost" [disabled]="pending()||quote()?.blocked||(!text().trim()&&!optimize())||!state()?.usage?.configured" (click)="submit()">{{optimize()?'Generate reductions':'Ask Copper'}} <gam-icon name="play"/></button></div>
   </div>
   <small>OpenAI receives your brief, recent context for this model and rendered views. Approval unlocks downloads. Your game stays read-only.</small>
 </div>

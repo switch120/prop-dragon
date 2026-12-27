@@ -540,8 +540,10 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal(await spent(),1800);
   assert.equal(models[0],'gpt-6.3-astra');
   assert.equal(success.usage.render.remaining,45);
+  assert.deepEqual(success.usage.activity,[{day:success.usage.asOf,agent:4,bonus:0,render:5}]);
   now+=4000;broken=true;
   assert.equal((await call(model())).code,422);
+  assert.deepEqual((await call({op:'account'})).usage.activity,success.usage.activity);
   broken=false;now+=4000;
   const chat=await call({...model(),op:'chat',kind:'custom'});
   assert.equal(chat.usage.agent.remaining,54);
@@ -559,6 +561,7 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal(desktop.usage.render.remaining,45);
   assert.equal((await call({op:'account'})).usage.agent.remaining,51);
   assert.equal((await call(agent,auth,true)).code,409);
+  assert.deepEqual((await call({op:'account'})).usage.activity,[{day:desktop.usage.asOf,agent:9,bonus:0,render:5}]);
   const deep=await call({...model(),op:'chat',kind:'deep'});
   assert.equal(deep.usage.agent.remaining,47);
   assert.equal(models.at(-1),'gpt-6.3-astra');
@@ -589,6 +592,7 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   const sheet=await call(concept,second);
   assert.ok(sheet.workspace&&sheet.reference.parts.length&&!sheet.bytes);
   assert.equal(sheet.usage.render.remaining,45);
+  assert.deepEqual(sheet.usage.activity,[{day:sheet.usage.asOf,agent:4,bonus:0,render:5}]);
   const review={op:'reference',key:sheet.key};
   assert.deepEqual((await call(review,{...second,aud:'desktop'},true)).reference,sheet.reference);
   assert.equal((await call(review)).code,404);

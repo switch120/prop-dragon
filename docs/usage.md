@@ -22,6 +22,10 @@ Monthly balances reset on the first at 00:00 UTC. Each weekly Agent bonus resets
 
 ## Prop Dragon AI rates
 
+**Usage → Estimate a prop** uses the balance at the last sync. A new concept and a first mesh cost 6 Agent and 15 Render. Starting with approved art skips the 2 Agent and 5 Render concept. Each optional round adds a revision and a comparison, up to 6 Agent and 10 Render. Two rounds from approved art have a ceiling of 16 Agent and 30 Render. An early stop may cost less. The estimate reserves nothing. Other work, resets and the shared pilot limit can still affect what runs.
+
+**Usage → Credit activity** shows each day with completed hosted work in the current UTC month. Agent is monthly spend. Bonus is the weekly Agent applied that day. The sum of the two is hosted Agent use across all weeks in the month. Render is tracked separately. Local equivalents and test packs do not contribute to available credits. On a timeout, check for saved results and refresh Usage before submitting again. A confirmed failed step has no debit to reverse. Earlier successful steps still count.
+
 | Completed action | Agent | Render |
 | --- | ---: | ---: |
 | Sol chat | 2 | 0 |

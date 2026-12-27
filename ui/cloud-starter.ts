@@ -1,4 +1,5 @@
 import {ReuseMatch} from './reuse-match';
+import {estimate,quickPrice} from './credit-estimate';
 import {Component,afterNextRender,ElementRef,input,output,signal,viewChild} from '@angular/core';
 import {cloudFile} from './revisions';
 import {account,refreshAccount,starter,updatesOnly} from './pilot';
@@ -52,11 +53,15 @@ export class CloudStarter {
     const u=this.member()!.usage;
     return Math.floor(Math.min((u.agent.remaining+u.bonus.remaining)/agent,u.render.remaining/render));
   }
+  forecast(){
+    return estimate(this.member()?.usage,this.mode()==='chat'?{agent:this.deep()?4:2,render:0}:quickPrice);
+  }
   select(item:typeof this.examples[number]){
     this.kind.set(item.id);this.prompt.set(item.text);this.error.set('');
   }
   async run(op:'chat'|'model'|'updates'|'restore',enabled=false){
     if(this.pending())return;
+    if((op==='chat'||op==='model')&&this.forecast().short)return;
     this.error.set('');this.pending.set(true);this.notice.set('');
     try{
       const result=await starter(op==='updates'?{op,enabled}:op==='restore'?{op}:

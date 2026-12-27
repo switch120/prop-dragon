@@ -34,7 +34,7 @@ async function credentials(values:Record<string,string>){
   bearer=tokens.id_token;refresh=tokens.refresh_token??refresh;until=Date.now()+(tokens.expires_in-90)*1000;
 }
 export type Account={memberId:string;communityMode?:'starters'|'catalog'|'full';plan:string;folders:boolean;optedIn:boolean;hasModel:boolean;
-  usage:Pick<Usage,'owner'|'monthlyReset'|'weeklyReset'|'agent'|'render'|'bonus'>};
+  usage:Pick<Usage,'owner'|'monthlyReset'|'weeklyReset'|'agent'|'render'|'bonus'|'activity'>&Partial<Pick<Usage,'breakdown'|'applied'>>};
 export const account=signal<Account|undefined>(undefined);
 export const liveConnected=signal(false);
 export function liveUpdates(id:string,notify:(notice:Notice)=>void){

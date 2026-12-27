@@ -1,0 +1,24 @@
+:host{display:block;margin-top:16px;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+details{border-top:1px solid var(--line)}
+details[open]{padding-bottom:14px}
+summary{padding:12px 0;cursor:pointer;color:var(--ink);font-weight:600}
+summary span{float:right;color:var(--muted);font-weight:400;font-size:12px}
+p,dt,label{color:var(--muted)}
+p+p,h3{margin-top:10px}
+table{border-collapse:collapse;width:100%;margin-bottom:8px}
+th,td{text-align:right;padding:5px 2px;font-weight:500}
+th:first-child{text-align:left}
+thead th{color:var(--muted);font-size:12px}
+thead,tfoot{border-block:1px solid var(--line)}
+tfoot,.estimate strong{color:var(--copper)}
+dl{display:grid;grid-template-columns:1fr auto;gap:5px;margin:6px 0 12px}
+dd{margin:0}
+h3{font-size:13px}
+.options{display:flex;gap:10px;flex-wrap:wrap}
+label{flex:1 1 155px;min-width:0}
+select{display:block;width:100%;border-radius:6px;padding:8px;margin-top:4px;background:#15181c;color:var(--ink);border:1px solid #454951;font:inherit}
+.estimate{background:#15181c;padding:12px 14px;border-radius:8px;margin:12px 0}
+.estimate strong{font-size:15px}
+.estimate p{color:var(--mint);margin-top:4px}
+.estimate .short{color:#ffb399}
+@media(max-width:400px){summary span{display:block;float:none}}

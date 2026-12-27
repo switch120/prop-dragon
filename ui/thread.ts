@@ -1,4 +1,5 @@
 import {Answer} from './answer';
+import {desktopCredits} from './desktop-credits';
 import {Component,computed,input,output,signal,ElementRef,ViewChild} from '@angular/core';
 import {namedModels,optimizeTarget} from '../api/intent';
 import {DatePipe} from '@angular/common';
@@ -10,6 +11,7 @@ const drafts=new Map<string,{text:string;target:string}>();
 
 @Component({selector:'gam-thread',imports:[Answer,DatePipe],templateUrl:'./thread.html',styleUrl:'./thread.css'})
 export class Thread{
+  readonly cost=desktopCredits();
   project=input.required<string>();name=input.required<string>();models=input.required<Asset[]>();last=input<Asset>();
   context=input('');
   visit=output<{model:Asset;run?:string}>();

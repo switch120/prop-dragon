@@ -250,10 +250,12 @@ async function run(){
     member.usage.render.remaining=45;
     await button('Copper Cloud').click();
     await page.getByText('56 Agent · 45 Render remaining').waitFor();
+    await page.getByText('After completion · 52 Agent · 40 Render left.').waitFor();
     // A Desktop chat can settle while this dialog is open.
     member.usage.agent.remaining=54;
     await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
     await page.getByText('54 Agent · 45 Render remaining').waitFor();
+    await page.getByText('After completion · 50 Agent · 40 Render left.').waitFor();
     await button('Refresh balance').click();
     await button('Refresh balance').waitFor();
     assert.ok(ops.filter(op=>op==='account').length>=3);
@@ -317,6 +319,16 @@ async function run(){
     await button('Remove').click();
     assert.equal(await dialog.locator('pd-meshy').count(),0);
     await button('Approve this concept').click();
+    const singleBuild=button('Build with Copper · 4 Agent + 10 Render');
+    const balance=member.usage.render.remaining;
+    member.usage.render.remaining=9;
+    await dialog.getByRole('button',{name:'Refresh',exact:true}).click();
+    await dialog.getByText('Need 1 Render more.',{exact:true}).waitFor();
+    assert(await singleBuild.isDisabled());
+    member.usage.render.remaining=balance;
+    await dialog.getByRole('button',{name:'Refresh balance',exact:true}).click();
+    await dialog.getByText('Need 1 Render more.',{exact:true}).waitFor({state:'hidden'});
+    assert(await singleBuild.isEnabled());
     const advice=dialog.getByRole('region',{name:'Copper build advice'});
     await advice.getByText(/consider a separate Meshy build/).waitFor();
     // Only the fixture opened the plugin in Settings, before opening Concepts.

@@ -32,7 +32,8 @@
       <textarea aria-label="Describe your prop" rows="2" maxlength="1100" placeholder="A wooden crate with dark iron corner braces" [value]="prompt()" (input)="prompt.set($any($event.target).value)"></textarea>
       <pd-reuse-match [brief]="prompt()"/>
       <small>Quick models use simple shapes. Your balance covers {{capacity(4,5)}}. Prompts go to OpenAI on creation. Leave out sensitive information.</small>
-      <button class="web-action primary go" [disabled]="pending()||prompt().trim().length<3||m.usage.render.remaining<5||m.usage.agent.remaining+m.usage.bonus.remaining<4" (click)="run('model')">
+      @if(!stale()){<small class="forecast" [class.short]="forecast().short">{{forecast().text}}</small>}
+      <button class="web-action primary go" [disabled]="pending()||prompt().trim().length<3||forecast().short" (click)="run('model')">
         {{pending()?'Working…':'Create model · 4 Agent + 5 Render'}}
       </button>
       <button class="web-action go" aria-describedby="reference-cost" [disabled]="pending()" (click)="sheet.close();reference.emit({kind:kind(),prompt:prompt()})">Start with reference art</button>
@@ -47,7 +48,8 @@
         <button [disabled]="pending()" [attr.aria-pressed]="deep()" (click)="deep.set(true)">Astra · In depth</button>
       </div>
       <textarea aria-label="Question for Copper" rows="4" maxlength="1100" placeholder="How do I import a GLB into Godot?" [value]="question()" (input)="question.set($any($event.target).value)"></textarea>
-      <button class="web-action primary go" [disabled]="pending()||question().trim().length<3||m.usage.agent.remaining+m.usage.bonus.remaining<(deep()?4:2)" (click)="run('chat')">{{pending()?'Thinking…':deep()?'Ask Astra · 4 Agent':'Ask Copper · 2 Agent'}}</button>
+      @if(!stale()){<small class="forecast" [class.short]="forecast().short">{{forecast().text}}</small>}
+      <button class="web-action primary go" [disabled]="pending()||question().trim().length<3||forecast().short" (click)="run('chat')">{{pending()?'Thinking…':deep()?'Ask Astra · 4 Agent':'Ask Copper · 2 Agent'}}</button>
       @if(answer()){<p class="answer">{{answer()}}</p>}
     }@else{
       <h2 id="cloud-title">Prop Dragon updates</h2>

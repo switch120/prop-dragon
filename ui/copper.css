@@ -55,6 +55,8 @@ summary {cursor:pointer}
 .box {background:var(--surface);border:1px solid #41474e;padding:12px;border-radius:14px}
 .box:focus-within {border-color:#97664b}
 .box .actions {margin-top:5px}
+#model-cost {display:block;color:var(--muted);font-size:12px;line-height:1.4;font-variant-numeric:tabular-nums}
+#model-cost b {color:var(--copper)}
 .box select {background:var(--surface)}
 textarea {display:block;resize:vertical;max-height:150px;width:100%;outline:0;border:0;color:var(--ink);padding:0 4px;background:transparent;font:14px/1.5 'DM Sans Variable',sans-serif}
 @media(max-width:1110px){.history,.composer,.mast{padding-inline:16px}.billing{display:none}.views{gap:9px}.mast select {max-width:145px}.views img {height:180px}.brief p{max-width:90%}}

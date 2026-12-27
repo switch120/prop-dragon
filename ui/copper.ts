@@ -1,4 +1,5 @@
 import {Answer} from './answer';
+import {desktopCredits} from './desktop-credits';
 import {StudioLibrary} from './studio-library';
 import {Component,inject, OnInit, OnDestroy, computed, input, signal} from '@angular/core';
 import {DatePipe,DecimalPipe} from '@angular/common';
@@ -92,6 +93,7 @@ export class CopperStudio implements OnInit,OnDestroy {
   current=computed(()=>String(this.asset().version??this.asset().mtime));
   base=computed(()=>'/api/copper/'+this.project()+'/'+this.asset().id);
   pending=computed(()=>this.sending()||this.state()?.busy);
+  cost=computed(()=>desktopCredits(this.state()?.usage.reviewers||1));
   quote=computed(()=>{
     const u=this.state()?.usage,estimate=u?.estimate;
     if(!u||!estimate)return null;

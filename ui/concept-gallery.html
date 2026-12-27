@@ -45,7 +45,7 @@
           <strong>{{images().length}} {{images().length===1?'concept':'concepts'}}</strong>
           @if(page()>0){<button (click)="paginate(-1)">Previous</button>}
           @if(images().length>(page()+1)*6){<button (click)="paginate(1)">Next</button>}
-          <button [disabled]="busy()" (click)="refresh()">Refresh</button>
+          <button [disabled]="busy()" (click)="refresh();refreshBalance()">Refresh</button>
           <button [disabled]="busy()" (click)="select('');prompt.set('')">+ New direction</button>
         </div>
         <div class="strip">
@@ -61,6 +61,7 @@
         </div>
       </section>
       <aside>
+        @let q=quotes();
         @if(waiting();as job){
           @if(job.maximum){
             <div class="note" role="status">
@@ -120,7 +121,7 @@
               @if(retained()){<button [disabled]="busy()" (click)="select(retained())">Inspect alternate</button>}
             </div>
           }@else if(c?.parent&&!phase()){
-            <button [disabled]="busy()||waiting()||!ready()" (click)="runLoop(true)">Check saved revision · 2 Agent</button>
+            <button [disabled]="busy()||waiting()||!ready()||q.review.short" (click)="runLoop(true)">Check saved revision · 2 Agent</button>
           }
           @if(m.diagnosis){<details><summary>What Copper noticed</summary><p>{{m.diagnosis}}</p></details>}
           <button [attr.aria-pressed]="weathered()" [disabled]="busy()||waiting()" (click)="weathered.set(!weathered())">Weathered metal · {{weathered()?'On':'Off'}}</button>
@@ -135,10 +136,12 @@
                 <option value="1">1 round</option><option value="2">Up to 2</option>
               </select>
             </label>
-            <button class="primary" [disabled]="!ready()||busy()||waiting()" (click)="runLoop()">Review &amp; refine · {{rounds()*6}} Agent + {{rounds()*10}} Render max</button>
+            <button class="primary" [disabled]="!ready()||busy()||waiting()||q.unavailable||q.refine.short" (click)="runLoop()">Review &amp; refine · {{q.refine.agent}} Agent + {{q.refine.render}} Render max</button>
+            <p class="estimate" [class.short]="q.refine.short">{{q.refine.text}}</p>
             <p>Copper sends the approved art, mesh data, four clay views and two shaded views to OpenAI. It checks shape first, then the finish. Each revision costs 4 Agent + 10 Render, then 2 Agent for a fresh check. Copper stops on a tie or a worse result. All versions stay saved.</p>
           </div>
-          <button [disabled]="!ready()||busy()||waiting()" (click)="submit('review')">Compare with Copper · 2 Agent</button>
+          <button [disabled]="!ready()||busy()||waiting()||q.review.short" (click)="submit('review')">Compare with Copper · 2 Agent</button>
+          <p class="estimate" [class.short]="q.review.short">{{q.review.text}}</p>
           <p>Feedback only. Sends four clay views, two shaded views and the concept to OpenAI.</p>
           @if(message()){<p class="note">{{message()}}</p>}
         }@else{
@@ -152,7 +155,8 @@
               @else{
                 @if(related(c.id).length){<p>Saved meshes · reopen for zero credits</p>}
                 @for(m of related(c.id);track m.id;let i=$index){<button [disabled]="busy()" (click)="select(m.id)">View mesh {{related(c.id).length-i}} · {{m.created|date:'shortTime'}}</button>}
-                <button [class.primary]="!related(c.id).length" [disabled]="busy()||waiting()" (click)="submit('mesh')">{{related(c.id).length?'Build another Copper mesh':'Build with Copper'}} · 4 Agent + 10 Render</button>
+                <button [class.primary]="!related(c.id).length" [disabled]="busy()||waiting()||q.mesh.short" (click)="submit('mesh')">{{related(c.id).length?'Build another Copper mesh':'Build with Copper'}} · 4 Agent + 10 Render</button>
+                <p class="estimate" [class.short]="q.mesh.short">{{q.mesh.text}}</p>
                 <p>Standard reasoning · editable mesh from your approved image.</p>
                 <details class="build-loop">
                   <summary>Build with visual review</summary>
@@ -164,7 +168,8 @@
                     </label>
                     <button [attr.aria-pressed]="weathered()" [disabled]="busy()||waiting()" (click)="weathered.set(!weathered())">Weathered metal · {{weathered()?'On':'Off'}}</button>
                     <p>Sends the approved image, geometry and fixed renders to OpenAI. Each revision costs 4 Agent + 10 Render and each check 2 Agent. A tie or a worse result stops the loop. Keep this gallery open.</p>
-                    <button class="primary" [disabled]="busy()||waiting()" (click)="runLoop(false,true)">Build &amp; refine · {{4+rounds()*6}} Agent + {{10+rounds()*10}} Render max</button>
+                    <button class="primary" [disabled]="busy()||waiting()||q.unavailable||q.build.short" (click)="runLoop(false,true)">Build &amp; refine · {{q.build.agent}} Agent + {{q.build.render}} Render max</button>
+                    <p class="estimate" [class.short]="q.build.short">{{q.build.text}}</p>
                   </div>
                 </details>
 
@@ -184,9 +189,9 @@
               <p>Use Max for a complex {{mesh()?'comparison':'shape'}}. Extra reasoning won’t increase texture resolution. The pilot charges the same credits as the regular action.</p>
               <p>Up to one hour. OpenAI stores the response temporarily. Copper requests deletion after retrieval. Only this step uses Max.</p>
               @if(mesh()){
-                <button [disabled]="!ready()||busy()" (click)="submit('review',true)">Compare once with Max · 2 Agent</button>
+                <button [disabled]="!ready()||busy()||q.review.short" (click)="submit('review',true)">Compare once with Max · 2 Agent</button>
               }@else{
-                <button [disabled]="busy()" (click)="submit('mesh',true)">Build once with Max · 4 Agent + 10 Render</button>
+                <button [disabled]="busy()||q.mesh.short" (click)="submit('mesh',true)">Build once with Max · 4 Agent + 10 Render</button>
               }
             </details>
           }
@@ -202,8 +207,15 @@
             <pd-reuse-match [brief]="prompt()" [theme]="project()?.foundation?.theme||'forest'"/>
             @if(duplicate();as old){<button [disabled]="busy()" (click)="select(old.id);prompt.set('')">Open matching saved concept · 0 credits</button>}
           }
-          <button class="primary" [disabled]="busy()||waiting()||prompt().trim().length<3||!!c&&!image" (click)="submit('image')">{{image?'New version':'Generate art'}} · 2 Agent + 5 Render</button>
+          <button class="primary" [disabled]="busy()||waiting()||prompt().trim().length<3||!!c&&!image||q.image.short" (click)="submit('image')">{{image?'New version':'Generate art'}} · 2 Agent + 5 Render</button>
+          <p class="estimate" [class.short]="q.image.short">{{q.image.text}}</p>
           <p>OpenAI receives your brief and selected images. Each result stays in this project. Approving a concept is free.</p>
+        }
+        @if(!phase()&&!waiting()){
+          <p>Only completed Copper steps use credits. Earlier steps still count if a later step fails.</p>
+          @if(q.unavailable||q.image.short||q.mesh.short||q.build.short){
+            <button class="link" (click)="refreshBalance()">Refresh balance</button>
+          }
         }
         @if(entries()[0]?.status==='failed'){<p class="note">{{entries()[0].error}}</p>}
       </aside>

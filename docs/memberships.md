@@ -6,6 +6,8 @@ Keep Community free for invited users and Local free without an account. Sell ad
 
 ## What the comparison shows
 
+See the [creator service review](creator-service-review.md) for the credit, project recovery and billing tests to prioritize after checkout.
+
 | Evidence | Observed pattern | Decision for Prop Dragon |
 | --- | --- | --- |
 | [Meshy pricing](https://www.meshy.ai/pricing) and [upgrade policy](https://help.meshy.ai/en/articles/9991954-how-to-upgrade-my-subscription-plan) | The seasonal display showed annual offers of $144, $240 and $960 for 1,000, 3,000 and 8,000 monthly credits. Mid-cycle upgrades grant a fraction of the additional credits. | Put the yearly invoice next to the monthly equivalent. Preserve usage on upgrade and prorate the incremental grant. |
@@ -56,7 +58,7 @@ The current $25 shared AI ceiling is a nonrenewing pilot control. Do not sell re
 ## Member journey
 
 1. A pricing link such as `/studio?plan=Workshop-annual` selects a plan. The OAuth state preserves only an allowed choice. Existing admission checks still apply. No Stripe customer is created at sign-in.
-2. **Usage → Plans & upgrades** compares entitlements. Connected Desktop links to Web Studio in the browser. Use the same invited Google account. Owners retain the separate pilot allowance. Billing tests use a non-owner synthetic member.
+2. **Usage → Plans & upgrades** compares entitlements. Connected Desktop links to Web Studio in the browser. Use the same invited account on both surfaces. Owners retain the separate pilot allowance. Automated billing tests use a non-owner synthetic member.
 3. For the first paid selection, Stripe Checkout collects payment details. For a higher tier on the same interval, [Stripe's confirmation flow](https://docs.stripe.com/customer-management/portal-deep-links) shows the [prorated difference](https://docs.stripe.com/billing/subscriptions/prorations) before confirmation. The management portal provides invoices, payment method changes and cancellation at period end.
 4. After returning, sign in again if prompted. The service verifies Stripe state by server-bound customer ID. Neither the return URL nor a submitted plan grants membership. [Signed notifications](https://docs.stripe.com/webhooks/signature) and billing status reads reconcile the latest subscription. A failed upgrade preserves the previously paid tier until its paid-through date. The service checks the price, currency, interval, quantity and latest invoice.
 5. In the sandbox, Stripe prorates money on the subscription clock. Agent and Render retain the existing UTC calendar reset. A mid-month change grants only the remaining fraction of the increase, rounded down. Spent credits remain spent. The higher bonus starts next Monday. Calendar grants and anniversary billing can diverge, especially on late-month signup or cancellation. Resolve this before live sales, preferably by aligning grants to the subscription anniversary. Test recovery from late payments, refunds, reversals, over-limit downgrades and missed webhooks.
@@ -73,6 +75,10 @@ The public [catalog](../shared/memberships.json) is shared between Usage, the se
 ```
 
 3. Run `node scripts/sync-memberships.cjs --write` from Studio to check tier values, windows and overlaps and refresh the neighboring site. Rebuild both and the starter bundle. Test the boundary times, an ineligible customer, the first invoice and subsequent renewal. Keep the full renewal amount visible. Disable the Stripe code too if an offer ends early. No campaign is active by default.
+
+## Returning to Desktop
+
+Web Studio rechecks an unresolved Checkout session or pending invoice while the return panel is open. It requests billing status only and stops after four retries. Choosing a different plan stops the automatic checks. The connected Desktop app refreshes balances when its window regains focus. After opening plans it retries an unchanged result after 2, 6, 15 and 35 seconds between checks, pausing when the window loses focus. The existing minute-by-minute member check also requests new balances if the server reports a different plan. A confirmed change triggers a fresh workspace quota check. Usage stays readable during an outage and the manual Refresh action remains available. See [return tests](beta-computer-use.md#return-from-checkout).
 
 ## Sandbox operations
 

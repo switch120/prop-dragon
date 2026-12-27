@@ -1,6 +1,6 @@
 import {plans} from '../shared/membership';
 import {WorkspaceFrame} from './frame';
-import {HostListener,ChangeDetectorRef,Component,ElementRef,effect,computed,inject,input,output,signal,viewChild} from '@angular/core';
+import {HostListener,ChangeDetectorRef,Component,ElementRef,effect,computed,inject,input,output,signal,untracked,viewChild} from '@angular/core';
 import {DatePipe} from '@angular/common';
 import {drawSheet} from './reference-sheet';
 import {downloadFile} from './foundation-vault';
@@ -38,15 +38,16 @@ export class Workbench {
   cleanup=output<string[]>();
   confirmation=signal('');deleting=signal(false);
   limit=signal<number|null>(null);
+  checkingLimit=signal(false);
   desktopCommunity=signal('starters');
   communityMode=computed(()=>account()?.communityMode??(this.desktop.api?.workspace?this.desktopCommunity():'starters'));
   syncAvailable=signal(false);
   count=computed(()=>this.projects().filter(p=>!p.local&&p.key!=='workshop').length);
-  full=computed(()=>this.limit()!==null&&this.count()>=this.limit()!);
+  full=computed(()=>this.checkingLimit()||this.limit()!==null&&this.count()>=this.limit()!);
   largerPlan=computed(()=>{
     const limit=this.limit();
     if(limit===null)return;
-    const current=plans.findIndex(p=>p.name===(account()?.plan||this.desktop.member()?.plan));
+    const current=plans.findIndex(p=>p.name===(account()?.plan||this.desktop.usage()?.plan||this.desktop.member()?.plan));
     return plans.find((p,i)=>i>current&&(p.projects===null||p.projects>Math.max(limit,this.count())));
   });
   capacity=computed(()=>this.count()+(this.count()===1?' cloud project':' cloud projects')+(this.limit()===null?' · Unlimited':' · '+this.limit()+' included'));
@@ -93,6 +94,20 @@ export class Workbench {
   private pendingSave?:Promise<unknown>;
   date(item:Creation){return Number(item.key.split('#')[0]);}
   constructor(){
+    // Focus may have fetched the old project limit before payment settled.
+    // Ask the workspace for its actual quota once the new plan is confirmed.
+    let previous:string|undefined;
+    effect(()=>{
+      const plan=account()?.plan||this.desktop.usage()?.plan;
+      if(!plan||this.busy())return;
+      const changed=previous!==undefined&&plan!==previous;
+      previous=plan;
+      if(changed){
+        this.checkingLimit.set(true);
+        this.projectListState.set('loading');
+        untracked(()=>void this.reloadProjects().catch(()=>{/* load keeps cached projects and offers retry. */}));
+      }
+    });
     effect(()=>{
       if(this.organizer().draft()&&this.sheet().nativeElement.open&&this.mode()==='Project settings'&&this.key===this.projectKey())this.fill();
     });
@@ -164,6 +179,7 @@ export class Workbench {
     this.known=true;this.syncAvailable.set(info.projectSync===1);
     if(info.live===true)liveConnected.set(true);
     this.limit.set(info.limit??null);
+    this.checkingLimit.set(false);
     if(info.deleted?.length)this.cleanup.emit(info.deleted);
     if(Array.isArray(info.projects))this.update(this.combine(info.projects));
     if(info.creator)this.creator.set(info.creator);
