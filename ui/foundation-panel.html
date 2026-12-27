@@ -93,7 +93,7 @@
         </div>
         <p>Try a palette, speed, layout, count, timer or “fit {{alternate(0)}}”. @if(bench().connected()){AI sends your request and settings to OpenAI.}</p>
         }
-        @if(previous();as prev){<button class="undo" (click)="update(prev);previous.set(null)">Undo last change</button>}
+        @if(previous();as prev){<button class="undo" (click)="replaceRecipe(prev);previous.set(null)">Undo last change</button>}
       </fieldset>
     </div>
   }

@@ -45,6 +45,9 @@ export function sculpt(r:Recipe,name:string):T.Group{
   // Merge by finish. Per-vertex tints survive the GLB export, keeping repeated
   // landmarks to at most three draw calls even with painted trims and rivets.
   const batches=new Map<Finish,{p:number[];c:number[];n:number[];i:number[]}>();
+  // Trigonometry in different JS engines leaves tiny signed residues on
+  // axis-aligned normals. Canonical zero keeps stock GLB hashes portable.
+  const component=(n:number)=>Math.abs(n)<1e-12?0:n;
   function add(g:T.BufferGeometry,color:string,at:Point,finish:Finish='Pigment'){
     let batch=batches.get(finish);
     if(!batch){
@@ -55,7 +58,7 @@ export function sculpt(r:Recipe,name:string):T.Group{
     const p=g.getAttribute('position'),n=g.getAttribute('normal');
     for(let i=0;i<p.count;i++){
       batch.p.push(p.getX(i)+at[0],p.getY(i)+at[1],p.getZ(i)+at[2]);
-      batch.n.push(n.getX(i),n.getY(i),n.getZ(i));
+      batch.n.push(component(n.getX(i)),component(n.getY(i)),component(n.getZ(i)));
       batch.c.push(c.r,c.g,c.b);
     }
     const index=g.getIndex();

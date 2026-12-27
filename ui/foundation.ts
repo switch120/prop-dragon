@@ -113,7 +113,7 @@ export function localEdit(r:Recipe,words:string){
   if(/\b(forest|pine|valley|green)\b/.test(text))next.theme='forest';
   if(/\b(faster|quicker)\b/.test(text))next.speed=Math.min(9,r.speed+1);
   if(/\b(slower|slow)\b/.test(text))next.speed=Math.max(3,r.speed-1);
-  const count=/\b([3-8]) (?:pads|crystals|targets|stars|objectives|platforms)\b/.exec(text);
+  const count=/\b([3-8]) (?:pads|docks|crystals|relics|targets|drones|stars|gems|objectives|platforms)\b/.exec(text);
   if(count)next.count=+count[1];
   const seconds=/\b(\d{2,3})\s*(?:s|seconds?)\b/.exec(text);
   if(seconds&&r.mode==='shooter')next.seconds=+seconds[1];

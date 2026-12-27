@@ -100,7 +100,7 @@ export class FoundationPanel {
     });
   }
   reuse(k:Kit){
-    this.update(k.recipe);this.backToPreview();
+    this.replaceRecipe(k.recipe);this.backToPreview();
     void this.run(async()=>{await this.inventory(k);this.note.set('Loaded '+k.name+' as a preview. Save to keep these settings here.');});
   }
   extract(path:string,hash:string){
@@ -146,7 +146,11 @@ export class FoundationPanel {
     if(row&&!preview&&valid(r))void this.run(()=>this.inventory({project:row.key,id:row.rev,recipe:r,name:row.name,updated:Date.now()}));
   }
   update(change:Partial<Recipe>){
-    const next={...this.recipe(),...change};
+    this.replaceRecipe({...this.recipe(),...change});
+  }
+  // A saved kit or undo snapshot can omit pixel. Applying it as a patch
+  // would keep the style from whichever recipe happened to be open.
+  replaceRecipe(next:Recipe){
     if(!valid(next)||this.pilot()&&(next.mode==='shooter'||next.mode==='platform'))return;
     this.releaseFiles();this.previous.set(this.recipe());this.recipe.set(next);this.error.set('');this.note.set('');
   }
@@ -165,7 +169,7 @@ export class FoundationPanel {
       const next:Recipe=cloud?(await memberRequest({op:'tune',id:crypto.randomUUID(),request,recipe})).recipe:localEdit(recipe,request);
       if(!valid(next)||next.mode!==recipe.mode)throw Error('Copper returned unsupported settings.');
       if(brief(next)===brief(recipe)&&next.fits===recipe.fits)throw Error('No change. Try a palette, faster or slower movement, shuffle, or 3–8 objectives.');
-      this.update(next);
+      this.replaceRecipe(next);
       this.note.set('Copper preview · '+brief(next)+' · '+catalog(next).map(a=>a.model).join(', '));
     });
   }

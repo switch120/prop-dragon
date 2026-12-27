@@ -55,6 +55,7 @@ test('new levels expand without changing old recipes or hiding shuffled goals',(
       assert.equal(wayfinding(recipe).marker,mode!=='shooter');
     }
   }
+  for(const noun of ['gems','docks','relics','drones'])assert.equal(localEdit(initial,'6 '+noun).count,6);
   assert.match(instructions({...initial,fits:4,mode:'sim'}),/dock/);
 });
 // Hash uncompressed files in sorted order so ZIP dates and compression
@@ -126,10 +127,16 @@ func run():
     await process_frame
     quit()
 `);
-    for(const args of [['--import'],['--quit-after','12'],['--script','verify.gd']]){
+    const checks=[['--import'],['--quit-after','12'],['--script','verify.gd']];
+    if(v===2){
+      fs.copyFileSync(join(__dirname,'play-foundation.gd'),join(root,'complete.gd'));
+      checks.push(['--fixed-fps','60','--script','complete.gd']);
+    }
+    for(const args of checks){
       const p=spawnSync(process.env.FOUNDATION_GODOT,['--headless','--path',root,...args],{timeout:45000,encoding:'utf8'});
       const log=p.stdout+' '+p.stderr;
       assert.equal(p.status,0,log);
+      if(args.includes('complete.gd'))assert.ok(log.includes('VERIFIED '+mode+' Complete!'),log);
       assert.doesNotMatch(log,/ERROR:|SCRIPT ERROR|Parse Error/,log);
     }
   }

@@ -204,7 +204,7 @@
           </label>
           @if(project()?.description){<button class="link" (click)="prompt.set((prompt()+' '+project()!.description).trim().slice(0,900))">+ Include project description</button>}
           @if(!c){
-            <pd-reuse-match [brief]="prompt()" [theme]="project()?.foundation?.theme||'forest'"/>
+            <pd-reuse-match [brief]="prompt()" [version]="project()?.foundation?.v" [theme]="project()?.foundation?.theme||'forest'"/>
             @if(duplicate();as old){<button [disabled]="busy()" (click)="select(old.id);prompt.set('')">Open matching saved concept · 0 credits</button>}
           }
           <button class="primary" [disabled]="busy()||waiting()||prompt().trim().length<3||!!c&&!image||q.image.short" (click)="submit('image')">{{image?'New version':'Generate art'}} · 2 Agent + 5 Render</button>
