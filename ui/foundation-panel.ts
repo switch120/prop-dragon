@@ -1,4 +1,4 @@
-import {Component,ElementRef,computed,signal,viewChild,input,output,afterRenderEffect,untracked} from '@angular/core';
+import {Component,HostListener,ElementRef,computed,signal,viewChild,input,output,afterRenderEffect,untracked} from '@angular/core';
 import {fitStarter,type Starter,type PrivateModel} from './reuse';
 import {Icon} from './icon';
 import {brief,catalog,initial,keys,localEdit,modes,palettes,valid,type Mode,type Recipe} from './foundation';
@@ -69,17 +69,37 @@ export class FoundationPanel {
       return {...a,url:type?URL.createObjectURL(new Blob([new Uint8Array(files[a.path])],{type})):undefined};
     }));
   }
+  backToPreview(){
+    this.library.set(false);
+    this.kitRetry.set(null);
+    this.error.set('');
+  }
+  kitRetry=signal<'first'|'more'|null>(null);
+  @HostListener('window:online')
+  retryKits(){
+    const retry=this.kitRetry();
+    if(retry&&this.open()&&this.library()&&!this.busy()&&!this.local())this.libraryView(retry==='more');
+  }
   libraryView(more=false){
     void this.run(async()=>{
       this.library.set(true);
-      const data=!this.local()?await memberRequest(more?{op:'kits',cursor:this.cursor}:{op:'kits'}):
-        {kits:await history(this.owner())};
+      this.kitRetry.set(null);
+      if(!more){this.cursor='';this.kits.set([]);}
+      const data=this.local()?{kits:await history(this.owner())}:
+        await memberRequest(more?{op:'kits',cursor:this.cursor}:{op:'kits'}).catch((e:unknown)=>{
+          if(e instanceof Error&&/\bsign in\b/i.test(e.message)){
+            throw Error('Save your local work and sign in again.');
+          }
+          this.kitRetry.set(more?'more':'first');
+          throw Error(navigator.onLine?'Could not load saved game kits. Try again.':
+            'You’re offline. We’ll check for saved game kits when you reconnect.');
+        });
       this.cursor=data.cursor||'';
       this.kits.set([...(more?this.kits():[]),...data.kits.filter((k:Kit)=>valid(k.recipe))]);
     });
   }
   reuse(k:Kit){
-    this.update(k.recipe);this.library.set(false);
+    this.update(k.recipe);this.backToPreview();
     void this.run(async()=>{await this.inventory(k);this.note.set('Loaded '+k.name+' as a preview. Save to keep these settings here.');});
   }
   extract(path:string,hash:string){

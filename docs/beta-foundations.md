@@ -1,0 +1,34 @@
+# Foundation maker rehearsal
+
+Use a clean simulated Community profile for each card. Start from the workspace with an empty project slot. Use the built-in Community Library. Try the preview, save a game, keep a separate sound file, export a Godot project and show how to find the saved kit again. Spend no credits and stop before publishing anything.
+
+| ID | Starting point | Maker goal |
+| --- | --- | --- |
+| F01 | New teacher · Chromium 1280 × 800 | Start with a Violet dusk Rover. Build Lantern Trail as a third-person adventure with towers and relics. |
+| F02 | Returning developer · Firefox 1050 × 710 | Give Star Chase a Frost peak Fox, stone ledges and gems. Make the first platform jump. |
+| F03 | Environment artist · WebKit 1050 × 710 | Turn the Copper canyon Dock into a construction simulation called Copper Outpost with a Scout and towers. |
+| F04 | Mobile reviewer · Chromium 390 × 844 | Set up Pine Patrol, a Pine valley countdown shooter with a Scout, pines and drones. Find the controls without widening the screen. |
+| F05 | Freelance illustrator · Firefox 1280 × 800 | Start from a Pine valley Relic. Make Grove Errand a top-down RPG with a Scout and towers. |
+| F06 | Producer · WebKit 1280 × 800 | Use Frost peak pads, a Rover and towers to make an Ice Station simulation. |
+| F07 | Keyboard user · Chromium 1050 × 710 | Build Moonwalk with Violet dusk Moss, a Runner and gems. Navigate without a pointer. |
+| F08 | First-time maker · WebKit 1440 × 940 | Use Pine valley pines, a Rover and crystals in a third-person adventure named Ranger Run. |
+| F09 | Budget-conscious artist · Firefox 1280 × 800 | Make Sunset Range with Copper canyon targets, a Scout and towers. Hit the first target. Check what it cost. |
+| F10 | Level designer · Desktop 1050 × 710 | Build Skyline from a Pine valley Tower, docks and a Rover. Place a landmark in the simulation. |
+| F11 | 3D beginner · Desktop 1440 × 940 | Make Mesa Quest a Copper canyon adventure with crystals, a Rover and towers. |
+| F12 | Technical art lead · Desktop 1050 × 710 | Make Glacier Sprint a Frost peak shooter with drones, pines and a Rover. Check the exported files. |
+| F13 | Privacy-conscious QA · WebKit 1280 × 800 | Start from a Violet dusk Scout and make Starlit Road an RPG with pines and relics. Explain what stayed private. |
+| F14 | Commuter · Firefox 1440 × 900 | Make Red Ridge a Copper canyon platformer with a Fox, Moss and gems. Find your saved game kit after losing connectivity. |
+| F15 | Studio contractor · Chromium 1280 × 800 | Make Snow Watch a Frost peak RPG with towers, crystals and a Rover. Verify another maker cannot see your kit. |
+
+## Coordinator
+
+Run these after the individual [blind missions](beta-cohort.md). Keep the same device profile and use a new isolated account or local profile for each generation. A denied account stays denied. Give the tester the shared goal above and a single row. Keep discovery attempts separate from scripted verification.
+
+1. Intercept requests in an isolated workspace. Verify the build, screenshot the initial balances, and record engine, profile persistence, input method and viewport. Repeat WebKit with both temporary storage and an empty persistent profile. Run the three Desktop cases on native builds when available. Label renderer simulations separately.
+2. Choose a palette in Community → Library. Download a part and choose **Try in foundation**. Record the selected role and how it changes when switching game type. Fit the remaining slots. Check the instructions name the selected objective. Try changing the layout with Local commands. Use layout 2, speed 5 and five objectives for the reference pass, then vary the seed and try the minimum and maximum settings.
+3. Play, save, expand the asset list, play a sound, download it and export the editable project. Reopen it via Saved game kits. Compare the saved recipe, three slot files and three WAV files with fresh downloads from the same build and engine. Verify every manifest byte count and SHA-256. Validate source IDs against the [catalog](community.md#growing-the-included-catalog) separately. Keep exact hashes even if a reviewed GLB difference is only floating-point metadata.
+4. Divide the catalog across actors to cover all 16 designs in four palettes and all three sounds. Keep a coverage table by ID. Check a second account has no kits from the first. Verify neither credit balance changed. No publication, uploads of real projects or paid generation.
+5. For a cloud project, go offline before opening the list. Preserve access to the preview, show an actionable error and avoid claiming the library is empty. Leave and return once. Reconnect with the failed view open and require automatic recovery. Fail a second-page request, then retry and verify the first page remains and the correct cursor is reused. An expired session should ask for sign-in. On Desktop Local, open kits offline directly from this device without a network request, retry prompt or cloud pagination.
+6. Compare each ZIP with the trusted local generator before running any code. In a fresh disposable folder, import each verified export, launch it, test movement and complete a first objective. Check visual and audio quality separately. Never run arbitrary uploaded scripts. Keep the build ID, recipe, screenshots, exported hashes, errors, intervention count and final result. Close the temporary profiles and record untested cases explicitly.
+
+The release runner exercises the storage and reconnection regression on Chromium by default and all three engines with `--matrix`. For a targeted run use `PD_BROWSER=webkit node preview/foundation-recovery.smoke.cjs` after building the pilot. Set `PD_BETA_HTML` to use a saved release page. The test intercepts service requests. Run `FOUNDATION_GODOT=/path/to/godot node --test tests/foundations.test.cjs` to check the generator in an installed headless engine. These checks complement the 15 independent maker assignments.

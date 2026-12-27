@@ -21,7 +21,9 @@ export async function remember(owner:string,kit:Kit,files:Record<string,Uint8Arr
     const tx=db.transaction(['files','kits'],'readwrite');
     const ready=new Promise<void>((ok,fail)=>{tx.oncomplete=()=>ok();tx.onabort=()=>fail(tx.error);});
     for(const a of assets){
-      tx.objectStore('files').put(new Blob([new Uint8Array(files[a.path])]),[owner,a.sha256]);
+      // Some private WebKit sessions reject Blobs in IndexedDB. Store an exact
+      // copy of just this asset's bytes. Existing Blob entries remain readable.
+      tx.objectStore('files').put(new Uint8Array(files[a.path]).buffer,[owner,a.sha256]);
     }
     tx.objectStore('kits').put({...kit,assets},[owner,kit.id]);
     await ready;
@@ -56,9 +58,9 @@ export async function history(owner:string):Promise<Index[]>{
 export async function getAsset(owner:string,hash:string):Promise<Blob>{
   const db=await vault();
   try{
-    const file=await request(db.transaction('files').objectStore('files').get([owner,hash]));
+    const file=await request<Blob|ArrayBuffer|undefined>(db.transaction('files').objectStore('files').get([owner,hash]));
     if(!file)throw Error('Asset missing on this device. Reopen the saved foundation.');
-    return file;
+    return file instanceof ArrayBuffer?new Blob([file]):file;
   }finally{db.close();}
 }
 export const kitTitle=(k:Kit)=>k.name+' · '+modes[k.recipe.mode][0]+' · '+brief(k.recipe);
