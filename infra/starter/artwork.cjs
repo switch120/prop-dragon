@@ -199,7 +199,7 @@ async function doubleCheck(plans,price,meter,invoke,meshMs){
  const meters=[{},{}];
  const calls=await Promise.allSettled(plans.map((p,i)=>invoke(p,price,meters[i],meshMs)));
  meter.sent=meters.some(m=>m.sent);
- meter.total=meters.reduce((sum,m)=>sum+(!m.sent?0:Math.min(m.total??price.hold,price.hold)),0);
+ meter.total=meters.reduce((sum,m)=>sum+(!m.sent?0:(m.total??price.hold)),0);
  if(meters.every(m=>m.usage)){
   meter.usage=Object.fromEntries(['input','output','cached','reasoning'].map(k=>[k,meters.reduce((s,m)=>s+(m.usage[k]||0),0)]));
  }

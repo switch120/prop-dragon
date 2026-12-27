@@ -176,6 +176,7 @@ function controller(r:Recipe){
   const leap=lotus?`
     leap = maxf(0, leap - delta)
     if axis.length() > 0 and leap == 0 and friend == null and Input.is_action_just_pressed("action"):
+        notice = 0
         leap = 1.15
         $jump.play()
     pilot.position.y = 1.5 * sin((1.15 - leap) * PI / 0.36) if leap > 0.79 else 0.0

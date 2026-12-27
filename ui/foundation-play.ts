@@ -126,7 +126,7 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
       notice=Math.max(0,notice-dt);
       if(lotus){
         leap=Math.max(0,leap-dt);
-        if((dx||dz)&&pressed.has('Space')&&!leap&&follower<0){leap=1.15;sound('jump');}
+        if((dx||dz)&&pressed.has('Space')&&!leap&&follower<0){notice=0;leap=1.15;sound('jump');}
       }
       if(!over)yaw+=2*dt*axis('ArrowLeft','ArrowRight');
       const amount=dt*r.speed*(leap>.79?2:1)*(flight&&keys.has('Space')?1.85:1)/Math.max(1,Math.hypot(dx,dz));

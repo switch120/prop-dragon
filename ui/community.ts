@@ -1,7 +1,6 @@
 import {Component,afterNextRender,afterRenderEffect,ElementRef,viewChild,computed,inject,input,OnDestroy,output,signal} from '@angular/core';
 import {Exchange} from './exchange';
-import {instructions,type Recipe} from './foundation';
-import {kitAssets} from './foundation';
+import {kitAssets,instructions,type Recipe} from './foundation';
 import {games,genres} from './community-games';
 import {DatePipe} from '@angular/common';
 import {Icon} from './icon';

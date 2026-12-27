@@ -1011,6 +1011,13 @@ test('blind review requires agreement across orders and accounts for both calls'
   };
   await assert.rejects(doubleCheck(['left',null],price,partial,invoke),/Incomplete/);
   assert.equal(partial.total,97);
+  // A price anomaly fails the job but must not hide a known provider charge.
+  const anomaly={};
+  await assert.rejects(doubleCheck(['left','right'],price,anomaly,async(side,price,m)=>{
+    if(side==='left'){m.sent=true;m.total=91;throw Error('Pricing anomaly');}
+    return invoke(side,price,m);
+  }),/Incomplete/);
+  assert.equal(anomaly.total,98);
   assert.equal((await doubleCheck(['right','left'],price,complete,invoke)).winner,'revision');
   assert.equal(complete.total,14);assert.equal(complete.usage.input,20);
 });

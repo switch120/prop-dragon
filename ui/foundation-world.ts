@@ -3,7 +3,8 @@ import {scenarioBackdrop} from './scenario-sprites';
 import * as T from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {zlibSync} from 'three/examples/jsm/libs/fflate.module.js';
-import {palettes,type Recipe} from './foundation';
+import {curatedTerrain} from './curated';
+import {featured,palettes,type Recipe} from './foundation';
 import {horizon} from './foundation-sprites';
 import {valleyTerrain,valleySky,valleyScenery} from './foundation-landscape';
 import pickup from './foundation-audio/pickup.wav';
@@ -20,9 +21,6 @@ const styles={
   desert:['#eaac63','#f5cb8b','#a55e45','#6ba0ca','#ffdea7'],
   snow:['#ebf6ff','#adcfe0','#556996','#477aaf','#fff6df']
 };
-import {curatedTerrain} from './curated';
-import {featured} from './foundation';
-
 export function terrain(r:Recipe){
   const key=featured(r);
   if(key)return curatedTerrain(r,key);
