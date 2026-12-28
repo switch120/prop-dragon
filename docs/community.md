@@ -4,7 +4,7 @@
 
 Community opens on Games. Choose from 20 first-party projects in eight genres. Play runs inside the detail view, Fork this game opens an editable private copy and Download Godot ZIP includes the project, source, art, sound effects and credits. Use the individual GLB, SVG, PNG or WAV downloads to take just one part. Desktop forks start locally. No sharing step is part of a fork.
 
-The [Foundations 3.0 pilots](foundations.md#foundations-30-pilot) add a relay and ferry model, a jam jar and shelter illustration, and three sound effects. The open-world pilot appears under Adventure. The other two retain the original first rounds.
+The [20 Foundations 3.0 games](foundations.md#foundations-30) include 21 additional reusable parts and 20 sound effects. Lantern Trail is an open world under Adventure. For the other 19, win the opening and press E for the next stage. See the [stage playtest](foundations.md#stage-two-playtest) for controls and alternative paths.
 
 A browser can tell Studio when it requested a download. Only the browser knows whether it saved the file. If it is missing, use the filename in the download notice to try again, or use **Save Link As** in the browser.
 

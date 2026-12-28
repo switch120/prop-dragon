@@ -1,9 +1,9 @@
 import {Directive,ElementRef,Injectable,OnChanges,OnDestroy,inject,input,signal} from '@angular/core';
 import type {kitAssets,Recipe} from './foundation';
 import {cueId,type Cue} from './reuse';
-import type {BonusSound} from './atlas-parts';
+import type {StageSound} from './stage-effects';
 
-type StarterFile={recipe:Recipe;title:string}|ReturnType<typeof kitAssets>[number]|Cue|{id:string;bonus:BonusSound}|{id:string;base64:string};
+type StarterFile={recipe:Recipe;title:string}|ReturnType<typeof kitAssets>[number]|Cue|{id:string;bonus:StageSound}|{id:string;base64:string};
 type Ready={name:string;url:string};
 
 async function build(item:StarterFile){
@@ -12,8 +12,8 @@ async function build(item:StarterFile){
     return {name:cueId(item)+'.wav',blob:soundFile(item)};
   }
   if('bonus' in item){
-    const {nightCue}=await import('./atlas-parts');
-    return {name:item.id+'.wav',blob:new Blob([nightCue(item.bonus)],{type:'audio/wav'})};
+    const {stageCue}=await import('./stage-effects');
+    return {name:item.id+'.wav',blob:new Blob([stageCue(item.bonus)],{type:'audio/wav'})};
   }
   if('base64' in item){
     const bytes=Uint8Array.from(atob(item.base64),c=>c.charCodeAt(0));

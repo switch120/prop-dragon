@@ -44,7 +44,7 @@ export async function thumbnails(theme:Theme,version:Recipe['v'],kit?:Recipe){
         for(const byte of await starterFile(recipe,path))binary+=String.fromCharCode(byte);
         images[id]='data:image/png;base64,'+btoa(binary);
       }else if(recipe.mode==='platform')images[id]='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(sprite(recipe,name));
-      else if(renderer&&(featured(recipe)||recipe.scenario==='trail'&&role==='scenery')&&!fitted)snapshot(id,await loadModel(await starterFile(recipe,path)),role!=='pilot');
+      else if(renderer&&(path==='assets/bonus.glb'||featured(recipe)||recipe.scenario==='trail'&&role==='scenery')&&!fitted)snapshot(id,await loadModel(await starterFile(recipe,path)),role!=='pilot');
       else if(renderer)snapshot(id,model(recipe,name));
     }
     if(renderer&&!kit){

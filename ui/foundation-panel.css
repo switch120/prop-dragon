@@ -16,8 +16,8 @@ button:enabled:hover,button[aria-pressed=true]{color:var(--copper);border-color:
 .stage{position:relative;border-radius:12px;overflow:hidden;background:#121519}
 canvas{width:100%;display:block;cursor:crosshair;aspect-ratio:16/9}
 canvas:focus{outline:2px solid var(--mint);outline-offset:-2px}
-.score,.aim{position:absolute;pointer-events:none;color:white}
-.score{top:12px;left:12px;background:#0d111bd9;border-radius:7px;padding:7px 12px}
+.aim{position:absolute;pointer-events:none;color:white}
+.score{display:block;color:white;letter-spacing:0;font-size:13px;line-height:1.45;overflow-wrap:anywhere;background:#0d111b;padding:8px 12px}
 .aim{left:50%;top:50%;transform:translate(-50%,-50%);font:700 26px/1 var(--mono);-webkit-text-stroke:4px #081329;paint-order:stroke fill}
 .help,p,.section span{font-size:13px;color:#afb8c3}
 .help{padding:10px 0}
@@ -76,6 +76,5 @@ canvas{height:auto}
 
 .playfield{position:relative}
 @media(max-width:820px),(pointer:coarse){
-  .score{position:static;display:block;font-size:13px;letter-spacing:0}
   .mute,.dismiss{min-height:44px;min-width:44px}
 }

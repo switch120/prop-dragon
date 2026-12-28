@@ -283,12 +283,16 @@ test('every type has at least two private-fork compatible Community kits with bo
     t.after(()=>fs.rmSync(root,{force:true,recursive:true}));
     for(const dir of ['assets','textures','sounds'])fs.mkdirSync(join(root,dir));
     for(const [file,bytes] of Object.entries(files))fs.writeFileSync(join(root,file),bytes);
-    fs.copyFileSync(join(__dirname,scenario==='trail'?'verify-trail.gd':'play-foundation.gd'),join(root,'complete.gd'));
+    const play=fs.readFileSync(join(__dirname,scenario==='trail'?'verify-trail.gd':'play-foundation.gd'),'utf8');
+    const marker='    game.set_physics_process(false)';
+    const exercise=mode==='platform'?play.replace(marker,fs.readFileSync(join(__dirname,'platform-replay.gd'),'utf8')+marker):play;
+    fs.writeFileSync(join(root,'complete.gd'),exercise);
     for(const args of [['--import'],['--fixed-fps','60','--script','complete.gd']]){
       const p=spawnSync(process.env.FOUNDATION_GODOT,['--headless','--path',root,...args],{timeout:45000,encoding:'utf8'});
       const log=p.stdout+' '+p.stderr;
       assert.equal(p.status,0,log);
       assert.doesNotMatch(log,/ERROR:|SCRIPT ERROR|Parse Error/,log);
+      if(mode==='platform'&&args.includes('complete.gd'))assert.equal(log.match(/VERIFIED course/g)?.length,2,log);
       if(args.includes('complete.gd'))assert.ok(log.includes('VERIFIED '+mode+' Complete!'),log);
     }
   }
@@ -308,4 +312,16 @@ test('free remix understands scenario goals and keeps explicitly protected setti
   assert.equal(localEdit(source,'Make the goal count six').count,6);
   assert.equal(localEdit(source,'Set the number of pearls to four.').count,4);
   for(const text of ['13 objectives','2 goals','Set the number of waves to 80.'])assert.deepEqual(localEdit(source,text),source);
+});
+
+test('a slow, short v3 remix gets a playable timer suggestion without rewriting the saved challenge',()=>{
+  const {gameKits,suggestedSeconds,instructions}=lib.exports;
+  for(const g of gameKits)assert.equal(suggestedSeconds(g.recipe),0,g.title);
+  const extreme={...gameKits.find(g=>g.recipe.scenario==='umbra').recipe,seed:295,speed:3,count:6,seconds:15};
+  const pace=suggestedSeconds(extreme);
+  assert(pace>18&&pace<=120);
+  assert(instructions(extreme).includes('Try '+pace+' seconds'));
+  assert.equal(extreme.seconds,15);
+  assert.equal(suggestedSeconds({...extreme,seconds:pace}),0);
+  assert.equal(suggestedSeconds({...extreme,v:2}),0);
 });

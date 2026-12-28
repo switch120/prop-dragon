@@ -1,5 +1,6 @@
 // Original, editable vector props. Keep the same 256px artboard and center
 // pivot in native exports and the browser's independent model downloads.
+import {ornaments} from './atlas-ornaments';
 const jar=`<defs>
   <linearGradient id="glass"><stop stop-color="#b869ae"/><stop offset=".22" stop-color="#ffcff9"/><stop offset=".72" stop-color="#ff92cc"/><stop offset="1" stop-color="#ac629a"/></linearGradient>
   <linearGradient id="berry" x2=".3" y2="1"><stop stop-color="#ff325e"/><stop offset=".52" stop-color="#cf114c"/><stop offset="1" stop-color="#8e1452"/></linearGradient>
@@ -51,9 +52,11 @@ const hut=`<defs>
   <path fill="url(#snowcap)" d="M14 205q20-17 38 1 9 11 36 6 35 1 51-11 12-8 35 1 20-7 39-9 19-5 31 10 6 9-4 14-68 24-134 16-112-3-92-28Z"/>
 </g>`;
 
-export type Bonus='jam'|'shelter';
+export type Extra='prism'|'burrow'|'corsair'|'trench'|'cinder';
+export type Bonus='jam'|'shelter'|Extra;
+export const bonusId=(name:Extra|'batter'|'kindle'):Bonus=>name==='batter'?'jam':name==='kindle'?'shelter':name;
 export function ornament(id:Bonus){
-  const art=id==='jam'?jar:hut;
+  const art=id==='jam'?jar:id==='shelter'?hut:ornaments[id];
   return new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">${art}</svg>`);
 }
 
@@ -73,8 +76,9 @@ function latch(t:number,noise:number){
   return catchClick+Math.min(1,x*1100)*(bolt+brass);
 }
 
+const duration={jam:.32,shelter:1.4,relay:.48,prism:.92,burrow:.38,corsair:.7,trench:.52,cinder:.54};
 export function nightCue(id:BonusSound){
-  const rate=22050,frames=Math.round(rate*(id==='jam'?.32:id==='relay'?.48:1.4));
+  const rate=22050,frames=Math.round(rate*duration[id]);
   const result=new Uint8Array(44+frames*2),view=new DataView(result.buffer);
   const field=(index:number,name:string)=>result.set(new TextEncoder().encode(name),index);
   field(0,'RIFF');field(8,'WAVEfmt ');field(36,'data');
@@ -87,7 +91,13 @@ export function nightCue(id:BonusSound){
     const noise=seed/2147483648-1;
     const pop=(x:number,f:number)=>x<0?0:Math.min(1,x*420)*Math.exp(-32*x)*Math.sin(6.283*x*(f+1520*x));
     air+=(.18-.16*i/frames)*(noise-air);
-    const signal=id==='relay'?latch(t,noise):
+    const ring=(x:number,hz:number,d:number)=>x<0?0:Math.sin(2*Math.PI*hz*x)*Math.exp(-d*x);
+    const signal=id==='prism'?.34*ring(t,1195,8)+.21*ring(t,2851,12)+.29*ring(t-.058,1953,6):
+      id==='burrow'?.5*latch(t*1.3,noise)+.5*ring(t-.138,161,38)+.28*ring(t-.17,388,29):
+      id==='corsair'?air*(.23+.65*Math.cos(t*18)**8)*Math.min(1,t*30)+.24*ring(t-.175,83,31)+.21*ring(t-.34,65,31):
+      id==='trench'?.58*pop(t,93)+.64*pop(t-.152,234)+.55*pop(t-.205,122)+air*.27:
+      id==='cinder'?.36*ring(t,89,34)+.4*noise*Math.exp(-54*t)+.41*ring(t-.25,114,27)+.29*ring(t-.26,488,23)+.18*air:
+      id==='relay'?latch(t,noise):
       id==='jam'?pop(t,385)+.7*pop(t-.109,218)+noise*Math.exp(-47*t)*.27:
       air*Math.min(1,t*20)*Math.exp(-1.7*t)*(1+.28*Math.sin(15*t));
     view.setInt16(44+i*2,Math.round(26500*signal*Math.min(1,(frames-i)/400)),true);

@@ -24,7 +24,7 @@ import trench from './games/trench.webp';
 const covers={trail,prism,burrow,corsair,batter,kindle,trench,cinder,rally,lotus,umbra,clock,harbor,airmail,post,spirit,swarm,reactor,adventure:trail,platform:chase,sim:outpost};
 export const genres={adventure:'Adventure',platform:'Platformer',rpg:'RPG',shooter:'Shooter',sim:'Simulation',puzzle:'Puzzle',strategy:'Strategy',survival:'Survival'};
 export const games=gameKits.map(({title,recipe})=>{
-  const key=recipe.scenario??recipe.mode;
+  const key=recipe.scenario==='star'?'platform':recipe.scenario==='outpost'?'sim':recipe.scenario??recipe.mode;
   if(key==='shooter'||key==='rpg'||key==='puzzle'||key==='strategy'||key==='survival')throw Error('Missing game cover');
   let binary='';
   for(const byte of covers[key])binary+=String.fromCharCode(byte);

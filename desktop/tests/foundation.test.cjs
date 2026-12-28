@@ -18,14 +18,24 @@ test('native Foundation handoff generates trusted files in a fresh location only
   const current={name:'Canyon',recipe:{...request.recipe,v:2,mode:'sim',fits:6}};
   assert.ok(allowed(current));
   assert.ok(!allowed({...current,recipe:{...current.recipe,v:3}}));
-  for(const [scenario,mode] of [['trail','adventure'],['batter','strategy'],['kindle','survival']]){
+  const groups={
+    adventure:['trail','rally','airmail'],platform:['star','clock'],rpg:['post','lotus','spirit'],
+    sim:['harbor','outpost'],shooter:['umbra','reactor','swarm'],puzzle:['prism','burrow'],
+    strategy:['batter','corsair'],survival:['kindle','cinder','trench']
+  };
+  for(const [mode,games] of Object.entries(groups))for(const scenario of games){
     const pilot={name:scenario,recipe:{...request.recipe,v:3,mode,scenario}};
-    assert.ok(!allowed({...pilot,recipe:{...pilot.recipe,mode:'sim'}}));
+    assert.ok(!allowed({...pilot,recipe:{...pilot.recipe,mode:mode==='sim'?'platform':'sim'}}));
     assert.ok(allowed(pilot));
     const target=await createGame(dir,pilot);
     const manifest=JSON.parse(await fs.readFile(join(target,'foundation.json')));
     assert.deepEqual(manifest.recipe,pilot.recipe);
-    assert.ok(manifest.assets.some(a=>a.path===(scenario==='trail'?'assets/relay.glb':'assets/bonus.svg')));
+    const flat=['platform','puzzle','strategy','survival'].includes(mode);
+    const part=scenario==='trail'?'relay.glb':flat?'bonus.svg':'bonus.glb';
+    assert.ok(manifest.assets.some(a=>a.path==='assets/'+part),scenario);
+    assert.equal(manifest.assets.filter(a=>a.path.endsWith('.wav')).length,4);
+    for(const {path,sha256} of manifest.assets)
+      assert.equal(require('node:crypto').createHash('sha256').update(await fs.readFile(join(target,path))).digest('hex'),sha256);
   }
   assert.ok(!allowed({...request,path:'/tmp/arbitrary'}));
   await assert.rejects(createGame(dir,{...request,recipe:{...request.recipe,code:'unsafe'}}));

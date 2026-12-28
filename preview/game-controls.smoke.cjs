@@ -27,9 +27,10 @@ async function verify(engine){
     await button(hub,'Play').tap();
     await score.filter({hasText:/Fuel 100%/}).waitFor();
     await shot('drive');
-    assert(await pad.locator('button').evaluateAll(keys=>keys.length===4&&keys.every(k=>{
+    assert(await pad.locator('button').evaluateAll(keys=>keys.length===5&&keys.every(k=>{
       const b=k.getBoundingClientRect();return b.width>=44&&b.height>=44&&b.left>=0&&b.right<=innerWidth;
     })));
+    await button(pad,'Next stage').waitFor();
     await button(pad,'Move right').tap();
     await score.filter({hasText:/Fuel 9\d%/}).waitFor();
     await button(pad,'Reset').tap();
@@ -40,6 +41,9 @@ async function verify(engine){
     await hub.getByRole('heading',{exact:true,name:'Prismwake'}).waitFor();
     await button(hub,'Play').tap();
     await score.filter({hasText:'0 / 6'}).waitFor();
+    await button(pad,'Next mirror').waitFor();
+    await button(pad,'Next stage').waitFor();
+    assert(await score.evaluate(el=>el.getBoundingClientRect().top>=el.parentElement.querySelector('canvas').getBoundingClientRect().bottom));
     await button(pad,'Rotate').tap();
     await score.filter({hasText:'1 / 6'}).waitFor();
     await button(pad,'Undo').tap();
@@ -47,6 +51,7 @@ async function verify(engine){
     await button(hub,'Fork this game').tap();
     const fork=page.locator('pd-foundation dialog[open]');
     await fork.locator('.score').filter({hasText:'0 / 6'}).waitFor();
+    assert(await fork.locator('.score').evaluate(el=>el.getBoundingClientRect().top>=el.parentElement.querySelector('canvas').getBoundingClientRect().bottom));
     await button(fork,'Rotate').tap();
     await fork.locator('.score').filter({hasText:'1 / 6'}).waitFor();
     await shot('fork');

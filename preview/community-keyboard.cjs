@@ -128,8 +128,12 @@ module.exports=async function keyboard(page,download){
     assert.deepEqual(sentry,Buffer.from(files['assets/objective.glb']));
     assert(await get('Download Godot ZIP').evaluate(el=>el===document.activeElement));
   }
-  // Umbra has four parts. The return control is next, before the sound group.
-  for(let i=0;i<5;i++)await press('Tab');
+  // Visit all five parts, including the stage-two breaker, then return to search.
+  for(const name of ['Prospector','Repeater','Sentry','Satellite','Circuit breaker']){
+    await press('Tab');
+    assert(await get('Download '+name).evaluate(el=>el===document.activeElement),name);
+  }
+  await press('Tab');
   assert(await back.evaluate(el=>el===document.activeElement));
   await press('Enter');
   await get('Download Sentry').waitFor();

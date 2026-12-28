@@ -35,6 +35,25 @@ module.exports=async function games(page,download=async(button,name)=>{
     assert.equal(await hub.locator('.shelf button').count(),['Adventure','RPG','Shooter','Survival'].includes(genre)?3:2);
   }
   await get('All 20').click();
+  const additions={
+    airmail:['Alpine windsock','Updraft rush'],
+    rally:['Canyon ramp','Suspension landing'],
+    umbra:['Circuit breaker','Power hum'],
+    swarm:['Pollen pod','Wing buzz'],
+    reactor:['Pressure vent','Pressure hiss'],
+    post:['Drawbridge','Bridge bell'],
+    spirit:['Cat shelter','Purr'],
+    lotus:['Lily raft','River ripple'],
+    outpost:['Relay pylon','Switch click'],
+    harbor:['Supply ferry','Ferry horn'],
+    star:['Cracked shelf','Ice snap'],
+    clock:['Cam gate','Pawl click'],
+    prism:['Twin prism','Refraction ping'],
+    burrow:['Leaf gate','Gate latch'],
+    corsair:['Sky dock','Sail flap'],
+    trench:['Bubble vent','Air refill'],
+    cinder:['Repair gantry','Pump clunk'],
+  };
   for(const [title,mode,theme,fits,models,scenario,seed=2,count=5,speed=5,seconds=45] of [
     ['Prismwake','puzzle','desert',0,['Sunspire','Mirror','Sunstone'],'prism',17,6],
     ['Bramble Burrow','puzzle','forest',0,['Badger','Flowerpot','Acorn'],'burrow',29,4],
@@ -47,8 +66,8 @@ module.exports=async function games(page,download=async(button,name)=>{
     ['Lilylight','rpg','dusk',0,['Frog','Lotus','Tadpole'],'lotus',97,3,7],
     ['Umbra Station','shooter','dusk',0,['Prospector','Repeater','Sentry'],'umbra',55,5,8,80],
     ['Lantern Trail','adventure','dusk',7,['Rover','Tower','Relic'],'trail',2,5,5],
-    ['Star Chase','platform','snow',1,['Fox','Stone','Star']],
-    ['Copper Outpost','sim','desert',6,['Scout','Tower','Dock']],
+    ['Star Chase','platform','snow',1,['Fox','Stone','Star'],'star'],
+    ['Copper Outpost','sim','desert',6,['Scout','Tower','Dock'],'outpost'],
     ['Clockwork Canopy','platform','forest',0,['Finch','Spring','Gear'],'clock',51,7,6],
     ['Midnight Strays','rpg','dusk',0,['Wisp','Shrine','Kitten'],'spirit',97,3,7],
     ['Petal Patrol','shooter','forest',0,['Ranger','Blossom','Beetle'],'swarm',82,6,7,90],
@@ -63,7 +82,7 @@ module.exports=async function games(page,download=async(button,name)=>{
     const zip=await download(get('Download Godot ZIP'),title+'.zip');
     const files=unzipSync(zip);
     const manifest=JSON.parse(new TextDecoder().decode(files['foundation.json']));
-    assert.deepEqual(manifest.recipe,{v:['trail','batter','kindle'].includes(scenario)?3:2,mode,theme,speed,count,seconds,seed,fits,...(scenario?{scenario}:{})});
+    assert.deepEqual(manifest.recipe,{v:3,mode,theme,speed,count,seconds,seed,fits,...(scenario?{scenario}:{})});
     assert.deepEqual(manifest.slots.map(s=>s.model),models);
     const fourth={cinder:'Barricade',prism:'Owl',burrow:'Toadstools',batter:'Berry bat',corsair:'Compass',kindle:'Evergreens',trench:'Jellyfish'}[scenario];
     if(fourth){
@@ -78,6 +97,7 @@ module.exports=async function games(page,download=async(button,name)=>{
     }
     if(manifest.recipe.v===3){
       const extra=scenario==='trail'?[['Lantern relay','relay.glb'],['Ferry','ferry.glb']]:
+        additions[scenario]?[[additions[scenario][0],fourth||mode==='platform'?'bonus.svg':'bonus.glb']]:
         [[scenario==='batter'?'Jam jar':'Lean-to','bonus.svg']];
       for(const [name,file] of extra){
         const part=manifest.assets.find(a=>a.path==='assets/'+file);
@@ -90,13 +110,13 @@ module.exports=async function games(page,download=async(button,name)=>{
       assert.deepEqual(bytes,Buffer.from(files[slot.path]));
     }
     await hub.locator('.games summary').click();
-    const bonus={trail:['relay','Relay latch'],batter:['jam','Jam bubbles'],kindle:['shelter','Shelter gust']}[scenario];
+    const bonus=additions[scenario]?[scenario,additions[scenario][1]]:{trail:['relay','Relay latch'],batter:['jam','Jam bubbles'],kindle:['shelter','Shelter gust']}[scenario];
     assert.equal(await hub.locator('.games summary').textContent(),'Sound effects · '+(bonus?4:3)+' WAV files');
     if(bonus){
       const [key,label]=bonus;
       const sound=manifest.assets.find(a=>a.path==='sounds/'+key+'.wav');
       assert.equal(sound.source.origin,'prop-dragon');
-      assert.equal(sound.source.id,'pd-v3-'+scenario+'-'+key+'-sound');
+      assert.equal(sound.source.id,'pd-v3-'+scenario+'-'+(additions[scenario]?'bonus':key)+'-sound');
       const control=get('Download '+label);
       assert.deepEqual(await download(control,sound.source.id+'.wav'),Buffer.from(files[sound.path]));
       assert.equal(await hub.getByLabel('Preview '+label).getAttribute('src'),await control.getAttribute('href'));
@@ -117,6 +137,8 @@ module.exports=async function games(page,download=async(button,name)=>{
     assert.equal(await hub.locator('.player .target').count(),mode==='shooter'?1:0);
     await game.click();
     const hud=hub.locator('.player span');
+    assert(await hud.evaluate(el=>el.getBoundingClientRect().top>=el.parentElement.querySelector('canvas').getBoundingClientRect().bottom),
+      title+' HUD must not cover play or score targets');
     if(prop)assert(await game.evaluate(el=>document.activeElement===el&&document.hasFocus()&&!document.hidden),title+' must be active for controls');
     if(scenario==='rally')await hud.filter({hasText:'↑ 17 m'}).waitFor();
     if(scenario==='lotus'){

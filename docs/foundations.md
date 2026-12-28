@@ -22,9 +22,9 @@ A foundation gives a creator a running project with reusable assets. The first v
 | Strategy | Claim a skyport or defend a lane. Choose with the arrows and act with Space. |
 | Survival | Walk over wood or pearls and bring them home. Refill before the next trip. In Cinder Mile steer through blockades and pick up fuel. |
 
-### Foundations 3.0 pilot
+### Foundations 3.0
 
-Start with **Community → Games**. Play an example directly or choose **Fork this game** for a private, editable recipe. The three pilots retain their existing genres and use generator 3. Earlier saved games remain playable under their original rules. A new client, Desktop handoff and Starter validator must all support the version before saving a pilot in a hosted workspace.
+Start with **Community → Games**. Play an example directly or choose **Fork this game** for a private, editable recipe. All 20 Community starters use generator 3. Lantern Trail opens into a connected region. The other 19 add a second stage after the first win. Earlier saved games remain playable under their original rules. A new client, Desktop handoff and Starter validator must all support the version before saving these recipes in a hosted workspace.
 
 | Starter | First success | Further play |
 | --- | --- | --- |
@@ -34,13 +34,40 @@ Start with **Community → Games**. Play an example directly or choose **Fork th
 
 Lantern Trail covers 104 × 104 m. The site setting includes all three repairs and up to five optional finds. Changing the seed varies the region while preserving the route around the caves. Completed repairs and relics survive closing and reopening the same local game. Play resumes at the dock. Progress is local to the browser or Desktop profile, project and recipe. The Community example, separate forks and exported Godot project have separate checkpoints. A saved recipe can travel between clients without carrying progress. R resets the run. The preview follows reduced motion preferences. In the Godot export press M to toggle reduced motion.
 
-### Pilot regression pass
+### Stage two playtest
+
+Finish each opening with the normal controls, then press **E**. In a touch layout use the corresponding stage or action button. **R** returns to the opening. Each game below adds a reusable part and its own sound. A standing record of first-time confusion is as important as the completion time. Ask testers to explain what changed before offering a hint.
+
+| Starter | New stage | Test a recovery or alternative |
+|---|---|---|
+| Sunspoke Rally | Jump the canyon ramp for extra time. | Drive around the gap. Miss a jump and try again. |
+| Cloudwake Run | Release boost near the windsock to catch an updraft. | Miss the gust and fly through the next hoop manually. |
+| Umbra Station | Shoot the breaker and use the opening in the shutter. | Check that the marker disappears. Wait for the next opening. |
+| Petal Patrol | Catch a diving beetle or arm a pollen pod. | Try an unarmed pod before arming one. |
+| Reactor Rush | Cool down near a vent or fire a purge shot. | Check that the vent and core have separate directions. Test firing during cooldown. |
+| Star Chase | Jump for one star per pair. | Compare the lower route with a second jump from a cracking shelf. Wait for a broken shelf to return. |
+| Clockwork Canopy | Release Space to reach the cams and hold it for a low bounce. | Miss a cam, check the return arrow and pass below a shut gate. |
+| Copper Outpost | Install towers, then reroute power at switches. | Create a loop and recover. Check that the current switch and next destination have distinct labels. |
+| Beacon Bay | Choose ports with A/D, add a stop with E and sail with W. | Compare the proposed and committed distances. Go over budget, undo with S and recover. |
+| Lilylight | Board the raft with E when the landing lights up. | Miss one crossing and wait for the next opportunity. |
+| Maple Post | Deliver mail along both banks of the canal. | Wait for the drawbridge to lower and try a different delivery order. |
+| Midnight Strays | Bring a timid kitten to the shelter and let it rest. | Try leaving early, then let the rest meter fill before returning home. |
+| Prismwake | Aim the prism so both paths reach the sunstones. | Distinguish a fixed mirror from the selection and undo a wrong rotation. |
+| Bramble Burrow | Push the handled pot over the leaf pads and latch both gates. | Trap an acorn at the edge, undo and complete the puzzle. |
+| Cloud Corsairs | Follow the dock forecast and claim double points. | Compare a deliberate route with repeating Space. |
+| Midnight Trench | Bank two pearls, then carry another through the vent. | Confirm the air refill happens once and the pearl still needs depositing. |
+| Cinder Mile | Brake at the marked pump and steer towards repairs. | Pass a pump at full speed, then try it under braking. |
+
+Run the same cases on Web and Desktop and replay the exported projects in Godot. Keep account data local to disposable fixtures. The [maker rehearsal](beta-foundations.md) covers the full creation and editing path. For the timed games, also try a slow remix with many targets and a 15-second timer. Confirm the editor suggests more time without overwriting the requested value. The second stage allows enough travel time for the generated course.
+
+### Regression pass
 
 1. Open the Community example, collect the first relic, exit and reopen. Verify the count. Start a private fork at zero, save it, then collect a relic. Close, reload, reopen the saved project and check one find. Start a second fork and check zero. Use a local test profile for this exercise.
 2. In the cave, turn near a wall and jump. Check both chambers, a clear exit and the nearest visible marker. Try high and low tide. Verify the powered mill, two-repair launch, third repair, resume and reset. Test both reduced and full motion.
-3. Win the two illustrated openings by keyboard, continue with E and finish both night rounds. Test the jam trap and a shelter. Try again without a shelter. R should return to the opening.
+3. Win the Batter Brigade and Kindlefall openings by keyboard, continue with E and finish both night rounds. Test the jam trap and a shelter. Try again without a shelter. R should return to the opening.
 4. Download the first part and then the ZIP, then repeat in reverse order. Check the recovery link. Compare all file contents and manifest hashes across the browser and Desktop. Import into fresh directories. Use the installed project engine version for release sign-off.
-5. Run `node --test tests/trail.test.cjs tests/atlas-night.test.cjs tests/foundations.test.cjs tests/beta-check-export.test.cjs` on the built checkout. For engine runs set `FOUNDATION_GODOT` to a headless launcher with an isolated user data directory. The Trail test refuses to reset a pre-existing checkpoint.
+5. Give each run of `preview/community-games.cjs` a fresh `SHOTS` directory. Run `node scripts/compare-starter-exports.cjs <brave-dir> <firefox-dir> <webkit-dir> <electron-dir>` from the matching checkout. It checks the saved settings, asset hashes and uncompressed contents of every file, including scripts. Supply additional Desktop capture directories as needed.
+6. Run `node --test tests/trail.test.cjs tests/atlas-night.test.cjs tests/action-stage.test.cjs tests/atlas-voyage.test.cjs tests/overhead-stage.test.cjs tests/platform-stage.test.cjs tests/foundations.test.cjs tests/beta-check-export.test.cjs` on the built checkout. For engine runs set `FOUNDATION_GODOT` to a headless launcher with an isolated user data directory. Add `--test-concurrency=1` after `--test` for sequential imports. The Trail test refuses to reset a pre-existing checkpoint.
 
 ### Illustrated starters
 

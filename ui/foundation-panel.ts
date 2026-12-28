@@ -4,7 +4,7 @@ import {NgTemplateOutlet} from '@angular/common';
 import {fitStarter,type Starter,type PrivateModel} from './reuse';
 import {Icon} from './icon';
 import {gameKits} from './game-kits';
-import {atlas,illustrated,turnBased,instructions,brief,catalog,initial,keys,localEdit,modes,palettes,valid,type Mode,type Recipe} from './foundation';
+import {atlas,illustrated,turnBased,suggestedSeconds,instructions,brief,catalog,initial,keys,localEdit,modes,palettes,valid,type Mode,type Recipe} from './foundation';
 import type {ProjectBrief,Workbench} from './workbench';
 import {downloadFile,remember,history,getAsset,kitTitle,type Kit} from './foundation-vault';
 import {account,memberRequest} from './pilot';
@@ -35,7 +35,7 @@ export class FoundationPanel {
   record=signal<ProjectBrief|undefined>(undefined);
   name=signal('');
   downloadName=signal('');
-  instructions=instructions;
+  instructions=instructions;suggestedSeconds=suggestedSeconds;
   objectives=computed(()=>{
     if(this.recipe().scenario==='trail')return 'Sites including three repairs';
     const key=atlas(this.recipe());

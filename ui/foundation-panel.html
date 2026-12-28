@@ -105,6 +105,9 @@
         <label class="slider">{{objectives()}}<input type="range" min="3" max="8" [value]="r.count" (change)="update({count:+$any($event.target).value})"><output>{{r.count}}</output></label>
         @if(r.mode==='shooter'||r.scenario==='rally'){
           <label class="slider">Seconds<input type="range" min="15" max="120" [value]="r.seconds" (change)="update({seconds:+$any($event.target).value})"><output>{{r.seconds}}</output></label>
+          @if(suggestedSeconds(r);as pace){
+            <div class="section"><span>Short for this route</span><button (click)="update({seconds:pace})">Use {{pace}} seconds</button></div>
+          }
         }
         <div class="section"><span>Layout {{r.seed}}</span><button (click)="update({seed:r.seed%99999+1})"><gam-icon name="refresh-cw"/>Shuffle</button></div>
         @if(!pilot()){

@@ -1,4 +1,5 @@
 import {atlas,originalThemes,palettes,type Recipe} from './foundation';
+import {beginVoyage,deepDive,nightDrive,trapped,voyageAction,voyageBoard,voyageName} from './atlas-voyage';
 import {nightBoard,beginNight,nightAction,nightTravel} from './atlas-night';
 
 // Bake the same finite board into the Godot download and the Studio player.
@@ -86,9 +87,11 @@ export function board(r:Recipe){
     }
   }
   const color=r.theme===originalThemes[game]?'':palettes[r.theme][3];
-  const after=r.v===3&&(game==='batter'||game==='kindle')?nightBoard(game,n,roll,color):undefined;
+  const after:After|undefined=r.v!==3?undefined:game==='batter'||game==='kindle'?
+    nightBoard(game,n,roll,color):{color,logs:[],trees:[],sites:[],waves:[],voyage:voyageBoard(game,n,roll)};
   return {game,n,speed:r.speed,start,home,pieces,targets,obstacles,color,pixel:!!r.pixel,...(after?{after}:{})};
 }
+type After=ReturnType<typeof nightBoard>&{voyage?:ReturnType<typeof voyageBoard>};
 export type Level=ReturnType<typeof board>;
 export const at=(a:number[][],x:number,y:number)=>a.findIndex(p=>p[0]===x&&p[1]===y);
 
@@ -125,7 +128,8 @@ export class Round {
   reserve=100;bag=0;elapsed=0;immune=0;active=false;face=1;
   outcome='';note='';flash=0;shot=-1;
   night=false;jammed=-1;frozen=0;hut=-1;
-  history:{pieces:number[][];x:number;y:number;focus:number;score:number}[]=[];
+  pot=1;latches=0;usedAir=false;
+  history:{pot?:number;latches?:number;pieces:number[][];x:number;y:number;focus:number;score:number}[]=[];
   constructor(public b:Level,public cue:(c:Cue)=>void=()=>{}){
     [this.x,this.y]=b.start;
     if(b.game==='cinder')this.focus=1;
@@ -133,18 +137,27 @@ export class Round {
     if(b.game==='batter')this.focus=b.pieces[0][0];
   }
   get done(){return !!this.outcome;}
-  get next(){return this.done&&this.b.after&&(this.night||this.score===this.b.n)?
-    'E  '+(this.night?'Replay night':this.b.game==='batter'?'Defend at midnight':'Face the blizzard'):'';}
+  get goal(){return this.night&&this.b.game==='prism'?2:this.b.n;}
+  get next(){
+    if(!this.done||!this.b.after||(!this.night&&this.score<this.b.n))return '';
+    const game=this.b.game;
+    if(game==='kindle'||game==='batter')return 'E  '+(this.night?'Replay night':game==='batter'?'Defend at midnight':'Face the blizzard');
+    return 'E  '+(this.night?'Replay stage':voyageName[game]);
+  }
   get moving(){return this.b.game==='cinder'||this.b.game==='kindle'||this.b.game==='trench';}
   finish(win:boolean,message:string){
     this.outcome=message;this.cue(win?'pickup':'pulse');
   }
   action(dx:number,dy:number,button=''){
     if(this.done){
-      if(button==='KeyE'&&this.next)beginNight(this);
+      if(button==='KeyE'&&this.next){if(this.b.after!.voyage)beginVoyage(this);else beginNight(this);}
       return;
     }
-    if(this.night){nightAction(this,dx||dy,button);return;}
+    if(this.night){
+      if(this.b.after?.voyage)voyageAction(this,dx,dy,button);
+      else nightAction(this,dx||dy,button);
+      return;
+    }
     if(this.b.game==='cinder'){
       if(dx||button==='Space'||button==='KeyE'){
         this.active=true;this.focus=Math.min(2,Math.max(0,this.focus+dx));
@@ -170,6 +183,7 @@ export class Round {
         const t=trace(b);
         this.score=t.win?b.n:Math.max(0,new Set(t.hits).size-1);
         if(t.win)this.finish(true,'Sanctuary alight');
+        else if(b.after&&new Set(t.hits).size<t.hits.length)this.note='Double ring · Turn a revisited mirror';
       }else{
         const x=this.x+dx,y=this.y+dy;
         const blocked=(a:number,z:number)=>a<0||a>=9||z<0||z>=7||at(b.obstacles,a,z)>=0;
@@ -178,6 +192,7 @@ export class Round {
         if(i>=0){
           if(blocked(x+dx,y+dy)||at(b.pieces,x+dx,y+dy)>=0){this.note='Blocked · U to undo';return;}
           b.pieces[i]=[x+dx,y+dy];
+          if(b.after&&trapped(this,x+dx,y+dy))this.note='Acorn trapped at edge · U to undo';
         }
         this.x=x;this.y=y;
         this.score=b.pieces.filter(([a,z])=>at(b.targets,a,z)>=0).length;
@@ -245,6 +260,11 @@ export class Round {
   step(dt:number,dx:number,dy:number){
     this.flash=Math.max(0,this.flash-dt);
     if(!this.moving||this.done)return;
+    if(this.night&&this.b.after?.voyage){
+      if(this.b.game==='cinder')nightDrive(this,dt,dy>0);
+      else deepDive(this,dt,dx,dy);
+      return;
+    }
     if(this.b.game==='cinder'){this.drive(dt,dy>0);return;}
     if(this.night){nightTravel(this,dt,dx,dy);return;}
     if(dx||dy)this.active=true;

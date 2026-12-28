@@ -36,7 +36,13 @@ function checkExport(bytes,projects){
       assert.match(controller,/^func begin_night\(/m);
       assert.match(read('base.gd'),/^func _process\(/m);
     }
-  }else assert.match(controller,/^func _physics_process\(/m);
+  }else{
+    assert.match(controller,/^func _physics_process\(/m);
+    if(v===3&&manifest.recipe.scenario!=='trail'){
+      assert.match(controller,/^extends "res:\/\/base\.gd"$/m);
+      assert.match(read('base.gd'),/^func _physics_process\(/m);
+    }
+  }
   read('CREDITS.txt');read('README.txt');
   assert(manifest.assets.length);
   for(const asset of manifest.assets)assert.equal(digest(files[asset.path]),asset.sha256,asset.path);

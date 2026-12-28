@@ -12,7 +12,8 @@ import {bundle,type AssetResolver,type ComponentRef as Part} from './contributio
 import {initial,starterAssets,palettes,keys,type Theme} from './foundation';
 import {account,memberRequest} from './pilot';
 import {openRender,renderEntries,cues,type Starter,type PrivateModel} from './reuse';
-import type {BonusSound} from './atlas-parts';
+import type {StageSound} from './stage-effects';
+import {extension,expansion} from './foundation';
 import {stock} from './stock.generated';
 import {GameDownloads,GameFile} from './game-download';
 import {Desktop} from './desktop';
@@ -236,9 +237,11 @@ export class Community implements OnDestroy{
   });
   gameSounds=computed(()=>{
     const base=keys(cues).map(file=>({file,label:cues[file]}));
-    const extra=this.gameParts().find(part=>part.path==='assets/bonus.svg'||part.path==='assets/relay.glb');
+    const extra=this.gameParts().find(part=>part.path.startsWith('assets/bonus.')||part.path==='assets/relay.glb');
     if(!extra)return base;
-    const bonus:BonusSound=extra.recipe.scenario==='trail'?'relay':extra.recipe.scenario==='batter'?'jam':'shelter';
+    const act=expansion(extra.recipe);
+    if(act)return [...base,{file:{id:extra.id+'-sound',bonus:act},label:extension[act][1]}];
+    const bonus:StageSound=extra.recipe.scenario==='trail'?'relay':extra.recipe.scenario==='batter'?'jam':'shelter';
     const labels={relay:'Relay latch',jam:'Jam bubbles',shelter:'Shelter gust'};
     return [...base,{file:{id:extra.id+'-sound',bonus},label:labels[bonus]}];
   });

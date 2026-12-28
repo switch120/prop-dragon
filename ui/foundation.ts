@@ -35,6 +35,7 @@ export const illustratedScenarios={
 } as const;
 export const scenarios={
   ...illustratedScenarios,
+  star:['platform','Runner','Stone','Star'],outpost:['sim','Scout','Pine','Pad'],
   trail:['adventure','Scout','Pine','Crystal'],
   rally:['adventure','Sunrunner','Temple','Scarab'],
   lotus:['rpg','Frog','Lotus','Tadpole'],
@@ -50,7 +51,7 @@ export const scenarios={
 export type Scenario=keyof typeof scenarios;
 export const originalThemes:Record<Scenario,Theme>={
   prism:'desert',burrow:'forest',batter:'dusk',corsair:'desert',kindle:'snow',cinder:'desert',trench:'dusk',
-  trail:'dusk',rally:'desert',lotus:'dusk',umbra:'dusk',airmail:'snow',harbor:'snow',post:'desert',spirit:'dusk',swarm:'forest',reactor:'dusk',clock:'forest'
+  star:'snow',outpost:'desert',trail:'dusk',rally:'desert',lotus:'dusk',umbra:'dusk',airmail:'snow',harbor:'snow',post:'desert',spirit:'dusk',swarm:'forest',reactor:'dusk',clock:'forest'
 };
 export type Recipe={v:1|2|3;scenario?:Scenario;pixel?:boolean;mode:Mode;theme:Theme;speed:number;count:number;seconds:number;seed:number;fits:number};
 export const initial:Recipe={v:2,mode:'adventure',theme:'forest',speed:5,count:5,seconds:45,seed:1,fits:0};
@@ -60,11 +61,43 @@ export function atlas(r:Recipe){
   return typeof r.scenario==='string'&&Object.hasOwn(illustratedScenarios,r.scenario)?r.scenario as keyof typeof illustratedScenarios:undefined;
 }
 export const valid=(r:Recipe)=>!!r&&(r.v===1||r.v===2||r.v===3)&&
-  (r.v===3?r.scenario==='trail'||r.scenario==='batter'||r.scenario==='kindle':r.scenario!=='trail')&&Object.keys(r).length===8+Number(r.pixel!==undefined)+Number(r.scenario!==undefined)&&
+  (r.v===3?r.scenario!==undefined:!['trail','star','outpost'].includes(r.scenario??''))&&Object.keys(r).length===8+Number(r.pixel!==undefined)+Number(r.scenario!==undefined)&&
   (!illustrated(r.mode)||!!atlas(r)&&r.fits===0)&&
   (r.pixel===undefined||typeof r.pixel==='boolean')&&
   (r.scenario===undefined||r.v!==1&&typeof r.scenario==='string'&&Object.hasOwn(scenarios,r.scenario)&&scenarios[r.scenario][0]===r.mode)&&typeof r.mode==='string'&&typeof r.theme==='string'&&Object.hasOwn(modes,r.mode)&&Object.hasOwn(palettes,r.theme)&&
   [[r.speed,3,9],[r.count,3,8],[r.seconds,15,120],[r.seed,1,99999],[r.fits,0,7]].every(([n,a,b])=>Number.isInteger(n)&&n>=a&&n<=b);
+// Play the original opening with a v2 recipe. The second act is selected
+// by the outer v3 recipe and never changes legacy art IDs or layout seeds.
+export function opening(r:Recipe):Recipe{
+  if(r.v!==3||r.scenario==='trail')return r;
+  const {scenario,...rest}=r;
+  return scenario==='star'||scenario==='outpost'?{...rest,v:2}:{...r,v:2};
+}
+
+export const extension={
+  airmail:['Alpine windsock','Updraft rush','Release boost by a windsock for a shortcut.'],
+  rally:['Canyon ramp','Suspension landing','Jump the ravine ramp for time or drive around.'],
+  umbra:['Circuit breaker','Power hum','Shoot striped breakers to expose sentries.'],
+  swarm:['Pollen pod','Wing buzz','Stop a diving beetle or arm a pollen pod.'],
+  reactor:['Pressure vent','Pressure hiss','Find a vent to cool down or fire a purge shot.'],
+  post:['Drawbridge','Bridge bell','Deliver letters on both banks of a lifting bridge.'],
+  spirit:['Cat shelter','Purr','Calm a timid kitten at the shelter before returning.'],
+  lotus:['Lily raft','River ripple','Press E on the bright ripple to board the lily raft.'],
+  outpost:['Relay pylon','Switch click','Use E to build and to reroute power at switches.'],
+  harbor:['Supply ferry','Ferry horn','Choose ports with A/D, add with E, undo with S and depart with W.'],
+  star:['Cracked shelf','Ice snap','Jump for one star in each pair. Spring from breaking ice to reach the high ones.'],
+  clock:['Cam gate','Pawl click','Release Space to wind the cams. Hold it to bounce low under shutters.'],
+  prism:['Twin prism','Refraction ping','Aim both rays through the splitter.'],
+  burrow:['Leaf gate','Gate latch','Push a handled pot onto the leaf pads.'],
+  corsair:['Sky dock','Sail flap','Catch the moving double-score dock.'],
+  trench:['Bubble vent','Air refill','After banking two pearls, take a pearl through the vent for air.'],
+  cinder:['Repair gantry','Pump clunk','Brake at cyan pumps in the dark scrap yard.']
+} as const;
+export type Expansion=keyof typeof extension;
+export function expansion(r:Recipe){
+  return r.v===3&&r.scenario&&Object.hasOwn(extension,r.scenario)?r.scenario as Expansion:undefined;
+}
+
 export function featured(r:Recipe){
   const s=r.scenario;
   return s==='lotus'||s==='umbra'||s==='rally'?s:undefined;
@@ -89,7 +122,13 @@ export function kitAssets(recipe:Recipe){
       prop('Lantern relay','pd-v3-trail-relay','assets/relay.glb','3.5 m · ground pivot');
       prop('Ferry','pd-v3-trail-ferry','assets/ferry.glb','Waterline pivot');
     }else if(recipe.scenario==='batter')prop('Jam jar','pd-v3-batter-jam','assets/bonus.svg','256 × 256 · centered');
-    else prop('Lean-to','pd-v3-kindle-shelter','assets/bonus.svg','256 × 256 · centered');
+    else if(recipe.scenario==='kindle')prop('Lean-to','pd-v3-kindle-shelter','assets/bonus.svg','256 × 256 · centered');
+    else{
+      const key=expansion(recipe)!;
+      const flat=!!atlas(recipe)||recipe.mode==='platform';
+      prop(extension[key][0],'pd-v3-'+key+'-bonus',flat?'assets/bonus.svg':'assets/bonus.glb',
+        flat?'256 × 256 · centered':'2 m · ground pivot');
+    }
   }
   return slots;
 }
@@ -102,11 +141,31 @@ export function extent(r:Recipe){
 }
 // Markers belong to the level. A downloaded Community prop stays clean.
 export function wayfinding(r:Recipe){
+  r=opening(r);
   const over=r.mode==='sim'||r.mode==='rpg';
   return {pilot:over?extent(r).focusScale:1,goal:featured(r)&&!over&&!fitted(r,2)?1:r.scenario&&r.mode==='shooter'?1.85:r.scenario==='airmail'&&!fitted(r,2)?9:over?extent(r).focusScale:r.v===2&&r.mode==='adventure'?1.38:1,
     marker:r.scenario!=='airmail'&&r.v===2&&r.mode!=='platform'&&r.mode!=='shooter',beacon:over?1.67:1.58};
 }
-export function instructions(r:Recipe){
+// Estimate a route visiting every center in layout order with two seconds
+// to aim/turn per goal. Players can still choose a tighter custom challenge.
+export function suggestedSeconds(r:Recipe){
+  if(r.v!==3||(r.mode!=='shooter'&&r.scenario!=='rally'))return 0;
+  let x=0,z=0,distance=0;
+  for(const [a,b] of layout(r).pads){
+    distance+=Math.hypot(x-a,z-b);
+    x=a;z=b;
+  }
+  const target=Math.min(120,Math.ceil(distance/r.speed+2*r.count));
+  return target>r.seconds?target:0;
+}
+
+export function instructions(r:Recipe):string{
+  const next=expansion(r);
+  if(next){
+    const suggested=suggestedSeconds(r);
+    return instructions(opening(r))+' Win, then press E. '+extension[next][2]+
+      (suggested?' The opening timer may be too short. Try '+suggested+' seconds.':'');
+  }
   if(r.v===3){
     if(r.scenario==='trail')return 'Open world · Explore two caves by lantern light. WASD to move, ← → to turn, Space to jump, E to interact. Repair two sites and return to the dock. R resets this local run.';
     if(r.scenario==='batter')return 'Choose lanes with ↑ ↓. Space fires and E spends a volley. Win, then press E for the siege. U lays a jam trap.';
@@ -136,6 +195,7 @@ export function instructions(r:Recipe){
   return original.replace('crystal','relic').replace('star','gem').replace('pad','dock');
 }
 export function layout(r:Recipe){
+  r=opening(r);
   if(r.scenario==='trail')return {pads:trailSites(r).map(s=>[s.x,s.z]),decor:[[21,-43,1.5],[-42,-23,1.8]]};
   let n=r.seed;
   const rnd=()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296);

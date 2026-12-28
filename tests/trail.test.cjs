@@ -28,7 +28,7 @@ test('Lantern Trail v3 is opt-in and classic saved projects keep their original 
     assert.deepEqual(copper,{...recipe,speed:6});
   }
   for(const recipe of [{...legacy,v:3},...[
-    {v:1},{v:2},{mode:'rpg'},{scenario:'rally'},{scenario:'unknown'},
+    {v:1},{v:2},{mode:'rpg'},{scenario:'star'},{scenario:'unknown'},
     {seed:0},{speed:10},{count:2},{count:9},{pixel:1},{crossed:true}
   ].map(patch=>({...stock,...patch}))]){
     assert(!valid(recipe)&&!validRecipe(recipe),JSON.stringify(recipe));

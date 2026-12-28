@@ -105,13 +105,12 @@ summary{cursor:pointer;color:var(--copper);margin-top:10px;font-size:13px}
 .actions .start{background:var(--copper);color:#201711}
 .actions .start:focus-visible{outline:2px solid #201711;outline-offset:-4px}
 .actions .start:hover{filter:brightness(1.12)}
-.player{position:relative;width:min(100%,960px,max(300px,calc(177.78dvh - 600px)));margin:16px auto 0}
+.player{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;width:min(100%,960px,max(300px,calc(177.78dvh - 600px)));margin:16px auto 0}
 .player canvas{display:block;aspect-ratio:16/9;width:100%;height:auto;border-radius:12px;background:#13161b}
 .player canvas:focus{outline:2px solid var(--copper)}
 .player:has(canvas:focus)~.play-help span{display:none}
-.player span,.player button{position:absolute;top:12px;background:#0d111be6;color:white;padding:7px 12px;border-radius:7px}
-.player span{pointer-events:none;left:12px;font:12px var(--mono)}
-.player button{right:12px}
+.player span,.player button{background:#0d111be6;color:white;padding:7px 12px;border-radius:7px}
+.player span{font:13px/1.45 var(--mono);overflow-wrap:anywhere}
 
 .game-title,.genres{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
 .game-title h2:focus{outline:none}
@@ -142,11 +141,10 @@ summary{cursor:pointer;color:var(--copper);margin-top:10px;font-size:13px}
   .genres button{padding:6px 8px}
 }
 
-.playfield{position:relative}
+.playfield{position:relative;grid-column:1/-1}
 @media(max-width:820px),(pointer:coarse){
-  .player{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;width:min(960px,100%)}
-  .playfield{grid-column:1/-1}
-  .player span,.player button{position:static;padding:8px;font-size:13px}
+  .player{width:min(960px,100%)}
+  .player span,.player button{padding:8px;font-size:13px}
   .player button,.genres button,.actions :is(button,.game-download){min-height:44px}
   .actions{gap:6px}
   .choice{scroll-margin-top:4px}
