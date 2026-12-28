@@ -16,8 +16,11 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
   const [,sky,land]=palettes[r.theme];
   const rally=r.scenario==='rally',lotus=r.scenario==='lotus',umbra=r.scenario==='umbra';
   const flight=r.scenario==='airmail',clock=r.scenario==='clock',bugs=r.scenario==='swarm';
-  const ordered=flight||r.scenario==='harbor',post=r.scenario==='post',rescue=lotus||r.scenario==='spirit';
-  const range=bugs?14:umbra||r.scenario==='reactor'?8:Infinity;
+  const harbor=r.scenario==='harbor',reactor=r.scenario==='reactor';
+  const ordered=flight||harbor,post=r.scenario==='post',rescue=lotus||r.scenario==='spirit';
+  const range=bugs?14:umbra||reactor?8:Infinity;
+  const touch=matchMedia('(max-width:820px),(pointer:coarse)');
+  const deliveryRings:T.Mesh[]=[];
   const scene=new T.Scene();
   const camera=over?new T.OrthographicCamera(-overhead*8/9,overhead*8/9,overhead/2,-overhead/2,.1,150):new T.PerspectiveCamera(58,16/9,.05,120);
   const ctx=flat?canvas.getContext('2d'):null;
@@ -77,8 +80,13 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
           diamond.name='Guide';diamond.position.y=guide.beacon;
           diamond.scale.y=1.54;m.add(diamond);
         }
-        const ring=new T.Mesh(new T.RingGeometry(.93,1,48),new T.MeshBasicMaterial({color:0xfffb9f}));
+        const ring=new T.Mesh(new T.RingGeometry(post?.86:.93,1,48),new T.MeshBasicMaterial({color:0xfffb9f}));
         ring.name='Guide';ring.position.y=.04;ring.rotation.x=-Math.PI/2;m.add(ring);
+        // Every address remains available. Outline just the nearest one.
+        if(post){
+          const edge=new T.Mesh(new T.RingGeometry(.8,1.06,48),new T.MeshBasicMaterial({color:0x462832}));
+          edge.position.z=-.01;ring.add(edge);deliveryRings.push(ring);
+        }
       }
       scene.add(m);return m;
     };
@@ -181,7 +189,7 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
   }
   function guidance(){
     if(r.v===1||flat||done.size===r.count||remaining<=0)return '';
-    let distance=Infinity,heading=0,aimed=Infinity;
+    let distance=Infinity,heading=0,aimed=Infinity,nearest=-1;
     const home=follower>=0||post&&letters===0;
     for(const [i,[baseX,baseZ]] of pads.entries()){
       if(done.has(i)||ordered&&i!==done.size)continue;
@@ -189,15 +197,26 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
       const px=home?0:bugs?goals[i].position.x:baseX,pz=home?0:baseZ;
       const d=Math.hypot(px-x,pz-z);
       if(shoot&&(px-x)*Math.sin(yaw)+(pz-z)*Math.cos(yaw)<0&&Math.abs((px-x)*Math.cos(yaw)-(pz-z)*Math.sin(yaw))<.62)aimed=Math.min(aimed,d);
-      if(d<distance){distance=d;heading=Math.atan2(px-x,z-pz)+yaw;}
+      if(d<distance){distance=d;heading=Math.atan2(px-x,z-pz)+yaw;nearest=i;}
     }
+    if(post)deliveryRings.forEach((ring,i)=>ring.visible=!home&&i===nearest);
     const miss=umbra&&notice?' · Miss −3s':'';
+    if(reactor){
+      if(aimed<=range)return ' · SHOOT · '+(touch.matches?'Fire':'Space')+' · '+Math.ceil(aimed)+' m';
+      if(distance<=range)return ' · Aim '+(Math.sin(heading)<0?'←':'→');
+      if(Number.isFinite(aimed))return ' · '+Math.ceil(aimed)+' m · Move within '+range+' m';
+    }
     if(shoot&&r.scenario&&Number.isFinite(aimed)&&(aimed<=range||!umbra||distance>range))
       return miss+' · '+(aimed<=range?(umbra?'SHOOT · Space':'SHOOT'):'Approach')+' · '+Math.ceil(aimed)+' m';
     if(umbra&&distance<=range)return miss+' · Aim '+(Math.sin(heading)<0?'left':'right')+' · '+Math.ceil(distance)+' m';
-    if(over&&!home&&distance<2.2)return ' · Press E';
+    if(over&&!home&&distance<2.2){
+      if(harbor||post)return ' · '+(touch.matches?'Interact':'E')+(harbor?' to build a beacon':' to deliver');
+      return ' · Press E';
+    }
     const direction=['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(heading*4/Math.PI)%8+8)%8];
-    const hint=home?(post?'Refill at post office':lotus?'Walk to lotus':'Lead home'):post?letters+' mail':lotus?(notice?'Move closer':leap?'Charging':'Leap ready'):shoot&&distance<=range?'In range':'';
+    const hint=home?(post?'Refill at post office':lotus?'Walk to lotus':'Lead home'):
+      post?letters+' mail · Nearest':harbor&&!done.size?(touch.matches?'Interact to build':'WASD · E to build'):
+      lotus?(notice?'Move closer':leap?'Charging':'Leap ready'):shoot&&distance<=range?'In range':'';
     return miss+(hint?' · '+hint:'')+' · '+direction+' '+Math.ceil(distance)+' m';
   }
   let painted=false,wasActive=false;

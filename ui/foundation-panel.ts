@@ -1,5 +1,5 @@
 import {GameControls} from './game-controls';
-import {Component,HostListener,ElementRef,computed,signal,viewChild,input,output,afterRenderEffect,untracked} from '@angular/core';
+import {Component,HostListener,ElementRef,computed,effect,signal,viewChild,input,output,afterRenderEffect,untracked} from '@angular/core';
 import {NgTemplateOutlet} from '@angular/common';
 import {fitStarter,type Starter,type PrivateModel} from './reuse';
 import {Icon} from './icon';
@@ -53,23 +53,32 @@ export class FoundationPanel {
   private startingRecipe=initial;
   private startingName='';
   communityGame=signal(false);
+  cloudSlotsFull=computed(()=>this.communityGame()&&!this.record()&&!this.local()&&this.bench().full());
+  prompt=signal('');
+  private appliedPrompt=signal('');
+  unappliedPrompt=computed(()=>{
+    const text=this.prompt().trim();
+    return !!text&&text!==this.appliedPrompt();
+  });
+  private unsaved=computed(()=>{
+    if(!this.open()||this.pilot())return false;
+    if(this.unappliedPrompt())return true;
+    // A fresh random layout or an untouched Community preview isn't a user edit.
+    return this.dirty()&&(JSON.stringify(this.startingRecipe)!==JSON.stringify(this.recipe())||
+      !this.record()&&this.name().trim()!==this.startingName);
+  });
   forkGame(game:{title:string;recipe:Recipe}){
     this.show(game.title+' remix',undefined,{...game.recipe},undefined,!!this.bench().desktop.api||!this.bench().connected());
     this.startingName=this.name();this.communityGame.set(true);
   }
   requestClose(confirm:HTMLDialogElement){
     if(this.busy())return;
-    // A fresh random layout or an untouched Community preview isn't a user edit.
-    const edited=JSON.stringify(this.startingRecipe)!==JSON.stringify(this.recipe());
-    const newDraft=!this.record()&&(this.name().trim()!==this.startingName||this.communityGame()&&this.prompt().trim());
-    if(this.open()&&!this.pilot()&&this.dirty()&&(edited||newDraft)){
-      confirm.showModal();
-    }else this.dialog().nativeElement.close();
+    if(this.unsaved())confirm.showModal();
+    else this.dialog().nativeElement.close();
   }
   previous=signal<Recipe|null>(null);
   muted=signal(false);
   status=signal('');error=signal('');note=signal('');busy=signal(false);
-  prompt=signal('');
   kitTitle=kitTitle;
   owner(){return account()?.memberId||this.bench().desktop.member()?.id||'local';}
   kits=signal<Kit[]>([]);cursor='';library=signal(false);
@@ -127,6 +136,15 @@ export class FoundationPanel {
     void this.run(async()=>downloadFile(await getAsset(this.owner(),hash),path.split('/').pop()!));
   }
   constructor(){
+    effect(cleanup=>{
+      if(!this.unsaved()||!this.bench().desktop.browser)return;
+      const warn=(event:BeforeUnloadEvent)=>{
+        event.preventDefault();
+        event.returnValue=true;
+      };
+      window.addEventListener('beforeunload',warn);
+      cleanup(()=>window.removeEventListener('beforeunload',warn));
+    });
     afterRenderEffect(cleanup=>{
       const canvas=this.canvas()?.nativeElement,r=this.recipe(),pilot=this.pilot();
       if(!canvas)return;
@@ -159,7 +177,7 @@ export class FoundationPanel {
   show(name:string,row?:ProjectBrief,preview?:Recipe,pilot?:PrivateModel,local=!this.bench().connected()||!!row?.local){
     this.startingName='';this.communityGame.set(false);this.local.set(local);
     this.pilot.set(pilot);this.releaseFiles();this.library.set(false);
-    this.error.set('');this.note.set('');this.prompt.set('');this.previous.set(null);
+    this.error.set('');this.note.set('');this.prompt.set('');this.appliedPrompt.set('');this.previous.set(null);
     this.record.set(row);this.name.set(name);this.status.set('');
     const r=preview??row?.foundation??{...initial,seed:1+Math.floor(Math.random()*99999)};
     if(!valid(r)){this.error.set('This recipe needs a newer version of Studio.');}
@@ -198,11 +216,12 @@ export class FoundationPanel {
       if(brief(next)===brief(recipe)&&next.fits===recipe.fits)throw Error(turnBased(recipe)?
         'No change. Try a palette, shuffle, or 3–8 objectives.':'No change. Try a palette, faster or slower movement, shuffle, or 3–8 objectives.');
       this.replaceRecipe(next);
+      this.appliedPrompt.set(request);
       this.note.set('Copper preview · '+brief(next)+' · '+catalog(next).map(a=>a.model).join(', '));
     });
   }
   save(){
-    if(this.pilot())return;
+    if(this.pilot()||this.cloudSlotsFull())return;
     void this.run(async()=>{
       const row=this.record(),name=this.name().trim(),foundation=this.recipe();
       if(!name||(!row&&this.names().some(n=>n.toLowerCase()===name.toLowerCase())))throw Error('Choose a unique project name.');
@@ -222,6 +241,7 @@ export class FoundationPanel {
       this.canvas()?.nativeElement.focus({preventScroll:true});
     });
   }
+  // ZIP buttons retain focus via aria-disabled. run() also blocks duplicate activations.
   download(index?:number){
     void this.run(async()=>{
       const r=this.recipe(),title=this.name().trim()||'Foundation';

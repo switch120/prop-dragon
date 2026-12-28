@@ -53,3 +53,15 @@ test('genre alone cannot classify opaque models through either categories or fal
  const legacy=organized({items},JSON.stringify({tags}));
  assert.deepEqual(legacy.tags,data.tags);
 });
+
+test('Copper tunes illustrated objectives without clobbering protected style or turn-based speed',()=>{
+ const {tune,tuned}=require('./workspace.cjs');
+ const recipe={v:2,mode:'strategy',count:5,seed:16,theme:'dusk',speed:5,seconds:45,fits:0,scenario:'batter'};
+ const input={recipe,request:'Add one more objective without switching to pixel art.'};
+ const q=tune(input);
+ assert.match(q.instructions,/count is the number of objectives/);
+ assert.deepEqual(JSON.parse(q.prompt),{settings:recipe,request:input.request});
+ const values={count:6,seed:16,theme:'dusk',speed:7,seconds:35,fits:0};
+ assert.deepEqual(tuned(input,JSON.stringify(values)).recipe,{...recipe,count:6});
+ assert.throws(()=>tuned(input,JSON.stringify({...values,count:9})));
+});

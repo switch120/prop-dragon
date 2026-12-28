@@ -293,3 +293,19 @@ test('every type has at least two private-fork compatible Community kits with bo
     }
   }
 });
+
+test('free remix understands scenario goals and keeps explicitly protected settings',()=>{
+  const source={...initial,count:5,theme:'snow',seed:933};
+  for(const noun of ['hoops','buoys','tadpoles','sentries','neighbors','log bundles','cores','scarabs','mirrors','gears','pearls','kittens','beetles']){
+    assert.deepEqual(localEdit(source,'Set the number of '+noun+' to 6.'),{...source,count:6});
+  }
+  assert.deepEqual(localEdit(source,'Make it 4 goals but do not shuffle the layout.'),{...source,count:4});
+  assert.deepEqual(localEdit(source,"Don’t use pixel art or desert. One fewer objective."),{...source,count:4});
+  assert.deepEqual(localEdit(source,"No desert, but add one more objective."),{...source,count:6});
+  assert.deepEqual(localEdit(source,'Add a pause menu? Do not use a forest palette.'),source);
+  assert.equal(localEdit({...source,count:8},'one more objective').count,8);
+  assert.equal(localEdit({...source,count:3},'one less goal').count,3);
+  assert.equal(localEdit(source,'Make the goal count six').count,6);
+  assert.equal(localEdit(source,'Set the number of pearls to four.').count,4);
+  for(const text of ['13 objectives','2 goals','Set the number of waves to 80.'])assert.deepEqual(localEdit(source,text),source);
+});

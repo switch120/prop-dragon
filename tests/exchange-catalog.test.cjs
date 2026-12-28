@@ -1,0 +1,77 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {buildSync}=require('esbuild');
+const bundle=buildSync({stdin:{contents:`
+  export * from './ui/exchange-catalog';
+  export {games} from './ui/community-games';
+  export {titles} from './ui/collection';
+  export {kitAssets,valid,initial} from './ui/foundation';
+  export {generate} from './ui/foundation-godot';
+  export {starterFile} from './ui/foundation-art';
+`,resolveDir:process.cwd()},loader:{'.webp':'binary','.gd':'text','.gz':'binary','.wav':'binary'},
+  bundle:true,platform:'node',target:'node22',write:false,format:'cjs'});
+const lib={};
+new Function('module',bundle.outputFiles[0].text)(lib);
+const {modelFoundation,matchingGameAssets,games,titles,kitAssets,valid,initial,generate,starterFile}=lib.exports;
+const starters=['adventure','rpg','shooter','platform','sim'];
+
+test('each model selects its advertised genre and supports every starter override',()=>{
+  assert.equal(titles.length,60);
+  for(const [pack,title] of titles.entries()){
+    const {options,selected}=modelFoundation(pack);
+    assert.deepEqual(options.map(r=>r.mode),starters);
+    assert.equal(selected,options[Math.floor(pack/12)],title);
+    for(const mode of starters){
+      assert.deepEqual(modelFoundation(pack,undefined,mode).selected,{...initial,mode},title);
+    }
+  }
+});
+
+test('project copies keep the exact recipe, including illustrated scenarios, after switching away and back',()=>{
+  for(const original of [...games.map(g=>g.recipe),{...initial,v:1}]){
+    const project=Object.freeze({...original,seed:782,count:7});
+    const {options,selected}=modelFoundation(24,project);
+    assert.equal(selected,project);
+    assert.equal(options.filter(r=>r.mode===project.mode).length,1);
+    assert.ok(options.every(valid));
+    assert.deepEqual(options.map(r=>r.mode),[...new Set([...starters,project.mode])]);
+    for(const mode of starters){
+      const choice=modelFoundation(24,project,mode);
+      assert.deepEqual(choice.selected,mode===project.mode?project:{...initial,mode});
+    }
+    assert.equal(modelFoundation(24,project,project.mode).selected,project);
+  }
+});
+
+test('catalog searches link each playable game to its own parts and respect the genre filter',()=>{
+  assert.deepEqual(matchingGameAssets('  ',''),[]);
+  assert.deepEqual(matchingGameAssets('Sentry','adventure'),[]);
+  for(const game of games){
+    const hits=matchingGameAssets(game.title,'');
+    assert.deepEqual(hits.map(hit=>hit.part),kitAssets(game.recipe));
+    for(const {part} of hits){
+      const byName=matchingGameAssets(part.model,game.recipe.mode);
+      assert.ok(byName.some(hit=>hit.game===game&&hit.part===part),part.model);
+    }
+  }
+});
+
+test('game search downloads have the same bytes and credit IDs as the Godot files',async()=>{
+  for(const [term,title,path] of [[' SENTRY ','Umbra Station','assets/objective.glb'],['jellyfish','Midnight Trench','assets/scenery.png']]){
+    const hits=matchingGameAssets(term,'');
+    assert.equal(hits.length,1);
+    const [{game,part,format}]=hits;
+    assert.equal(game.title,title);
+    assert.equal(part.path,path);
+    assert.equal(format,path.slice(-3).toUpperCase());
+    const files=await generate(game.recipe,title);
+    assert.deepEqual(await starterFile(part.recipe,part.path),files[path]);
+    assert.ok(Buffer.from(files['CREDITS.txt']).toString().includes('Prop Dragon · '+part.id));
+    if(format==='PNG'){
+      const readme=Buffer.from(files['README.txt']).toString();
+      assert.match(readme,/original PNG.*pixel dimensions/);
+      assert.match(readme,/centered pivot.*scenery\.png/);
+    }
+  }
+});

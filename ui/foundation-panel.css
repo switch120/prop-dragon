@@ -9,7 +9,7 @@ small,h3,.score{font:11px var(--mono);letter-spacing:.6px;color:var(--copper);ma
 h2{font-size:22px;overflow-wrap:anywhere}
 button,input,select,textarea{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid #434950;background:#20262c}
 button{font-weight:600;font-size:13px}
-button:disabled{opacity:.55;cursor:default}
+button:disabled,button[aria-disabled=true]{opacity:.55;cursor:default}
 button:enabled:hover,button[aria-pressed=true]{color:var(--copper);border-color:var(--copper)}
 .dismiss,.slot button:last-child,.section :last-child{margin-left:auto}
 .columns{display:grid;grid-template-columns:minmax(0,1fr) 316px;gap:24px;padding:20px 22px}
@@ -18,9 +18,10 @@ canvas{width:100%;display:block;cursor:crosshair;aspect-ratio:16/9}
 canvas:focus{outline:2px solid var(--mint);outline-offset:-2px}
 .score,.aim{position:absolute;pointer-events:none;color:white}
 .score{top:12px;left:12px;background:#0d111bd9;border-radius:7px;padding:7px 12px}
-.aim{left:50%;top:50%;transform:translate(-50%,-50%);font:26px var(--mono);text-shadow:0 1px 3px black}
+.aim{left:50%;top:50%;transform:translate(-50%,-50%);font:700 26px/1 var(--mono);-webkit-text-stroke:4px #081329;paint-order:stroke fill}
 .help,p,.section span{font-size:13px;color:#afb8c3}
 .help{padding:10px 0}
+.stage:focus-within~.help .focus-hint{display:none}
 .help strong,.message,.slot .fitted{color:var(--mint)}
 .section{margin:14px 0 8px}
 .section small{color:var(--muted)}

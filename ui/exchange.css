@@ -23,6 +23,9 @@ button.primary:hover{background:#ffc7a0;color:#2e190f}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:16px;margin:0 0 28px}
 article,.profile,.editor{border:1px solid var(--line);border-radius:14px;background:var(--surface);overflow:hidden}
 article:hover{border-color:#936449}
+.game-part{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;padding:14px;font-size:14px}
+.game-part>div{flex:1 1 230px;overflow-wrap:anywhere}
+.game-part small{display:block;margin-top:4px}
 .visual,.preview{position:relative;width:100%;aspect-ratio:1.4;display:grid;place-items:center;background:radial-gradient(ellipse at 54% 30%,#405970,#1d2834);border:0;border-radius:0;overflow:hidden;padding:0}
 article:nth-child(3n+2) .visual{background:radial-gradient(ellipse at 47% 30%,#516361,#1d3131)}
 article:nth-child(3n+3) .visual{background:radial-gradient(ellipse at 50% 30%,#63524d,#352d2c)}

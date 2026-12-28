@@ -105,8 +105,11 @@
        </div>
        <small>Open a temporary copy for {{project()}}. Your source folder stays untouched.</small>
        <hr><h3>Try in a playable project</h3>
-       <label>Godot foundation<select [value]="mode()" (change)="mode.set($any($event.target).value)">@for(g of genres;track g){<option [value]="g">{{modes[g][0]}}</option>}</select></label>
-       <p>Replace the objective in a new {{recipe()?.mode===mode()?project()+' project copy':'starter project'}}. @if(mode()==='platform'){Includes a transparent sprite and source GLB.}</p>
+       @let selection=foundation().selected;
+       <label>Godot foundation<select [disabled]="busy()" (change)="choice.set($any($event.target).value)">
+         @for(r of foundation().options;track r.mode){<option [value]="r.mode" [selected]="selection.mode===r.mode">{{modes[r.mode][0]}}</option>}
+       </select></label>
+       <p>Replace the objective in a new {{selection===recipe()?project()+' project copy':'starter project'}}. @if(selection.mode==='platform'||illustrated(selection.mode)){Includes a transparent sprite and source GLB.}</p>
        <button [disabled]="busy()" (click)="export('project')"><gam-icon name="download"/>Download Godot project</button>
      }
    }
@@ -134,7 +137,7 @@
    </section>
  }
  <div class="filters">
-   <label class="find"><gam-icon name="search"/><input type="search" aria-label="Search Community" placeholder="Search starter models" [value]="query()" (input)="query.set($any($event.target).value)"></label>
+   <label class="find"><gam-icon name="search"/><input #search type="search" aria-label="Search Community" placeholder="Search starter models" [value]="query()" (input)="query.set($any($event.target).value)"></label>
    @if(page()!=='Creators'){
    <select aria-label="Foundation" [value]="filter()" (change)="filter.set($any($event.target).value)">
     <option value="">All foundations</option>@for(g of genres;track g){<option [value]="g">{{modes[g][0]}}</option>}</select>
@@ -177,13 +180,29 @@
      <p>{{page()==='Saved'?'Save a member model with the bookmark icon. Only you can see this list.':page()==='Following'?'Follow a creator to see their models here.':'No matching models here yet.'}}</p>
    }
    @if(page()==='Discover'){
-     <h3>Foundation collection · {{kits().length}} {{kits().length===1?'model':'models'}}</h3>
-     <div class="grid">
-     @for(i of kits();track i){
-       <article><button class="visual" [attr.aria-label]="'Open '+titles[i]" (click)="stock(i)"><img [src]="pictures[i]" alt=""></button>
-       <div class="body"><button class="title" (click)="stock(i)">{{titles[i]}}</button><small>{{modes[genres[(i-i%12)/12]][0]}} · GLB</small></div></article>
-     }@empty{<p>No matching starters. <button (click)="clear()">Clear filters</button></p>}
-     </div>
+     @if(kits().length){
+       <h3>Foundation collection · {{kits().length}} {{kits().length===1?'model':'models'}}</h3>
+       <div class="grid">
+       @for(i of kits();track i){
+         <article><button class="visual" [attr.aria-label]="'Open '+titles[i]" (click)="stock(i)"><img [src]="pictures[i]" alt=""></button>
+         <div class="body"><button class="title" (click)="stock(i)">{{titles[i]}}</button><small>{{modes[packMode(i)][0]}} · GLB</small></div></article>
+       }
+       </div>
+     }
+     @if(gameAssets().length){
+       <h3>From games · {{gameAssets().length}} {{gameAssets().length===1?'asset':'assets'}} · 0 credits</h3>
+       @for(hit of gameAssets();track hit.game.title+hit.part.id){
+         <article class="game-part">
+           <div><b>{{hit.part.model}}</b> · {{hit.part.role}} · {{hit.format}}
+             <small>Credit · Prop Dragon · {{hit.part.id}}</small>
+           </div>
+           <button (click)="openGame.emit(hit.game)">Open {{hit.game.title}} <gam-icon name="chevron-right"/></button>
+           <button [attr.aria-label]="'Download '+hit.part.model" (click)="downloadPart.emit(hit.part)"><gam-icon name="download"/>Download {{hit.format}}</button>
+         </article>
+       }
+     }@else if(!kits().length&&!cards().length&&!(online()&&!filter()&&(fieldMatches()||matchesWildlife()))){
+       <p>No matching models or game assets. <button (click)="clear()">Clear filters</button></p>
+     }
    }
  }
 }

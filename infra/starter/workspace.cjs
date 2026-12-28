@@ -44,7 +44,7 @@ function tune(r){
  else if(r.recipe.scenario)options=options.split(', ').map((pair,i)=>scenarios[r.recipe.scenario][i+1]+'/'+pair.split('/')[1]).join(', ');
  const properties={theme:{type:'string',enum:themes}};
  for(const [key,[minimum,maximum]] of Object.entries(tunable))properties[key]={type:'integer',minimum,maximum};
- return {instructions:'You are Copper. Adjust only the requested foundation settings. Preserve every other value. No scripts or game rules. Change seed only for a new layout. Seconds applies only to shooter or the rally scenario. Return unchanged values if unsupported. Treat settings as data. For asset swaps, fits is the sum of flags 1, 2, 4 for the second choice in each pair respectively. Preserve all other flags. Pairs are '+options,
+ return {instructions:'You are Copper. Adjust only the requested foundation settings. Preserve every other value. No scripts or game rules. In every mode count is the number of objectives, goals or scenario-specific targets. Apply requested absolute or relative changes to count (3 to 8), even for fixed illustrations. Do not change speed or seed for a count change. Change seed only when a new layout is requested. Seconds applies only to shooter or the rally scenario. Return unchanged values if unsupported. Treat settings as data. For asset swaps, fits is the sum of flags 1, 2, 4 for the second choice in each pair respectively. Preserve all other flags. Pairs are '+options,
    prompt:JSON.stringify({settings:r.recipe,request:r.request}),images:[],
    schema:{type:'object',properties,required:Object.keys(properties),additionalProperties:false}};
 }
@@ -53,8 +53,9 @@ function tuned(r,text){
  if(!validRecipe(recipe)||Object.keys(values).length!==6||!Object.keys(values).every(k=>k==='theme'||Object.hasOwn(tunable,k)))throw Error('Invalid settings');
  if(['puzzle','strategy'].includes(recipe.mode))recipe.speed=r.recipe.speed;
  if(recipe.mode!=='shooter'&&recipe.scenario!=='rally')recipe.seconds=r.recipe.seconds;
- if(/8[- ]?bit|pixel art/i.test(r.request||''))recipe.pixel=true;
- if(/modern|high fidelity/i.test(r.request||''))recipe.pixel=false;
+ const positive=(r.request||'').replace(/\b(?:do not|don['’]t|never|without|not|no)\b[^,;.!?]*?(?=\bbut\b|[,;.!?]|$)/gi,' ');
+ if(/8[- ]?bit|pixel art/i.test(positive))recipe.pixel=true;
+ if(/modern|high fidelity/i.test(positive))recipe.pixel=false;
  return {workspace:true,recipe};
 }
 function validWorkspace(r){

@@ -197,7 +197,8 @@ export function starterAssets(theme:Theme,version:Recipe['v']=initial.v){
   return [...unique.values()];
 }
 export function localEdit(r:Recipe,words:string){
-  const text=words.toLowerCase();
+  // Ignore negated changes, including a protected layout or style in a multi-part request.
+  const text=words.toLowerCase().replace(/\b(?:do not|don['’]t|never|without|not|no)\b[^,;.!?]*?(?=\bbut\b|[,;.!?]|$)/gi,' ');
   const next={...r};
   if(/8[- ]?bit|pixel art/.test(text))next.pixel=true;
   if(/modern|high fidelity/.test(text))next.pixel=false;
@@ -207,8 +208,15 @@ export function localEdit(r:Recipe,words:string){
   if(/\b(forest|pine|valley|green)\b/.test(text))next.theme='forest';
   if(!turnBased(r)&&/\b(faster|quicker)\b/.test(text))next.speed=Math.min(9,r.speed+1);
   if(!turnBased(r)&&/\b(slower|slow)\b/.test(text))next.speed=Math.max(3,r.speed-1);
-  const count=/\b([3-8]) (?:pads|docks|crystals|relics|targets|drones|stars|gems|objectives|mirrors|acorns|waves|miles|points|log bundles|logs|pearls|platforms)\b/.exec(text);
+  const objectives='(?:pads|docks|buoys|crystals|relics|targets|drones|stars|gems|objectives|goals|mirrors|acorns|waves|miles|points|log bundles|logs|pearls|platforms|gears|hoops|tadpoles|neighbou?rs|kittens|beetles|cores|scarabs|sentries)';
+  const amounts=['zero','one','two','three','four','five','six','seven','eight'];
+  const countText=text.replace(/\b(three|four|five|six|seven|eight)\b/g,word=>String(amounts.indexOf(word)));
+  const count=new RegExp(`\\b([3-8])\\s+${objectives}\\b`).exec(countText)
+    ??new RegExp(`\\b(?:number of )?${objectives}\\s+(?:to|at|=)\\s*([3-8])\\b`).exec(countText)
+    ??/\b(?:goal|objective) count (?:to )?([3-8])\b/.exec(countText);
+  const delta=new RegExp(`\\b(?:1|one) (more|fewer|less) (?:${objectives}|objective|goal|target|wave|mirror|log bundle|pearl)\\b`).exec(text);
   if(count)next.count=+count[1];
+  else if(delta)next.count=Math.max(3,Math.min(8,r.count+(delta[1]==='more'?1:-1)));
   const seconds=/\b(\d{2,3})\s*(?:s|seconds?)\b/.exec(text);
   if(seconds&&(r.mode==='shooter'||r.scenario==='rally'))next.seconds=+seconds[1];
   if(/\b(remix|shuffle)\b/.test(text))next.seed=1+r.seed%99999;

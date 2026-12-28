@@ -13,8 +13,7 @@ export type Build=Design|{vertices:string};
 export const design=(pack:number):Design=>({pack,finish:0,extra:0,offset:0});
 export type Credit={id:string;title:string;byline:string;version:string};
 export type Receipt=Credit&{terms:string;at:number;parent:string;credits:Credit[]};
-export const source=(id:number)=>[0,1,2,3,22,23,24,48,49,50,51,52,53,54,55,56,57].includes(id)?'Gumleaf Grove':
-  [9,11,12,16,17,25,27,28,30,34,58,59].includes(id)?'Prop Dragon · Broadcast Zed surfaces':'Prop Dragon';
+export const source=(id:number)=>[0,1,2,3,22,23,24,48,49,50,51,52,53,54,55,56,57].includes(id)?'Gumleaf Grove':'Prop Dragon';
 export const base64=(b:Uint8Array)=>{
  let v='';for(let n=0;n<b.length;n+=8192)v+=String.fromCharCode(...b.subarray(n,n+8192));
  return btoa(v);

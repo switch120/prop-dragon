@@ -17,6 +17,7 @@ module.exports=async function games(page,download=async(button,name)=>{
   await hub.getByRole('heading',{name:'Game foundations'}).waitFor();
   assert.equal(await get('Games').getAttribute('aria-pressed'),'true');
   assert.equal(await hub.locator('.shelf button').count(),20);
+  await require('./community-keyboard.cjs')(page,download);
   for(const genre of ['Adventure','RPG','Platformer','Shooter','Simulation','Puzzle','Strategy','Survival']){
     await get(genre).click();
     await hub.locator('.shelf.pair,.shelf.trio').waitFor();
@@ -106,6 +107,22 @@ module.exports=async function games(page,download=async(button,name)=>{
       finally{await page.keyboard.up('w');}
       await page.keyboard.press('Space');
       await hud.filter({hasText:'1 / 5'}).waitFor();
+    }
+    if(scenario==='post')await hud.filter({hasText:'2 mail · Nearest'}).waitFor();
+    if(scenario==='harbor')await hud.filter({hasText:'WASD · E to build'}).waitFor();
+    if(scenario==='reactor'){
+      await hud.filter({hasText:'9 m · Move within 8 m'}).waitFor();
+      const reticle=hub.locator('.player .target');
+      assert.equal(await reticle.evaluate(el=>getComputedStyle(el).webkitTextStrokeWidth),'4px');
+      assert.equal(await hub.locator('.player .target.locked').count(),0);
+      await page.keyboard.down('w');
+      try{await hud.filter({hasText:'SHOOT · Space'}).waitFor();}
+      finally{await page.keyboard.up('w');}
+      await hub.locator('.player .target.locked').waitFor();
+      await page.keyboard.press('Space');
+      await hud.filter({hasText:'1 / 5'}).waitFor();
+      await page.keyboard.press('r');
+      await hud.filter({hasText:'9 m · Move within 8 m'}).waitFor();
     }
     if(prop){
       await page.keyboard.press('r');

@@ -1,10 +1,11 @@
 import {FieldLibrary,matchesField} from './field-library';
-import {Component,computed,input,output,signal,OnDestroy} from '@angular/core';
+import {Component,computed,input,output,signal,OnDestroy,afterNextRender,ElementRef,viewChild} from '@angular/core';
 import {Wildlife,wildlifeMatches,type Downloads} from './wildlife';
 import {wildlifePictures} from './wildlife-pictures';
 import {Icon} from './icon';
 import {memberRequest} from './pilot';
-import {initial,modes,type Mode,type Recipe} from './foundation';
+import {illustrated,modes,type Mode,type Recipe} from './foundation';
+import {matchingGameAssets,modelFoundation,packMode} from './exchange-catalog';
 import {design,finishes,from64,genres,source,titles,type Build,type Credit,type Design,type Receipt} from './collection';
 import {fingerprint} from './reuse';
 import {pictures} from './collection-pictures';
@@ -14,6 +15,7 @@ type Post={id:string;title:string;creator:string;mode:'reuse'|'showcase';version
   credits:Credit[];liked:boolean;saved:boolean;reported:boolean;likes:number;uses:number;design?:Design;preview?:string;image:string};
 type Feed={downloads?:Downloads;profiles:Profile[];items:Post[];me:string;moderator:boolean;paid:boolean;more:boolean};
 type Page='Discover'|'Game assets'|'Wildlife'|'Following'|'Saved'|'Creators'|'Profile'|'Edit'|'Share'|'Model';
+type GameAsset=ReturnType<typeof matchingGameAssets>[number];
 const consent='community-beta-1';
 const request=(action:string,params:object={})=>memberRequest({op:'community',action,...params});
 
@@ -29,6 +31,10 @@ function image(p:Post){
 export class Exchange implements OnDestroy{
  sharing=input(false);online=input(false);project=input('');recipe=input<Recipe>();openCopy=output<File>();
  top=output<void>();
+ initialSearch=input('');
+ private search=viewChild<ElementRef<HTMLInputElement>>('search');
+ openGame=output<GameAsset['game']>();
+ downloadPart=output<GameAsset['part']>();
  wildlifeImage=wildlifePictures['grove-azure-kingfisher'];
  wildlifeSearch='';
  matchesWildlife=computed(()=>this.query().trim()?wildlifeMatches(this.query()).length:0);
@@ -40,25 +46,29 @@ export class Exchange implements OnDestroy{
  own=computed(()=>this.people().get(this.feed().me));author=signal('');
  creator=computed(()=>this.people().get(this.author()));
  selected=signal('');item=computed(()=>this.feed().items.find(p=>p.id===this.selected()));
- titles=titles;genres=genres;finishes=finishes;modes=modes;pictures=pictures;source=source;
+ titles=titles;genres=genres;finishes=finishes;modes=modes;pictures=pictures;source=source;packMode=packMode;
  symbols:Record<string,string>={leaf:'❧',star:'✦',moon:'☽',flame:'♨',dragon:'♞'};
  avatars=Object.keys(this.symbols);
  query=signal('');filter=signal<Mode|''>('');reusable=signal(false);
+ gameAssets=computed(()=>matchingGameAssets(this.query(),this.filter()));
+ illustrated=illustrated;
  matches=(s:string)=>s.toLowerCase().includes(this.query().trim().toLowerCase());
  cards=computed(()=>this.feed().items.filter(p=>{
    const a=this.people().get(p.creator),page=this.page();
    return (page!=='Following'||a?.following)&&(page!=='Saved'||p.saved)&&(page!=='Profile'||p.creator===this.author())&&
-    (!this.reusable()||p.mode==='reuse')&&(!this.filter()||p.design&&genres[Math.floor(p.design.pack/12)]===this.filter())&&
+    (!this.reusable()||p.mode==='reuse')&&(!this.filter()||p.design&&packMode(p.design.pack)===this.filter())&&
     this.matches(p.title+' '+a?.name+' '+(p.design?titles[p.design.pack]:''));
  }));
- kits=computed(()=>titles.map((_,i)=>i).filter(i=>(!this.filter()||this.filter()===genres[Math.floor(i/12)])&&
-   this.matches(titles[i]+' '+modes[genres[Math.floor(i/12)]][0]+' '+source(i))));
+ kits=computed(()=>titles.map((_,i)=>i).filter(i=>(!this.filter()||this.filter()===packMode(i))&&
+   this.matches(titles[i]+' '+modes[packMode(i)][0]+' '+source(i))));
  alias=signal('');bio=signal('');avatar=signal('leaf');agree=signal(false);confirm=signal('');
  model=signal<Build>(design(0));config=computed(()=>{const m=this.model();return 'pack'in m?m:null;});
  title=signal('');license=signal('showcase');parent=signal('');receipt=signal<Receipt|undefined>(undefined);
- art=signal('');mode=signal<Mode>('adventure');reviewed=signal(false);
+ art=signal('');choice=signal<Mode|undefined>(undefined);reviewed=signal(false);
+ foundation=computed(()=>modelFoundation(this.selected()?this.item()?.design?.pack??0:this.config()?.pack??0,this.recipe(),this.choice()));
  private stopped=false;private token=0;private angle=0;private nextShare=false;
- ngOnInit(){if(this.online())void this.refresh();}
+ constructor(){afterNextRender(()=>{if(this.initialSearch())this.search()?.nativeElement.focus();});}
+ ngOnInit(){this.query.set(this.initialSearch());if(this.online())void this.refresh();}
  ngOnDestroy(){this.stopped=true;this.token++;}
  async run(job:()=>Promise<void>){
    if(this.busy()||this.stopped)return;
@@ -123,12 +133,12 @@ export class Exchange implements OnDestroy{
  }
  stock(id:number){
    this.last=this.page();this.model.set(design(id));this.selected.set('');this.receipt.set(undefined);
-   this.mode.set(this.recipe()?.mode??genres[Math.floor(id/12)]);this.title.set(titles[id]);this.art.set(pictures[id]);
+   this.choice.set(undefined);this.title.set(titles[id]);this.art.set(pictures[id]);
    this.angle=0;this.go('Model');
  }
  detail(p:Post){
    this.last=this.page();this.selected.set(p.id);this.title.set(p.title);this.receipt.set(undefined);
-   this.reviewed.set(false);this.art.set(p.image);this.mode.set(this.recipe()?.mode??genres[Math.floor((p.design?.pack??0)/12)]);
+   this.reviewed.set(false);this.art.set(p.image);this.choice.set(undefined);
    this.angle=0;this.go('Model');
  }
  share(current=false){
@@ -181,6 +191,7 @@ export class Exchange implements OnDestroy{
  }
  export(kind:'model'|'project'|'studio'){
    return this.run(async()=>{
+     const r=this.foundation().selected;
      const api=await import('./collection-render');
      const slug=this.title().replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,60)||'Model';
      if(kind==='studio'){
@@ -188,7 +199,6 @@ export class Exchange implements OnDestroy{
        if(!this.stopped)this.openCopy.emit(new File([new Uint8Array(bytes)],slug+'.glb',{type:'model/gltf-binary'}));
        return;
      }
-     const base=this.recipe(),r=base?.mode===this.mode()?base:{...initial,mode:this.mode()};
      const bytes=await api.pack(this.model(),this.receipt(),kind==='project'?r:undefined);
      if(this.stopped)return;
      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:'application/zip'}));
