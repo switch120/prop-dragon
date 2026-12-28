@@ -243,12 +243,15 @@ var pending := false
 func _physics_process(delta: float) -> void:
     if not route and score < TOTAL:
         super._physics_process(delta)
+        opening_frame(delta)
         return
     if Input.is_action_just_pressed("restart"):
         get_tree().reload_current_scene()
         return
     if (not route or route.stopped()) and Input.is_action_just_pressed("interact"):
-        if not route: build_set()
+        if not route:
+            close_intro()
+            build_set()
         route = Route.new(CONFIG)
         carry = 0.0
         pending = false
@@ -281,40 +284,7 @@ func build_set():
     if CONFIG.scenario == "airmail": bonus.scale *= Vector3(0.83, 1.39, 1)
     if CONFIG.scenario == "rally": bonus.scale *= Vector3(2.18, 1, 1.82)
     for spec in CONFIG.kit:
-        var mesh := MeshInstance3D.new()
-        var w: float = spec[5]
-        var h: float = spec[6]
-        var d: float = spec[7]
-        if spec[1] == "box":
-            var box := BoxMesh.new()
-            box.size = Vector3(w, h, d)
-            mesh.mesh = box
-        elif spec[1] == "ring":
-            var ring := TorusMesh.new()
-            ring.inner_radius = w - d
-            ring.outer_radius = w + d
-            ring.rings = 36
-            ring.ring_segments = 6
-            mesh.mesh = ring
-        else:
-            var ball := SphereMesh.new()
-            ball.radial_segments = 4 if spec[1] == "jewel" else 12
-            ball.rings = 1 if spec[1] == "jewel" else 8
-            mesh.mesh = ball
-            mesh.scale = Vector3(w, h, d)
-        var mat := StandardMaterial3D.new()
-        var tint: String = spec[8]
-        if tint.begins_with("#"):
-            mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-            mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        mat.albedo_color = Color(tint)
-        if spec[12] < 1:
-            mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-            mat.albedo_color.a = spec[12]
-        mesh.material_override = mat
-        mesh.position = Vector3(spec[2], spec[3], spec[4])
-        mesh.rotation = Vector3(spec[11] + (PI/2 if spec[1] == "ring" else 0), spec[10], spec[9])
-        pieces[spec[0]].add_child(mesh)
+        pieces[spec[0]].add_child(build_ornament(spec))
 
 func paint_set():
     var p := route.pos

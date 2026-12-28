@@ -1,5 +1,5 @@
 extends "res://base.gd"
-# The opening is unchanged. Its win screen unlocks an independent, replayable
+# The opening win screen unlocks an independent, replayable
 # second board. Board positions and itineraries are shared with Studio.
 var second: Dictionary = __AFTER__
 const PART = preload("res://assets/bonus.svg")
@@ -13,6 +13,7 @@ var latches = 0
 var used_air = false
 
 func restart():
+    opening = true
     night = false
     pot = 1
     latches = 0
@@ -21,6 +22,7 @@ func restart():
 
 func begin_night():
     restart()
+    opening = false
     night = true
     var v = second.voyage
     b.pieces = v.pieces.duplicate(true)

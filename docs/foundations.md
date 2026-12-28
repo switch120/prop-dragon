@@ -26,6 +26,10 @@ A foundation gives a creator a running project with reusable assets. The first v
 
 Start with **Community → Games**. Play an example directly or choose **Fork this game** for a private, editable recipe. All 20 Community starters use generator 3. Lantern Trail opens into a connected region. The other 19 add a second stage after the first win. Earlier saved games remain playable under their original rules. A new client, Desktop handoff and Starter validator must all support the version before saving these recipes in a hosted workspace.
 
+The opening camera, scenery and actor gestures help introduce the first objective. Test the first successful move, an immediate second input, restart and the transition out of the opening. Compare Studio and the exported game with reduced motion enabled. A gesture must never delay an action or change the outcome.
+
+Seven games also include an editable `assets/detail.svg`. Look for the sunstone, pot cart, floating wharf, fuel dispenser, tidal arch, candy sights and thaw patch in the individual downloads. Their reuse IDs follow `pd-v3-<scenario>-detail`.
+
 | Starter | First success | Further play |
 | --- | --- | --- |
 | Lantern Trail | Ride out from the dock using WASD, turn with the arrow keys and press E at a site. Light the ridge beacon, recover the coupling at low tide or turn the mill crank. Complete any two and press E back at the dock. | Finish the third repair for the night ferry. The middle road connects Crystal Grotto and Echo Vault. Cave relics are optional. |

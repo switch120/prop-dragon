@@ -49,7 +49,9 @@ func _physics_process(delta: float) -> void:
     if not second:
         if score < TOTAL:
             super._physics_process(delta)
+            opening_frame(delta)
         elif Input.is_action_just_pressed("interact"):
+            close_intro()
             start_district(REGION)
             set_up()
             paint()

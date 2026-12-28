@@ -197,8 +197,9 @@ export class ActionRun{
 
 // Each ornament is expressed once, in local metres, for both scene graphs.
 // Materials are unlit for guidance strips, shaded for structural elements.
-export type Part=['base'|'motion'|'marker'|'goal'|'cover'|'path'|'steam',
+export type Ornament<Layer extends string>=[Layer,
   'box'|'ring'|'jewel'|'bead',number,number,number,number,number,number,string,number,number,number,number];
+export type Part=Ornament<'base'|'motion'|'marker'|'goal'|'cover'|'path'|'steam'>;
 export function actionKit(r:Recipe){
   const parts:Part[]=[];
   function add(parent:Part[0],shape:Part[1],x:number,y:number,z:number,w:number,h:number,d:number,color:string,

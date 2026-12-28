@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {firstPlay} from './first-play';
 import {catalog,layout,type Recipe} from './foundation';
 import {model,dispose} from './foundation-art';
 import {effects} from './foundation-world';
@@ -21,6 +22,7 @@ export function playTrail(canvas:HTMLCanvasElement,r:Recipe,report:(label:string
   const [driver,tree,treasure]=catalog(r);
   const pilot=custom??model(r,driver.model);
   scene.add(pilot);
+  const first=firstPlay(r,scene,pilot,camera,[]);
   const lamp=new T.PointLight('#ffc370',19,9);
   scene.add(lamp);
   const ferry=moduleModel(true);ferry.position.set(0,0,45);scene.add(ferry);
@@ -101,7 +103,7 @@ export function playTrail(canvas:HTMLCanvasElement,r:Recipe,report:(label:string
     if(!active&&!activeLast){frame=requestAnimationFrame(draw);return;}
     activeLast=active;
     if(active){
-      if(pressed.has('KeyR')){run.reset();progress?.checkpoint(run);}
+      if(pressed.has('KeyR')){run.reset();first.clear();progress?.checkpoint(run);}
       const jump=pressed.has('Space')&&run.y<=0;if(jump)sound('jump');
       run.move(dt,axis('KeyD','KeyA'),axis('KeyS','KeyW'),axis('ArrowLeft','ArrowRight'),jump);
       if(pressed.has('KeyE')){
@@ -116,7 +118,7 @@ export function playTrail(canvas:HTMLCanvasElement,r:Recipe,report:(label:string
     const {x,z,yaw}=run,base=elevation(x);
     const label=(run.crossed?'Complete · ':!active?'Click to play · ':'')+run.count+' / '+r.count+' · '+run.jobs+' of 3 repairs · '+run.hint();
     if(label!==status){status=label;report(label);}
-    pilot.position.set(x,base+run.y,z);pilot.rotation.y=yaw;
+    pilot.position.set(x,base+run.y,z);pilot.rotation.set(0,yaw,0);
     lamp.position.set(.48,1.7,-.78).applyEuler(pilot.rotation).add(pilot.position);
     const depth=Math.min(1,Math.max(0,(17-Math.abs(z))*.28))*Number(Math.abs(x)<9);
     ambient.intensity=(run.flags&1?1.8:1.28)-.91*depth;
@@ -155,6 +157,8 @@ export function playTrail(canvas:HTMLCanvasElement,r:Recipe,report:(label:string
     camera.position.set(0,1.68+d*.154,d).applyEuler(pilot.rotation).add(pilot.position);
     camera.lookAt(target.set(0,1,-4).applyEuler(pilot.rotation).add(pilot.position));
     pilot.visible=d>1.15;
+    const steer=axis('KeyD','KeyA');
+    first.draw(dt,!!(steer||axis('KeyS','KeyW')),steer,false,false,reduced.matches);
     renderer.render(scene,camera);
     frame=requestAnimationFrame(draw);
   }

@@ -1,4 +1,7 @@
 import {zipSync} from 'three/examples/jsm/libs/fflate.module.js';
+import firstScene from './first-scene.gd';
+import {firstHorizon,plume} from './first-platform';
+import {firstKit} from './first-kit';
 import trailController from './trail.gd';
 import {trailState} from './trail-route';
 import {trailScene} from './trail-scene';
@@ -319,6 +322,11 @@ flight?`goal.rotation.y = yaw
     $Overlay/Status.text = "%d / %d   " % [score, TOTAL] + ${shooter||rally?'("%ds   " % ceili(remaining)) + ':''}${guide?'cue + "   " + ':''}HINT + "   R to reset"
 `;
 }
+function firstSceneCode(r:Recipe){
+  const data={...firstKit(r),count:r.count};
+  const parts=JSON.stringify(data,(_,value)=>typeof value==='number'?Math.round(value*1e6)/1e6:value);
+  return '\n'+firstScene.replace('__INTRO__',parts);
+}
 export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
   if(!valid(r))throw Error('Unsupported foundation version.');
   const files=await parts(r,pilot);
@@ -351,7 +359,7 @@ export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
       for(const slot of slots)if(slot.path.endsWith('.svg'))stock.set(slot.path,slot.id);
       stock.set('sounds/'+bonus+'.wav',item.id+'-sound');
     }
-  }else if(r.mode==='platform')files['textures/horizon.svg']=text(backdrop(baseRecipe));
+  }else if(r.mode==='platform')files['textures/horizon.svg']=text(act?firstHorizon(backdrop(baseRecipe),r.scenario==='clock',layout(r).pads):backdrop(baseRecipe));
   else{
     const prop=sceneryPart(r);
     if(prop){files[prop.path]=await starterFile(r,prop.path);stock.set(prop.path,prop.id);}
@@ -390,21 +398,25 @@ export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
     }else files['controller.gd']=base;
   }else if(r.scenario==='trail'){
     files['Main.tscn']=text(trailScene(r));
-    files['controller.gd']=text(trailController.replace('__TRAIL__',JSON.stringify(trailState(r))));
+    files['controller.gd']=text(trailController.replace('__TRAIL__',JSON.stringify(trailState(r)))+firstSceneCode(r));
   }else{
     files['Main.tscn']=text(scene(baseRecipe,act));
     const intro=text(controller(baseRecipe));
     if(act){
       files['base.gd']=intro;
-      if(overhead)files['controller.gd']=text(overheadCode.replace('__OVERHEAD__',JSON.stringify(overheadPlan(r))));
-      else if(flat)files['controller.gd']=text(platformCode.replace('__COURSE__',JSON.stringify(platformPlan(r))));
+      if(overhead)files['controller.gd']=text(overheadCode.replace('__OVERHEAD__',JSON.stringify(overheadPlan(r)))+firstSceneCode(r));
+      else if(flat){
+        const extra=slots[0].model==='Runner'?[]:plume(slots[0].model==='Finch');
+        files['controller.gd']=text(platformCode.replace('__COURSE__',JSON.stringify(platformPlan(r)))
+          .replace('__PLUME__',JSON.stringify(extra)).replace('__FINCH__',String(slots[0].model==='Finch')));
+      }
       else{
         const pads=layout(baseRecipe).pads;
         const config={...r,pixel:!!r.pixel,pads,legs:actionLegs(r,pads),kit:actionKit(r)};
         // Different engines disagree in the last bits of trig and hypot.
         // Keep sub-micron precision without leaking that noise into a script diff.
         const stage=JSON.stringify(config,(_,v)=>typeof v==='number'?Math.round(v*1e8)/1e8:v);
-        files['controller.gd']=text(actionCode.replace('__STAGE__',stage));
+        files['controller.gd']=text(actionCode.replace('__STAGE__',stage)+firstSceneCode(r));
       }
     }else files['controller.gd']=intro;
   }

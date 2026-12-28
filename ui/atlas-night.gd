@@ -12,6 +12,7 @@ var hut = -1
 var shot = -1
 
 func restart():
+    opening = true
     night = false
     jammed = -1
     frozen = 0
@@ -25,6 +26,7 @@ func bonus_sound():
 
 func begin_night():
     restart()
+    opening = false
     night = true
     charge = 3
     if game == "batter":
@@ -188,6 +190,9 @@ func detail(center,edge,opacity=1.0):
 func part(center,edge,alpha=1.0):
     var size = Vector2.ONE*edge
     draw_texture_rect(PART,Rect2(center-size/2,size),false,Color(1,1,1,alpha))
+
+func sights(center):
+    detail(center,87)
 
 func deadlines():
     for p in b.pieces:

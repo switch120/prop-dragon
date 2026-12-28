@@ -1,8 +1,8 @@
 import * as T from 'three';
-import {ActionRun,actionKit,type Part} from './action-plan';
+import {ActionRun,actionKit,type Ornament} from './action-plan';
 import type {Stage,StageContext} from './stage';
 
-function ornament([,shape,x,y,z,w,h,d,paint,rz,ry,rx,alpha]:Part){
+export function ornament([,shape,x,y,z,w,h,d,paint,rz,ry,rx,alpha]:Ornament<string>){
   const geometry=shape==='box'?new T.BoxGeometry(w,h,d):
     shape==='jewel'?new T.OctahedronGeometry(.5).scale(w,h,d):
     shape==='bead'?new T.SphereGeometry(.5,12,8).scale(w,h,d):
