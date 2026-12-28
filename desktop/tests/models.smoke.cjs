@@ -287,6 +287,9 @@ async function exercise(browser,compact){
     errors.push('Unexpected '+request.method()+' '+p);
     return route.abort();
   });
+  await require('./companion.fixture.cjs')(context,origin,compact,(page,name)=>
+    page.screenshot({path:path.join(screenshots,(compact?'compact-':'wide-')+name+'.png')}));
+  assert.deepEqual(errors,[]);
   const page=await context.newPage();
   page.setDefaultTimeout(8000);
   page.on('pageerror',e=>errors.push(e.message));
@@ -317,6 +320,7 @@ async function exercise(browser,compact){
   try{
     await page.goto(origin);
     await canvas.waitFor();
+    assert.equal(await page.locator('pd-companion').count(),0);
     assert.equal(await button('Models',rail).getAttribute('aria-current'),'page');
     for(const name of ['Assets','Copper','Sound'])assert.equal(await button(name,rail).count(),0);
     assert.equal(await button('Copper',inspector).count(),0);

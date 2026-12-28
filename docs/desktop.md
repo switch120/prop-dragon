@@ -45,6 +45,14 @@ Use the account menu in the bottom left and choose **App settings** (⌘,). Open
 
 **Performance** (⇧⌘D) runs native sample benchmarks and exports the results as JSON. You can close settings while a benchmark runs. The **Local tools** indicator is a shortcut to this tab. Project-specific findings remain in **Checks**.
 
+### Copper companion
+
+Click Copper in the Desktop toolbar or press **⌥⌘K**. Choose the selected asset in Models or the current project. Expand a check for a local explanation, paste an error, or start with **First steps** or **Technical advice**. **Review in chat** prepares an editable question in the existing conversation. Review the context, provider and cost there before sending. Opening the companion and viewing checks use no AI credits.
+
+In the packaged Mac app, paste a PNG screenshot into the question box to extract text locally with Apple Vision. Crop to the relevant error first. Check the transcription and remove private details. The box holds 900 characters. Copper only receives the text you send. There is no screen capture or background clipboard reader.
+
+**Float on desktop** keeps Copper above other windows for this session. Drag his name to move him. Click him or press **⌥⌘K** from another app to return to Studio. If another app owns the shortcut, click Copper instead. Use **×** on the name strip to dock him. He rests when idle and follows Reduce Motion. You can also pause motion in the panel or disable the companion in **Settings → General**. Chat stays available.
+
 ### Window placement and Mac desktops
 
 Prop Dragon remembers the display you use and the last size you chose for a floating window. Drag the window to another display to change where it opens. After quitting, it reopens centered on the remembered display and fits within its current work area. If that display is disconnected, it uses the screen under the pointer. A temporary fallback keeps your saved size and display available for when you reconnect.
@@ -109,3 +117,5 @@ The installed launcher connects to the private PostgreSQL socket for staging, li
 **Render GLB** uses Python 3.11+ and native Blender for manual renders. The [Blender](desktop-blender.md) and [Godot](desktop-godot.md) benchmarks use Python 3.11+ and the installed native applications. Both exclude cloud reviews. For the full workflow see [Copper measurements](native-optimization.md).
 
 A fresh profile has visual samples only. Migrated profiles can retain the Workshop cue and starter library in the profile’s `samples` directory. Imported and recorded audio can be used in either case.
+
+Desktop packaging runs `verify-perch.cjs` in the signed executable. It compares Copper’s host bridge, window scripts and rendered poses inside the packaged archive against the release source, and checks the paste helper is executable.

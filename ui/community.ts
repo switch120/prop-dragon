@@ -1,3 +1,4 @@
+import {Showcase} from './flight/showcase';
 import {GameControls} from './game-controls';
 import {TrailProgress} from './trail-route';
 import {ChangeDetectorRef,Component,afterNextRender,afterRenderEffect,ElementRef,viewChild,computed,inject,Injectable,Injector,input,linkedSignal,OnDestroy,output,signal} from '@angular/core';
@@ -40,7 +41,7 @@ class GameShelf {
   game=linkedSignal(()=>{this.owner();return games[0];});
 }
 
-@Component({selector:'pd-community',providers:[GameDownloads],imports:[GameFile,GameControls,Icon,Drawing,DatePipe,Exchange],templateUrl:'./community.html',styleUrl:'./community.css'})
+@Component({selector:'pd-community',providers:[GameDownloads],imports:[Showcase,GameFile,GameControls,Icon,Drawing,DatePipe,Exchange],templateUrl:'./community.html',styleUrl:'./community.css'})
 export class Community implements OnDestroy{
   preview=signal<{id:string;points:Joint[]}|null>(null);
   private frame=0;

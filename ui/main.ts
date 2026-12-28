@@ -1,4 +1,5 @@
 import workshopPortrait from './workshop.webp';
+import {Companion,type Question} from './companion';
 import {base64} from './collection';
 import {GameMotion} from './game-motion';
 import {motionAdvice} from '../api/motion-advice';
@@ -75,7 +76,7 @@ type Tool='animation'|'rig'|'sound';
 
 @Component({selector:'gam-root',
   host:{'[style.--copper-portrait]':'portrait'},
-  imports:[NgTemplateOutlet,ProjectChanges,BugReport,Tour,RunHistory,FeedbackModel,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,GameMotion,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
+  imports:[Companion,NgTemplateOutlet,ProjectChanges,BugReport,Tour,RunHistory,FeedbackModel,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,GameMotion,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
 class Workspace implements OnDestroy {
   frame=inject(WorkspaceFrame);
   preview=inject(ListPlayer);
@@ -1317,6 +1318,28 @@ class Workspace implements OnDestroy {
     },{injector:this.injector});
   }
   @ViewChild(Thread) thread?:Thread;
+  @ViewChild(BrowserCopper) portableChat?:BrowserCopper;
+  @ViewChild(CopperStudio) reviewChat?:CopperStudio;
+  prepareQuestion(q:Question){
+    if(this.project()!==q.project||q.asset&&q.asset!==this.selected()?.id)return q.done('The selection changed. Open Copper again.');
+    // A review or portable composer is destroyed when its conversation changes.
+    const changing=q.asset?this.inProject()||this.subject()!=='Discuss'||!!this.evidence():!this.inProject();
+    if(this.reviewChat?.text().trim()||changing&&this.portableChat?.question().trim()){
+      return q.done('Finish or clear the current chat draft before switching conversations.');
+    }
+    this.navigate('Models');
+    if(q.asset)this.ask('Discuss');else this.openProjectChat();
+    afterNextRender(()=>{
+      if(this.project()!==q.project||q.asset&&q.asset!==this.selected()?.id)return q.done('The selection changed. Open Copper again.');
+      const chat=this.portable()?this.portableChat:q.asset?this.guide:this.thread;
+      if(!chat)return q.done('Wait for this project to finish opening, then try again.');
+      const draft=chat instanceof BrowserCopper?chat.question:chat.text;
+      if(draft().trim()&&q.text)return q.done('You have an unsent message here. Open chat to finish it first.');
+      if(q.text)draft.set(q.text);
+      q.done();
+      chat.focusComposer();
+    },{injector:this.injector});
+  }
   openProjectChat(){
     this.projectChat.set(true);
     this.changeLayout(this.layout()==='chat'||!this.selected()?'chat':'split');

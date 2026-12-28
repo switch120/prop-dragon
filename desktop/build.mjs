@@ -23,7 +23,10 @@ try {
   buildFoundation(join(client,'foundation-game.cjs'));
   const {devDependencies,...manifest} = info;
   await writeFile(join(client,'package.json'),JSON.stringify(manifest));
-  for (const file of ['index.html','style.css','desktop.js','preload.cjs','main.cjs','window-size.cjs','host.cjs','game-runner.cjs','native.cjs',
+  await mkdir(join(client,'perch'));
+  for (const file of ['companion.cjs','perch/index.html','perch/perch.css','perch/perch.js','perch/preload.cjs',
+    'perch/idle.webp','perch/curious.webp','perch/rest.webp','perch/still.webp',
+    'index.html','style.css','desktop.js','preload.cjs','main.cjs','window-size.cjs','host.cjs','game-runner.cjs','native.cjs',
     'dragon.svg','provider.cjs',...(localOnly?[]:['auth.cjs','live.cjs','browser-login.cjs','session-store.cjs','installation.cjs','identity.json'])])
     await copyFile(join(here,file),join(client,file));
   // Include only fixed production entry points. No local profile or development tree.
@@ -78,9 +81,18 @@ try {
       NSMicrophoneUsageDescription:'Record a take in Sound Studio or add narration in Perform.'
     }});
   const app = join(out,info.productName+'.app');
+  const helpers=join(app,'Contents/Helpers');
+  await mkdir(helpers,{recursive:true});
+  run('/usr/bin/xcrun',['swiftc','-O','-target','arm64-apple-macosx13.0',join(here,'read-paste.swift'),
+    '-o',join(helpers,'ReadCopperPaste')],tmp);
   for (const name of ['LICENSE','LICENSES.chromium.html'])
     await copyFile(join(out,name),join(app,'Contents/Resources',name));
   await signApp(app,signingKey,tmp,mode);
+  // Test the actual release archive through Electron's ASAR reader. A source
+  // checkout can have a working companion even when packaging drops a file.
+  execFileSync(join(app,'Contents/MacOS',info.productName),
+    [join(here,'verify-perch.cjs'),join(app,'Contents'),here],
+    {env:{ELECTRON_RUN_AS_NODE:'1',PATH:'/usr/bin:/bin'},stdio:'inherit',timeout:15000});
   console.log(app);
 } finally {
   await rm(tmp,{recursive:true,force:true});

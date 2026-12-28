@@ -28,6 +28,12 @@
           <p>{{webAccount()?'Web Studio uses Prop Dragon AI.':'This preview works without an account.'}} An available on-device model is optional. Install Desktop for project folders, local rendering and your own Codex or API account.</p></div>
         }@else{
         <div><strong>Workspace</strong><p>These settings stay on this Mac.</p></div>
+        @if(desktop.api?.companion){
+          <label class="setting">
+            <div><strong>Copper companion</strong><p>Show Copper in the toolbar. Turning this off also closes the floating companion and releases its shortcut. Chat stays available.</p></div>
+            <input type="checkbox" role="switch" aria-label="Copper companion" [checked]="prefs.companion()" (change)="prefs.set('companion',$any($event.target).checked)">
+          </label>
+        }
         <div class="setting">
           <div><strong>{{desktop.hasAccount?'Prop Dragon AI · All plans':'Bring your own AI'}}</strong><p>@if(desktop.hasAccount){The default uses your shared Agent credits. Sol handles chat, Astra plans and reviews edits, and Luna labels assets. You can switch to personal providers.} @else{Use your Codex subscription for Copper chat or your own API key for chat and visual reviews.} Local Blender and Godot work uses zero Prop Dragon credits.</p>
           <p>Check your personal provider account for charges and limits.</p>

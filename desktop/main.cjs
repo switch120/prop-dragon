@@ -9,7 +9,8 @@ const {memberWorkspace, service} = require('./native.cjs');
 const {preference,savePreference}=require('./provider.cjs');
 const {openingBounds,rememberSize,openingDisplay,rememberDisplay}=require('./window-size.cjs');
 const localOnly=require('./package.json').localOnly===true;
-const localActions=new Set(['resume','start','status','render','add','foundation','playGame','stopGame','gameChanges','compare','export','recover','stop','provider']);
+const localActions=new Set(['resume','start','status','render','add','foundation','playGame','stopGame','gameChanges','compare','export','recover','stop','provider','companion','readPaste']);
+const canReadPaste=process.platform==='darwin'&&app.isPackaged;
 
 const root = app.isPackaged ? path.join(process.resourcesPath,'studio') : path.dirname(__dirname);
 const homePage = pathToFileURL(path.join(__dirname,'index.html')).href;
@@ -39,6 +40,10 @@ async function dispatch(message){
 }
 const authenticated = () => unlocked && (localOnly||auth?.valid());
 const usable = () => authenticated() && native.online();
+const copper=require('./companion.cjs').companion(require('electron'),
+  ()=>!closing&&usable()&&win&&!win.isDestroyed()&&win.webContents.getURL()===url+'/',
+  ()=>{showWindow();win.webContents.send('companion','ask');},
+  event=>win.webContents.send('companion',event));
 async function getJSON(route){
   if(!usable())throw Error('Offline');
   const response=await fetch(url+route,{redirect:'error',headers:{'X-Desktop-Session':native.key},signal:AbortSignal.timeout(3500)});
@@ -108,7 +113,10 @@ function watchReviews() {
     reading = true;
     try {
       const items = await getJSON(inbox);
-      if (usable() && (localOnly||auth.notifyReviews()) && completed(prior,items)) notify('Copper finished a review. Check your activity.',win);
+      if (usable() && (localOnly||auth.notifyReviews()) && completed(prior,items)){
+        copper.celebrate();
+        notify('Copper finished a review. Check your activity.',win);
+      }
       prior = new Set(items.filter(n=>n.review && n.working).map(n=>n.id));
     } catch { /* tolerate a restarting service */ }
     finally { reading = false; }
@@ -182,6 +190,7 @@ async function openStudio(restore,remember) {
 function lockStudio(message) {
   if(locking||!unlocked)return locking;
   unlocked=false;
+  copper.dock();
   runner.clear();
   try{runner.stop();}catch{/* Lock the session even if Godot is offline. */}
   // Replace the old workspace immediately. Both the notice and the resume
@@ -389,6 +398,13 @@ async function reports() {
 }
 
 async function action(name, arg) {
+  if(name==='readPaste'&&canReadPaste){
+    const studio=win;
+    const text=await require('./companion.cjs').readPaste(path.join(process.resourcesPath,'../Helpers/ReadCopperPaste'),arg);
+    if(win===studio&&usable())return text;
+    throw Error('Studio closed');
+  }
+  if(name==='companion')return copper.run(arg,win);
   if(['workspace','cloud','member','members','consent','manage','saveProfile','remember','remembered','generation','saveGeneration','testRefill'].includes(name))return account(name,arg);
   if(name==='usage')return (await syncUsage())??await syncUsage();
   if (name === 'status') return {...await local.status(), reports:await reports(),provider:await preference(profile,!localOnly),busy,game:runner.state(),native:native.online(),version:app.getVersion()};
@@ -471,18 +487,22 @@ async function action(name, arg) {
 // Browser storage is tied to a window's session at construction time.
 // Keep the replacement hidden until the previous window has been retired.
 function openWindow(next){
+  copper.dock();
   const previous=win;
   const bounds=previous?.getBounds();
   const display=bounds?screen.getDisplayMatching(bounds):openingDisplay(state,screen);
   const layout=openingBounds(state,display.workArea);
   configureSession(session.fromPartition(next));
   win = new BrowserWindow({title:'Prop Dragon',...layout,...bounds,
-    backgroundColor:'#131619',show:false,webPreferences:{...preferences,partition:next,additionalArguments:localOnly?['--pd-local']:[],preload:path.join(__dirname,'preload.cjs')}});
+    backgroundColor:'#131619',show:false,webPreferences:{...preferences,partition:next,
+      additionalArguments:[...(localOnly?['--pd-local']:[]),...(canReadPaste?['--pd-paste-text']:[])],preload:path.join(__dirname,'preload.cjs')}});
   rememberSize(win,state,screen);
   rememberDisplay(win,state,screen);
   partition=next;
   lockWindow(win);
-  win.webContents.on('did-start-navigation',()=>{
+  win.webContents.on('render-process-gone',()=>copper.dock());
+  win.webContents.on('did-start-navigation',event=>{
+    if(event.isMainFrame&&!event.isSameDocument)copper.dock();
     if(busy==='login')auth.cancel();
   });
   win.on('close',e=>{if (!closing) {e.preventDefault();win.hide();}});
@@ -553,6 +573,7 @@ async function start() {
     ]}]:[])
   ]));
   app.on('activate',showWindow);
+  app.on('will-quit',()=>copper.dock());
   await showStartup(auth||localOnly?undefined:'Account setup is missing. Reinstall Prop Dragon or contact support.');
 }
 

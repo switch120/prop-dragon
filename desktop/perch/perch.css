@@ -1,0 +1,9 @@
+body{margin:0;user-select:none;overflow:hidden;color:#ffcfac;font:600 12px system-ui}
+button{border:0;background:none;cursor:pointer;color:inherit;padding:0}
+#ask{display:block;margin:auto;height:136px}
+img{width:142px;height:142px;filter:drop-shadow(0 3px 3px #200d074d)}
+div{display:flex;align-items:center;justify-content:center;margin:auto;width:109px;background:#201d1bfa;border-radius:20px;border:1px solid #9c674d}
+span{app-region:drag;cursor:grab;padding:4px 7px 5px}
+#dock{font-size:19px;width:26px;line-height:25px;app-region:no-drag}
+#dock:hover{color:white}
+body.ready div{border-color:#83dcb9;color:#96f4dd}

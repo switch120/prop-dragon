@@ -2,7 +2,11 @@
 
 ## Playable games
 
-Community opens on Games. Choose from 20 first-party projects in eight genres. Play runs inside the detail view, Fork this game opens an editable private copy and Download Godot ZIP includes the project, source, art, sound effects and credits. Use the individual GLB, SVG, PNG or WAV downloads to take just one part. Desktop forks start locally. No sharing step is part of a fork.
+Community opens on Games. **Copper’s First Flight** is a free adventure above the reusable shelf. Light three braziers, counter the bell keeper and ride the wind to the bell. The showcase uses local artwork, rendered character frames and sound effects. It costs no credits and stores no progress. The Copper model, rig and original Godot project stay private. Aethercode reserves the mascot and its rendered images.
+
+Choose **Sterling Godot ZIP** beside Play for a separate, editable version of the same island. Unzip, import `project.godot` in Godot 4.8 and press F5. The ZIP includes a reusable silver dragon created in `scripts/sterling.gd`, the island scripts, scenery and sounds. Try changing the wing colors in the script. This standalone starter is edited in Godot. It has no in-Studio fork or catalog listing.
+
+Under **Game foundations**, choose from 20 first-party projects in eight genres. Play runs inside the detail view, Fork this game opens an editable private copy and Download Godot ZIP includes the project, source, art, sound effects and credits. Use the individual GLB, SVG, PNG or WAV downloads to take just one part. Desktop forks start locally. No sharing step is part of a fork.
 
 The [20 Foundations 3.0 games](foundations.md#foundations-30) include 28 additional reusable parts and 20 sound effects. Lantern Trail is an open world under Adventure. For the other 19, win the opening and press E for the next stage. See the [stage playtest](foundations.md#stage-two-playtest) for controls and alternative paths.
 

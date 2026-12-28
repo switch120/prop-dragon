@@ -1,0 +1,55 @@
+<button class="perched" [class.ready]="ready()" aria-label="Open Copper companion" aria-haspopup="dialog"
+  [title]="(ready()?'Review ready · ':'')+'Ask Copper · '+shortcut" (click)="open()"
+  (mouseenter)="hovering.set(true)" (mouseleave)="hovering.set(false)">
+  @if(still()){<img [src]="hovering()&&animated()&&idle()||still()" alt="">}
+  @else{<span class="copper-avatar" aria-hidden="true"></span>}
+</button>
+<dialog #panel aria-labelledby="perch-title" (close)="closed()" (keydown)="$event.stopPropagation()">
+  <div class="intro">
+    <button class="close" aria-label="Close companion" (click)="panel.close()">×</button>
+    <div>
+      <strong>Copper</strong>
+      <h2 id="perch-title">What are we<br>working on?</h2>
+      <p>{{titleText()}}</p>
+    </div>
+    @if(still()){<img [src]="shown()&&animated()&&idle()||still()" alt="">}
+  </div>
+  <section>
+    <div class="scope" role="group" aria-label="Chat context">
+      <button [attr.aria-pressed]="!target()" (click)="byAsset.set(false);notice.set('')"><gam-icon name="folder"/>Project</button>
+      @if(asset();as a){
+        <button [attr.aria-pressed]="!!target()" [title]="a.name" (click)="byAsset.set(true);notice.set('')"><gam-icon name="box"/><span>{{a.name}}</span></button>
+      }
+    </div>
+    <p class="facts">{{summary()}}</p>
+    @if(finding();as f){
+      <details>
+        <summary>{{f.title}} · {{f.a.name}}</summary>
+        <p>{{f.evidence}}</p><p>{{f.tip}}</p>
+        @if(!text().trim()){<button class="link" (click)="suggest('check')">Ask about this check</button>}
+      </details>
+    }
+    <textarea #question aria-label="Question for Copper" maxlength="900" rows="3" [placeholder]="canPasteImage?'Ask a question or paste an error or screenshot…':'Ask a question or paste a Godot error…'" [value]="text()" (paste)="paste($event)" (input)="text.set(question.value);notice.set('')"></textarea>
+    <div class="actions">
+      @if(reading()){<p role="status">Reading on this Mac…</p>}@else if(!text().trim()){
+        <button (click)="suggest('learn')">First steps</button>
+        <button (click)="suggest('technical')">Technical advice</button>
+      }@else{<button (click)="text.set('');notice.set('');question.focus()">Clear</button>}
+      <span class="space"></span>
+      <button class="next" [disabled]="reading()" (click)="handoff()">{{text().trim()?'Review in chat':'Open chat'}} <span aria-hidden="true">→</span></button>
+    </div>
+    <p>@if(canPasteImage){Pasted images stay on this Mac. Only text goes to chat. }@else{Copper can’t see other apps. }Review context and cost before sending.</p>
+    @if(notice()){<p role="alert">{{notice()}}</p>}
+  </section>
+  <div class="modes">
+    <div class="actions">
+      <button [disabled]="pending()" (click)="toggleFloat()">{{floating()?'Return to Studio':'Float on desktop'}}</button>
+      @if(!reduced()){
+        <button (click)="prefs.set('still',!prefs.still())">{{animated()?'Pause motion':'Resume motion'}}</button>
+      }
+    </div>
+    <p role="status">@if(floating()){
+      Drag the name to move Copper. {{shortcutActive()?shortcut+' opens Studio.':'Shortcut unavailable. Click Copper to ask.'}}
+    }@else{Floating keeps Copper on top and enables {{shortcut}} in other apps for this session.}</p>
+  </div>
+</dialog>
