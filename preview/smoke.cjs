@@ -42,7 +42,7 @@ async function run(){
       page.on('pageerror',e=>errors.push(e.message.slice(0,140)));
       page.on('console',m=>{if(m.type()==='error'){console.log(m.text().slice(0,190));errors.push(m.text().slice(0,190));}});
       await page.addInitScript(available=>{
-        window.dragon={member(){throw Error('Desktop IPC used in browser')}};
+        window.dragon={member(){throw Error('Desktop IPC used in browser')},companion(){throw Error('Desktop companion used in browser')}};
         window.prompts=[];window.destroyed=0;
         Object.defineProperty(window,'LanguageModel',{value:{
           availability:async()=>available?'available':'downloadable',
@@ -57,6 +57,7 @@ async function run(){
       page.setDefaultTimeout(11000);
       await page.goto(url);
       await page.locator('[data-edition=browser] main canvas').first().waitFor();
+      assert.equal(await page.locator('pd-companion').count(),0);
       await button('Play animation').waitFor();
       for(const name of ['Metrics','Usage','Register project folder','Render GLB','Prepare to share'])
         assert.equal(await button(name).count(),0,name);

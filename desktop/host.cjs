@@ -20,6 +20,13 @@ function environment(home,tmp) {
 function permits(page,boot,studio,online,action,arg,authenticated) {
   if(page===boot)return action==='start'?typeof arg==='boolean':arg===undefined && ['resume','cancel'].includes(action);
   if(page!==studio || authenticated!==true)return false;
+  if(action==='companion')return arg==='dock'||online&&['still','idle','float','pause','resume'].includes(arg);
+  if(action==='readPaste'){
+    if(!online||!(arg instanceof Uint8Array)||arg.byteLength<33||arg.byteLength>6*1024*1024)return false;
+    const header=Buffer.from(arg.buffer,arg.byteOffset,24);
+    const w=header.readUInt32BE(16),h=header.readUInt32BE(20);
+    return header.subarray(0,16).toString('hex')==='89504e470d0a1a0a0000000d49484452'&&w>0&&h>0&&w<=8192&&h<=8192&&w*h<=24000000;
+  }
   if(action==='consent'||action==='remember')return typeof arg==='boolean';
   if(action==='playGame')return online&&typeof arg==='string'&&/^[0-9a-f]{16}$/.test(arg);
   if(action==='stopGame')return arg===undefined;

@@ -26,6 +26,12 @@ python3 -I -B tests/rotation_test.py
 git diff --check
 ```
 
+## Copper companion
+
+The Models walkthrough exercises the Desktop toolbar, scope selection, check suggestions, paste, cost review, unsent drafts, motion and disabling the companion. The Web smoke test rejects Desktop companion access. The native window test runs with Electron 45.8.2 on a disposable virtual display using `xvfb-run -a electron desktop/tests/perch.smoke.cjs`. It intercepts the Studio origin locally and briefly registers a keyboard shortcut. Keep it off your active desktop.
+
+On a packaged Mac, float Copper, drag the name strip, switch to another app and press **⌥⌘K**. Check that only this deliberate action or a click returns focus to Studio. Paste a cropped error screenshot, check the extracted text and cancel before sending. Dock, disable and sign out separately to verify the window closes and the shortcut is released.
+
 ## Native integration
 
 On an Apple silicon Mac with a desktop session, Blender 5.2 and Godot 4.7 in Applications, package the app first. The integration test exercises the resulting bundle.

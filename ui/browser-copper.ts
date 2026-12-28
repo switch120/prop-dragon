@@ -1,6 +1,6 @@
 import {brief,catalog,modes,type Recipe} from './foundation';
 import {StudioLibrary} from './studio-library';
-import {Component,inject,computed,input,OnDestroy,output,signal} from '@angular/core';
+import {Component,inject,computed,input,OnDestroy,output,signal,ElementRef} from '@angular/core';
 import {account,memberRequest,starter} from './pilot';
 import {Desktop} from './desktop';
 import type {ModelInfo} from './model-preview';
@@ -54,6 +54,8 @@ type DeviceAI={availability():Promise<string>;create():Promise<Session>};
   @if(answer()){<div class="local-reply"><strong class="copper-by">Copper</strong><span>{{answer()}}</span></div>}
 `})
 export class BrowserCopper implements OnDestroy {
+  private host=inject<ElementRef<HTMLElement>>(ElementRef);
+  focusComposer(){this.host.nativeElement.querySelector<HTMLTextAreaElement>('textarea:not([readonly])')?.focus({preventScroll:true});}
   linked=input('');
   library=inject(StudioLibrary);
   turns=computed(()=>this.library.session(this.linked())?.extras.turns??[]);

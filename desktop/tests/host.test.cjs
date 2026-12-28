@@ -22,6 +22,25 @@ test('Only announce reviews seen in progress, not historical items or replies',(
   assert.equal(completed(prior,[entry]),true);
 });
 
+test('Copper only accepts fixed controls or a bounded image in unlocked Studio',()=>{
+  const {permits}=require('../host.cjs');
+  const accept=(cmd,arg,page='studio',online=true,active=true)=>permits(page,'boot','studio',online,cmd,arg,active);
+  const image=Buffer.alloc(33);
+  image.write('89504e470d0a1a0a0000000d49484452',0,'hex');
+  image.writeUInt32BE(1920,16);image.writeUInt32BE(1080,20);
+  for(const [cmd,arg] of [...['still','idle','float','pause','resume'].map(x=>['companion',x]),['readPaste',new Uint8Array(image)]]){
+    assert(accept(cmd,arg));
+    assert(!accept(cmd,arg,'boot'));
+    assert(!accept(cmd,arg,'studio',false));
+    assert(!accept(cmd,arg,'studio',true,false));
+  }
+  assert(accept('companion','dock','studio',false));
+  for(const arg of [null,'capture','clipboard','../other.webp',{action:'float'}])assert(!accept('companion',arg));
+  for(const arg of [null,{},'/tmp/p.png',Buffer.alloc(32),Buffer.alloc(7*1024*1024)])assert(!accept('readPaste',arg));
+  image.writeUInt32BE(0,16);assert(!accept('readPaste',image));
+  image.writeUInt32BE(8000,16);image.writeUInt32BE(8000,20);assert(!accept('readPaste',image));
+});
+
 test('Reject incomplete, mismatched or nonpositive timing data',()=>{
   const row={backend:'Native CPU',median:2,samples:[2,1,3]};
   const report={tool:'Godot',unit:'ms',runs:3,results:[row,{...row,backend:'Native GPU'}]};

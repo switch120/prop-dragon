@@ -41,6 +41,9 @@ type Status = {
 type Reply<T> = Promise<{value?:T; error?:string}>;
 export type GameCompatibility={canPatchThrows?:boolean;redirectedSounds?:string[]|null};
 interface DesktopBridge {
+  companion?(action:'still'|'idle'|'pause'|'resume'|'float'|'dock'):Reply<string|boolean|{shortcut:boolean}>;
+  companionEvent?(callback:(event:'ask'|'docked'|'ready')=>void):()=>void;
+  readPaste?(png:Uint8Array):Reply<string>;
   foundation?(request:{name:string;recipe:import('./foundation').Recipe}):Reply<string>;
   workspace?(request:Record<string,unknown>):Reply<any>;
   cloud?(request:Record<string,unknown>):Reply<any>;
@@ -83,14 +86,16 @@ export class Preferences {
   private load() {
     try {
       const data=JSON.parse(localStorage.getItem(this.key)??'{}');
-      return {compact:data?.compact===true, restore:data?.restore!==false};
-    } catch {return {compact:false,restore:true};}
+      return {compact:data?.compact===true, restore:data?.restore!==false, companion:data?.companion!==false, still:data?.still===true};
+    } catch {return {compact:false,restore:true,companion:true,still:false};}
   }
   private values=signal(this.load());
   compact=computed(()=>this.values().compact);
   restore=computed(()=>this.values().restore);
+  companion=computed(()=>this.values().companion);
+  still=computed(()=>this.values().still);
   failed=signal(false);
-  set(key:'compact'|'restore',enabled:boolean) {
+  set(key:'compact'|'restore'|'companion'|'still',enabled:boolean) {
     this.values.update(previous=>({...previous,[key]:enabled}));
     try { localStorage.setItem(this.key,JSON.stringify(this.values()));this.failed.set(false); }
     catch { this.failed.set(true); }
