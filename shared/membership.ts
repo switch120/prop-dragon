@@ -3,6 +3,7 @@ import catalog from './memberships.json';
 export const plans=catalog.plans;
 export type Plan=typeof plans[number];
 export type Cycle='monthly'|'annual';
+export type BillingMode='off'|'test';
 export const price=(p:Plan,c:Cycle)=>c==='annual'&&p.annual?(p.annual/12).toFixed(2):String(p.monthly);
 export const intent=(p:Plan,c:Cycle)=>p.name+'-'+(p.monthly?c:'monthly');
 export const projectCount=(p:Plan)=>p.projects===null?'Unlimited projects':p.projects+(p.projects===1?' project':' projects');

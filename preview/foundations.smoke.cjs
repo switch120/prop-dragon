@@ -11,7 +11,10 @@ async function run(){
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,170));});
   page.on('request',r=>{if(/^https?:/.test(r.url()))errors.push(r.url());});
-  page.setDefaultTimeout(9000);
+  // Windows Server uses software WebGL. Keep normal actionability and input
+  // checks, allowing time for shader compilation, animation frames and screenshots.
+  const windowsRunner=process.platform==='win32'&&process.env.GITHUB_ACTIONS==='true';
+  page.setDefaultTimeout(windowsRunner?60000:9000);
   const button=name=>page.getByRole('button',{name,exact:true});
   const panel=page.getByRole('dialog',{name:/Start a playable game|Cloud Pavilion/});
   const score=panel.locator('.score');
@@ -166,7 +169,8 @@ async function run(){
     console.log('PASS · draft protection, eight modes, seven illustrated variants, shooter hit, local edit, fit, project export, reload and narrow panel');
   }catch(e){
     console.log(errors);
-    if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/failure.png'});
+    if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/failure.png',timeout:15000})
+      .catch(err=>console.warn('Failure screenshot unavailable:',err.message.slice(0,100)));
     throw e;
   }finally{await browser.close();}
 }

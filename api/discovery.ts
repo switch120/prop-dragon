@@ -35,7 +35,7 @@ export function localTags(a:Asset){
   const words=a.path.toLowerCase().split(/[^a-z0-9]+/);
   const tags:string[]=[];
   if(a.kind==='model' && words.some(w=>/^(maps?|terrain|worlds?|levels?|arenas?|landscape)$/.test(w)))tags.push('Map');
-  if(a.facts)tags.push(a.facts.bones?'Rigged':'No rig',a.facts.clips.length?'Animated':'Static',
+  if(a.facts)tags.push(a.facts.bones?'Rigged':a.gameLinks?.rig.length?'Game rig':'No rig',a.facts.clips.length?'Animated':a.gameLinks?.animation.length?'Game motion':'Static',
     a.facts.textures?'Textured':'No textures');
   if(a.kind==='procedural')tags.push('Generated geometry');
   if(a.kind==='scene')tags.push('Godot scene');

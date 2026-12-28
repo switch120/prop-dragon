@@ -1,3 +1,5 @@
+import {GameIndex,gameSource} from '../api/game-links';
+import type {Sound} from './audio-tools';
 import {supported,formats} from './asset-transfer';
 import type {Asset} from './findings';
 
@@ -24,6 +26,7 @@ export class BrowserLibrary {
   private folder=new Map<string,Item>();
   name='';
   files:File[]=[];
+  gameSounds:Sound[]=[];
   assets(){return [...this.folder.values(),...this.temporary.values()].map(i=>i.asset);}
   sample(){
     if(!this.temporary.has('rig')){
@@ -58,6 +61,20 @@ export class BrowserLibrary {
       this.temporary.set(id,item(id,file.name,file));
     }
     return this.temporary.get(id)!.asset;
+  }
+  async linkGame({models,index,audio}:Awaited<ReturnType<typeof inspectGame>>){
+    const first=await this.link(models,true);
+    // Only the model inspector consumes these local File handles.
+    this.gameSounds=audio.map(file=>{
+      const path=file.webkitRelativePath.split('/').slice(1).join('/'),id='file:'+path;
+      const version=file.size+'-'+file.lastModified;
+      return {file,key:id+':'+version,title:file.name,category:'Game',tags:[path],
+        cue:{id,name:file.name,version,kind:'sound',path,bytes:file.size,mtime:file.lastModified,uses:[]}};
+    });
+    const rows=this.assets().map(asset=>({path:asset.id.slice(5),aliases:[],asset,gameLinks:asset.gameLinks}));
+    index.connect(rows,new Set(this.gameSounds.map(s=>s.cue!.path)));
+    for(const row of rows)row.asset.gameLinks=row.gameLinks;
+    return first;
   }
   async link(files:File[],game=false){
     const assets=files.filter(f=>supported(f.name)&&f.size>0&&f.size<=(formats.limit(f.name)||2**21)&&
@@ -104,7 +121,7 @@ export class BrowserLibrary {
     const entry=this.folder.get(id)??this.temporary.get(id);
     if(entry)entry.preview=preview;
   }
-  unlink(){this.folder.forEach(release);this.folder.clear();this.files=[];this.name='';}
+  unlink(){this.folder.forEach(release);this.folder.clear();this.files=[];this.gameSounds=[];this.name='';}
   dispose(){this.unlink();this.temporary.forEach(release);this.temporary.clear();}
 }
 
@@ -118,18 +135,34 @@ export async function inspectGame(files:File[]){
   const nested=files.filter(f=>path(f).endsWith('/project.godot')).map(f=>path(f).slice(0,-13));
   const safe=files.filter(f=>!path(f).split('/').some(p=>p.startsWith('.')||/^(?:builds?|out|dist|node_modules|exports?|vendor|cache|tmp|backups?)$/i.test(p)||/secret|password|credential|token|api[_-]?key/i.test(p))&&!nested.some(dir=>path(f).startsWith(dir)));
   const game:GameInfo={...gameDetails(await config.text(),config.webkitRelativePath.split('/')[0]),scripts:0,inputHelp:false,rawKeys:[]};
-  const catalog:Indexed[]=[];
+  const catalog:Indexed[]=[],index=new GameIndex(),audio:File[]=[];
   for(const f of safe){
     const ext=f.name.toLowerCase().split('.').pop()!;
+    if(/^(?:combat_)?cues\.json$/.test(f.name)&&f.size<=2097152){
+      try{
+        const sheet=JSON.parse(await f.text());
+        if(Array.isArray(sheet?.cues))for(const row of sheet.cues){
+          for(const name of [row?.file,...(Array.isArray(row?.files)?row.files:[])]){
+            if(typeof name==='string'&&/^[^/\\]+\.(wav|ogg|mp3)$/i.test(name))
+              index.cue(row.id,path(f).slice(0,-f.name.length)+name,path(f));
+          }
+        }
+      }catch{/* An optional cue sheet can be incomplete during a save. */}
+    }
+    if(['wav','mp3','ogg'].includes(ext)&&f.size>0)audio.push(f);
     if(!['glb','gd','tscn','tres','wav','ogg','mp3','png','jpg','webp','svg','cs','gdshader'].includes(ext))continue;
-    if(ext==='gd'&&f.size<=2097152){
-      const info=controls((await f.text()).replace(/#[^\n]*/g,''));
-      game.scripts++;game.inputHelp||=info.help;
-      if(info.raw&&game.rawKeys.length<12)game.rawKeys.push(path(f));
+    if(['gd','tscn','tres'].includes(ext)&&f.size<=2097152){
+      const text=await f.text();
+      index.sources.set(path(f),gameSource(path(f),text));
+      if(ext==='gd'){
+        const info=controls(text.replace(/#[^\n]*/g,''));
+        game.scripts++;game.inputHelp||=info.help;
+        if(info.raw&&game.rawKeys.length<12)game.rawKeys.push(path(f));
+      }
     }
     catalog.push({id:'file:'+path(f),name:f.name,kind:ext,mtime:f.lastModified,version:f.size+'-'+f.lastModified});
   }
-  return {game,catalog,models:safe.filter(f=>/\.glb$/i.test(f.name)&&f.size<=maxBytes&&f.size>=20)};
+  return {game,catalog,index,audio,models:safe.filter(f=>/\.glb$/i.test(f.name)&&f.size<=maxBytes&&f.size>=20)};
 }
 export type Directory=FileSystemDirectoryHandle&{values():AsyncIterableIterator<Directory|FileSystemFileHandle>};
 export async function gameFiles(root:Directory){
@@ -141,7 +174,7 @@ export async function gameFiles(root:Directory){
     for(const e of entries){
       if(e.kind==='directory'){
         if(!/^(?:builds?|out|dist|node_modules|exports?|vendor|cache|tmp|backups?)$/i.test(e.name))await walk(e,prefix+e.name+'/');
-      }else if(/\.(?:godot|glb|gd|tscn|tres|wav|ogg|mp3|png|jpg|webp|svg|cs|gdshader)$/i.test(e.name)){
+      }else if(/^(?:combat_)?cues\.json$/.test(e.name)||/\.(?:godot|glb|gd|tscn|tres|wav|ogg|mp3|png|jpg|webp|svg|cs|gdshader)$/i.test(e.name)){
         const file=await e.getFile();
         Object.defineProperty(file,'webkitRelativePath',{value:prefix+file.name});
         files.push(file);

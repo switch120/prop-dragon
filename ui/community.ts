@@ -1,4 +1,5 @@
 import {GameControls} from './game-controls';
+import {TrailProgress} from './trail-route';
 import {ChangeDetectorRef,Component,afterNextRender,afterRenderEffect,ElementRef,viewChild,computed,inject,Injectable,Injector,input,linkedSignal,OnDestroy,output,signal} from '@angular/core';
 import {Exchange} from './exchange';
 import {kitAssets,instructions,type Recipe} from './foundation';
@@ -11,9 +12,11 @@ import {StudioLibrary,type CreditDraft,type StudioKind} from './studio-library';
 import {bundle,type AssetResolver,type ComponentRef as Part} from './contribution';
 import {initial,starterAssets,palettes,keys,type Theme} from './foundation';
 import {account,memberRequest} from './pilot';
-import {openRender,renderEntries,cues,cueId,type Starter,type PrivateModel,type Cue} from './reuse';
+import {openRender,renderEntries,cues,type Starter,type PrivateModel} from './reuse';
+import type {StageSound} from './stage-effects';
+import {extension,expansion} from './foundation';
 import {stock} from './stock.generated';
-import {getProp} from './reuse-match';
+import {GameDownloads,GameFile} from './game-download';
 import {Desktop} from './desktop';
 import type {Asset} from './findings';
 
@@ -37,7 +40,7 @@ class GameShelf {
   game=linkedSignal(()=>{this.owner();return games[0];});
 }
 
-@Component({selector:'pd-community',imports:[GameControls,Icon,Drawing,DatePipe,Exchange],templateUrl:'./community.html',styleUrl:'./community.css'})
+@Component({selector:'pd-community',providers:[GameDownloads],imports:[GameFile,GameControls,Icon,Drawing,DatePipe,Exchange],templateUrl:'./community.html',styleUrl:'./community.css'})
 export class Community implements OnDestroy{
   preview=signal<{id:string;points:Joint[]}|null>(null);
   private frame=0;
@@ -56,7 +59,7 @@ export class Community implements OnDestroy{
     this.frame=requestAnimationFrame(tick);
   }
   stop(){cancelAnimationFrame(this.frame);this.preview.set(null);}
-  getProp=getProp;
+  downloads=inject(GameDownloads);
   props=computed(()=>stock.filter(p=>(p.title+' '+p.key+' glb').toLowerCase().includes(this.query().trim().toLowerCase())));
   fit=output<Starter>();
   pilot=output<PrivateModel>();
@@ -70,10 +73,8 @@ export class Community implements OnDestroy{
   private request=0;
   private thumbnails=new Map<string,Record<string,string>>();
   pictures=signal<Record<string,string>>({});
-  soundUrls=signal<Partial<Record<Cue,string>>>({});
   sounds=computed(()=>keys(cues).filter(key=>(key+' sound wav').includes(this.query().trim().toLowerCase())));
   cues=cues;
-  cueKeys=keys(cues);
   private scroller=viewChild.required<ElementRef<HTMLElement>>('scroller');
   private heading=viewChild<ElementRef<HTMLElement>>('gamesHeading');
   constructor(){
@@ -91,7 +92,8 @@ export class Community implements OnDestroy{
         if(closed)return;
         const world=await loadWorld(game.recipe);
         if(closed){world?.release();return;}
-        stop=play(canvas,game.recipe,label=>this.score.set(label),()=>this.muted(),undefined,world);
+        const progress=game.recipe.scenario==='trail'?new TrailProgress(this.shelf.owner()??'local',undefined,game.recipe):undefined;
+        stop=play(canvas,game.recipe,label=>this.score.set(label),()=>this.muted(),undefined,world,progress);
       }).catch(()=>{
         if(!closed){this.playing.set(false);this.message.set('Preview unavailable. You can still download the Godot ZIP.');}
       });
@@ -104,15 +106,11 @@ export class Community implements OnDestroy{
       const key=kit?'game-'+this.gameChoice().title:version+'-'+theme;
       let stopped=false;
       cleanup(()=>{stopped=true;});
-      void import('./starter-preview').then(async({thumbnails,soundFile})=>{
+      void import('./starter-preview').then(async({thumbnails})=>{
         if(stopped)return;
         if(!this.thumbnails.has(key))this.thumbnails.set(key,await thumbnails(theme,version,kit));
         if(stopped)return;
         this.pictures.set(this.thumbnails.get(key)!);
-        if(!this.clips.size){
-          for(const key of keys(cues))this.clips.set(key,URL.createObjectURL(soundFile(key)));
-          this.soundUrls.set(Object.fromEntries(this.clips));
-        }
       }).catch(()=>{if(!stopped)this.message.set('Some previews could not load. Downloads are still available.');});
     });
     afterRenderEffect(cleanup=>{
@@ -124,11 +122,6 @@ export class Community implements OnDestroy{
         if(!ended)stop=display(canvas,row.spec);
       }).catch(()=>{if(!ended)this.message.set('Orbit preview unavailable. You can still download the model.');});
     });
-  }
-  private clips=new Map<Cue,string>();
-  async downloadCue(key:Cue){
-    try{this.download((await import('./starter-preview')).soundFile(key),cueId(key)+'.wav');}
-    catch{this.message.set('Could not open that sound. Please retry.');}
   }
   changePage(page:typeof this.pages[number],catalogSearch=''){
     this.catalogSearch.set(catalogSearch);
@@ -179,7 +172,7 @@ export class Community implements OnDestroy{
     this.preparing.set(null);this.chosen.set('');this.extra.set([]);this.message.set('');this.page.set('Library');
   }
   private session=new AbortController();
-  ngOnDestroy(){this.stop();this.session.abort();for(const url of this.clips.values())URL.revokeObjectURL(url);}
+  ngOnDestroy(){this.stop();this.session.abort();}
   resolveAsset=input.required<AssetResolver>();
   library=inject(StudioLibrary);
   desktop=inject(Desktop);
@@ -244,17 +237,16 @@ export class Community implements OnDestroy{
     const recipe=this.gameChoice().recipe;
     return kitAssets(recipe);
   });
-  exporting=signal(false);
-  async downloadGame(){
-    if(this.exporting())return;
-    const {title,recipe}=this.gameChoice();
-    this.exporting.set(true);this.message.set('');
-    try{
-      const bytes=await (await import('./foundation-godot')).archive(recipe,title);
-      if(!this.session.signal.aborted)this.download(new Blob([new Uint8Array(bytes)],{type:'application/zip'}),title+'.zip');
-    }catch{this.message.set('Could not prepare '+title+'. Please retry.');}
-    finally{this.exporting.set(false);}
-  }
+  gameSounds=computed(()=>{
+    const base=keys(cues).map(file=>({file,label:cues[file]}));
+    const extra=this.gameParts().find(part=>part.path.startsWith('assets/bonus.')||part.path==='assets/relay.glb');
+    if(!extra)return base;
+    const act=expansion(extra.recipe);
+    if(act)return [...base,{file:{id:extra.id+'-sound',bonus:act},label:extension[act][1]}];
+    const bonus:StageSound=extra.recipe.scenario==='trail'?'relay':extra.recipe.scenario==='batter'?'jam':'shelter';
+    const labels={relay:'Relay latch',jam:'Jam bubbles',shelter:'Shelter gust'};
+    return [...base,{file:{id:extra.id+'-sound',bonus},label:labels[bonus]}];
+  });
   pages=['Games','Model catalog','Library','My renders','Prepare to share','Private drafts'] as const;
   page=signal<typeof this.pages[number]>('Games');
   kinds=['All','model','animation','rig','sound'] as const;
@@ -266,15 +258,6 @@ export class Community implements OnDestroy{
   palettes=palettes;
   starterParts=computed(()=>starterAssets(this.theme(),this.recipe()?.v).filter(p=>
     (p.model+' '+p.role+' '+p.path).toLowerCase().includes(this.query().trim().toLowerCase())));
-  async downloadStarter(slot:ReturnType<typeof kitAssets>[number]){
-    try{
-      const data=await (await import('./foundation-art')).starterFile(slot.recipe,slot.path);
-      const a=document.createElement('a');
-      a.href=URL.createObjectURL(new Blob([new Uint8Array(data)]));
-      a.download=slot.id+slot.path.slice(-4);
-      a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
-    }catch{this.message.set('Could not prepare that starter. Please retry.');}
-  }
   matches=computed(()=>examples.filter(i=>(this.kind()==='All'||this.kind()===i.kind)&&
     (i.title+' '+i.detail).toLowerCase().includes(this.query().toLowerCase().trim())));
   chosen=signal('');

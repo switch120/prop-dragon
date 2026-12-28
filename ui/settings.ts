@@ -1,5 +1,6 @@
 import {WorkspaceFrame} from './frame';
-import {Component, computed, output, DestroyRef, ElementRef, HostListener, inject, signal, ViewChild, viewChild, afterRenderEffect} from '@angular/core';
+import {Component, computed, input, output, DestroyRef, ElementRef, HostListener, inject, signal, ViewChild, viewChild, afterRenderEffect} from '@angular/core';
+import type {BillingMode} from '../shared/membership';
 import {DatePipe,DecimalPipe,CurrencyPipe} from '@angular/common';
 import {Icon} from './icon';
 import {Desktop, Preferences, type ChatProvider, type GenerationPreference, type Page, type Profile, type Report} from './desktop';
@@ -25,6 +26,7 @@ export class Settings {
   frame=inject(WorkspaceFrame);
   desktop=inject(Desktop);
   webAccount=account;
+  billingMode=input<BillingMode>();
   replay=output<void>();
   aiMetrics=output<void>();
   webBusy=signal(false);

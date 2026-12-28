@@ -12,7 +12,13 @@ Use the same test when choosing what to build. Can someone try an idea, understa
 
 Copper should understand the game well enough to explain why an asset works in one scene and fails in another. Start with the creator's intent, the art direction, how the asset is used, the camera and the target device. Turn that understanding into strong concepts, competent first models and precise edits to existing assets. Preserve the original, show the change at game scale and let the creator decide what to apply.
 
-Measure success by assets creators keep in playable scenes, time to a satisfactory change and whether the change preserves existing behavior. Matching a specialist's monthly generation count is outside the product goal. Keep [Meshy](meshy-roadmap.md) optional for assets whose visible detail warrants another build. A partnership and training a model are both exploratory and neither blocks beta.
+Measure success by assets creators keep in playable scenes, time to a satisfactory change and whether the change preserves existing behavior. Matching a specialist's monthly generation count is outside the product goal. Keep [Meshy](meshy-roadmap.md) optional for assets whose visible detail warrants another build. We can launch the beta while exploring a partnership and testing our own specialist models.
+
+## Copper releases
+
+Plan [one version for Copper](copper-releases.md) across its specialist models and tools. Use **Copper 1.0** as the working name for the first suite release. Lead each launch with something a game maker can now do. Explain which parts improved in the release notes and [Prop Dragon Weekly](newsletter.md#copper-release-issues). Give [Founding Creators](founding-creators.md#copper-release-challenges) a repeatable challenge to try on their own projects.
+
+Once paid memberships are available, **Workshop and Studio get 14 days of opt-in early access** to each new Copper suite release. Keep the current stable version available throughout. After review, roll the new version out under the [normal plan limits](memberships.md#copper-early-access). This is planned work. The free beta and the first Cinematics cycle keep their existing scope.
 
 ## Initial release · invite-only Web Studio beta
 

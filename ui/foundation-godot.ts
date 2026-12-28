@@ -1,7 +1,22 @@
 import {zipSync} from 'three/examples/jsm/libs/fflate.module.js';
+import trailController from './trail.gd';
+import {trailState} from './trail-route';
+import {trailScene} from './trail-scene';
+import {nightCue,bonusId} from './atlas-parts';
+import {opening,expansion,type Expansion} from './foundation';
+import {stageCue} from './stage-effects';
+import {actionLegs,actionKit} from './action-plan';
+import {overheadPlan,overheadBackdrop} from './overhead-plan';
+import {platformPlan,platformBackdrop} from './platform-stage';
+import actionCode from './action-stage.gd';
+import platformCode from './platform-stage.gd';
+import overheadCode from './overhead-stage.gd';
+import voyageCode from './atlas-voyage.gd';
+import {trailTexture} from './trail-world';
 import {board} from './atlas';
 import atlasCode from './atlas.gd';
-import {atlas,featured,sceneryPart,extent,wayfinding,instructions,catalog,keys,layout,modes,palettes,valid,type Recipe} from './foundation';
+import nightCode from './atlas-night.gd';
+import {kitAssets,atlas,featured,sceneryPart,extent,wayfinding,instructions,catalog,keys,layout,modes,palettes,valid,type Recipe} from './foundation';
 import {scenarioColors} from './scenario-world';
 import {effects,terrain,png,backdrop} from './foundation-world';
 import {starterFile,parts,landscape} from './foundation-art';
@@ -37,7 +52,7 @@ environment/defaults/default_clear_color=${color(palettes[r.theme][1])}
 [input]
 ${Object.entries(controls).map(([action,key])=>action+'={\n"deadzone": 0.5,\n"events": [Object(InputEventKey,"physical_keycode":'+key+')]\n}').join('\n')}`;
 }
-function scene(r:Recipe){
+function scene(r:Recipe,act?:Expansion){
   const flat=r.mode==='platform',dim=flat?'2D':'3D';
   const {land}=extent(r),guide=wayfinding(r);
   const over=r.mode==='sim'||r.mode==='rpg';
@@ -87,7 +102,9 @@ position = Vector2(${x}, ${y})`:
 position = Vector3(${x}, 0, ${y})
 scale = Vector3(${s}, ${s}, ${s})`;
   return `[gd_scene format=3]
-[ext_resource type="Script" path="res://controller.gd" id="logic"]
+[ext_resource type="Script" path="res://controller.gd" id="logic"]${act?`
+[ext_resource type="AudioStream" path="res://sounds/${act}.wav" id="bonusSound"]
+${flat?'':'[ext_resource type="PackedScene" path="res://assets/bonus.glb" id="extra"]'}`:''}
 ${catalog(r).map(a=>'[ext_resource type="'+(flat?'Texture2D':'PackedScene')+'" path="res://'+a.path+'" id="'+a.role+'"]').join('\n')}
 ${Object.keys(effects).map(k=>'[ext_resource type="AudioStream" path="res://sounds/'+k+'.wav" id="'+k+'"]').join('\n')}
 ${flat?'[ext_resource type="Texture2D" path="res://textures/horizon.svg" id="horizon"]':`[ext_resource type="Texture2D" path="res://textures/terrain.png" id="terrain"]
@@ -136,7 +153,10 @@ fov = 58.0
 ${decor.map(([x,z,s],i)=>at('landmark','Prop'+i,x,z,s)).join('\n')}`}
 ${pads.map(([x,y],i)=>at('objective','Goal'+i,x,flat?y-52:y,guide.goal)+(ordered&&i?'\nvisible = false':'')+marker(i)).join('\n')}
 ${at('pilot','Pilot',flat?40:0,flat?464:r.scenario==='post'||r.scenario==='spirit'||r.scenario==='lotus'?6:0,guide.pilot)}
-
+${act?`
+[node name="bonus_sound" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("bonusSound")
+${flat?'':'[node name="Bonus" parent="." instance=ExtResource("extra")]\nvisible = false'}`:''}
 [node name="Overlay" type="CanvasLayer" parent="."]
 [node name="Panel" type="ColorRect" parent="Overlay"]
 offset_right = 960.0
@@ -307,15 +327,44 @@ export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
   }:slot);
   const stock=new Map(slots.map(s=>[s.path,s.id]));
   const game=atlas(r);
+  const act=expansion(r),baseRecipe=opening(r);
+  const overhead=r.mode==='sim'||r.mode==='rpg';
+  const flat=r.mode==='platform';
+  const bonus=r.v===3&&game?bonusId(game):undefined;
+  if(act&&!game){
+    const item=kitAssets(r).find(slot=>slot.path.startsWith('assets/bonus.'))!;
+    files[item.path]=await starterFile(r,item.path);
+    stock.set(item.path,item.id);
+    const audio='sounds/'+act+'.wav';
+    files[audio]=stageCue(act);
+    stock.set(audio,item.id+'-sound');
+    if(overhead)files['textures/district.svg']=text(overheadBackdrop(r));
+    if(flat)files['textures/passage.svg']=text(platformBackdrop(r));
+  }
   if(game){
     const prop=sceneryPart(r)!;
     stock.set(prop.path,prop.id);
     stock.set('textures/backdrop.jpg','pd-v2-'+game+'-backdrop');
-  }else if(r.mode==='platform')files['textures/horizon.svg']=text(backdrop(r));
+    if(bonus){
+      const item=kitAssets(r).find(slot=>slot.path==='assets/bonus.svg')!;
+      stock.set(item.path,item.id);
+      stock.set('sounds/'+bonus+'.wav',item.id+'-sound');
+    }
+  }else if(r.mode==='platform')files['textures/horizon.svg']=text(backdrop(baseRecipe));
   else{
     const prop=sceneryPart(r);
     if(prop){files[prop.path]=await starterFile(r,prop.path);stock.set(prop.path,prop.id);}
-    files['textures/terrain.png']=png(terrain(r));
+    if(r.scenario==='trail'){
+      for(const slot of kitAssets(r))if(slot.role==='scenery'){
+        files[slot.path]=await starterFile(r,slot.path);
+        stock.set(slot.path,slot.id);
+        if(slot.path==='assets/relay.glb'){
+          files['sounds/relay.wav']=nightCue('relay');
+          stock.set('sounds/relay.wav',slot.id+'-sound');
+        }
+      }
+    }
+    files['textures/terrain.png']=png(r.scenario==='trail'?trailTexture(r):terrain(baseRecipe));
     files['assets/landscape.glb']=await landscape(r);
   }
   for(const cue of keys(cues)){
@@ -332,17 +381,45 @@ export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
   files['project.godot']=text(settings(r,name));
   if(game){
     files['Main.tscn']=text('[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://controller.gd" id="1"]\n\n[node name="Main" type="Node2D"]\nscript = ExtResource("1")\n');
-    files['controller.gd']=text(atlasCode.replace('__BOARD__',JSON.stringify(board(r))));
+    const {after,...intro}=board(r);
+    const base=text(atlasCode.replace('__BOARD__',JSON.stringify(intro)));
+    if(after&&bonus){
+      files['base.gd']=base;
+      files['controller.gd']=text((act?voyageCode:nightCode).replace('__AFTER__',JSON.stringify(after)).replace('__CUE__',bonus));
+    }else files['controller.gd']=base;
+  }else if(r.scenario==='trail'){
+    files['Main.tscn']=text(trailScene(r));
+    files['controller.gd']=text(trailController.replace('__TRAIL__',JSON.stringify(trailState(r))));
   }else{
-    files['Main.tscn']=text(scene(r));
-    files['controller.gd']=text(controller(r));
+    files['Main.tscn']=text(scene(baseRecipe,act));
+    const intro=text(controller(baseRecipe));
+    if(act){
+      files['base.gd']=intro;
+      if(overhead)files['controller.gd']=text(overheadCode.replace('__OVERHEAD__',JSON.stringify(overheadPlan(r))));
+      else if(flat)files['controller.gd']=text(platformCode.replace('__COURSE__',JSON.stringify(platformPlan(r))));
+      else{
+        const pads=layout(baseRecipe).pads;
+        const config={...r,pixel:!!r.pixel,pads,legs:actionLegs(r,pads),kit:actionKit(r)};
+        // Different engines disagree in the last bits of trig and hypot.
+        // Keep sub-micron precision without leaking that noise into a script diff.
+        const stage=JSON.stringify(config,(_,v)=>typeof v==='number'?Math.round(v*1e8)/1e8:v);
+        files['controller.gd']=text(actionCode.replace('__STAGE__',stage));
+      }
+    }else files['controller.gd']=intro;
   }
   files['foundation.json']=text(JSON.stringify({godot:stable,format:'pd-foundation/1',generator:'pd-foundation/'+r.v,recipe:r,slots,assets},null,2));
   files['CREDITS.txt']=text(['Prop Dragon · Foundation assets',...assets.map(a=>a.path+' · '+
     (a.source.origin==='private-render'?'Private Copper render · fitted copy · no sharing rights granted':
       'Prop Dragon · '+(a.source.id??'Local scenery')))].join('\n'));
   files['README.txt']=text('Open project.godot in Godot '+stable+'. Press F5 to play. '+instructions(r)+
-    ' R to restart.\n'+(game?
+    ' R to restart.\n'+(r.scenario==='trail'?'Copy assets/relay.glb and sounds/relay.wav to reuse the lantern and its latch.\n':'')+(act?
+      'Finish the opening, then press E to continue. Keep base.gd next to controller.gd. Copy assets/bonus.'+
+      (flat||game?'svg (256 × 256, centered)':'glb (2 m, base pivot)')+' and sounds/'+act+'.wav to reuse the new part.\n':
+      bonus?
+      (bonus==='jam'?
+        'At night, numbers count turns until impact. Shooting and volleys cost one turn. Aim freely. Three hits fill a jar. Spend it on one hit per lane with E or freeze one lane for two turns with U.':
+        'At night, survive the first blizzard and deliver wood to the fire. Both gold circles restore warmth. Take the extra log to a blue site and press E to build one shelter.')+
+      ' Press E after a night run to try again.\nCopy assets/bonus.svg and sounds/'+bonus+'.wav to reuse them. Keep a 256 × 256 transparent artboard and a centered pivot.\n':'')+(game?
       'To replace a sprite, inspect its original PNG under assets/ for the pixel dimensions. Keep the same canvas size, transparency and centered pivot, including for scenery.png.':
       'Replace files under assets/ with the same format, size and pivot listed in foundation.json.')+
     ' Keep the node names. Changes made here stay local to this copy. No add-ons required.');

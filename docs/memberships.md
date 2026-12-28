@@ -27,7 +27,15 @@ These are snapshots of different products and campaigns. They show a common sale
 
 Creator is the suggested starting point for a solo developer. Workshop adds 3× Creator's monthly credits and projects at about 2.6× the price. Studio supports many parallel projects without a seat minimum. Annual billing costs ten monthly payments. Project storage covers synced project assets. The separate My Creations revision limits still apply.
 
-Plans differ by workspace capacity and hosted usage. Every member can use Copper to develop a concept, inspect the first mesh and refine the result in context. Show the cost of each action, including a feedback-only comparison, instead of advertising a monthly number of models. Local previews and GLB exports use no credits. [Meshy](meshy-roadmap.md) is optional and billed through the creator’s own Meshy account. No referral income or bundled Meshy access is assumed. The [pilot rates](usage.md#prop-dragon-ai-rates) are separate from paid launch economics.
+Plans differ by workspace capacity and hosted usage. The commercial roadmap also includes [Copper early access](#copper-early-access). Every member can use Copper to develop a concept, inspect the first mesh and refine the result in context. Show the cost of each action, including a feedback-only comparison, instead of advertising a monthly number of models. Local previews and GLB exports use no credits. [Meshy](meshy-roadmap.md) is optional and billed through the creator’s own Meshy account. No referral income or bundled Meshy access is assumed. The [pilot rates](usage.md#prop-dragon-ai-rates) are separate from paid launch economics.
+
+### Copper early access
+
+**Planned for paid memberships.** Workshop and Studio members on either billing interval can opt into each [Copper suite release](copper-releases.md) for 14 days before wider rollout. Community and Creator keep the current stable version and receive the approved release under their normal allowances. Preserve local editing, existing projects and exports on every plan. The free invitation beta stays unchanged.
+
+Use one window per release. Start when the preview is available to both tiers on the announced clients. Publish the UTC start and end, exactly 14 days apart. An upgrade unlocks the remaining time once confirmed. Switching tiers or renewing never restarts the clock. When eligibility ends, return new work to the stable version. Keep that version selectable throughout and show credit costs before a run.
+
+Before offering this benefit, verify active membership and release eligibility on the server. Test both time boundaries, mid-window upgrades, loss of eligibility, rollback and reopening a saved project in Web Studio and connected Desktop. Expiry closes preview access. Wider release requires a separate readiness decision.
 
 ### Margin check before launch
 

@@ -193,7 +193,8 @@ async function projectsRoute(r,actor,member,desktop,ok){
   const markers=await rows(pk,'DELETED#','sk,cleaned');
   const deleted=markers.map(x=>x.sk.S.slice(8));
   for(const marker of markers)if(!marker.cleaned)await purge(pk,marker.sk.S.slice(8),member);
-  return ok({projects,communityMode:communityMode(),creator:member.creator,limit,deleted,projectSync:1,eventHost:process.env.EVENT_HOST});
+  return ok({projects,communityMode:communityMode(),billingMode:billing.mode(member),
+    creator:member.creator,limit,deleted,projectSync:1,eventHost:process.env.EVENT_HOST});
  }
  if(r.op==='deleteProject'){
   const marker=grave(pk,r.key);

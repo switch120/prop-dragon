@@ -4,16 +4,20 @@
 
 Community opens on Games. Choose from 20 first-party projects in eight genres. Play runs inside the detail view, Fork this game opens an editable private copy and Download Godot ZIP includes the project, source, art, sound effects and credits. Use the individual GLB, SVG, PNG or WAV downloads to take just one part. Desktop forks start locally. No sharing step is part of a fork.
 
+The [20 Foundations 3.0 games](foundations.md#foundations-30) include 21 additional reusable parts and 20 sound effects. Lantern Trail is an open world under Adventure. For the other 19, win the opening and press E for the next stage. See the [stage playtest](foundations.md#stage-two-playtest) for controls and alternative paths.
+
+A browser can tell Studio when it requested a download. Only the browser knows whether it saved the file. If it is missing, use the filename in the download notice to try again, or use **Save Link As** in the browser.
+
 | Type | First starter | Second starter |
 | --- | --- | --- |
-| Adventure | Lantern Trail · drive for relics | Cloudwake Run · fly through hoops in sequence, hold Space to boost |
+| Adventure | Lantern Trail · explore two caves and restore a ferry | Cloudwake Run · fly through hoops in sequence, hold Space to boost |
 | Platformer | Star Chase · time jumps by hand | Clockwork Canopy · steer the bouncing finch, hold Space for a low jump |
 | RPG | Midnight Strays · lead each stray home | Maple Post · carry two letters per trip |
 | Shooter | Petal Patrol · track moving beetles within 14 m | Reactor Rush · approach within 8 m before firing |
 | Simulation | Copper Outpost · choose any dock | Beacon Bay · build a lighthouse chain in order |
 | Puzzle | Prismwake · turn mirrors to light a gem | Bramble Burrow · push acorns into pots |
-| Strategy | Cloud Corsairs · claim islands before the pirates | Batter Brigade · aim a jam cannon and time a volley |
-| Survival | Kindlefall · collect firewood between blizzards | Midnight Trench · bring pearls to the diving bell |
+| Strategy | Cloud Corsairs · claim islands before the pirates | Batter Brigade · time volleys and defend at midnight |
+| Survival | Kindlefall · carry firewood and choose a shelter site | Midnight Trench · bring pearls to the diving bell |
 
 Survival also includes **Cinder Mile**. Steer a salvage truck through burning barricades, ration fuel and reach the refuge. The reusable parts are Hauler, Floodlight, Fuel can and Barricade.
 

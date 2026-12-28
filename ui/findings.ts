@@ -6,6 +6,7 @@ export interface Asset {
   referenceVersions?:Record<string,string>;
   wave?:import('../api/wav').WaveFormat;
   indirect?:string[];shaders?:string[];
+  gameLinks?:import('../api/game-links').GameLinks;
   facts?:{triangles:number;instances:number;textures:number;clips:string[];bones:number};
   geometryPending?:boolean;
   tags?:string[];

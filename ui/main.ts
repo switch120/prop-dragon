@@ -1,3 +1,7 @@
+import workshopPortrait from './workshop.webp';
+import {base64} from './collection';
+import {GameMotion} from './game-motion';
+import {motionAdvice} from '../api/motion-advice';
 import {Tour} from './tour';
 import {RunHistory} from './run-history';
 import {ProjectAssets,binding,availability,thumbnail} from './project-assets';
@@ -23,6 +27,7 @@ import { DecimalPipe,NgTemplateOutlet } from '@angular/common';
 import {accept,category,icons as fileIcons,packStudio,unpackStudio,uploadFile} from './asset-transfer';
 import {assetCategory,categoryCounts,categoryKey,categoryName,classify,modelCategories,readCategories,saveCategories,scanGroups,suggestedCategory,tagCounts} from './asset-categories';
 import {purgeKits} from './foundation-vault';
+import {purgeTrailCheckpoints} from './trail-route';
 import {CloudStarter} from './cloud-starter';
 import {Pilot,enter,account,browserScope,type RemoteFile} from './pilot';
 import {ProjectTree} from './project-tree';
@@ -68,12 +73,16 @@ type Space='Models'|'Studio'|'Community'|'Project checks';
 type Layout='preview'|'split'|'chat';
 type Tool='animation'|'rig'|'sound';
 
-@Component({selector:'gam-root',imports:[NgTemplateOutlet,ProjectChanges,BugReport,Tour,RunHistory,FeedbackModel,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
+@Component({selector:'gam-root',
+  host:{'[style.--copper-portrait]':'portrait'},
+  imports:[NgTemplateOutlet,ProjectChanges,BugReport,Tour,RunHistory,FeedbackModel,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,GameMotion,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
 class Workspace implements OnDestroy {
   frame=inject(WorkspaceFrame);
   preview=inject(ListPlayer);
   @ViewChild('player') player?:ElementRef<HTMLAudioElement>;
   desktop=inject(Desktop);
+  // The offline Web build and Desktop share one locally bundled workshop illustration.
+  readonly portrait='url(data:image/webp;base64,'+base64(workshopPortrait)+')';
   dragon=workshop?.logo??'dragon.svg';
   download=workshop?.download;
   pilot=new Pilot(this.desktop);
@@ -315,6 +324,12 @@ class Workspace implements OnDestroy {
   askAbout(entry:Entry){
     this.contextFocus.set(entry.id);this.navigate('Models');this.openProjectChat();
   }
+  modelContext=computed(()=>{
+    const a=this.selected();
+    if(!a?.facts||!a.gameLinks)return this.copperContext();
+    const advice=motionAdvice(a);
+    return [advice.title,advice.reason,advice.keep,this.copperContext()].join(' ').slice(0,950);
+  });
   copperContext=computed(()=>{
     const project=this.cloudProject()??this.briefs().find(b=>b.key===this.projectKey());
     if(!project)return '';
@@ -381,9 +396,9 @@ class Workspace implements OnDestroy {
         Object.defineProperty(file,'webkitRelativePath',{value:'Foundation/'+path});
         return file;
       });
-      const {game,catalog,models}=await inspectGame(inputs);
+      const inspected=await inspectGame(inputs);
       const folder=new BrowserLibrary();
-      const first=await folder.link(models,true);
+      const first=await folder.linkGame(inspected),{game,catalog}=inspected;
       if(this.project()!==id||sequence!==this.building||this.activeGame())return;
       const old=this.folders.get(id);
       if(old)folder.retainImports(old);
@@ -428,6 +443,7 @@ class Workspace implements OnDestroy {
     this.gameRoots.update(map=>new Map([...map].filter(([id])=>!ids.includes(id))));
     for(const id of ids)localStorage.removeItem(reviewKey(this.feedbackOwner(),id));
     const owner=account()?.memberId||this.desktop.member()?.id||'local';
+    purgeTrailCheckpoints(owner,keys);
     void Promise.all([ProjectFiles.remove(owner,keys),purgeKits(owner,keys,rev),this.library.removeProjects(browserScope()||(this.desktop.hasAccount?owner:'local'),ids)])
       .catch(()=>this.importError.set('The project was removed. Local cache cleanup could not finish.'));
   }
@@ -460,9 +476,9 @@ class Workspace implements OnDestroy {
     const stamp=JSON.stringify(files.map(f=>[f.webkitRelativePath,f.size,f.lastModified]));
     if(rescan&&stamp===this.activeGame()?.stamp)return;
     const project=this.project(),group=this.group(),prior=this.activeGame();
-    const {game,catalog,models}=await inspectGame(files);
+    const inspected=await inspectGame(files);
     const folder=new BrowserLibrary();
-    const first=await folder.link(models,true);
+    const first=await folder.linkGame(inspected),{game,catalog}=inspected;
     if(project!==this.project()||prior!==this.activeGame()||
       (rescan&&(this.separate()||this.layout()!=='preview'||document.querySelector('dialog[open]'))))return;
     const reuse=!newProject&&group&&!['browser','workshop','creations'].includes(group.id);
@@ -475,7 +491,7 @@ class Workspace implements OnDestroy {
     this.folders.set(id,folder);
     // Keep the current camera, selection and Copper draft through unrelated saves.
     if(rescan&&selected&&current&&selected.version===current.version){
-      this.doc.update(doc=>doc&&({...doc,game,catalog,assets:assets.map(a=>a.id===current.id?current:a),total:assets.length}));
+      this.doc.update(doc=>doc&&({...doc,game,catalog,assets,total:assets.length}));
       old?.dispose();
       return;
     }
@@ -1099,7 +1115,7 @@ class Workspace implements OnDestroy {
   contribution=signal('');
   pendingTake=signal<StudioItem|null>(null);
   related=computed(()=>this.library.items().filter(i=>i.modelId===this.key()));
-  rig=computed(()=>this.related().find(i=>i.kind==='rig'));
+  rigs=computed(()=>this.related().filter(i=>i.kind==='rig'));
   animations=computed(()=>this.related().filter(i=>i.kind==='animation'));
   layouts=[
     {id:'preview',label:'Model only',icon:'box'},
@@ -1742,7 +1758,8 @@ class Workspace implements OnDestroy {
       this.viewer.set(model);
       if(this.portable()){
         const {triangles,meshes,clips,bones,textured}=model.stats;
-        const tags=[bones?'Rigged':'',clips.length?'Animated':'',textured?'Textured':''].filter(Boolean);
+        const links=this.selected()?.gameLinks;
+        const tags=[bones?'Rigged':links?.rig.length?'Game rig':'',clips.length?'Animated':links?.animation.length?'Game motion':'',textured?'Textured':''].filter(Boolean);
         const facts={triangles,instances:meshes,clips,bones,textures:textured};
         this.folder(this.project()).recordInspection(this.key(),facts,tags);
         this.doc.update(doc=>doc&&({...doc,assets:doc.assets.map(a=>a.id===this.key()?{...a,tags,facts,geometryPending:false}:a)}));

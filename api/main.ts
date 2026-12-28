@@ -1,3 +1,4 @@
+import {serveMotion} from './motion-files';
 import {gameRoot,desktop} from './paths';
 import 'reflect-metadata';
 import {LibraryController} from './library';
@@ -74,6 +75,7 @@ class Api {
     const doc = this.catalog.get(p.project);
     const item = doc?.assets.find(a => a.id === p.asset);
     if (!item || !doc || this.catalog.failures.has(p.project)) throw new NotFoundException();
+    if(p.mode==='motion'&&desktop&&item.kind==='model')return serveMotion(desktop,p.project,item.id,res,req.method==='HEAD');
     if(p.mode==='inspect'||p.mode==='frame'){
       return serveScene(this.catalog,doc,item,p.mode,req,res);
     }

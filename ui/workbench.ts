@@ -1,4 +1,4 @@
-import {plans} from '../shared/membership';
+import {plans,type BillingMode} from '../shared/membership';
 import {WorkspaceFrame} from './frame';
 import {HostListener,ChangeDetectorRef,Component,ElementRef,effect,computed,inject,input,output,signal,untracked,viewChild} from '@angular/core';
 import {DatePipe} from '@angular/common';
@@ -41,6 +41,9 @@ export class Workbench {
   limit=signal<number|null>(null);
   checkingLimit=signal(false);
   desktopCommunity=signal('starters');
+  // Never infer availability from cached projects, the current plan or an old server.
+  private readonly workspaceBilling=signal<BillingMode|undefined>(undefined);
+  billingMode=computed(()=>this.projectListState()==='ready'?this.workspaceBilling():undefined);
   communityMode=computed(()=>account()?.communityMode??(this.desktop.api?.workspace?this.desktopCommunity():'starters'));
   syncAvailable=signal(false);
   count=computed(()=>this.projects().filter(p=>!p.local&&p.key!=='workshop').length);
@@ -177,6 +180,7 @@ export class Workbench {
     if(seq!==this.sequence)return;
     this.projectListState.set('ready');
     this.desktopCommunity.set(info.communityMode??'starters');
+    this.workspaceBilling.set(info.billingMode==='off'||info.billingMode==='test'?info.billingMode:undefined);
     this.known=true;this.syncAvailable.set(info.projectSync===1);
     if(info.live===true)liveConnected.set(true);
     this.limit.set(info.limit??null);

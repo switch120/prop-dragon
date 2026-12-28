@@ -101,6 +101,7 @@ async function run(){
     check(mac);
     // Same packaged renderer, substitute preload/IPC and file service only.
     const firstUsage=Promise.withResolvers();
+    let simulateMode;
     await mac.exposeFunction('meter',async()=>{
       await firstUsage.promise;
       return offline?{error:'Could not sync usage.'}:{value:await env.meter()};
@@ -110,6 +111,11 @@ async function run(){
       assert(['workspace','projectSync','history','gallery','community'].includes(r.op));
       assert(!r.action||['list','browse','history'].includes(r.action));
       const reply=await env.request(maker,r);
+      if(r.op==='workspace'&&reply.status===200){
+        assert.equal(reply.json.billingMode,stripeTest?'test':'off');
+        if(simulateMode==='legacy')delete reply.json.billingMode;
+        if(simulateMode==='sandbox')reply.json.billingMode='test';
+      }
       return reply.status===200?{value:reply.json}:{error:'Fixture read failed.'};
     });
     await mac.addInitScript(actor=>{
@@ -136,12 +142,16 @@ async function run(){
     const limit=mac.getByRole('region',{name:'Cloud project limit'});
     await button(limit,'View plans').waitFor();
     assert(await inView(button(limit,'View plans')));
+    const availability=stripeTest?/Sandbox only/:/Paid upgrades are paused/;
+    await limit.getByText(availability).waitFor();
     await shot(mac,'desktop-project-limit');
     await button(limit,'View plans').click();
     await mac.getByRole('region',{name:'Credit usage'}).waitFor();
     // Cold Desktop may have no usage snapshot until after the dialog opens.
     firstUsage.resolve();
     await button(mac,'Hide plans').waitFor();
+    const notice=mac.locator('pd-membership').getByRole('status');
+    assert(await inView(notice.filter({hasText:availability})),'Show availability in the cloud-limit handoff');
     assert(await inView(mac.getByRole('link',{name:/Open plans in Web Studio/})));
     assert.equal(await button(mac,'Choose Creator').count(),0);
     await button(mac,'Hide plans').click();
@@ -149,6 +159,7 @@ async function run(){
     await report(mac,'Desktop');
     await usage(mac).click();
     await plans(mac).waitFor();
+    assert(await inView(notice.filter({hasText:availability})),'Show availability before opening Web Studio');
     await shot(mac,'desktop-usage');
     const link=mac.getByRole('link',{name:/Open plans in Web Studio/});
     assert(await inView(link),'Desktop should offer the Web link before expanding plans');
@@ -174,6 +185,25 @@ async function run(){
     assert(sourceLink(annual));
     await button(mac,'Monthly').click();
     await mac.getByText('Billed monthly',{exact:true}).first().waitFor();
+    if(!stripeTest){
+      // Test a missing field and a Sandbox deployment without contacting a provider.
+      for(const [mode,expected] of [['legacy',/availability is unknown/],['sandbox',/Sandbox only/]]){
+        simulateMode=mode;
+        await mac.reload();
+        await mac.locator('select[aria-label=Project] option').filter({hasText:title}).first().waitFor({state:'attached'});
+        await button(mac,'New project').click();
+        await limit.getByText(expected).waitFor();
+        await button(limit,'View plans').click();
+        await notice.filter({hasText:expected}).waitFor();
+        assert.equal(await button(mac,'Choose Creator').count(),0);
+        assert.equal(await link.getAttribute('href'),href);
+      }
+      simulateMode=undefined;
+      await mac.reload();
+      await usage(mac).click();
+      await notice.filter({hasText:availability}).waitFor();
+      console.log('Desktop · paused, legacy and Sandbox hints verified without checkout');
+    }
     // Follow the exact href in an isolated web profile. Never open the system browser.
     return {mac,href,annual};
   }
@@ -326,6 +356,7 @@ async function run(){
     await page.getByText('Your cloud project slot is in use.').waitFor();
     assert.equal(await button(page,'Create project').count(),0);
     assert.equal(await page.getByLabel('Project name',{exact:true}).isVisible(),false);
+    await page.getByRole('region',{name:'Cloud project limit'}).getByText(stripeTest?/Sandbox only/:/Paid upgrades are paused/).waitFor();
     await shot(page,'web-project-limit');
     await button(page,'Play & edit '+title).click();
     await button(page,'Download Godot ZIP').waitFor();
@@ -357,6 +388,7 @@ async function run(){
     const limit=page.getByRole('region',{name:'Cloud project limit'});
     await limit.getByText('Creator includes 10 cloud projects.').waitFor();
     assert(await inView(button(limit,'View plans')));
+    assert.match(await limit.innerText(),/\.\s+On Desktop you can start/);
     await shot(page,'web-project-limit-390');
     await button(limit,'View plans').click();
     await status.waitFor();
@@ -377,7 +409,7 @@ async function run(){
     const renderer=await desktopPage();
     if(useNative){
       step('Electron development shell with temporary native database and fixture identity');
-      native=require('../desktop/tests/beta-native.cjs').nativePilot({env,browser,shot,friction,title});
+      native=require('../desktop/tests/beta-native.cjs').nativePilot({env,browser,shot,friction,title,stripeTest});
     }
     const {mac,href}=native?await native.begin():renderer;
     assert.equal(href,renderer.href);

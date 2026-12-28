@@ -56,7 +56,7 @@
           <small>Up to 20 recent events. Console text is discarded.</small>
         </details>
         @if(row.analysis;as a){
-          <div class="answer"><b>Copper · {{a.provider==='propdragon'?'Prop Dragon AI':a.provider}}</b>
+          <div class="answer"><b class="copper-by">Copper · {{a.provider==='propdragon'?'Prop Dragon AI':a.provider}}</b>
           @if(a.baselineStart){<small>Compared with {{a.baselineStart|date:'medium'}}</small>}
           <p>{{a.reply}}</p></div>
         }

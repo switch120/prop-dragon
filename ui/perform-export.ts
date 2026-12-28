@@ -11,9 +11,8 @@ function check(condition:unknown):asserts condition {
   if(!condition)throw new Error('Unsupported GLB or performance track');
 }
 
-/** Append a rotation-only action to an independent GLB copy. No scene
- * reserialization, media, landmarks or direction notes enter the action. */
-export function animatedGlb(source:ArrayBuffer, tracks:BoundTrack[], duration:number):ArrayBuffer {
+// Share container validation and binary packing across both trial writers.
+export function readEmbedded(source:ArrayBuffer) {
   check(source.byteLength>=28 && source.byteLength<=128*1024*1024);
   const input=new DataView(source);
   const u32=(offset:number)=>input.getUint32(offset,true);
@@ -26,8 +25,29 @@ export function animatedGlb(source:ArrayBuffer, tracks:BoundTrack[], duration:nu
   const buf=doc.buffers?.[0];
   check(doc.asset?.version==='2.0' && doc.buffers?.length===1 && buf && buf.uri===undefined &&
     Number.isInteger(buf.byteLength) && buf.byteLength>0 && binaryLength===align(buf.byteLength));
-  check(Array.isArray(doc.nodes) && Array.isArray(doc.skins) && Array.isArray(doc.bufferViews) && Array.isArray(doc.accessors));
+  check(Array.isArray(doc.nodes) && Array.isArray(doc.bufferViews) && Array.isArray(doc.accessors));
   for(const image of doc.images??[])check(image.uri===undefined || /^data:/i.test(image.uri));
+  function pack(data:number[]){
+    buf.byteLength=binaryLength+data.length*4;
+    const json=new TextEncoder().encode(JSON.stringify(doc));
+    const start=28+align(json.length);
+    const bytes=new Uint8Array(start+buf.byteLength);
+    const output=new DataView(bytes.buffer);
+    [MAGIC,2,bytes.length,align(json.length),JSON_CHUNK].forEach((value,i)=>output.setUint32(i*4,value,true));
+    bytes.set(json,20);
+    bytes.fill(32,20+json.length,start-8);
+    output.setUint32(start-8,buf.byteLength,true);
+    output.setUint32(start-4,BIN_CHUNK,true);
+    bytes.set(new Uint8Array(source,binStart,binaryLength),start);
+    data.forEach((value,i)=>output.setFloat32(start+binaryLength+4*i,value,true));
+    return bytes.buffer;
+  }
+  return {doc,binaryLength,pack};
+}
+
+export function animatedGlb(source:ArrayBuffer, tracks:BoundTrack[], duration:number):ArrayBuffer {
+  const {doc,binaryLength,pack}=readEmbedded(source);
+  check(Array.isArray(doc.skins));
   doc.animations??=[];
   check(Array.isArray(doc.animations) && Number.isFinite(duration) && duration>0 && duration<=86400);
   const names=new Set(doc.animations.map((a:{name?:string})=>a.name));
@@ -95,17 +115,31 @@ export function animatedGlb(source:ArrayBuffer, tracks:BoundTrack[], duration:nu
   }
   check(channels.length);
   doc.animations.push({name,channels,samplers});
-  buf.byteLength=binaryLength+data.length*4;
-  const json=new TextEncoder().encode(JSON.stringify(doc));
-  const start=28+align(json.length);
-  const bytes=new Uint8Array(start+buf.byteLength);
-  const output=new DataView(bytes.buffer);
-  [MAGIC,2,bytes.length,align(json.length),JSON_CHUNK].forEach((value,i)=>output.setUint32(i*4,value,true));
-  bytes.set(json,20);
-  bytes.fill(32,20+json.length,start-8);
-  output.setUint32(start-8,buf.byteLength,true);
-  output.setUint32(start-4,BIN_CHUNK,true);
-  bytes.set(new Uint8Array(source,binStart,binaryLength),start);
-  data.forEach((value,i)=>output.setFloat32(start+binaryLength+4*i,value,true));
-  return bytes.buffer;
+  return pack(data);
+}
+
+// A non-destructive trial for a single rigid mesh. Keep the source node,
+// materials, encoded textures and binary payload intact under a new pivot.
+export function rigidGlb(source:ArrayBuffer,points:{name:string;translation:number[]}[],
+  clips:{name:string;times:number[];positions:number[];rotations:number[];events:{name:string;time:number}[]}[]){
+  const {doc,binaryLength,pack}=readEmbedded(source);
+  check(doc.scenes?.length===1&&doc.nodes.length===1&&doc.nodes[0].mesh===0&&
+    doc.scenes[0].nodes?.length===1&&doc.scenes[0].nodes[0]===0&&!doc.animations?.length&&!doc.skins?.length);
+  const data:number[]=[];
+  function append(values:number[],width:number){
+    check(values.every(Number.isFinite)&&values.length%width===0);
+    const bufferView=doc.bufferViews.push({buffer:0,byteOffset:binaryLength+data.length*4,byteLength:values.length*4})-1;
+    data.push(...values);
+    return doc.accessors.push({bufferView,componentType:5126,count:values.length/width,
+      type:width===1?'SCALAR':'VEC'+width,...(width===1?{min:[values[0]],max:[values.at(-1)]}:{})})-1;
+  }
+  doc.nodes.push({name:'ActionPivot',children:[0,...points.map((_,i)=>i+2)]});
+  for(const point of points)doc.nodes.push({name:'Socket_'+point.name.replaceAll(' ','_'),translation:point.translation});
+  doc.scenes[0].nodes=[1];
+  doc.animations=clips.map(({name,times,positions,rotations,events})=>{
+    const input=append(times,1);
+    return {name,extras:{events},samplers:[append(positions,3),append(rotations,4)].map(output=>({input,output,interpolation:'LINEAR'})),
+      channels:['translation','rotation'].map((path,sampler)=>({sampler,target:{node:1,path}}))};
+  });
+  return pack(data);
 }

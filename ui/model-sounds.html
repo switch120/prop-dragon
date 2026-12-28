@@ -1,5 +1,22 @@
+@if(game().length){
+  <section>
+    <div class="row"><h3>Game sounds</h3><span class="count">{{game().length}}</span></div>
+    <small>Click a waveform to hear the source recording.</small>
+    @for(row of game();track model().id+row.link.path+$index){
+      <div class="row clip">
+        @if(row.sound;as sound){<gam-wave [sound]="sound" [stopOnExit]="true"/>}
+        <div class="name"><b>{{row.link.name}}</b>
+          <small [title]="row.link.path">{{row.link.path}}</small>
+          @if(!row.link.cue&&row.link.source.endsWith('.gd')){<small>Same script · verify in game</small>}
+          <details><summary>{{row.link.cue||'Source'}}</summary><small>{{row.link.source}}</small></details>
+          @if(!row.sound){<small>Recording unavailable</small>}
+        </div>
+      </div>
+    }
+  </section>
+}
 <section>
-  <div class="row"><h3>Attached sounds</h3><span class="count">{{links().length}}</span>
+  <div class="row"><h3>Studio attachments</h3><span class="count">{{links().length}}</span>
     <span class="space"></span>
     <button class="studio-link" (click)="openStudio.emit('record')"><gam-icon name="plus"/>New sound</button>
   </div>

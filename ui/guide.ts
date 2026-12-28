@@ -1,3 +1,4 @@
+import {motionAdvice} from '../api/motion-advice';
 import {conversationBody} from './conversation';
 import {Answer} from './answer';
 import {StudioLibrary} from './studio-library';
@@ -38,7 +39,14 @@ export class Guide{
   turns=computed(()=>this.asset().creation?this.library.session(this.asset().id)?.extras.turns??[]:this.local());
   blocked=computed(()=>this.busy()||!!this.asset().creation&&(!this.library.session(this.asset().id)||
     this.library.loading().has(this.asset().id)||this.library.errors().has(this.asset().id)));
-  prompt=computed(()=>prompts[this.topic()]);
+  prompt=computed(()=>{
+    const a=this.asset();
+    if(this.topic()==='Optimize'&&a.facts&&a.gameLinks){
+      const advice=motionAdvice(a);
+      return [advice.title,advice.reason,advice.keep].join(' · ');
+    }
+    return prompts[this.topic()];
+  });
   base=computed(()=>'/api/copper/library/'+this.project()+'/'+this.asset().id+'/conversation');
   clips=signal<{url:string;name:string}[]>([]);
   private controller=new AbortController();

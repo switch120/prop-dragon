@@ -1,7 +1,11 @@
+import {stageModel} from './stage-model';
+import {iceOrGear} from './platform-stage';
+import {opening} from './foundation';
 import {scenarioModel} from './scenario-models';
 import {scenarioSprite} from './scenario-sprites';
 import {sculpt} from './foundation-sculpt';
 import {illustration} from './foundation-sprites';
+import {moduleModel,trailLandscape} from './trail-world';
 import {scenery} from './foundation-world';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import * as T from 'three';
@@ -12,7 +16,8 @@ import {atlas,featured,kitAssets,catalog,palettes,type Recipe} from './foundatio
 import type {PrivateModel} from './reuse';
 
 export function model(r:Recipe,name:string){
-  if(r.v===2)return (r.scenario&&scenarioModel(r,name))??sculpt(r,name);
+  r=opening(r);
+  if(r.v!==1)return (r.scenario&&r.scenario!=='trail'?scenarioModel(r,name):undefined)??sculpt(r,name);
   const [, ,ground,dark,gold,accent,light]=palettes[r.theme];
   const root=new T.Group();root.name=name;
   function part(shape:T.BufferGeometry,color:string,x:number,y:number,z:number){
@@ -103,6 +108,7 @@ export function model(r:Recipe,name:string){
   return root;
 }
 export function sprite(r:Recipe,name:string){
+  r=opening(r);
   if(r.v===2)return (r.scenario&&scenarioSprite(r,name))??illustration(r,name);
   const [,,,dark,gold,accent,light]=palettes[r.theme];
   const art:Record<string,[number,number,string]>={
@@ -120,18 +126,20 @@ export function dispose(root:T.Object3D){
   root.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();o.material.map?.dispose();o.material.dispose();}});
 }
 export async function landscape(r:Recipe){
+  r=opening(r);
   const key=featured(r);
   if(key)return curatedFile(r,key,'landscape');
-  const group=scenery(r);
+  const group=r.scenario==='trail'?trailLandscape(r):scenery(r);
   try{return new Uint8Array(await new GLTFExporter().parseAsync(group,{binary:true}) as ArrayBuffer);}
   finally{dispose(group);}
 }
 // Only bundled, bounded first-party geometry enters this cache. Versioned
 // slot IDs include the palette. Keep the cache independent of project data.
 const cache=new Map<string,Promise<Uint8Array>>();
-async function encodeStarter(r:Recipe,name:string){
+async function encodeStarter(r:Recipe,name:string,bonus=false){
+  if(bonus&&r.mode==='platform')return new TextEncoder().encode(iceOrGear(r.scenario==='clock'));
   if(r.mode==='platform')return new TextEncoder().encode(sprite(r,name));
-  const group=model(r,name);
+  const group=bonus?stageModel(r):r.scenario==='trail'&&(name==='Ferry'||name==='Lantern relay')?moduleModel(name==='Ferry'):model(r,name);
   try{return new Uint8Array(await new GLTFExporter().parseAsync(group,{binary:true}) as ArrayBuffer);}
   finally{dispose(group);}
 }
@@ -151,10 +159,10 @@ export async function starterFile(r:Recipe,path:string){
   if(!slot)throw Error('Unknown starter slot.');
   if(atlas(r))return (await import('./atlas-art')).artFiles(r)[path];
   const key=featured(r);
-  if(key&&!slot.fitted)return curatedFile(r,key,slot.role);
+  if(key&&!slot.fitted&&path!=='assets/bonus.glb')return curatedFile(r,key,slot.role);
   let result=cache.get(slot.id);
   if(!result){
-    result=encodeStarter(r,slot.model).catch(error=>{cache.delete(slot.id);throw error;});
+    result=encodeStarter(r,slot.model,path.startsWith('assets/bonus.')).catch(error=>{cache.delete(slot.id);throw error;});
     cache.set(slot.id,result);
   }
   return (await result).slice();

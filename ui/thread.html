@@ -3,7 +3,7 @@
     @if(h.more){<button [disabled]="loading()" (click)="load(true)">Load earlier messages</button>}
     @for(t of h.turns;track t.id){
       <p class="mine">{{t.question}}</p>
-      <div class="by"><img src="dragon.svg" width="23" alt="">Copper <small>{{t.at|date:'MMM d, h:mm a'}}{{t.provider==='codex'?' · Codex':''}}</small></div>
+      <div class="by"><span class="copper-avatar" aria-hidden="true"></span>Copper <small>{{t.at|date:'MMM d, h:mm a'}}{{t.provider==='codex'?' · Codex':''}}</small></div>
       @if(t.review&&t.phase==='working'){<small role="status">In progress · You can keep working. Check notifications for the result.</small>}
       <p><gam-answer [text]="t.reply||(t.phase==='working'?'Thinking…':'Check activity for details.')"/></p>
       <div class="links">
@@ -21,7 +21,7 @@
       </div>
     }@empty{
       <div class="welcome">
-        <img src="dragon.svg" width="74" alt="">
+        <span class="copper-avatar" aria-hidden="true"></span>
         <h2>What are we working on?</h2>
         <p>Ask about {{name()}} or name a model to start a Blender task.<br>I'll keep the project conversation here while you review the results.</p>
         <div class="links">

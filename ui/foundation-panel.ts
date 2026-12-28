@@ -1,10 +1,11 @@
 import {GameControls} from './game-controls';
+import {TrailProgress} from './trail-route';
 import {Component,HostListener,ElementRef,computed,effect,signal,viewChild,input,output,afterRenderEffect,untracked} from '@angular/core';
 import {NgTemplateOutlet} from '@angular/common';
 import {fitStarter,type Starter,type PrivateModel} from './reuse';
 import {Icon} from './icon';
 import {gameKits} from './game-kits';
-import {atlas,illustrated,turnBased,instructions,brief,catalog,initial,keys,localEdit,modes,palettes,valid,type Mode,type Recipe} from './foundation';
+import {atlas,illustrated,turnBased,suggestedSeconds,instructions,brief,catalog,initial,keys,localEdit,modes,palettes,valid,type Mode,type Recipe} from './foundation';
 import type {ProjectBrief,Workbench} from './workbench';
 import {downloadFile,remember,history,getAsset,kitTitle,type Kit} from './foundation-vault';
 import {account,memberRequest} from './pilot';
@@ -35,8 +36,9 @@ export class FoundationPanel {
   record=signal<ProjectBrief|undefined>(undefined);
   name=signal('');
   downloadName=signal('');
-  instructions=instructions;
+  instructions=instructions;suggestedSeconds=suggestedSeconds;
   objectives=computed(()=>{
+    if(this.recipe().scenario==='trail')return 'Sites including three repairs';
     const key=atlas(this.recipe());
     return key?{prism:'Mirrors',burrow:'Acorns',batter:'Waves',corsair:'Winning score',cinder:'Miles',kindle:'Log bundles',trench:'Pearls'}[key]:'Objectives';
   });
@@ -52,6 +54,14 @@ export class FoundationPanel {
   dirty=computed(()=>JSON.stringify(this.record()?.foundation)!==JSON.stringify(this.recipe()));
   private startingRecipe=initial;
   private startingName='';
+  // The playing canvas stays mounted across first save and rename. Reserve
+  // the project key when a draft opens, before the first local checkpoint.
+  private readonly playKey=signal('');
+  private readonly trail=computed(()=>{
+    const key=this.playKey();
+    // A first save must promote the same running preview without remounting it.
+    return key?new TrailProgress(this.owner(),key,untracked(this.record)?.foundation):undefined;
+  });
   communityGame=signal(false);
   cloudSlotsFull=computed(()=>this.communityGame()&&!this.record()&&!this.local()&&this.bench().full());
   prompt=signal('');
@@ -78,7 +88,7 @@ export class FoundationPanel {
   }
   previous=signal<Recipe|null>(null);
   muted=signal(false);
-  status=signal('');error=signal('');note=signal('');busy=signal(false);
+  status=signal('');error=signal('');note=signal<{text:string;copper?:boolean}|null>(null);busy=signal(false);
   kitTitle=kitTitle;
   owner(){return account()?.memberId||this.bench().desktop.member()?.id||'local';}
   kits=signal<Kit[]>([]);cursor='';library=signal(false);
@@ -88,7 +98,7 @@ export class FoundationPanel {
     this.material().forEach(a=>{if(a.url)URL.revokeObjectURL(a.url);});
     this.material.set([]);
   }
-  close(){this.open.set(false);this.pilot.set(undefined);this.releaseFiles();this.library.set(false);}
+  close(){this.open.set(false);this.playKey.set('');this.pilot.set(undefined);this.releaseFiles();this.library.set(false);}
   async inventory(kit:Kit){
     const files=await (await import('./foundation-godot')).generate(kit.recipe,kit.name);
     await remember(this.owner(),kit,files);
@@ -130,7 +140,7 @@ export class FoundationPanel {
   }
   reuse(k:Kit){
     this.replaceRecipe(k.recipe);this.backToPreview();
-    void this.run(async()=>{await this.inventory(k);this.note.set('Loaded '+k.name+' as a preview. Save to keep these settings here.');});
+    void this.run(async()=>{await this.inventory(k);this.note.set({text:'Loaded '+k.name+' as a preview. Save to keep these settings here.'});});
   }
   extract(path:string,hash:string){
     void this.run(async()=>downloadFile(await getAsset(this.owner(),hash),path.split('/').pop()!));
@@ -148,6 +158,7 @@ export class FoundationPanel {
     afterRenderEffect(cleanup=>{
       const canvas=this.canvas()?.nativeElement,r=this.recipe(),pilot=this.pilot();
       if(!canvas)return;
+      const progress=r.scenario==='trail'&&!pilot?this.trail():undefined;
       let disposed=false,stop:(()=>void)|undefined;
       cleanup(()=>{disposed=true;stop?.();});
       untracked(()=>void import('./foundation-play').then(async({play,loadWorld})=>{
@@ -157,7 +168,7 @@ export class FoundationPanel {
         try{
           const world=await loadWorld(r,!!fit);
           if(disposed){world?.release();fit?.release();return;}
-          const end=play(canvas,r,s=>this.status.set(s),()=>this.muted(),fit?.group,world);
+          const end=play(canvas,r,s=>this.status.set(s),()=>this.muted(),fit?.group,world,progress);
           stop=()=>{end();fit?.release();};
         }catch(e){fit?.release();throw e;}
       }).catch(()=>{if(!disposed)this.error.set('Preview unavailable. Try downloading the Godot project.');}));
@@ -168,7 +179,7 @@ export class FoundationPanel {
     const next=current||fitStarter(slot.id,slot.recipe.theme);
     if(!next)return;
     this.show(current?row!.name:'',current?row:undefined,next);
-    this.note.set(slot.model+(current?' · Preview in this project. Save changes to keep the palette and fit.':' · New foundation preview. Your current project stays unchanged.'));
+    this.note.set({text:slot.model+(current?' · Preview in this project. Save changes to keep the palette and fit.':' · New foundation preview. Your current project stays unchanged.')});
   }
   tryPilot(model:PrivateModel,base?:Recipe){
     const compatible=base&&!atlas(base)&&base.mode!=='platform'&&base.mode!=='shooter';
@@ -177,7 +188,8 @@ export class FoundationPanel {
   show(name:string,row?:ProjectBrief,preview?:Recipe,pilot?:PrivateModel,local=!this.bench().connected()||!!row?.local){
     this.startingName='';this.communityGame.set(false);this.local.set(local);
     this.pilot.set(pilot);this.releaseFiles();this.library.set(false);
-    this.error.set('');this.note.set('');this.prompt.set('');this.appliedPrompt.set('');this.previous.set(null);
+    this.error.set('');this.note.set(null);this.prompt.set('');this.appliedPrompt.set('');this.previous.set(null);
+    this.playKey.set(row?.key??'pd-'+crypto.randomUUID());
     this.record.set(row);this.name.set(name);this.status.set('');
     const r=preview??row?.foundation??{...initial,seed:1+Math.floor(Math.random()*99999)};
     if(!valid(r)){this.error.set('This recipe needs a newer version of Studio.');}
@@ -192,19 +204,19 @@ export class FoundationPanel {
   // would keep the style from whichever recipe happened to be open.
   replaceRecipe(next:Recipe){
     if(!valid(next)||this.pilot()&&(atlas(next)||next.mode==='shooter'||next.mode==='platform'))return;
-    this.releaseFiles();this.previous.set(this.recipe());this.recipe.set(next);this.error.set('');this.note.set('');
+    this.releaseFiles();this.previous.set(this.recipe());this.recipe.set(next);this.error.set('');this.note.set(null);
   }
   changeMode(mode:Mode){
     const {scenario,...other}=this.recipe();
     if(mode===other.mode)return;
     const game=illustrated(mode)&&gameKits.find(g=>g.recipe.mode===mode);
-    this.replaceRecipe(game?{...game.recipe}:{...other,mode,fits:0});
+    this.replaceRecipe(game?{...game.recipe}:{...other,v:other.v===3?2:other.v,mode,fits:0});
   }
   swap(i:number){this.update({fits:this.recipe().fits^(1<<i)});}
   alternate(i:number){const r=this.recipe();return catalog({...r,fits:r.fits^(1<<i)})[i].model;}
   private async run(job:()=>Promise<void>){
     if(this.busy())return;
-    this.busy.set(true);this.error.set('');this.note.set('');this.downloadName.set('');
+    this.busy.set(true);this.error.set('');this.note.set(null);this.downloadName.set('');
     try{await job();}catch(e){this.error.set(e instanceof Error?e.message:'Please retry.');}
     finally{this.busy.set(false);}
   }
@@ -217,7 +229,7 @@ export class FoundationPanel {
         'No change. Try a palette, shuffle, or 3–8 objectives.':'No change. Try a palette, faster or slower movement, shuffle, or 3–8 objectives.');
       this.replaceRecipe(next);
       this.appliedPrompt.set(request);
-      this.note.set('Copper preview · '+brief(next)+' · '+catalog(next).map(a=>a.model).join(', '));
+      this.note.set({copper:true,text:'Copper preview · '+brief(next)+' · '+catalog(next).map(a=>a.model).join(', ')});
     });
   }
   save(){
@@ -233,11 +245,13 @@ export class FoundationPanel {
         if(row.directions!==oldDirections)data.directions=row.directions;
         if(row.description!==brief(row.foundation))data.description=row.description;
       }
-      const saved=await this.bench().saveBrief(row?.key??'pd-'+crypto.randomUUID(),row?.rev??'',data,this.local());
+      const progress=this.trail();
+      const saved=await this.bench().saveBrief(row?.key??this.playKey(),row?.rev??'',data,this.local());
+      progress?.commit(foundation);
       this.startingRecipe=foundation;
       this.record.set(saved);this.saved.emit(saved);
       await this.inventory({project:saved.key,id:saved.rev,name,recipe:foundation,updated:Date.now()});
-      this.note.set('Game saved. Play here or download an editable copy for Godot.');
+      this.note.set({text:'Game saved. Play here or download an editable copy for Godot.'});
       this.canvas()?.nativeElement.focus({preventScroll:true});
     });
   }

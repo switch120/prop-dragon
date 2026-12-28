@@ -12,7 +12,8 @@ const bundle=buildSync({stdin:{contents:`
 `,resolveDir:process.cwd()},loader:{'.webp':'binary','.gd':'text','.gz':'binary','.wav':'binary'},
   bundle:true,platform:'node',target:'node22',write:false,format:'cjs'});
 const lib={};
-new Function('module',bundle.outputFiles[0].text)(lib);
+const Reader=class{readAsArrayBuffer(blob){blob.arrayBuffer().then(bytes=>{this.result=bytes;this.onloadend();});}};
+new Function('module','FileReader',bundle.outputFiles[0].text)(lib,Reader);
 const {modelFoundation,matchingGameAssets,games,titles,kitAssets,valid,initial,generate,starterFile}=lib.exports;
 const starters=['adventure','rpg','shooter','platform','sim'];
 

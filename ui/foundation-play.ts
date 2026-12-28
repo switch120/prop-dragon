@@ -1,3 +1,12 @@
+import {opening,expansion} from './foundation';
+import {actionStage} from './action-stage';
+import {overheadStage} from './overhead-stage';
+import {platformStage} from './platform-stage';
+import {stageModel} from './stage-model';
+import {stageCue} from './stage-effects';
+import type {Stage} from './stage';
+import {playTrail} from './trail-play';
+import type {TrailProgress} from './trail-route';
 import {scenarioColors} from './scenario-world';
 import {backdrop,terrain,sky as makeSky,scenery,effects} from './foundation-world';
 import * as T from 'three';
@@ -8,8 +17,11 @@ import {loadWorld,model,sprite,dispose} from './foundation-art';
 
 // The live preview interprets the same bounded scene plan as the Godot exporter.
 // It never evaluates source files, including scripts in an attached project.
-export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>void,muted:()=>boolean,customPilot?:T.Group,world?:Awaited<ReturnType<typeof loadWorld>>){
+export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>void,muted:()=>boolean,customPilot?:T.Group,world?:Awaited<ReturnType<typeof loadWorld>>,progress?:TrailProgress){
+  if(r.scenario==='trail')return playTrail(canvas,r,report,muted,customPilot,progress);
   if(atlas(r))return playAtlas(canvas,r,report,muted);
+  const recipe=r,act=expansion(r);
+  r=opening(recipe);
   const flat=r.mode==='platform',sim=r.mode==='sim',shoot=r.mode==='shooter',over=sim||r.mode==='rpg';
   const {land:span,edge,width,overhead}=extent(r),guide=wayfinding(r);
   const {pads,decor}=layout(r),names=catalog(r).map(x=>x.model);
@@ -26,11 +38,11 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
   const ctx=flat?canvas.getContext('2d'):null;
   const renderer=flat?null:new T.WebGLRenderer({canvas,antialias:!r.pixel});
   const sounds=new Map<string,HTMLAudioElement>();
-  function sound(cue:keyof typeof effects){
+  function sound(cue:keyof typeof effects|'bonus'){
     if(muted())return;
     let clip=sounds.get(cue);
     if(!clip){
-      clip=new Audio(URL.createObjectURL(new Blob([new Uint8Array(effects[cue])],{type:'audio/wav'})));
+      clip=new Audio(URL.createObjectURL(new Blob([new Uint8Array(cue==='bonus'?stageCue(act!):effects[cue])],{type:'audio/wav'})));
       clip.volume=.38;sounds.set(cue,clip);
     }
     clip.currentTime=0;void clip.play().catch(()=>{});
@@ -219,6 +231,19 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
       lotus?(notice?'Move closer':leap?'Charging':'Leap ready'):shoot&&distance<=range?'In range':'';
     return miss+(hint?' · '+hint:'')+' · '+direction+' '+Math.ceil(distance)+' m';
   }
+  let stage:Stage|undefined,prop:T.Group|undefined;
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  function clearStage(){
+    stage?.dispose();stage=undefined;
+    if(prop){prop.removeFromParent();dispose(prop);prop=undefined;}
+  }
+  function enterStage(){
+    if(ctx)return platformStage(recipe,ctx,sprites,sound,reduced.matches);
+    for(const item of [...goals,...buildings])item.visible=false;
+    prop=stageModel(recipe);
+    const launch=over?overheadStage:actionStage;
+    return launch({recipe,scene,camera,pilot,goals,buildings,pads,prop,sound,reduced:reduced.matches});
+  }
   let painted=false,wasActive=false;
   function draw(now:number){
     const active=document.activeElement===canvas&&!document.hidden&&document.hasFocus();
@@ -226,9 +251,24 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
       last=now;frame=requestAnimationFrame(draw);return;
     }
     wasActive=active;painted=sprites.every(s=>s.complete);
-    if(active)step(Math.min(.035,(now-last)/1000));
+    const dt=active?Math.max(0,Math.min(.035,(now-last)/1000)):0;
+    if(active&&pressed.has('KeyR')&&stage)clearStage();
+    if(active&&act&&!stage&&done.size===r.count&&pressed.has('KeyE')&&!pressed.has('KeyR')){
+      stage=enterStage();
+      pressed.clear();keys.clear();
+    }
+    if(stage){
+      const label=stage.step(dt,keys,pressed);
+      last=now;pressed.clear();
+      if(label!==status){report(label);status=label;}
+      if(renderer)renderer.render(scene,camera);
+      frame=requestAnimationFrame(draw);
+      return;
+    }
+    if(active)step(dt);
     last=now;pressed.clear();
     const label=(done.size===r.count?'Complete · ':remaining<=0?'Time up · ':!active?'Click to play · ':'')+done.size+' / '+r.count+(shoot||rally?' · '+Math.max(0,Math.ceil(remaining))+'s':'')+guidance()+
+      (done.size===r.count&&act?' · E for next stage':'')+
       (done.size===r.count||remaining<=0?' · R to restart':'');
     if(label!==status){report(label);status=label;}
     if(ctx){
@@ -263,7 +303,7 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
   canvas.addEventListener('keyup',e=>keys.delete(e.code),options);
   canvas.addEventListener('blur',clear,options);window.addEventListener('blur',clear,options);
   frame=requestAnimationFrame(draw);
-  return ()=>{cancelAnimationFrame(frame);events.abort();
+  return ()=>{cancelAnimationFrame(frame);events.abort();clearStage();
     sounds.forEach(clip=>{clip.pause();URL.revokeObjectURL(clip.src);});
     if(scene.background instanceof T.Texture)scene.background.dispose();
     if(customPilot)scene.remove(customPilot);

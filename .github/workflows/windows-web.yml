@@ -1,4 +1,4 @@
-name: Windows Web smoke
+name: Windows Web and Desktop smoke
 
 on:
   workflow_dispatch:
@@ -8,9 +8,13 @@ permissions:
 
 jobs:
   web:
-    name: Edge and Chrome on Windows Server 2025
+    name: ${{ matrix.browser }} on Windows Server 2025
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [Edge, Chrome]
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         shell: pwsh
@@ -33,7 +37,7 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm run build:web
+          npm run build:preview
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:PD_WEB_CONFIG = Join-Path $env:RUNNER_TEMP 'fixture.json'
           @{
@@ -46,9 +50,10 @@ jobs:
           } | ConvertTo-Json | Set-Content -Encoding utf8NoBOM $env:PD_WEB_CONFIG
           node preview/build.mjs
 
-      - name: Check public entry and offline candidate plans separately
+      - name: Check public entry, offline games and mock plan changes
         env:
           PD_BROWSER: chromium
+          PD_WINDOWS_BROWSER: ${{ matrix.browser }}
         run: |
           $env:NODE_PATH = Join-Path $env:RUNNER_TEMP 'browser\node_modules'
           $evidence = Join-Path $env:RUNNER_TEMP 'evidence'
@@ -61,27 +66,25 @@ jobs:
           }
           $checks = [ordered]@{
             public = 'preview/beta-entry.cjs'
+            games = 'preview/foundations.smoke.cjs'
             candidate = 'preview/beta-plans.smoke.cjs'
           }
           $failures = @()
-          foreach ($browser in $browsers.Keys) {
-            $exe = @($env:ProgramFiles, ${env:ProgramFiles(x86)}) |
-              ForEach-Object { Join-Path $_ $browsers[$browser] } |
-              Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
-              Select-Object -First 1
-            if (!$exe) {
-              $failures += "$browser missing from the runner"
-              continue
-            }
-            $env:PW_CHROMIUM = $exe
-            $version = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
-            "$browser $version" | Add-Content $versions
-            foreach ($check in $checks.Keys) {
-              $env:SHOTS = Join-Path $evidence "$browser\$check"
-              Write-Host "Running $browser $version $check"
-              node ($checks[$check])
-              if ($LASTEXITCODE -ne 0) { $failures += "$browser $check" }
-            }
+          $browser = $env:PD_WINDOWS_BROWSER
+          $exe = @($env:ProgramFiles, ${env:ProgramFiles(x86)}) |
+            ForEach-Object { Join-Path $_ $browsers[$browser] } |
+            Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
+            Select-Object -First 1
+          if (!$exe) { throw "$browser missing from the runner" }
+          $env:PW_CHROMIUM = $exe
+          $version = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
+          "$browser $version" | Add-Content $versions
+          foreach ($check in $checks.Keys) {
+            $env:SHOTS = Join-Path $evidence "$browser\$check"
+            New-Item -ItemType Directory -Path $env:SHOTS -Force | Out-Null
+            Write-Host "Running $browser $version $check"
+            node ($checks[$check])
+            if ($LASTEXITCODE -ne 0) { $failures += "$browser $check" }
           }
           if ($failures.Count) { throw ($failures -join ', ') }
 
@@ -89,7 +92,64 @@ jobs:
         if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: windows-web-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/evidence/
+          name: windows-web-${{ matrix.browser }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/evidence/
+            !${{ runner.temp }}/evidence/**/*.zip
           if-no-files-found: error
           retention-days: 3
+
+  desktop:
+    name: Packaged local Electron on Windows Server 2025
+    runs-on: windows-2025
+    timeout-minutes: 18
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 22.22.3
+          package-manager-cache: false
+      - name: Build Studio and its native API
+        run: |
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run build
+      - name: Prepare isolated Windows dependencies
+        run: |
+          $tools = Join-Path $env:RUNNER_TEMP 'win-tools'
+          $versions = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).devDependencies
+          npm install --ignore-scripts --prefix $tools --no-save --no-package-lock --no-audit --no-fund playwright@1.62.1 "@electron/packager@$($versions.'@electron/packager')" "electron@$($versions.electron)" "@embedded-postgres/windows-x64@$($versions.'@embedded-postgres/darwin-arm64')"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node (Join-Path $tools 'node_modules/electron/install.js')
+      - name: Exercise Electron and local Studio in a private Windows profile
+        run: |
+          $env:NODE_PATH = Join-Path $env:RUNNER_TEMP 'win-tools/node_modules'
+          $env:PD_WIN_ROOT = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
+          New-Item -ItemType Directory -Path $env:PD_WIN_ROOT | Out-Null
+          $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+          $policy = [System.Security.AccessControl.DirectorySecurity]::new()
+          $policy.SetAccessRuleProtection($true, $false)
+          $policy.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new(
+            $sid, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
+          Set-Acl -LiteralPath $env:PD_WIN_ROOT -AclObject $policy
+          $acl = Get-Acl -LiteralPath $env:PD_WIN_ROOT
+          $rules = @($acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]))
+          if (!$acl.AreAccessRulesProtected -or !$rules.Count) { throw 'Expected a protected test directory' }
+          foreach ($rule in $rules) {
+            if ($rule.IdentityReference.Value -ne $sid.Value -or $rule.IsInherited -or $rule.AccessControlType -ne 'Allow') {
+              throw 'Unexpected principal or inherited access on test directory'
+            }
+          }
+          node desktop/tests/windows-local.smoke.cjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: windows-desktop-${{ github.run_id }}
+          path: ${{ runner.temp }}/win-evidence/*.png
+          retention-days: 3
+          if-no-files-found: ignore

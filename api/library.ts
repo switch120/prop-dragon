@@ -1,3 +1,4 @@
+import {motionContext} from './motion-advice';
 import {comparison,readRun,runPage,metrics} from './game-runs';
 import {optimizationList,optimizationMedia} from './optimization';
 import type {Request,Response} from 'express';
@@ -319,7 +320,7 @@ export class LibraryController implements OnModuleInit,OnApplicationShutdown{
       const godot=topic==='Optimize'?(await this.benchmark(p.project,a))?.godot:undefined;
       try{
         return await this.metered(p.project,p.asset,a.name,'discuss',id=>this.artist.ask(discuss,{
-          topic,question,catalogNotes:input.data.context,godot,asset:labelInput(a),bytes:a.bytes,tags:p.project==='workshop'?tags.filter(t=>t!=='Unlinked'):tags,
+          topic,question,catalogNotes:input.data.context,godot,motion:a.kind==='model'&&a.facts?motionContext(a):undefined,asset:labelInput(a),bytes:a.bytes,tags:p.project==='workshop'?tags.filter(t=>t!=='Unlinked'):tags,
           uses:a.uses.length,aliases:a.aliases.length,possibleRuntimeMatches:a.runtime?.length??0,
           callers:a.uses.filter(name=>!sensitive.test(name)).slice(0,5).map(path=>path.split('/').pop()!.slice(0,80)),
           facts:a.facts&&{...a.facts,clips:a.facts.clips.slice(0,10)},previous:input.data.previous??previous.turns.slice(-4)

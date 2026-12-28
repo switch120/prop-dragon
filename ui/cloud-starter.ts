@@ -1,13 +1,12 @@
 import {ReuseMatch} from './reuse-match';
 import {estimate,quickPrice} from './credit-estimate';
-import {Component,afterNextRender,ElementRef,input,output,signal,viewChild} from '@angular/core';
+import {Component,afterNextRender,ElementRef,output,signal,viewChild} from '@angular/core';
 import {cloudFile} from './revisions';
 import {account,refreshAccount,starter,updatesOnly} from './pilot';
 
 @Component({selector:'pd-starter',imports:[ReuseMatch],templateUrl:'./cloud-starter.html',styleUrl:'./cloud-starter.css',
   host:{'(window:focus)':'refresh()'}})
 export class CloudStarter {
-  logo=input.required<string>();
   reference=output<{kind:string;prompt:string}>();
   created=output<File>();
   logout=output<void>();

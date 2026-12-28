@@ -4,6 +4,30 @@ Choose a GLB in **Models**, then open **Model**, **Textures**, **Rigging**, **An
 
 The catalog in **Models** shows static previews even when Copper is expanded. As rows approach the screen, the desktop service renders small images from the current GLB geometry and embedded PNG or JPEG base colors. Previews are cached by project, asset and file version. This runs locally without a GPU, Blender job or OpenAI call. Workshop keeps its Blender preview. The cube remains visible for unsupported files. Use the full viewer to inspect posed geometry, lighting and exact materials.
 
+## Inspect motion and sound from a game folder
+
+Connect the Godot project root to include its game files. **Model → From game files** opens the relevant inspector tab. **Animation** lists motion and animation resources, **Rigging** lists skeletons and attachment points, and **Sounds** lets you audition the original recordings. Studio attachments are editable separately. Opening a GLB on its own gives access to the embedded data only.
+
+The local scan follows text scene nodes, resource assignments, animation libraries, recognizable script references and cue sheets. References are evidence to check in the game. Shared scripts can mention unrelated actions, and runtime generation, binary resources and dynamic paths can leave gaps. No project script runs during this scan.
+
+For Broadcast Zed’s first-person weapons, use **Rigging** to highlight the fitted sockets. In **Animation**, play or scrub Fire and Reload. This timing illustration uses game timing and a generic body gesture. Use a saved capture for measured poses. Reopen the game to verify hand contact, shader-driven moving parts, camera motion, interruptions and the final audio mix.
+
+### Compare an action with Copper
+
+Select **Animation** or **Rigging** and scroll to **Copper · Motion review**. Copper considers the existing rig, embedded actions and references. The recommendation describes what can move into a clip and which decisions need to stay in Godot.
+
+- **Generate comparison** appears for a saved Desktop capture or supported Godot transform resources. The left side plays the captured transforms or resource keys directly. The right side plays the independently loaded export. Both use the same geometry. Confirm the capture revision before drawing conclusions about current game code.
+- **Compare local file…** works with any loaded model. Choose a compatible `.copper-motion` file to generate a trial or a candidate GLB to compare two files. A matching action plays on both models. When the names differ, the original stays in its rest pose.
+- Drag to orbit both views. Step between keys, scrub or change playback speed. Toggle the skeleton to inspect joints. Selecting a marker seeks to the event. Enable sound to hear linked project cues. Only one set of cues plays. The final sound mix and game effects require a game test.
+- **Copper Labs** appears when the capture includes a runtime comparison for the same recorded revision, export digest and tested import settings. Expand it for the measured animation update cost and failed cases, including interruptions. Hybrid playback combines scripted placement with recorded motion. Peak offsets use model space. A matching digest identifies an export but cannot authenticate a report. Use trusted captures and verify the game revision independently.
+- **Discuss comparison** opens a draft with scope, sizes, key counts and any matching import and benchmark results. Review before sending. The draft excludes frame data, file paths, source code and recorded sound. **Save GLB copy** downloads a separate file with markers in animation extras. Audio stays external. A controller must map those events to the game.
+
+The local resource importer requires an AnimationPlayer directly inside the GLB instance with its default root. It supports the sole GLB root and its unambiguous direct children, with Godot 4 packed position, rotation and scale keys using linear or step interpolation. It declines nested scene paths, mixed method tracks, unsupported easing, loops, missing targets and ambiguous names. Review the resulting node mapping. A capture is required for arbitrary script behavior, procedural hands and motion on hardware absent from the source GLB. With no recording, some single rigid models also offer **Save GLB trial** for a timing illustration.
+
+The game is never executed by the scanner. Desktop reads data-only captures from the current private profile under `motion/<project id>/<asset id>.copper-motion`. Browser sessions can open a capture explicitly. The source digest must match, and a replacement rig must match its own digest. The display checks engine measurements against the new GLB digest before showing them. Measurements describe the supplied snapshot and settings. External scripts can change independently of model bytes. Import tests measure playback fidelity. Measure game frame cost on target hardware separately.
+
+Use shared action and socket names and test interruption, cancellation, hand contact and variable speeds in an isolated project. Keep input, ammo, timing decisions, audio selection and blending in Godot. Neither the trial nor the comparison writes to the game.
+
 ## Try the Workshop robot
 
 1. Open **Model** and choose a camera angle. Drag to orbit or scroll to zoom. Use the grid and wireframe controls to explore the silhouette. The dimensions show the rest bounds on each axis before display scaling. Capture A, choose Porcelain, try a tint and capture B. Open **Review** to compare the two and clear the stills.

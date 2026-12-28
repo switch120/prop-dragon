@@ -18,6 +18,16 @@ module.exports=async function games(page,download=async(button,name)=>{
   assert.equal(await get('Games').getAttribute('aria-pressed'),'true');
   assert.equal(await hub.locator('.shelf button').count(),20);
   await require('./community-keyboard.cjs')(page,download);
+  // Real download pairs above run at full speed. The 150-file inventory below
+  // can fire a click every 33 ms and trigger Chromium's burst protection.
+  const save=download;
+  let next=0;
+  download=async(control,name)=>{
+    const delay=next-Date.now();
+    if(delay>0)await page.waitForTimeout(delay);
+    next=Date.now()+150;
+    return save(control,name);
+  };
   for(const genre of ['Adventure','RPG','Platformer','Shooter','Simulation','Puzzle','Strategy','Survival']){
     await get(genre).click();
     await hub.locator('.shelf.pair,.shelf.trio').waitFor();
@@ -25,6 +35,25 @@ module.exports=async function games(page,download=async(button,name)=>{
     assert.equal(await hub.locator('.shelf button').count(),['Adventure','RPG','Shooter','Survival'].includes(genre)?3:2);
   }
   await get('All 20').click();
+  const additions={
+    airmail:['Alpine windsock','Updraft rush'],
+    rally:['Canyon ramp','Suspension landing'],
+    umbra:['Circuit breaker','Power hum'],
+    swarm:['Pollen pod','Wing buzz'],
+    reactor:['Pressure vent','Pressure hiss'],
+    post:['Drawbridge','Bridge bell'],
+    spirit:['Cat shelter','Purr'],
+    lotus:['Lily raft','River ripple'],
+    outpost:['Relay pylon','Switch click'],
+    harbor:['Supply ferry','Ferry horn'],
+    star:['Cracked shelf','Ice snap'],
+    clock:['Cam gate','Pawl click'],
+    prism:['Twin prism','Refraction ping'],
+    burrow:['Leaf gate','Gate latch'],
+    corsair:['Sky dock','Sail flap'],
+    trench:['Bubble vent','Air refill'],
+    cinder:['Repair gantry','Pump clunk'],
+  };
   for(const [title,mode,theme,fits,models,scenario,seed=2,count=5,speed=5,seconds=45] of [
     ['Prismwake','puzzle','desert',0,['Sunspire','Mirror','Sunstone'],'prism',17,6],
     ['Bramble Burrow','puzzle','forest',0,['Badger','Flowerpot','Acorn'],'burrow',29,4],
@@ -36,9 +65,9 @@ module.exports=async function games(page,download=async(button,name)=>{
     ['Sunspoke Rally','adventure','desert',0,['Sunrunner','Temple','Scarab'],'rally'],
     ['Lilylight','rpg','dusk',0,['Frog','Lotus','Tadpole'],'lotus',97,3,7],
     ['Umbra Station','shooter','dusk',0,['Prospector','Repeater','Sentry'],'umbra',55,5,8,80],
-    ['Lantern Trail','adventure','dusk',7,['Rover','Tower','Relic']],
-    ['Star Chase','platform','snow',1,['Fox','Stone','Star']],
-    ['Copper Outpost','sim','desert',6,['Scout','Tower','Dock']],
+    ['Lantern Trail','adventure','dusk',7,['Rover','Tower','Relic'],'trail',2,5,5],
+    ['Star Chase','platform','snow',1,['Fox','Stone','Star'],'star'],
+    ['Copper Outpost','sim','desert',6,['Scout','Tower','Dock'],'outpost'],
     ['Clockwork Canopy','platform','forest',0,['Finch','Spring','Gear'],'clock',51,7,6],
     ['Midnight Strays','rpg','dusk',0,['Wisp','Shrine','Kitten'],'spirit',97,3,7],
     ['Petal Patrol','shooter','forest',0,['Ranger','Blossom','Beetle'],'swarm',82,6,7,90],
@@ -53,24 +82,45 @@ module.exports=async function games(page,download=async(button,name)=>{
     const zip=await download(get('Download Godot ZIP'),title+'.zip');
     const files=unzipSync(zip);
     const manifest=JSON.parse(new TextDecoder().decode(files['foundation.json']));
-    assert.deepEqual(manifest.recipe,{v:2,mode,theme,speed,count,seconds,seed,fits,...(scenario?{scenario}:{})});
+    assert.deepEqual(manifest.recipe,{v:3,mode,theme,speed,count,seconds,seed,fits,...(scenario?{scenario}:{})});
     assert.deepEqual(manifest.slots.map(s=>s.model),models);
     const fourth={cinder:'Barricade',prism:'Owl',burrow:'Toadstools',batter:'Berry bat',corsair:'Compass',kindle:'Evergreens',trench:'Jellyfish'}[scenario];
     if(fourth){
       const png=await download(get('Download '+fourth),'pd-v2-'+scenario+'-scenery.png');
       assert.deepEqual(png,Buffer.from(files['assets/scenery.png']));
-      await hub.locator('.games button.prop img').nth(3).waitFor();
+      await hub.locator('.games .prop img').nth(3).waitFor();
     }
     const prop={rally:'Mesa',lotus:'Irises',umbra:'Satellite'}[scenario];
     if(prop){
       const data=await download(get('Download '+prop),'pd-v2-'+theme+'-'+prop.toLowerCase()+'.glb');
       assert.deepEqual(data,Buffer.from(files['assets/scenery.glb']));
     }
+    if(manifest.recipe.v===3){
+      const extra=scenario==='trail'?[['Lantern relay','relay.glb'],['Ferry','ferry.glb']]:
+        additions[scenario]?[[additions[scenario][0],fourth||mode==='platform'?'bonus.svg':'bonus.glb']]:
+        [[scenario==='batter'?'Jam jar':'Lean-to','bonus.svg']];
+      for(const [name,file] of extra){
+        const part=manifest.assets.find(a=>a.path==='assets/'+file);
+        assert.equal(part.source.origin,'prop-dragon');
+        assert.deepEqual(await download(get('Download '+name),part.source.id+file.slice(-4)),Buffer.from(files[part.path]));
+      }
+    }
     for(const slot of manifest.slots){
       const bytes=await download(get('Download '+slot.model),slot.id+slot.path.slice(-4));
       assert.deepEqual(bytes,Buffer.from(files[slot.path]));
     }
     await hub.locator('.games summary').click();
+    const bonus=additions[scenario]?[scenario,additions[scenario][1]]:{trail:['relay','Relay latch'],batter:['jam','Jam bubbles'],kindle:['shelter','Shelter gust']}[scenario];
+    assert.equal(await hub.locator('.games summary').textContent(),'Sound effects · '+(bonus?4:3)+' WAV files');
+    if(bonus){
+      const [key,label]=bonus;
+      const sound=manifest.assets.find(a=>a.path==='sounds/'+key+'.wav');
+      assert.equal(sound.source.origin,'prop-dragon');
+      assert.equal(sound.source.id,'pd-v3-'+scenario+'-'+(additions[scenario]?'bonus':key)+'-sound');
+      const control=get('Download '+label);
+      assert.deepEqual(await download(control,sound.source.id+'.wav'),Buffer.from(files[sound.path]));
+      assert.equal(await hub.getByLabel('Preview '+label).getAttribute('src'),await control.getAttribute('href'));
+    }
     for(const cue of ['Pickup','Jump','Pulse']){
       const key=cue.toLowerCase();
       const bytes=await download(get('Download '+cue),'pd-v1-sound-'+key+'.wav');
@@ -87,6 +137,8 @@ module.exports=async function games(page,download=async(button,name)=>{
     assert.equal(await hub.locator('.player .target').count(),mode==='shooter'?1:0);
     await game.click();
     const hud=hub.locator('.player span');
+    assert(await hud.evaluate(el=>el.getBoundingClientRect().top>=el.parentElement.querySelector('canvas').getBoundingClientRect().bottom),
+      title+' HUD must not cover play or score targets');
     if(prop)assert(await game.evaluate(el=>document.activeElement===el&&document.hasFocus()&&!document.hidden),title+' must be active for controls');
     if(scenario==='rally')await hud.filter({hasText:'↑ 17 m'}).waitFor();
     if(scenario==='lotus'){
@@ -147,6 +199,8 @@ module.exports=async function games(page,download=async(button,name)=>{
       await panel.getByLabel('Tell Copper what to change').fill('Forest, faster and 6 objectives');
       await button(panel,'Try locally · free').click();
       await panel.getByText(/Copper preview · Pine valley · 6 speed · 6 objectives/).waitFor();
+      await require('./copper-avatar.cjs')(panel.locator('.ask .copper-by'));
+      await require('./copper-avatar.cjs')(panel.locator('.change.copper-by'));
       if(process.env.SHOTS)await page.screenshot({path:join(process.env.SHOTS,'fork.png')});
       await button(panel,'Undo last change').click();
       await panel.getByLabel('Tell Copper what to change').fill('');
@@ -154,6 +208,6 @@ module.exports=async function games(page,download=async(button,name)=>{
     await button(panel,'Close game preview').click();
     await panel.waitFor({state:'hidden'});
     assert.equal(await get(title).getAttribute('aria-pressed'),'true');
-    console.log('Community',title,'preview, ZIP and',prop||fourth?7:6,'matching parts');
+    console.log('Community',title,'preview, ZIP and',await hub.locator('.games .parts [download]').count(),'matching parts');
   }
 };

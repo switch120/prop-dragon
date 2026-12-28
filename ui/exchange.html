@@ -197,7 +197,7 @@
              <small>Credit · Prop Dragon · {{hit.part.id}}</small>
            </div>
            <button (click)="openGame.emit(hit.game)">Open {{hit.game.title}} <gam-icon name="chevron-right"/></button>
-           <button [attr.aria-label]="'Download '+hit.part.model" (click)="downloadPart.emit(hit.part)"><gam-icon name="download"/>Download {{hit.format}}</button>
+           <a [attr.aria-label]="'Download '+hit.part.model" [pdGameFile]="hit.part" [lazy]="gameAssets().length>8"><gam-icon name="download"/>Download {{hit.format}}</a>
          </article>
        }
      }@else if(!kits().length&&!cards().length&&!(online()&&!filter()&&(fieldMatches()||matchesWildlife()))){

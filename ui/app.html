@@ -1,6 +1,6 @@
 <pd-bug-report #bug/>
 <pd-changes #changes [queue]="queue" [files]="files()" (assets)="projectPanel?.show()"/>
-<pd-tour #tour [logo]="dragon"/>
+<pd-tour #tour/>
 
 <ng-template #assetPreview let-item let-root="root">
   @let saved=projectRow(item.id)?.entry?.preview;
@@ -133,7 +133,7 @@
   <pd-project-assets [store]="fs" [title]="projectTitle()" [project]="project()" [assets]="assets()" [portable]="portable()"
     [resolve]="resolveAsset" (opened)="openProjectFile($event)" (ask)="askAbout($event)"/>
 }
-<pd-settings #settings (replay)="tour.start()" (aiMetrics)="metrics?.open()">
+<pd-settings #settings [billingMode]="bench.billingMode()" (replay)="tour.start()" (aiMetrics)="metrics?.open()">
   <details class="workshop-checks">
     <summary>Workshop sample checks</summary>
     @if(report();as r){
@@ -195,7 +195,7 @@
       <span class="line"></span>
     }
     @if(desktop.browser){
-      @if(webMember()){<pd-starter [logo]="dragon" (reference)="bench.startReference($event)" (created)="openGenerated($event)" (logout)="pilot.signOut()"/>}
+      @if(webMember()){<pd-starter (reference)="bench.startReference($event)" (created)="openGenerated($event)" (logout)="pilot.signOut()"/>}
       <button class="web-action desktop-link" (click)="install.showModal()"><gam-icon name="download"/>Get Desktop</button>
     }@else{
     <div class="notifications">
@@ -265,7 +265,7 @@
   <aside class="library">
     <div class="pad">
       <button class="project-chat" aria-label="Copper project chat" [attr.aria-current]="projectVisible()?'location':null" (click)="openProjectChat()">
-        <img [src]="dragon" width="28" height="28" alt="">Copper
+        <span class="copper-avatar" aria-hidden="true"></span>Copper
         <span class="space"></span><small>Project chat</small>
         @if(projectVisible()){<span class="dot"></span>}@else{<gam-icon name="chevron-right"/>}
       </button>
@@ -500,7 +500,7 @@
     <div class="drawer" [class.shut]="layout()==='preview'">
       <div class="drawer-head">
         <button class="copper-handle" aria-label="Toggle Copper chat" [attr.aria-expanded]="layout()!=='preview'" (click)="changeLayout(layout()==='preview'?'split':'preview')">
-          <img [src]="dragon" width="25" height="25" alt="">Copper
+          <span class="copper-avatar" aria-hidden="true"></span>Copper
           <gam-icon [name]="layout()==='preview'?'chevron-up':'chevron-down'"/>
         </button>
         <label class="scope">
@@ -531,7 +531,7 @@
       @if(!separate()&&(drawerMounted()||layout()!=='preview')){
         @if(portable()){
           @for(id of [inProject()?'project':key()+'/'+subject()+'/'+evidence()];track id){
-            <pd-browser-copper [initialQuestion]="inProject()?'':evidence()" [cloudProject]="files()?.cloud?projectKey():''" [context]="copperContext()" [foundation]="foundation()?.foundation" [linked]="!inProject()&&selected()?.creation?key():''" [browser]="desktop.browser" [info]="inProject()?undefined:info()" [count]="models().length" [topic]="inProject()?'Project':subject()" (install)="install.showModal()"/>
+            <pd-browser-copper [initialQuestion]="inProject()?'':evidence()" [cloudProject]="files()?.cloud?projectKey():''" [context]="inProject()?copperContext():modelContext()" [foundation]="foundation()?.foundation" [linked]="!inProject()&&selected()?.creation?key():''" [browser]="desktop.browser" [info]="inProject()?undefined:info()" [count]="models().length" [topic]="inProject()?'Project':subject()" (install)="install.showModal()"/>
           }
         }@else if(inProject()){
           @if(doc()?.revision){
@@ -557,7 +557,7 @@
     }@else{<div class="inspect-title"><gam-icon name="list-filter"/><h2>Details</h2></div>}
     @if(selected();as a){
       @if(art()&&mode()==='Sounds'){
-        <pd-model-sounds [project]="project()" [model]="a" [assets]="assets()" (openStudio)="openTool('sound',a.id,$event)"/>
+        <pd-model-sounds [project]="project()" [model]="a" [assets]="assets()" [local]="portable()?folder(project()).gameSounds:undefined" (openStudio)="openTool('sound',a.id,$event)"/>
       }
       <div class="detail-content" [hidden]="art()&&mode()==='Sounds'">
       @if(files()&&!a.creation&&(a.kind==='model'||a.kind==='sound')){
@@ -604,6 +604,19 @@
             @if(perf()){<small>{{perf()}} · 60 frames or 3 seconds</small>}
           </section>
         }
+        @if(mode()==='Animation'||mode()==='Rigging'){
+          <pd-game-motion [project]="project()" [assets]="assets()" [local]="portable()?folder(project()).gameSounds:undefined"
+            (pauseEditor)="rest()" [viewer]="viewer()" [model]="a" [mode]="mode()" (discuss)="ask('Optimize',$event)"/>
+        }
+        @if(mode()==='Modeling'&&a.gameLinks;as links){
+          <section><h3>From game files</h3>
+            <div class="quick">
+              @if(links.rig.length){<button (click)="mode.set('Rigging');inspector.scrollTop=0">Rigging · {{links.rig.length}}</button>}
+              @if(links.animation.length){<button (click)="mode.set('Animation');inspector.scrollTop=0">Motion · {{links.animation.length}}</button>}
+              @if(links.sounds.length){<button (click)="mode.set('Sounds');inspector.scrollTop=0">Sounds · {{links.sounds.length}}</button>}
+            </div>
+          </section>
+        }
         @if(mode()==='Animation'){
           <section class="quick">
             <button (click)="openTool('animation',a.id)">+ New animation</button>
@@ -618,7 +631,7 @@
             <button (click)="openTool('rig',a.id)">+ New rig suggestion</button>
             <button (click)="ask('Add rigging')">Ask Copper</button>
           </section>
-          @if(rig();as suggestion){
+          @for(suggestion of rigs();track suggestion.id){
             <pd-rig-reference [item]="suggestion"/>
             <section class="quick"><button (click)="openTool('rig',a.id,suggestion.id)">Edit suggestion →</button></section>
           }
@@ -668,7 +681,7 @@
         <section><h3>Geometry</h3>
           <dl><dt>Meshes</dt><dd>{{meta.meshes|number}}</dd><dt>Triangles</dt><dd>{{meta.triangles|number:'1.0-0'}}</dd><dt>Materials</dt><dd>{{meta.materials|number}}</dd></dl>
         </section>
-        <section><h3>Rig &amp; animation</h3>
+        <section><h3>Embedded rig &amp; animation</h3>
           <dl><dt>Bones</dt><dd>{{meta.bones}}</dd><dt>Clips</dt><dd>{{meta.clips.length}}</dd>
           @if(demo()){<dt>Attachment</dt><dd>{{report().blender?.socket}}</dd>}</dl>
         </section>
@@ -761,7 +774,7 @@
   <form (submit)="$event.preventDefault();newProject(projectName.value,newGroup)">
     @if(tourOffer()){
       <div class="meet-copper">
-        <img [src]="dragon" width="54" height="54" alt="">
+        <span class="copper-avatar" aria-hidden="true"></span>
         <div><h2 id="new-title">Hi, I’m Copper.</h2>
         <p>I can show you where to start a game, make a prop and find your work.</p>
         <div class="row"><button type="button" autofocus class="web-action primary" (click)="newGroup.close();tour.start()">Take the tour</button>
@@ -784,7 +797,12 @@
       }@else if(bench.full()){
         <section class="project-limit" aria-label="Cloud project limit">
           <strong>{{bench.limit()===1?'Your cloud project slot is in use.':'All '+bench.limit()+' cloud project slots are in use.'}}</strong>
-          <small>Preview plans for free. Live payments are paused. @if(desktop.browser){On Desktop you can start a local game without using a cloud slot.}</small>
+          <small>
+            @if(bench.billingMode()==='off'){Paid upgrades are paused. You can still compare plans.}
+            @else if(bench.billingMode()==='test'){Sandbox only. Web Studio checks test access for your account.}
+            @else{Upgrade availability is unknown. You can still compare plans.}
+            @if(desktop.browser){&ngsp;On Desktop you can start a local game without using a cloud slot.}
+          </small>
           @if(cloudGroups().length===1){
             @if(onlyCloudGame();as game){
               <button type="button" class="web-action existing" (click)="newGroup.close();chooseGroup(cloudGroups()[0].id);foundry.show(game.name,game)">

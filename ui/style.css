@@ -399,6 +399,19 @@ dl+.art-actions,.clip-info {margin-top:12px}
 .chat-only .drawer{flex:1;border-top:0}
 .drawer-head,.copper-handle,.scope,.layout-switch{display:flex;align-items:center;min-width:0}
 .drawer-head{padding:0 14px;gap:14px;flex:0 0 49px;background:var(--surface);border-bottom:1px solid var(--line)}
+/* Frame Copper like the homepage conversations. The speaker is always named in text. */
+.copper-avatar,.copper-by::before{
+  content:"";display:inline-block;flex:none;vertical-align:middle;
+  width:var(--portrait-size,32px);height:var(--portrait-size,32px);
+  box-sizing:border-box;border:1.5px solid var(--copper);border-radius:50%;
+  background:#281b16 var(--copper-portrait) 50% 15% / 282% auto no-repeat;
+}
+.copper-by{display:flex;align-items:center;gap:9px}
+.local-reply .copper-by,.answer .copper-by{color:var(--copper);margin-bottom:5px}
+.copper-handle,.project-chat{--portrait-size:28px}
+.meet-copper{--portrait-size:54px}
+pd-tour{--portrait-size:44px}
+gam-copper .intro{--portrait-size:60px}
 .copper-handle{color:var(--copper);font-weight:700;font-size:14px;flex:none}
 .copper-handle gam-icon svg,.scope gam-icon svg{width:14px;height:14px}
 .scope{position:relative;color:#c1c6ce;gap:5px;font-size:13px;padding-inline-start:13px;border-left:1px solid #393d45}
