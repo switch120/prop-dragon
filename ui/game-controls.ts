@@ -35,7 +35,8 @@ export class GameControls {
     const {scenario:g,mode}=this.recipe();
     const move=[['KeyA','←','Move left'],['KeyW','↑','Move up'],['KeyS','↓','Move down'],['KeyD','→','Move right']];
     const keys:string[][]=[];
-    if(g==='cinder')keys.push(move[0],['KeyS','Brake'],move[3]);
+    if(mode==='depth')keys.push(...move,['Space',g==='vault'?'Fire':'Punch'],['KeyE',g==='vault'?'Burst':'Leap']);
+    else if(g==='cinder')keys.push(move[0],['KeyS','Brake'],move[3]);
     else if(g==='prism'||g==='corsair'){
       keys.push(['KeyA','Prev','Previous '+(g==='prism'?'mirror':'port')],['KeyD','Next','Next '+(g==='prism'?'mirror':'port')],['Space',g==='prism'?'Rotate':'Claim']);
     }else if(g==='batter')keys.push(move[1],move[2],['Space','Fire'],['KeyE',this.recipe().v===3?'Volley / Next':'Volley']);

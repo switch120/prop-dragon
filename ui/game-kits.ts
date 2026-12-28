@@ -7,6 +7,8 @@ function mission(title:string,scenario:Scenario,seed:number,count:number,speed:n
 
 // Featured games first. These never read the current member project.
 export const gameKits=[
+  mission('Embervault','vault',47,5,6),
+  mission('Tidebreak','tide',63,3,6),
   mission('Prismwake','prism',17,6,5),
   mission('Cloud Corsairs','corsair',24,6,5),
   mission('Kindlefall','kindle',81,4,6),

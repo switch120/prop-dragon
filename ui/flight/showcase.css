@@ -4,8 +4,12 @@ button:focus-visible,canvas:focus-visible{outline:2px solid var(--mint);outline-
 .feature{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:stretch;border:1px solid #62667a;border-radius:14px;background:#142236;color:#fff3cf}
 .banner{position:relative;display:flex;align-items:center;flex:1;gap:18px;min-height:88px;text-align:left;padding:12px 22px 12px 140px;background:transparent;overflow:hidden}
 .starter{display:flex;flex:1;align-items:center;justify-content:space-between;gap:14px;background:#071627ab;border-left:1px solid #7791a4;padding:10px 18px;font-size:13px;color:#e1e8ef;line-height:1.35}
-.starter span{max-width:40ch}
-.starter a{flex:none;color:#ffdbab;border:1px solid #d9ac6e;background:#1a2334;border-radius:9px;padding:12px 13px;cursor:pointer;text-decoration:none;font-weight:700}
+.starter pd-sterling{flex:1}
+.starter .actions{display:grid;gap:4px;text-align:center}
+.starter button{border:1px solid #83e3d3;border-radius:8px;color:#bdfbf0;background:#103438;font-weight:700}
+.starter button:hover{background:#17595d}
+.starter button,.starter a{padding:6px 11px;min-height:34px;white-space:nowrap}
+.starter a{flex:none;color:#ffdbab;border:1px solid #d9ac6e;background:#1a2334;border-radius:9px;cursor:pointer;text-decoration:none;font-weight:700}
 .starter a:hover{background:#354358}
 .starter a:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
 .land,.portrait,.feature:before{position:absolute;pointer-events:none}
@@ -45,7 +49,7 @@ footer{font-size:12px;color:#abbacf}
 }
 @media(max-width:480px){
   .starter{gap:8px;padding:7px 9px}
-  .starter a{flex:0 0 116px;text-align:center;padding:7px 9px}
+  .starter button,.starter a{min-height:44px;padding:12px 6px;font-size:12px}
 }
 @media(max-height:810px) and (min-width:961px){
   :host{margin-bottom:9px}

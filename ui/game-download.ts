@@ -3,12 +3,13 @@ import type {kitAssets,Recipe} from './foundation';
 import {cueId,type Cue} from './reuse';
 import type {StageSound} from './stage-effects';
 
-type StarterFile='sterling'|{recipe:Recipe;title:string}|ReturnType<typeof kitAssets>[number]|Cue|{id:string;bonus:StageSound}|{id:string;base64:string};
+type StarterFile='sterling-model'|'sterling'|{recipe:Recipe;title:string}|ReturnType<typeof kitAssets>[number]|Cue|{id:string;bonus:StageSound}|{id:string;base64:string};
 type Ready={name:string;url:string};
 
 async function build(item:StarterFile){
-  if(item==='sterling'){
-    const {sterlingArchive}=await import('./flight/starter/zip');
+  if(item==='sterling-model'||item==='sterling'){
+    const {sterlingModel,sterlingArchive}=await import('./flight/starter/zip');
+    if(item==='sterling-model')return {name:'Sterling.glb',blob:new Blob([new Uint8Array(sterlingModel())],{type:'model/gltf-binary'})};
     return {name:'Sterling First Flight.zip',blob:new Blob([new Uint8Array(sterlingArchive())],{type:'application/zip'})};
   }
   if(typeof item==='string'){

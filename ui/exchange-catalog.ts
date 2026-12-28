@@ -21,5 +21,5 @@ const gameAssets=games.flatMap(game=>kitAssets(game.recipe).map(part=>{
 
 export function matchingGameAssets(query:string,filter:Mode|''){
   const term=query.trim().toLowerCase();
-  return term?gameAssets.filter(({game,search})=>(!filter||filter===game.recipe.mode)&&search.includes(term)):[];
+  return term||filter==='depth'?gameAssets.filter(({game,search})=>(!filter||filter===game.recipe.mode)&&search.includes(term)):[];
 }

@@ -21,7 +21,7 @@ test('native Foundation handoff generates trusted files in a fresh location only
   const groups={
     adventure:['trail','rally','airmail'],platform:['star','clock'],rpg:['post','lotus','spirit'],
     sim:['harbor','outpost'],shooter:['umbra','reactor','swarm'],puzzle:['prism','burrow'],
-    strategy:['batter','corsair'],survival:['kindle','cinder','trench']
+    depth:['vault','tide'],strategy:['batter','corsair'],survival:['kindle','cinder','trench']
   };
   for(const [mode,games] of Object.entries(groups))for(const scenario of games){
     const pilot={name:scenario,recipe:{...request.recipe,v:3,mode,scenario}};
@@ -31,9 +31,9 @@ test('native Foundation handoff generates trusted files in a fresh location only
     const manifest=JSON.parse(await fs.readFile(join(target,'foundation.json')));
     assert.deepEqual(manifest.recipe,pilot.recipe);
     const flat=['platform','puzzle','strategy','survival'].includes(mode);
-    const part=scenario==='trail'?'relay.glb':flat?'bonus.svg':'bonus.glb';
+    const part=mode==='depth'?'strike.png':scenario==='trail'?'relay.glb':flat?'bonus.svg':'bonus.glb';
     assert.ok(manifest.assets.some(a=>a.path==='assets/'+part),scenario);
-    assert.equal(manifest.assets.filter(a=>a.path.endsWith('.wav')).length,4);
+    assert.equal(manifest.assets.filter(a=>a.path.endsWith('.wav')).length,mode==='depth'?3:4);
     for(const {path,sha256} of manifest.assets)
       assert.equal(require('node:crypto').createHash('sha256').update(await fs.readFile(join(target,path))).digest('hex'),sha256);
   }

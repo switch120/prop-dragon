@@ -14,6 +14,7 @@ export interface Project {
   name: string;
   version: string;
   renderer: string;
+  game?:import('./game-details').GameInfo;
   catalog?: Awaited<ReturnType<typeof scan>>['catalog'];
   assets: Asset[];
   revision: string;

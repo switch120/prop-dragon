@@ -81,6 +81,17 @@ test('illustrated second-stage props are distinct and reusable in Community and 
   const ids=new Set(),illustrations=new Set();
   for(const {title,recipe} of games){
     const slots=kitAssets(recipe);
+    if(recipe.mode==='depth'){
+      const files=await generate(recipe,title);
+      assert.equal(slots.length,6);
+      const controller=Buffer.from(files['controller.gd']).toString();
+      for(const part of slots){
+        assert(matchingGameAssets(part.model,'depth').some(hit=>hit.part.id===part.id));
+        assert.deepEqual(await starterFile(recipe,part.path),files[part.path]);
+        assert(controller.includes('res://'+part.path));
+      }
+      continue;
+    }
     if(!slots.some(s=>s.path==='assets/pilot.png'))continue;
     const part=slots.find(s=>s.path==='assets/detail.svg');
     assert(part,title);

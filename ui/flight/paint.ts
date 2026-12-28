@@ -5,6 +5,7 @@ import ledge from './ledge.webp';
 import cornice from './cornice.webp';
 import relics from './relics.webp';
 import flight from './flight.webp';
+import silver from './sterling-flight.webp';
 import portrait from './portrait.webp';
 
 function imageUrl(bytes:Uint8Array){
@@ -28,9 +29,13 @@ export class Painter{
   private x=-210;
   private y=0;
   private art={mere:load(sky),rock:load(imageUrl(ledge)),shelf:load(imageUrl(cornice)),ruins:load(imageUrl(ruins)),
-    relic:load(imageUrl(relics)),copper:load(imageUrl(flight))};
-  ready=Promise.all(Object.values(this.art).map(image=>image.decode()));
-  constructor(private c:CanvasRenderingContext2D,private calm:boolean){}
+    relic:load(imageUrl(relics))};
+  private dragon:HTMLImageElement;
+  readonly ready:Promise<void[]>;
+  constructor(private c:CanvasRenderingContext2D,private calm:boolean,sterling=false){
+    this.dragon=load(imageUrl(sterling?silver:flight));
+    this.ready=Promise.all([...Object.values(this.art),this.dragon].map(image=>image.decode()));
+  }
   private glow(x:number,y:number,r:number,color:string){
     const c=this.c;
     const g=c.createRadialGradient(x,y,0,x,y,r);
@@ -183,7 +188,7 @@ export class Painter{
     c.translate(x,y);c.scale(g.face,1);
     if(g.immunity>0)c.globalAlpha=.72;
     if(g.dash>0)this.glow(-128,-90,155,'#b8ffffbd');
-    c.drawImage(this.art.copper,320*frame,320*row,320,320,-side/2,-side/2-108,side,side);
+    c.drawImage(this.dragon,320*frame,320*row,320,320,-side/2,-side/2-108,side,side);
     c.restore();
   }
 }

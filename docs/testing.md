@@ -8,6 +8,10 @@ Before a major release, run the [computer-use rehearsal](beta-computer-use.md) f
 
 After building the pilot, run `PW_CHROMIUM="/Applications/Brave Browser.app/Contents/MacOS/Brave Browser" node preview/picker.smoke.cjs` with Playwright available. This uses a temporary browser profile and a simulated cloud API. It checks picker cancellation, multiple selection, disk files dropped on both targets, byte integrity and rejected drops. The browser automation supplies the files. Native macOS dialogs and extension permissions require separate verification.
 
+## Model sandbox on Apple silicon
+
+After building the service and web client, run `node desktop/tests/sandbox.smoke.cjs` with Playwright and the [offline Docker runner](../tools/model-sandbox/README.md). It opens the built editor against a separate temporary profile, exercises Scene and Gameplay, saves run receipts and checks the source stays unimported. The test uses Chromium and the Desktop service. Verify the installed app separately.
+
 ## Automated checks
 
 Run from the repository root with Node 22.22.3 and Python 3.11 or later. The Linux CI job exercises the web client, API and desktop helpers. These checks use fixtures and require no account.
@@ -28,7 +32,7 @@ git diff --check
 
 ## Copper’s First Flight
 
-Run `node --test tests/first-flight.test.cjs` for the complete island route, checkpoint recovery and shield counter. Run `node --test tests/sterling.test.cjs` to verify the reusable ZIP inventory. The Community walkthrough downloads Sterling, opens the showcase, checks keyboard and pointer fire, pauses, restarts and checks that the selection and focus survive closing. Confirm **All 20** still lists the reusable projects. Check the flight controls on a narrow touch screen and verify that the game pauses on window blur.
+Run `node --test tests/first-flight.test.cjs` for the complete island route, checkpoint recovery and shield counter. Run `node --test tests/sterling.test.cjs` to verify the reusable ZIP inventory and Sterling rig. Check that the GLB downloaded separately matches the one in the ZIP. The Community walkthrough downloads Sterling, opens the showcase, checks keyboard and pointer fire, pauses, restarts and checks that the selection and focus survive closing. Confirm **All 22** still lists the reusable projects. Play as both dragons. Check the flight controls on a narrow touch screen and verify that the game pauses on window blur.
 
 ## Copper companion
 
@@ -115,7 +119,7 @@ Open Community with a disposable member profile on both Web and Desktop. Games s
 | Petal Patrol | Ranger, Blossom, Beetle | Lead a moving target and fire within 14 m |
 | Reactor Rush | Bot, Reactor, Core | Confirm a shot from spawn misses, then move within 8 m |
 
-Check All 20, three each in Adventure, RPG, Shooter and Survival, and two each in Platformer, Simulation, Puzzle and Strategy. After the offline preview build, run `node preview/game-controls.smoke.cjs` on Chromium and repeat with `PD_BROWSER=webkit` for phone-width controls. Run the Foundation test suite with FOUNDATION_GODOT set to verify every scenario from spawn to its completion message using controller input.
+Check All 22, three each in Adventure, RPG, Shooter and Survival, and two each in 2.5D, Platformer, Simulation, Puzzle and Strategy. After the offline preview build, run `node preview/game-controls.smoke.cjs` on Chromium and repeat with `PD_BROWSER=webkit` for phone-width controls. Run the Foundation test suite with FOUNDATION_GODOT set to verify every scenario from spawn to its completion message using controller input.
 
 1. Play in the game detail. Check mute, R to restart, Escape to stop, switching games, and returning from the model catalog. Resize to a narrow window.
 2. Download a Godot ZIP, all its models or sprites including the separate scenery prop where available and all four sounds. Follow the [stage playtest](foundations.md#stage-two-playtest). Compare the files with the ZIP and verify the credits and asset hashes. Import project.godot in Godot 4 and play to completion.

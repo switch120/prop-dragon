@@ -40,6 +40,8 @@ _data = {&"Sprint": SubResource("r")}`
   const hero={path:'hero.glb',aliases:['alias.glb']},door={path:'prop.glb',aliases:[]};
   index.connect([hero,door],new Set(['ambient.wav','step.wav']));
   assert.equal(door.gameLinks,undefined);
+  assert.deepEqual(door.sceneUses,[{scene:'main.tscn',node:'Door',depth:0}]);
+  assert.deepEqual(hero.sceneUses,[{scene:'main.tscn',node:'Hero',depth:1},{scene:'actor.tscn',node:'.',depth:0}]);
   assert.deepEqual(hero.gameLinks.sounds,[{name:'Audio stream',path:'step.wav',source:'run.tres'}]);
   assert.deepEqual(hero.gameLinks.animation.map(r=>r.name),['Movement · AnimationPlayer','Sprint','Run']);
   assert.ok(hero.gameLinks.rig.some(r=>r.name==='Hand'));
@@ -158,4 +160,20 @@ test('browser game folders resolve local audio, refresh source-only edits and le
   await viewer.linkGame(await inspectGame([files[0],large,oversize]));
   assert.deepEqual(viewer.assets().map(a=>a.name),['large.glb']);
   await assert.rejects(viewer.import(large),/64 MiB/);
+});
+
+test('scene test uses placed nodes only, handles nested cycles and keeps locations out of Copper context',()=>{
+  const index=fixture({
+    'level.tscn':'[gd_scene format=3]\n[ext_resource type="PackedScene" path="res://asset.tscn" id="1"]\n[ext_resource type="PackedScene" path="res://unused.glb" id="2"]\n[node name="Level" type="Node3D"]\n[node name="A" parent="." instance=ExtResource("1")]\n[node name="B" parent="." instance=ExtResource("1")]',
+    'asset.tscn':'[gd_scene format=3]\n[ext_resource type="PackedScene" path="res://level.tscn" id="1"]\n[ext_resource type="PackedScene" path="res://tree.glb" id="2"]\n[node name="Root" type="Node3D"]\n[node name="Cycle" parent="." instance=ExtResource("1")]\n[node name="Tree" parent="." instance=ExtResource("2")]'
+  });
+  const tree={path:'tree.glb',aliases:[],facts:{bones:0,clips:[],triangles:500000,instances:6}};
+  const unused={path:'unused.glb',aliases:[]};
+  index.connect([tree,unused],new Set());
+  assert.deepEqual(tree.sceneUses.map(p=>p.node),['A/Tree','B/Tree','Tree']);
+  assert.equal(unused.sceneUses,undefined);
+  const ctx=motionContext(tree);
+  assert.equal(ctx.checks.placements,3);
+  assert.match(ctx.checks.geometry,/500,000 triangles/);
+  assert.doesNotMatch(JSON.stringify(ctx),/level\.tscn|A\/Tree|tree\.glb/);
 });

@@ -1,8 +1,9 @@
+import {Playtest} from './playtest';
 import {MotionReview} from './motion-review';
 import {indexCandidates,identity,verifyPair,type MatchedPair} from './hybrid-library';
 import {Component,computed,effect,inject,input,output,signal,untracked} from '@angular/core';
 import {DecimalPipe} from '@angular/common';
-import {hybridPlan,motionAdvice} from '../api/motion-advice';
+import {hybridPlan,modelChecks,motionAdvice} from '../api/motion-advice';
 import {readReport,reportSummary,type LibraryReport} from '../api/hybrid-review';
 import type {Asset} from './findings';
 import type {Viewer} from './art-tools';
@@ -12,7 +13,7 @@ import {projectTakes,soundLink} from './model-sounds.data';
 import {atCrossing,pointOf,schedule,sourceVersion,writeMarkers,type Scheduled,type CuePoint} from './hybrid-data';
 import {CuePlayer} from './cue-player';
 
-@Component({selector:'pd-hybrid',imports:[DecimalPipe,MotionReview],templateUrl:'./hybrid-panel.html',styleUrl:'./hybrid-panel.css'})
+@Component({selector:'pd-hybrid',imports:[DecimalPipe,MotionReview,Playtest],templateUrl:'./hybrid-panel.html',styleUrl:'./hybrid-panel.css'})
 export class HybridPanel{
   model=input.required<Asset>();
   project=input.required<string>();
@@ -45,20 +46,25 @@ export class HybridPanel{
   });
   timeline=computed(()=>{
     const v=this.viewer();
-    const routes=this.matched()?.models.find(m=>m.candidate===this.hash())?.routes;
-    return schedule(this.model(),this.sources(),this.related(),v?.stats.clips??[],v?.stats.clipDurations??[],v?.clipEvents??[],routes);
+    const entry=this.matched()?.models.find(m=>m.candidate===this.hash());
+    return schedule(this.model(),this.sources(),this.related(),v?.stats.clips??[],v?.stats.clipDurations??[],v?.clipEvents??[],entry?.routes,entry?.events);
   });
   embedded=computed(()=>this.viewer()?.clipEvents.reduce((sum,list)=>sum+list.length,0)??0);
   count=computed(()=>this.timeline().rows.reduce((n,row)=>n+row.length,0));
   audible=computed(()=>this.timeline().rows.reduce((n,row)=>n+row.filter(e=>!!e.sound).length,0));
+  stops=computed(()=>this.timeline().rows.reduce((n,row)=>n+row.filter(e=>e.stop).length,0));
   events=computed(()=>this.timeline().rows[this.clip()]??[]);
   reportedClips=computed(()=>this.matched()?.models.find(m=>m.source===this.hash()||m.candidate===this.hash())?.clips??0);
   plan=computed(()=>hybridPlan(this.model(),this.studio(),this.count(),this.reportedClips()));
   advice=computed(()=>motionAdvice(this.model(),this.reportedClips()));
+  checks=computed(()=>modelChecks(this.model()));
+  placement=signal(0);
+  target=computed(()=>this.model().sceneUses?.[this.placement()]);
   summary=computed(()=>{
     const s=this.studio(),p=this.plan(),report=this.matched();
     return ['Local Studio counts. '+s.rig+' rig plans, '+s.animation+' takes, '+s.sound+' sound links, '+this.count()+' timed markers.',
-      report?reportSummary(report):'',p.portable,p.runtime,p.loading].filter(Boolean).join(' ');
+      this.audible()+' markers with recordings, '+this.stops()+' stop commands.',
+      report?reportSummary(report):'',this.checks().geometry,this.checks().placements+' scene placements.',p.portable,p.runtime,p.loading].filter(Boolean).join(' ');
   });
   armed=signal(false);
   warmed=signal(false);
@@ -123,6 +129,7 @@ export class HybridPanel{
   constructor(){
     effect(clean=>{
       this.viewer();this.project();this.identity();
+      this.placement.set(0);
       this.warmed.set(false);this.armed.set(false);this.message.set('');this.audioStatus.set('');
       clean(()=>{this.generation++;this.player.dispose();});
     });
@@ -144,7 +151,9 @@ export class HybridPanel{
         if(!match){this.reportStatus.set('No exact model match. This report does not apply.');return;}
         if(match.candidate===id&&match.clips!==v.stats.clips.length){this.reportStatus.set('Library clip count disagrees with this report.');return;}
         this.matched.set(report.data);
-        this.reportStatus.set((id===match.source?'Original':'Candidate')+' matched · Check game revision '+report.data.revision.slice(0,12));
+        const count=match.events?.length??0;
+        const trace=count?' · '+count+(count===1?' traced marker':' traced markers'):'';
+        this.reportStatus.set((id===match.source?'Original':'Candidate')+' matched'+trace+' · Check game revision '+report.data.revision.slice(0,12));
       }).catch(()=>{if(!cancelled)this.reportStatus.set('Could not check model identity.');});
     });
     effect(clean=>{
@@ -162,7 +171,7 @@ export class HybridPanel{
     });
   }
   ngOnDestroy(){this.libraryTask?.abort();this.player.dispose();}
-  sound(e:Scheduled){if(e.stop||e.sound)this.player.play(e,e.sound,text=>this.audioStatus.set(text));}
+  sound(e:Scheduled){if(e.stop||e.sound)this.player.playEvent(e,text=>this.audioStatus.set(text));}
   toggle(){this.armed.update(x=>!x);this.player.stop();this.audioStatus.set('');}
   jump(e:Scheduled){
     this.seek.emit(e.time);this.player.stop();
@@ -210,12 +219,15 @@ export class HybridPanel{
   details(e:Scheduled){return e.local?pointOf(e.local)?.jointName:'';}
   async importReport(file:File){
     this.clear();
-    const project=this.project(),generation=this.generation,request=this.request;
+    // The report belongs to the project. A large model can finish loading
+    // during file.text(). The viewer effect checks its own bytes separately.
+    const project=this.project(),request=this.request;
+    const current=()=>this.project()===project&&this.request===request;
     try{
       if(file.size>512*1024)throw Error();
       const data=readReport(JSON.parse(await file.text()));
-      if(this.generation===generation&&request===this.request)this.report.set({project,data});
-    }catch{if(this.generation===generation&&request===this.request)this.reportStatus.set('Choose a valid Copper hybrid report under 512 KiB.');}
+      if(current())this.report.set({project,data});
+    }catch{if(current())this.reportStatus.set('Choose a valid Copper hybrid report under 512 KiB.');}
   }
   clear(){
     this.request++;this.libraryTask?.abort();this.pairing.set('');this.files.set(new Map());
@@ -241,8 +253,9 @@ export class HybridPanel{
         const source=await identity(bytes);
         if(gen!==this.generation)return;
         const {boneNames,bones,clips,clipDurations}=v.stats;
-        const plan={format:'copper-model-plan-1',source,advice:this.plan(),rig:boneNames.slice(0,bones),sockets:boneNames.slice(bones),
-          clips:clips.map((name,i)=>({name,duration:clipDurations[i],events:rows[i].map(({sound,local,ambiguous,...e})=>({...e,
+        const plan={format:'copper-model-plan-1',source,advice:this.plan(),checks:this.checks(),sceneTest:this.target(),rig:boneNames.slice(0,bones),sockets:boneNames.slice(bones),
+          clips:clips.map((name,i)=>({name,duration:clipDurations[i],events:rows[i].map(({sound,local,ambiguous,layers,...e})=>({...e,
+            layers:layers?.map(s=>({recording:s.sound.cue?.path,rate:s.rate,offset:s.offset})),
             joint:local?pointOf(local)?.jointName:undefined,recording:sound?.cue?.path??sound?.title,ambiguous}))})),
           game:{rig:a.gameLinks?.rig,animation:a.gameLinks?.animation,sounds:a.gameLinks?.sounds},
           studio:this.related().map(item=>({kind:item.kind,title:item.title,notes:item.notes,

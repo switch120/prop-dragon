@@ -33,3 +33,11 @@ For motion, review performance and playback fidelity separately. Compare the sam
 Start with the task and a link to the editable sample. For each meaningful change, show the old behavior, the new result, how we checked it and one limitation. Include availability, credit changes and a route for reporting problems. Keep the full record on one release page linked from Studio, Weekly and the creator brief.
 
 **Illustration only · Copper 1.1 · Press E to open.** Show a maker taking a solid treasure chest into Godot, opening the lid and changing the swing angle. Under **Anatomy**, show whether the handle stays with the lid. Under **Editing**, show how to correct a misplaced pivot. Report manual fixes and end-to-end time. A correct lid selection alone cannot establish that the chest opens successfully.
+
+## Local specialist preview
+
+Keep the private suite ledger in Copper Labs. Each release has a unique suite ID, a runtime package digest, an interface version, feature-level decisions, implementation kind, component version, evidence and fallback. A carried-forward feature must retain its artifact identity. Compare a run receipt with the corresponding private manifest and the tested Desktop revision. The receipt includes the runner and image identities independently of the suite. A Desktop rebuild alone does not advance a Copper version.
+
+Gameplay owns game-specific scenarios and learned input suggestions. Optimize owns test priorities and future measured cost models. Perform studies motion, contacts and event timing. Engine observations and reviewed rules remain distinct from trained weights. Prop Dragon owns the editor, basic inspection, file identity, explicit run controls and process isolation. The editor can work without a suite and rejects an unrecognized artifact. The installed local preview does not enable a cloud service or publish a specialist.
+
+The first two private revisions exercise this separation. The practice adapter changed in the second revision. The input classifier and optimization rules stayed fixed. Anatomy and Perform weights are still research only.

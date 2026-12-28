@@ -1,7 +1,7 @@
 import {GameIndex,gameSource,type GameLinks,type GameSource} from './game-links';
 import {modelReview,soundShortlist,type ReviewHint} from './review-metadata';
 import {waveFormat,type WaveFormat} from './wav';
-import {gameDetails,controls} from './game-details';
+import {actionEvidence,gameDetails,controls} from './game-details';
 import {releaseFile,releaseFileLimit,releaseHint} from './release-targets';
 import {meshFacts,runtimeMatches,type MeshFacts} from './discovery';
 import { createHash } from 'node:crypto';
@@ -21,6 +21,7 @@ export type Asset = {
   credit?: Credit;
   facts?:MeshFacts;
   gameLinks?:GameLinks;
+  sceneUses?:import('./game-links').SceneUse[];
   cueKeys?:string[];
   runtime?:string[];
   review?:ReviewHint;
@@ -40,7 +41,7 @@ const sensitive = /(?:^|[-_. ])(?:secrets?|credentials?|passwords?|api[-_]?keys?
 const sourceTypes = new Set(['.gd', '.tscn', '.tres']);
 const soundTypes = new Set(['.wav', '.ogg', '.mp3']);
 type Entry = { path: string; ext: string; stat: Stats };
-type Analysis = { gameSource:GameSource; help:boolean;raw:boolean; bias?:number;shared?:boolean;procedural: boolean; refs: string[]; hints:string[] };
+type Analysis = {bindings?:[string,number][]; gameSource:GameSource; help:boolean;raw:boolean; bias?:number;shared?:boolean;procedural: boolean; refs: string[]; hints:string[] };
 type Cached = { stamp: string; hash?: string; wave?:WaveFormat; analysis?: Analysis; facts?:MeshFacts };
 // Store digests and extracted references, never project source or binary contents.
 const cache = new Map<string, Cached>();
@@ -171,7 +172,7 @@ function analyze(source: string, path: string): Analysis {
     || /\.\s*(?:add_surface_from_arrays|surface_add_vertex|add_vertex)\s*\(/.test(code);
   const bias=Number(code.match(/\.lod_bias\s*=\s*(\d+(?:\.\d*)?)\s*$/m)?.[1]);
   const shared=/\.mesh\s*=\s*\w+\.mesh\b/.test(code);
-  return { gameSource:gameSource(path,source), ...controls(code),bias:bias>0&&bias<=128?bias:undefined,shared,procedural, refs: [...refs],hints:[...hints] };
+  return { bindings:path.endsWith('.gd')?actionEvidence(source):undefined,gameSource:gameSource(path,source), ...controls(code),bias:bias>0&&bias<=128?bias:undefined,shared,procedural, refs: [...refs],hints:[...hints] };
 }
 
 async function detail(root: string, entry: Entry, hash:boolean) {
@@ -384,7 +385,11 @@ export async function scan(root: string,creations=false) {
   if (!finalConfig || stamp(finalConfig.stat)!==stamp(config.stat) || await realpath(root)!==root)
     throw new Error('Project changed during scan');
   const scripts=files.filter(f=>f.ext==='.gd'&&details.get(f.path)?.analysis);
-  const game={...settings,scripts:scripts.length,
+  const signals=new Map(settings.actions.map(name=>[name,0]));
+  for(const item of scripts)for(const [key,mask] of details.get(item.path)?.analysis?.bindings??[]){
+    if(signals.has(key))signals.set(key,signals.get(key)!|mask);
+  }
+  const game={...settings,scripts:scripts.length,bindings:Object.fromEntries(signals),
     inputHelp:scripts.some(f=>details.get(f.path)?.analysis?.help),
     rawKeys:scripts.filter(f=>details.get(f.path)?.analysis?.raw).slice(0,12).map(f=>f.path)};
   const catalog=files.map(f=>({id:assetId(f.path),

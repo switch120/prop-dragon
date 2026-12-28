@@ -24,7 +24,7 @@ export function gameDetails(source:string,fallback:string){
       features.includes('"Forward Plus"')?'forward_plus':features.includes('"Mobile"')?'mobile':''),
     version:/"(\d+\.\d+(?:\.\d+)?)"/.exec(features)?.[1]??''};
 }
-export type GameInfo=ReturnType<typeof gameDetails>&{scripts:number;inputHelp:boolean;rawKeys:string[]};
+export type GameInfo=ReturnType<typeof gameDetails>&{scripts:number;bindings?:Record<string,number>;inputHelp:boolean;rawKeys:string[]};
 export function controls(code:string){
   return {help:/\bInputMap\s*\.\s*action_get_events\s*\(/.test(code),
     raw:/\bInput\s*\.\s*is_(?:physical_)?key_pressed\s*\(\s*KEY_/.test(code)};
@@ -40,4 +40,18 @@ export function gameAdvice(game:GameInfo){
     tip:'If your game lacks control hints, add a Label to the tutorial or pause menu. Attach this script and refresh the label after rebinding.',
     code:'extends Label\n\nfunc _ready() -> void:\n    var hints := PackedStringArray()\n    for action in '+JSON.stringify(game.actions.slice(0,8))+':\n        var keys := PackedStringArray()\n        for event in InputMap.action_get_events(action):\n            keys.append(event.as_text())\n        if not keys.is_empty():\n            hints.append(action.capitalize() + " · " + " / ".join(keys))\n    text = "\\n".join(hints)'});
   return tips;
+}
+
+// Only exact literal consumers count. Mixed bindings stay uncertain.
+export function actionEvidence(script:string){
+  const out=new Map<string,number>();
+  const text=script.replace(/#[^\n]*/g,'');
+  for(const match of text.matchAll(/\bInput\.(get_axis|get_vector|get_action_strength|is_action_pressed|is_action_just_pressed)\s*\(([^()]{1,260})\)/g)){
+    if(!/^\s*&?"[\w-]+"(?:\s*,\s*&?"[\w-]+")*\s*$/.test(match[2]))continue;
+    const flag=match[1]==='is_action_just_pressed'?1:2;
+    for(const key of match[2].matchAll(/"([\w-]{1,48})"/g)){
+      if(out.size<128||out.has(key[1]))out.set(key[1],(out.get(key[1])??0)|flag);
+    }
+  }
+  return [...out];
 }

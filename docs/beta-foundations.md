@@ -20,6 +20,10 @@ Use a clean simulated Community profile for each card. Start from the workspace 
 | F14 | Commuter · Firefox 1440 × 900 | Make Red Ridge a Copper canyon platformer with a Fox, Moss and gems. Find your saved game kit after losing connectivity. |
 | F15 | Studio contractor · Chromium 1280 × 800 | Make Snow Watch a Frost peak RPG with towers, crystals and a Rover. Verify another maker cannot see your kit. |
 
+## 2.5D games
+
+Use **Game type → 2.5D**. Select Tidebreak and try “snow, faster with four waves, shuffle” using Local commands. Save the copy, reload it and play through to the admiral. Confirm a leap evades a red sweep. Repeat with Embervault, checking the burst, sigil pickups, both sun doors and restart. Compare the six sprite downloads per game with the ZIP and confirm that the adjustable settings survive import.
+
 ## Seven illustrated games
 
 Give each player one goal before showing controls. Record their first attempted action, time to first success, and any wrong assumption. Pair a beginner with a second player looking for ways to break the rules.
@@ -38,7 +42,7 @@ Repeat from **Start a game** and **Community**. Switch between starters in a gen
 
 Run `node --test tests/atlas.test.cjs` to exercise puzzle and strategy layouts, including every allowed seed and count with duplicate boards collapsed. The survival checks use the two starter seeds at all seven speeds and eight pickups. Use `FOUNDATION_GODOT` with the Foundation tests for the seven default winning routes. Godot replay drives controller methods with fixed steps. Test actual keyboard and pointer input separately in the browser and Electron.
 
-## Compare the art across all 20 games
+## Compare the art across all 22 games
 
 1. Use the same starter, seed, speed, palette, inputs and camera on the release and candidate. Capture the first view of the second stage and a changed state at 960 × 540. For Lantern Trail, use the tunnel and boardwalk. Save the input sequence, tick and HUD state with each pair.
 2. Show each pair in both orders without naming the revision. Ask what to interact with, what changed and which version the player would keep. Record ties and identical frames separately. Check the silhouette at thumbnail size, then materials and moving edges at play size. Separate model judgments from human observations.

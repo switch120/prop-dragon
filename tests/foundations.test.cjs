@@ -224,7 +224,7 @@ test('every type has at least two private-fork compatible Community kits with bo
       assert.equal(validRecipe({...r,...patch}),false);
     }
     const body=tune({recipe:r,request:'faster'});
-    if(atlas(r)){
+    if(atlas(r)||r.mode==='depth'){
       assert(body.instructions.includes('fixed illustrations'));
       for(const bad of [{...r,fits:1},{...r,scenario:undefined}]){
         assert(!valid(bad)&&!validRecipe(bad));
@@ -250,7 +250,7 @@ test('every type has at least two private-fork compatible Community kits with bo
         for(const slot of catalog(r))assert(!Buffer.from(files[slot.path]).equals(swapped[slot.path]));
       }
     }
-    if(atlas(r)){
+    if(atlas(r)||r.mode==='depth'){
       assert(files['textures/backdrop.jpg'].length>20000);
       assert.equal(localEdit(r,'8 objectives').count,8);
       const alt=localEdit(r,r.theme==='snow'?'dusk':'snow');
@@ -261,7 +261,7 @@ test('every type has at least two private-fork compatible Community kits with bo
       t.after(()=>fs.rmSync(root,{force:true,recursive:true}));
       for(const dir of ['assets','textures','sounds'])fs.mkdirSync(join(root,dir));
       for(const [file,bytes] of Object.entries(files))fs.writeFileSync(join(root,file),bytes);
-      fs.copyFileSync(join(__dirname,'play-atlas.gd'),join(root,'complete.gd'));
+      fs.copyFileSync(join(__dirname,mode==='depth'?'play-depth.gd':'play-atlas.gd'),join(root,'complete.gd'));
       for(const args of [['--import'],['--fixed-fps','60','--script','complete.gd']]){
         const p=spawnSync(process.env.FOUNDATION_GODOT,['--headless','--path',root,...args],{timeout:20000,encoding:'utf8'});
         const log=p.stdout+' '+p.stderr;

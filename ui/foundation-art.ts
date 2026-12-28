@@ -157,6 +157,7 @@ export async function loadWorld(r:Recipe,privatePilot=false){
 export async function starterFile(r:Recipe,path:string){
   const slot=kitAssets(r).find(a=>a.path===path);
   if(!slot)throw Error('Unknown starter slot.');
+  if(r.mode==='depth')return (await import('./depth/art')).depthArt(r)[path];
   if(atlas(r))return (await import('./atlas-art')).artFiles(r)[path];
   const key=featured(r);
   if(key&&!slot.fitted&&path!=='assets/bonus.glb')return curatedFile(r,key,slot.role);
@@ -186,7 +187,8 @@ export async function pilotFile(render:PrivateModel){
   finally{release();}
 }
 export async function parts(r:Recipe,pilot?:PrivateModel){
-  if(pilot&&(atlas(r)||r.mode==='platform'||r.mode==='shooter'))throw Error('Select a visible 3D pilot.');
+  if(pilot&&(r.mode==='depth'||atlas(r)||r.mode==='platform'||r.mode==='shooter'))throw Error('Select a visible 3D pilot.');
+  if(r.mode==='depth')return (await import('./depth/art')).depthArt(r);
   if(atlas(r))return (await import('./atlas-art')).artFiles(r);
   const files:Record<string,Uint8Array>={};
   for(const {path,role} of catalog(r)){

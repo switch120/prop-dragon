@@ -33,7 +33,7 @@ try {
     'desktop/bench/godot.py','desktop/bench/godot.gd','workers/codex/worker.cjs',
     'workers/blender/verify.py','workers/blender/copper.py','workers/blender/editing.py',
     'workers/godot/project.godot','workers/godot/lod.gd','workers/godot/bench.gd','workers/godot/render.gd',
-    'workers/godot/scene-preview.gd'];
+    'tools/model-sandbox/inspect.gd','workers/godot/scene-preview.gd'];
   for (const file of files) {
     if (/(^|\/)(\.local|\.env[^/]*|node_modules|dist)(\/|$)/.test(file)) throw Error('Unexpected private file');
     const output = join(studio,file);

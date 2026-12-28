@@ -38,7 +38,10 @@ function checkExport(bytes,projects){
     }
   }else{
     assert.match(controller,/^func _physics_process\(/m);
-    if(v===3&&manifest.recipe.scenario!=='trail'){
+    if(mode==='depth'){
+      assert.match(controller,/^func tick\(/m);
+      assert.equal(JSON.parse(controller.match(/^const PLAN = (.+)$/m)[1]).vault,manifest.recipe.scenario==='vault');
+    }else if(v===3&&manifest.recipe.scenario!=='trail'){
       assert.match(controller,/^extends "res:\/\/base\.gd"$/m);
       assert.match(read('base.gd'),/^func _physics_process\(/m);
     }

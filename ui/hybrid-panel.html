@@ -5,6 +5,7 @@
 @if(overview){
   <section>
     <div class="heading"><h3>Motion &amp; sound</h3><span class="badge">Sources</span></div>
+    <pd-playtest [project]="project()" [model]="a" [placement]="placement()" [viewer]="viewer()" (pauseEditor)="pauseEditor.emit()"/>
     <div class="grid" role="group" aria-label="Model sources">
       <small>Inspect</small><small>GLB</small><small>Game</small><small>Studio</small>
       @for(row of [
@@ -16,11 +17,14 @@
       }
     </div>
     <small>GLB bones, clips and timed markers · Game references · Studio plans, takes and links</small>
-    @if(count()){<small>{{audible()}} of {{count()}} markers linked to recordings</small>}
+    @if(count()){<small>{{audible()}} of {{count()}} markers linked to recordings @if(stops()){ · {{stops()}} stop commands}</small>}
     @if(m && m.boneNames.length>m.bones){<small>{{m.boneNames.length-m.bones}} named attachment nodes</small>}
     <details class="plan">
       <summary>Copper · {{advice().title}}</summary>
       <p>{{advice().reason}}</p>
+      <b>Geometry &amp; LODs</b><p>{{checks().geometry}}</p>
+      <b>Rig &amp; playback</b><p>{{checks().rig}} {{checks().animation}}</p>
+      <b>Sound</b><p>{{checks().audio}}</p>
       <b>Portable GLB</b><p>{{plan().portable}}</p>
       <b>Live in Godot</b><p>{{plan().runtime}}</p>
       <b>Loading strategy</b><p>{{plan().loading}}</p>
@@ -41,6 +45,19 @@
         <p class="result">{{describe(r)}}</p>
         <small>Switch frames over {{r.budget|number:'1.1-2'}} ms · Current {{r.current.overBudget}} · On demand {{r.demand.overBudget}} · Preloaded {{r.preload.overBudget}}</small>
         <small>Peak contact offset {{r.contactsMM|number:'1.1-2'}} mm · Reach {{r.reachMM|number:'1.1-2'}} mm · Imported evidence, verify the source.</small>
+      }
+    </details>
+    <details class="plan">
+      <summary>Scene test · {{checks().placements}} {{checks().placements===1?'placement':'placements'}}</summary>
+      <p>{{checks().scene}}</p>
+      @if(target();as scene){
+        <label>Scene and node<select [value]="placement()" (change)="placement.set(+$any($event.target).value)">
+          @for(place of a.sceneUses;track $index){
+            <option [value]="$index" [selected]="placement()===$index">{{place.scene}} · {{place.node}}</option>
+          }
+        </select></label>
+        <small>{{scene.scene}} · {{scene.node}} · {{scene.depth?'Nested scene':'Direct instance'}}</small>
+        <p>Scene and Gameplay use this placement in Desktop. Save plan JSON includes this location.</p>
       }
     </details>
     @if(matched();as r){<small class="result">Matched report · {{r.samples}} roster changes</small>}
@@ -96,7 +113,9 @@
       <div class="marker">
         <button class="jump" (click)="jump(e)" title="Seek to this event">
           <b>{{e.name}}</b> · {{e.time|number:'1.2-3'}} s
-          <small>{{e.stop?'Stop playback':e.sound?.title||(e.ambiguous?'Choose a recording':'No recording linked')}}</small>
+          <small>{{e.stop?(e.voiceGroup==='marker'?'Stop marker voices':e.voiceGroup==='effect'?'Stop effects':'Stop playback'):e.sound?.title||(e.ambiguous?'Choose a recording':'No recording linked')}}</small>
+          @for(layer of e.layers;track $index){<small>+ {{layer.sound.title}}</small>}
+          @if(e.observations){<small>Game trace · {{e.observations}} observations</small>}
           @if(details(e)){<small>{{details(e)}}</small>}
         </button>
         @if(e.sound){<button (click)="sound(e)" [attr.aria-label]="'Audition '+e.name">Hear</button>}

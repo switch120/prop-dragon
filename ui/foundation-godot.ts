@@ -26,6 +26,9 @@ import {starterFile,parts,landscape} from './foundation-art';
 
 import {cues,cuePath,cueId,fingerprint,type PrivateModel} from './reuse';
 
+import depthCode from './depth/game.gd';
+import {depthPlan} from './depth/game';
+
 export const stable='4.8';
 const color=(hex:string)=>'Color('+hex.slice(1).match(/../g)!.map(c=>parseInt(c,16)/255).join(', ')+', 1)';
 const text=(s:string)=>new TextEncoder().encode(s);
@@ -352,7 +355,10 @@ export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
     if(overhead)files['textures/district.svg']=text(overheadBackdrop(r));
     if(flat)files['textures/passage.svg']=text(platformBackdrop(r));
   }
-  if(game){
+  if(r.mode==='depth'){
+    for(const slot of kitAssets(r))stock.set(slot.path,slot.id);
+    stock.set('textures/backdrop.jpg','pd-v3-'+r.scenario+'-backdrop');
+  }else if(game){
     const prop=sceneryPart(r)!;
     stock.set(prop.path,prop.id);
     stock.set('textures/backdrop.jpg','pd-v2-'+game+'-backdrop');
@@ -391,8 +397,12 @@ export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
     return {path,sha256:await fingerprint(data),bytes:data.length,source};
   }));
   files['project.godot']=text(settings(r,name));
-  if(game){
+  if(game||r.mode==='depth'){
     files['Main.tscn']=text('[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://controller.gd" id="1"]\n\n[node name="Main" type="Node2D"]\nscript = ExtResource("1")\n');
+  }
+  if(r.mode==='depth'){
+    files['controller.gd']=text(depthCode.replace('__PLAN__',JSON.stringify(depthPlan(r))).replace('__SPECIAL__',r.scenario==='vault'?'sigil':'hook'));
+  }else if(game){
     const {after,...intro}=board(r);
     const base=text(atlasCode.replace('__BOARD__',JSON.stringify(intro)));
     if(after&&bonus){
@@ -428,6 +438,7 @@ export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
     (a.source.origin==='private-render'?'Private Copper render · fitted copy · no sharing rights granted':
       'Prop Dragon · '+(a.source.id??'Local scenery')))].join('\n'));
   files['README.txt']=text('Open project.godot in Godot '+stable+'. Press F5 to play. '+instructions(r)+
+    (r.mode==='depth'?' Adjust PLAN at the top of controller.gd to change the encounters. Replace the transparent action frames in assets/ with the same feet pivot.':'')+
     ' R to restart.\n'+(r.scenario==='trail'?'Copy assets/relay.glb and sounds/relay.wav to reuse the lantern and its latch.\n':'')+(act?
       'Finish the opening, then press E to continue. Keep base.gd next to controller.gd. Copy assets/bonus.'+
       (flat||game?'svg (256 × 256, centered)':'glb (2 m, base pivot)')+' and sounds/'+act+'.wav to reuse the new part.\n':

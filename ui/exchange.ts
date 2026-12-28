@@ -1,3 +1,4 @@
+import {Sterling} from './flight/sterling';
 import {GameFile} from './game-download';
 import {FieldLibrary,matchesField} from './field-library';
 import {Component,computed,input,output,signal,OnDestroy,afterNextRender,ElementRef,viewChild} from '@angular/core';
@@ -28,7 +29,7 @@ function image(p:Post){
  for(let i=0;i<b.length/3;i++)pixels.data.set([b[3*i],b[3*i+1],b[3*i+2],255],i*4);
  ctx.putImageData(pixels,0,0);return canvas.toDataURL();
 }
-@Component({selector:'pd-exchange',imports:[GameFile,Icon,Wildlife,FieldLibrary],templateUrl:'./exchange.html',styleUrl:'./exchange.css'})
+@Component({selector:'pd-exchange',imports:[Sterling,GameFile,Icon,Wildlife,FieldLibrary],templateUrl:'./exchange.html',styleUrl:'./exchange.css'})
 export class Exchange implements OnDestroy{
  sharing=input(false);online=input(false);project=input('');recipe=input<Recipe>();openCopy=output<File>();
  top=output<void>();
@@ -46,12 +47,13 @@ export class Exchange implements OnDestroy{
  own=computed(()=>this.people().get(this.feed().me));author=signal('');
  creator=computed(()=>this.people().get(this.author()));
  selected=signal('');item=computed(()=>this.feed().items.find(p=>p.id===this.selected()));
- titles=titles;genres=genres;finishes=finishes;modes=modes;pictures=pictures;source=source;packMode=packMode;
+ titles=titles;genres:Mode[]=[...genres,'depth'];finishes=finishes;modes=modes;pictures=pictures;source=source;packMode=packMode;
  symbols:Record<string,string>={leaf:'❧',star:'✦',moon:'☽',flame:'♨',dragon:'♞'};
  avatars=Object.keys(this.symbols);
  query=signal('');filter=signal<Mode|''>('');reusable=signal(false);
  gameAssets=computed(()=>matchingGameAssets(this.query(),this.filter()));
  illustrated=illustrated;
+ showSterling=computed(()=>(!this.filter()||this.filter()==='depth')&&this.matches('Sterling silver dragon rigged animated GLB First Flight 2.5D'));
  matches=(s:string)=>s.toLowerCase().includes(this.query().trim().toLowerCase());
  cards=computed(()=>this.feed().items.filter(p=>{
    const a=this.people().get(p.creator),page=this.page();

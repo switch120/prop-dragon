@@ -12,7 +12,7 @@ const bundle=buildSync({stdin:{contents:`
 const lib={};
 new Function('module',bundle.outputFiles[0].text)(lib);
 const {Scene,Group,PerspectiveCamera,firstPlay,firstKit,atlas,gameKits,firstHorizon,layout,drawPilot}=lib.exports;
-const games=gameKits.filter(g=>!atlas(g.recipe));
+const games=gameKits.filter(g=>!atlas(g.recipe)&&g.recipe.mode!=='depth');
 
 test('opening dressing moves independently of the camera, pilot path and goal positions',()=>{
   let count=0;

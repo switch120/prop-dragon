@@ -22,10 +22,14 @@ import batter from './games/batter.webp';
 import kindle from './games/kindle.webp';
 import cinder from './games/cinder.webp';
 import trench from './games/trench.webp';
-const covers={trail,prism,burrow,corsair,batter,kindle,trench,cinder,rally,lotus,umbra,clock,harbor,airmail,post,spirit,swarm,reactor,star:chase,outpost};
-export const genres={adventure:'Adventure',platform:'Platformer',rpg:'RPG',shooter:'Shooter',sim:'Simulation',puzzle:'Puzzle',strategy:'Strategy',survival:'Survival'};
+import vault from './games/vault.webp';
+import tide from './games/tide.webp';
+const covers={vault,tide,trail,prism,burrow,corsair,batter,kindle,trench,cinder,rally,lotus,umbra,clock,harbor,airmail,post,spirit,swarm,reactor,star:chase,outpost};
+export const genres={depth:'2.5D',adventure:'Adventure',platform:'Platformer',rpg:'RPG',shooter:'Shooter',sim:'Simulation',puzzle:'Puzzle',strategy:'Strategy',survival:'Survival'};
 // Describe the first objective here. Input hints come from the recipe during play.
 const goals:Record<Scenario,string>={
+  vault:'Shatter the spires, recover their sun sigils and escape two monster-filled vaults.',
+  tide:'Fight your way down the wharf. Dodge the sharks and send Admiral Ink packing.',
   prism:'Turn the mirrors to guide a beam of light into the pink gem.',
   corsair:'Claim floating islands before the pirates do. Compass islands score double.',
   kindle:'Haul firewood through the snow and warm up at camp between trips.',
