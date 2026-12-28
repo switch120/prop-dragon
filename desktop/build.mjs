@@ -88,6 +88,11 @@ try {
   for (const name of ['LICENSE','LICENSES.chromium.html'])
     await copyFile(join(out,name),join(app,'Contents/Resources',name));
   await signApp(app,signingKey,tmp,mode);
+  // Test the actual release archive through Electron's ASAR reader. A source
+  // checkout can have a working companion even when packaging drops a file.
+  execFileSync(join(app,'Contents/MacOS',info.productName),
+    [join(here,'verify-perch.cjs'),join(app,'Contents'),here],
+    {env:{ELECTRON_RUN_AS_NODE:'1',PATH:'/usr/bin:/bin'},stdio:'inherit',timeout:15000});
   console.log(app);
 } finally {
   await rm(tmp,{recursive:true,force:true});

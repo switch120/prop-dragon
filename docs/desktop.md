@@ -117,3 +117,5 @@ The installed launcher connects to the private PostgreSQL socket for staging, li
 **Render GLB** uses Python 3.11+ and native Blender for manual renders. The [Blender](desktop-blender.md) and [Godot](desktop-godot.md) benchmarks use Python 3.11+ and the installed native applications. Both exclude cloud reviews. For the full workflow see [Copper measurements](native-optimization.md).
 
 A fresh profile has visual samples only. Migrated profiles can retain the Workshop cue and starter library in the profile’s `samples` directory. Imported and recorded audio can be used in either case.
+
+Desktop packaging runs `verify-perch.cjs` in the signed executable. It compares Copper’s host bridge, window scripts and rendered poses inside the packaged archive against the release source, and checks the paste helper is executable.
