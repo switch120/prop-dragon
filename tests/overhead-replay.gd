@@ -23,6 +23,21 @@ func verify():
     for seg in data.presses:
         keys(seg[0])
         for tick in int(seg[1]): await physics_frame
+        if not game.second and game.REGION.scenario == "post":
+            var address := -1
+            var closest := INF
+            for i in game.TOTAL:
+                var resident: Node3D = game.get_node("Goal%d" % i)
+                if not resident.visible or game.letters == 0: continue
+                var distance := resident.position.distance_squared_to(game.pilot.position)
+                if distance < closest:
+                    closest = distance
+                    address = i
+            for i in game.TOTAL:
+                if game.get_node("Goal%d/Ring" % i).visible != (address == i):
+                    push_error("Wrong delivery ring at ", game.pilot.position, " after ", game.score, " letters")
+                    quit(1)
+                    return
         if seg[2] == "opening" and (game.second or game.score != game.TOTAL):
             push_error("Opening route stopped at ",game.score," ",game.get_node("Overlay/Status").text)
             quit(1)

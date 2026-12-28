@@ -4,7 +4,7 @@ import * as T from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {zlibSync} from 'three/examples/jsm/libs/fflate.module.js';
 import {curatedTerrain} from './curated';
-import {featured,palettes,type Recipe} from './foundation';
+import {featured,palettes,opening,type Recipe} from './foundation';
 import {horizon} from './foundation-sprites';
 import {valleyTerrain,valleySky,valleyScenery} from './foundation-landscape';
 import pickup from './foundation-audio/pickup.wav';
@@ -21,10 +21,11 @@ const styles={
   desert:['#eaac63','#f5cb8b','#a55e45','#6ba0ca','#ffdea7'],
   snow:['#ebf6ff','#adcfe0','#556996','#477aaf','#fff6df']
 };
-export function terrain(r:Recipe){
+export function terrain(recipe:Recipe){
+  const r=opening(recipe);
   const key=featured(r);
-  if(key)return curatedTerrain(r,key);
-  if(r.scenario)return scenarioTerrain(r);
+  if(key)return curatedTerrain(r,key,recipe.v===3);
+  if(r.scenario)return scenarioTerrain(r,recipe.v===3);
   if(r.v===2)return valleyTerrain(r);
   const [a,b]=styles[r.theme].map(rgb),rnd=random(r.seed),size=r.pixel?64:512;
   const data=new Uint8Array(size*size*4);
@@ -65,9 +66,10 @@ export function sky(r:Recipe){
   const t=new T.DataTexture(tex,1,256);t.colorSpace=T.SRGBColorSpace;t.magFilter=T.LinearFilter;t.needsUpdate=true;return t;
 }
 // Batch static scenery by finish. Hundreds of tufts share a draw call.
-export function scenery(r:Recipe){
-  if(r.scenario)return scenarioScenery(r);
-  if(r.v===2)return valleyScenery(r);
+export function scenery(recipe:Recipe){
+  const r=opening(recipe);
+  if(r.scenario)return scenarioScenery(r,recipe.v===3&&recipe.scenario==='post');
+  if(r.v===2)return valleyScenery(r,recipe.v===3&&recipe.scenario==='outpost');
   const rnd=random(r.seed+330),group=new T.Group(),buckets=new Map<string,T.BufferGeometry[]>();
   const [,,land,dark,gold,accent,light]=palettes[r.theme], [grass,,rock]=styles[r.theme];
   const add=(g:T.BufferGeometry,c:string,x:number,y:number,z:number,w:number,h:number,d:number)=>{

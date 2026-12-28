@@ -51,7 +51,7 @@ export function curatedFile(r:Recipe,key:Pack,role:Role|'landscape'|'scenery'){
 
 // Render the roads and target markers from the actual pad coordinates so
 // changing the seed or count in a fork cannot leave misleading baked trails.
-export function curatedTerrain(r:Recipe,key:Pack){
+export function curatedTerrain(r:Recipe,key:Pack,firstAct=false){
   const base=gunzipSync(packs[key].ground),tint=grade(r),{pads}=layout(r);
   const size=r.pixel?256:768,data=new Uint8Array(size*size*4);
   const tile=(v:number)=>{
@@ -68,7 +68,11 @@ export function curatedTerrain(r:Recipe,key:Pack){
   for(let row=0;row<size;row++)for(let col=0;col<size;col++){
     const idx=3*(tile(row)*384+tile(col)),x=((col+.5)/size-.5)*76,z=((row+.5)/size-.5)*76;
     red=base[idx];green=base[idx+1];blue=base[idx+2];
-    if(key==='lotus')mix(0x032746,.68);
+    if(key==='lotus'){
+      mix(0x032746,.68);
+      // Open water between the banks. Ink the trails over the reflection.
+      if(firstAct)mix(0x042140,.64*Math.max(0,1-(x*x+(z-4)**2)/300));
+    }
     if(key==='umbra'){
       mix(0x071027,.47);
       // Chamfered service tiles with captive fasteners and a recessed

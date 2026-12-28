@@ -625,34 +625,39 @@ func _draw():
             if opening:
                 shine(Vector2(33,274),375,Color("#040b1bba"))
                 shine(Vector2(927,274),375,Color("#040b1bba"))
-                shine(Vector2(480,215),116,Color("#ffa82f73"))
-                for side in [-1,1]:
-                    draw_line(Vector2(480+side*42,240),Vector2(480+side*386,479),Color("#fbcb8a99"),4)
-                    draw_line(Vector2(480+side*47,240),Vector2(480+side*405,479),Color("#281f21ae"),7)
+                shine(Vector2(480,111),280,Color("#09122b97"))
+                shine(Vector2(480,296),104,Color("#06091bb0"))
                 if crossing < b.pieces.size():
                     var incoming = b.pieces[crossing]
                     for lane in 3:
                         var danger = lane in [incoming[0],incoming[2]]
                         if danger or incoming[1]==lane:
-                            ribbon("× Fire" if danger else "+ Fuel",Vector2(480+(lane-1)*200,135),103,ROSE if danger else MINT)
+                            ribbon("× Fire" if danger else "+ Fuel",Vector2(480+(lane-1)*200,88),103,ROSE if danger else MINT)
             for side in [-1,1]:
                 for k in 12:
                     var v = 1.0/(1.0+1.35*(k+1-fmod(elapsed*4,1.0))/4.0)
                     draw_line(Vector2(480+side*95*v,214+222*v),Vector2(480+side*103*v,214+241*v),CREAM,5*v)
+                    if opening:
+                        draw_line(Vector2(480+side*285*v,214+222*v),Vector2(480+side*292*v,214+227*v),Color("#ffc178db"),7*v)
             for i in range(mini(b.pieces.size()-1,crossing+2),crossing-1,-1):
                 var v = 1.0/(1.0+1.35*(1+i-elapsed))
                 var y = 214+210*v
                 var gate = b.pieces[i]
-                sprite(2,Vector2(480+(1 if i%2 else -1)*355*v,y-56*v),170*v)
+                if not opening: sprite(2,Vector2(480+(1 if i%2 else -1)*355*v,y-56*v),170*v)
                 for lane in [gate[0],gate[2]]:
-                    if lane != -1: sprite(4,Vector2(480+(lane-1)*200*v,y),148*v)
+                    if lane == -1: continue
+                    var barrier = Vector2(480+(lane-1)*200*v,y)
+                    if opening and i == crossing:
+                        shine(barrier+Vector2(0,36*v),84*v,Color("#090815"))
+                        shine(barrier-Vector2(0,29*v),87*v,Color("#ff5200"))
+                    sprite(4,barrier,148*v)
                 if gate[1] != -1:
                     var can_pos = Vector2(480+(gate[1]-1)*200*v,y)
                     draw_circle(can_pos,62*v,MINT,false,3)
                     sprite(3,can_pos,107*v)
             if opening:
                 var car = Vector2(480+(pos.x-1)*200,406+(sin(clock*17)*2 if active else 0.0))
-                shine(Vector2(car.x,400),117,Color("#030b15"))
+                shine(Vector2(car.x,421),132,Color("#030b15"))
                 var roll = 0.018*max(0.0,(0.28-gesture_age)/0.1)
                 if gesture_age<0.1: roll = -0.052*gesture_age/0.1
                 elif gesture_age<0.18: roll = -0.052+0.07*(gesture_age-0.1)/0.08

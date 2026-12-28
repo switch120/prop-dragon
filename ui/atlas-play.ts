@@ -487,15 +487,13 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
       }
       if(opening){
         glow(33,274,375,'#040b1bba');glow(927,274,375,'#040b1bba');
-        glow(480,215,116,'#ffa82f73');
-        for(const side of [-1,1]){
-          line(480+side*42,240,480+side*386,479,4,'#fbcb8a99');
-          line(480+side*47,240,480+side*405,479,7,'#281f21ae');
-        }
+        // Keep the vanishing point in haze, well below the foreground flames.
+        glow(480,111,280,'#09122b97');
+        glow(480,296,104,'#06091bb0');
         const gate=b.pieces[s.turn];
         if(gate)for(let lane=0;lane<3;lane++){
           const danger=lane===gate[0]||lane===gate[2],fuel=lane===gate[1];
-          if(danger||fuel)banner(danger?'× Fire':'＋ Fuel',480+(lane-1)*200,135,103,danger?rose:mint,18);
+          if(danger||fuel)banner(danger?'× Fire':'＋ Fuel',480+(lane-1)*200,88,103,danger?rose:mint,18);
         }
       }
       const progress=s.elapsed-s.turn;
@@ -503,13 +501,15 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
       for(const sign of [-1,1]){
         for(let k=0;k<12;k++){
           const v=road((k+1-(s.elapsed*4)%1)/4);
-          line(480+sign*95*v,214+222*v,480+sign*103*v,214+241*v,5*v,'#ffdca59e');
+          line(480+sign*95*v,214+222*v,480+sign*103*v,214+241*v,5*v,opening?'#fff5d9':'#ffdca59e');
+          // Road reflectors follow the same perspective as the dashed lane markers.
+          if(opening)line(480+sign*285*v,214+222*v,480+sign*292*v,214+227*v,7*v,'#ffc178db');
         }
       }
       for(let i=Math.min(b.pieces.length-1,s.turn+2);i>=s.turn;i--){
         const v=road(1+i-s.turn-progress),y=214+210*v;
         const [wall,fuel,other]=b.pieces[i];
-        actor(2,480+(i%2?1:-1)*355*v,y-56*v,170*v);
+        if(!opening)actor(2,480+(i%2?1:-1)*355*v,y-56*v,170*v);
         if(voyage&&other!==-1){
           const x=480+(other-1)*200*v;
           glow(x,y,142*v,'#ffc552ad');
@@ -517,7 +517,11 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
         }
         for(const lane of voyage?[wall]:[wall,other])if(lane!==-1){
           const x=480+(lane-1)*200*v;
-          glow(x,y,107*v,'#ff4b00ba');actor(4,x,y,148*v);
+          if(opening&&i===s.turn){
+            glow(x,y+36*v,84*v,'#090815ff');
+            glow(x,y-29*v,87*v,'#ff5200fd');
+          }else glow(x,y,107*v,'#ff4b00ba');
+          actor(4,x,y,148*v);
         }
         if(fuel!==-1){
           const x=480+(fuel-1)*200*v;
@@ -533,7 +537,7 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
       }
       const carX=480+(s.x-1)*200,carY=406+(s.active?Math.sin(t*34)*2:0);
       if(opening){
-        glow(carX,400,117,'#030b15ff');
+        glow(carX,421,132,'#030b15ff');
         const roll=elapsed<.1?-.052*elapsed/.1:elapsed<.18?-.052+.07*(elapsed-.1)/.08:.018*Math.max(0,(.28-elapsed)/.1);
         actor(1,carX,carY,152,roll*motion.steer);
         for(const side of [-1,1]){

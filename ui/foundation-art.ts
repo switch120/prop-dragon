@@ -125,11 +125,11 @@ export function sprite(r:Recipe,name:string){
 export function dispose(root:T.Object3D){
   root.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();o.material.map?.dispose();o.material.dispose();}});
 }
-export async function landscape(r:Recipe){
-  r=opening(r);
+export async function landscape(recipe:Recipe){
+  const r=opening(recipe);
   const key=featured(r);
   if(key)return curatedFile(r,key,'landscape');
-  const group=r.scenario==='trail'?trailLandscape(r):scenery(r);
+  const group=r.scenario==='trail'?trailLandscape(r):scenery(recipe);
   try{return new Uint8Array(await new GLTFExporter().parseAsync(group,{binary:true}) as ArrayBuffer);}
   finally{dispose(group);}
 }

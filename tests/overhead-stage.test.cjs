@@ -4,7 +4,7 @@ const {spawnSync}=require('node:child_process');
 const {mkdtempSync,mkdirSync,writeFileSync,copyFileSync,rmSync}=require('node:fs');
 const {tmpdir}=require('node:os');
 const {dirname,join}=require('node:path');
-const {stock,stages,route,openingRoute,generate,valid,overheadPlan,OverheadRound}=require('./overhead-route.cjs');
+const {stock,layout,opening,openingHeading,wayfinding,stages,route,openingRoute,generate,valid,overheadPlan,OverheadRound}=require('./overhead-route.cjs');
 
 if(process.env.FOUNDATION_GODOT)for(const r of stock){
   test(r.scenario+' exported controller replays both acts, restart and remixes',async()=>{
@@ -138,4 +138,32 @@ test('shipping requires a full affordable itinerary and ignores stale taps on bl
   assert(s.used>s.plan.budget);assert.match(s.hint,/Over budget/);
   press(s,'W');assert(!s.sailed);
   press(s,'S');assert.equal(s.route.length,s.n-1);assert.equal(s.cursor,s.n-1);
+});
+
+test('stock and forked pilots face the first nearest stop with the same transform in Godot',async()=>{
+  for(const recipe of stock){
+    const game=recipe.scenario;
+    const original=opening(recipe);
+    assert.equal(openingHeading(original),undefined);
+    assert.equal(wayfinding(recipe,true).pilot,wayfinding(original).pilot);
+    if(!['lotus','post','outpost'].includes(game)){
+      assert.equal(openingHeading(recipe),undefined);
+      assert.deepEqual(wayfinding(recipe),wayfinding(original));
+      continue;
+    }
+    // The two count-three forks include equidistant addresses/pads.
+    const z=game==='outpost'?0:6;
+    for(const seed of [1,1604,9789,99999])for(let count=3;count<=8;count++){
+      const fork={...recipe,seed,count};
+      const rank=([x,y])=>x*x+(y-z)**2;
+      const [x,y]=layout(fork).pads.sort((a,b)=>rank(a)-rank(b))[0];
+      assert.equal(openingHeading(fork),Math.atan2(-x,z-y));
+    }
+    const files=await generate(recipe,game);
+    const pilot=new TextDecoder().decode(files['Main.tscn']).split('[node name="Pilot"')[1].split('[node')[0];
+    const s=wayfinding(recipe).pilot;
+    assert(pilot.includes('position = Vector3(0, 0, '+z+')'));
+    assert(pilot.includes('scale = Vector3('+s+', '+s+', '+s+')'));
+    assert(pilot.includes('rotation = Vector3(0, '+openingHeading(recipe)+', 0)'));
+  }
 });
