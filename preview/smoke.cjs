@@ -202,6 +202,12 @@ async function run(){
       assert.match(await pair.locator('textarea').inputValue(),/20 ms.*15 ms/);
       await button('Keep flagged').click();
       await pair.getByText(/Saved on this device/).waitFor();
+      await pair.getByRole('button',{name:/Choose copy/}).click();
+      await pair.getByRole('button',{name:'Choose GLB copy'}).waitFor();
+      assert.equal(await pair.locator('.subject').count(),0,'Temporary files are not prepared review sets');
+      await choose.setInputFiles(resolve(process.env.SAMPLES,'rig.glb'));
+      await pair.locator('.decision a').waitFor();
+      assert.match(await pair.locator('textarea').inputValue(),/20 ms.*15 ms/);
       await page.keyboard.press('Escape');
       await pair.waitFor({state:'hidden'});
       await guide.getByRole('button',{name:'Ask Copper'}).click();

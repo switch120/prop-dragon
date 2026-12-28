@@ -67,7 +67,6 @@ export class OptimizationQueue{
      signal.throwIfAborted();
      const pair:Pair={name:asset.name,file:asset.path,source,digest:stamp,dependencies:{},bytes:original.size,
        optimized:copy.size,triangles:0,originalTriangles:0,joints:0,clips:[],caution:file?'B · '+file.name:'Local mesh trial'};
-     this.set.set({game:'Local comparison',items:[pair]});
      this.choices.set(this.saved(pair));
      this.viewing.set({pair,a:URL.createObjectURL(original),b:URL.createObjectURL(copy)});
    }catch(err){

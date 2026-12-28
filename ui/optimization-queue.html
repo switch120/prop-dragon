@@ -5,7 +5,7 @@
   <div class="lineup"><button (click)="back()">{{direct()?'‹ Choose copy':'‹ Optimization reviews'}}</button><h2>{{p.name}}</h2>
     <button [attr.aria-pressed]="linked()" aria-label="Link views" (click)="linked.set(!linked())">{{linked()?'Views linked':'Link views'}}</button>
     <button class="close" (click)="direct()?dismiss.emit():back()">Esc ×</button></div>
-  <p>{{set().game}} · {{p.file}} · {{p.caution}} · {{savings(p)>0?savings(p)+'% smaller':savings(p)<0?-savings(p)+'% larger':'similar size'}}</p>
+  <p>{{direct()?'Local comparison':set().game}} · {{p.file}} · {{p.caution}} · {{savings(p)>0?savings(p)+'% smaller':savings(p)<0?-savings(p)+'% larger':'similar size'}}</p>
   <div class="pair">
    @for(side of ['a','b'];track side){
     <div><b>{{side==='a'?'A · Original':'B · Optimized copy'}}</b>
