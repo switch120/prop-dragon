@@ -1,4 +1,5 @@
 import {GameControls} from './game-controls';
+import {TrailProgress} from './trail-route';
 import {Component,HostListener,ElementRef,computed,effect,signal,viewChild,input,output,afterRenderEffect,untracked} from '@angular/core';
 import {NgTemplateOutlet} from '@angular/common';
 import {fitStarter,type Starter,type PrivateModel} from './reuse';
@@ -56,6 +57,11 @@ export class FoundationPanel {
   // The playing canvas stays mounted across first save and rename. Reserve
   // the project key when a draft opens, before the first local checkpoint.
   private readonly playKey=signal('');
+  private readonly trail=computed(()=>{
+    const key=this.playKey();
+    // A first save must promote the same running preview without remounting it.
+    return key?new TrailProgress(this.owner(),key,untracked(this.record)?.foundation):undefined;
+  });
   communityGame=signal(false);
   cloudSlotsFull=computed(()=>this.communityGame()&&!this.record()&&!this.local()&&this.bench().full());
   prompt=signal('');
@@ -92,7 +98,7 @@ export class FoundationPanel {
     this.material().forEach(a=>{if(a.url)URL.revokeObjectURL(a.url);});
     this.material.set([]);
   }
-  close(){this.open.set(false);this.pilot.set(undefined);this.releaseFiles();this.library.set(false);}
+  close(){this.open.set(false);this.playKey.set('');this.pilot.set(undefined);this.releaseFiles();this.library.set(false);}
   async inventory(kit:Kit){
     const files=await (await import('./foundation-godot')).generate(kit.recipe,kit.name);
     await remember(this.owner(),kit,files);
@@ -152,7 +158,7 @@ export class FoundationPanel {
     afterRenderEffect(cleanup=>{
       const canvas=this.canvas()?.nativeElement,r=this.recipe(),pilot=this.pilot();
       if(!canvas)return;
-      const profile=r.scenario==='trail'&&!pilot?JSON.stringify([this.owner(),this.playKey()]):undefined;
+      const progress=r.scenario==='trail'&&!pilot?this.trail():undefined;
       let disposed=false,stop:(()=>void)|undefined;
       cleanup(()=>{disposed=true;stop?.();});
       untracked(()=>void import('./foundation-play').then(async({play,loadWorld})=>{
@@ -162,7 +168,7 @@ export class FoundationPanel {
         try{
           const world=await loadWorld(r,!!fit);
           if(disposed){world?.release();fit?.release();return;}
-          const end=play(canvas,r,s=>this.status.set(s),()=>this.muted(),fit?.group,world,profile);
+          const end=play(canvas,r,s=>this.status.set(s),()=>this.muted(),fit?.group,world,progress);
           stop=()=>{end();fit?.release();};
         }catch(e){fit?.release();throw e;}
       }).catch(()=>{if(!disposed)this.error.set('Preview unavailable. Try downloading the Godot project.');}));
@@ -239,7 +245,9 @@ export class FoundationPanel {
         if(row.directions!==oldDirections)data.directions=row.directions;
         if(row.description!==brief(row.foundation))data.description=row.description;
       }
+      const progress=this.trail();
       const saved=await this.bench().saveBrief(row?.key??this.playKey(),row?.rev??'',data,this.local());
+      progress?.commit(foundation);
       this.startingRecipe=foundation;
       this.record.set(saved);this.saved.emit(saved);
       await this.inventory({project:saved.key,id:saved.rev,name,recipe:foundation,updated:Date.now()});

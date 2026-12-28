@@ -6,6 +6,7 @@ import {stageModel} from './stage-model';
 import {stageCue} from './stage-effects';
 import type {Stage} from './stage';
 import {playTrail} from './trail-play';
+import type {TrailProgress} from './trail-route';
 import {scenarioColors} from './scenario-world';
 import {backdrop,terrain,sky as makeSky,scenery,effects} from './foundation-world';
 import * as T from 'three';
@@ -16,8 +17,8 @@ import {loadWorld,model,sprite,dispose} from './foundation-art';
 
 // The live preview interprets the same bounded scene plan as the Godot exporter.
 // It never evaluates source files, including scripts in an attached project.
-export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>void,muted:()=>boolean,customPilot?:T.Group,world?:Awaited<ReturnType<typeof loadWorld>>,profile?:string){
-  if(r.scenario==='trail')return playTrail(canvas,r,report,muted,customPilot,profile);
+export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>void,muted:()=>boolean,customPilot?:T.Group,world?:Awaited<ReturnType<typeof loadWorld>>,progress?:TrailProgress){
+  if(r.scenario==='trail')return playTrail(canvas,r,report,muted,customPilot,progress);
   if(atlas(r))return playAtlas(canvas,r,report,muted);
   const recipe=r,act=expansion(r);
   r=opening(recipe);

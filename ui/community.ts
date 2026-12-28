@@ -1,4 +1,5 @@
 import {GameControls} from './game-controls';
+import {TrailProgress} from './trail-route';
 import {ChangeDetectorRef,Component,afterNextRender,afterRenderEffect,ElementRef,viewChild,computed,inject,Injectable,Injector,input,linkedSignal,OnDestroy,output,signal} from '@angular/core';
 import {Exchange} from './exchange';
 import {kitAssets,instructions,type Recipe} from './foundation';
@@ -91,7 +92,8 @@ export class Community implements OnDestroy{
         if(closed)return;
         const world=await loadWorld(game.recipe);
         if(closed){world?.release();return;}
-        stop=play(canvas,game.recipe,label=>this.score.set(label),()=>this.muted(),undefined,world,'shelf:'+JSON.stringify(this.shelf.owner()??'local'));
+        const progress=game.recipe.scenario==='trail'?new TrailProgress(this.shelf.owner()??'local',undefined,game.recipe):undefined;
+        stop=play(canvas,game.recipe,label=>this.score.set(label),()=>this.muted(),undefined,world,progress);
       }).catch(()=>{
         if(!closed){this.playing.set(false);this.message.set('Preview unavailable. You can still download the Godot ZIP.');}
       });

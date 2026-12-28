@@ -3,13 +3,12 @@ import {catalog,layout,type Recipe} from './foundation';
 import {model,dispose} from './foundation-art';
 import {effects} from './foundation-world';
 import {nightCue} from './atlas-parts';
-import {TrailRun,blocked,cameraReach,elevation,trailState} from './trail-route';
+import {TrailRun,blocked,cameraReach,elevation,type TrailProgress} from './trail-route';
 import {moduleModel,trailLandscape} from './trail-world';
 
-export function playTrail(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>void,muted:()=>boolean,custom?:T.Group,profile?:string){
+export function playTrail(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>void,muted:()=>boolean,custom?:T.Group,progress?:TrailProgress){
   const run=new TrailRun(r),scene=new T.Scene();
-  const save=profile&&'pd-trail-v3:'+JSON.stringify([profile,trailState(r)]);
-  if(save)try{run.restore(JSON.parse(localStorage.getItem(save)??'null'));}catch{/* Ephemeral preview. */}
+  progress?.restore(run);
   const renderer=new T.WebGLRenderer({canvas,antialias:!r.pixel});
   if(r.pixel){canvas.style.imageRendering='pixelated';renderer.setSize(320,180,false);}
   const camera=new T.PerspectiveCamera(58,16/9,.05,162);
@@ -90,9 +89,6 @@ export function playTrail(canvas:HTMLCanvasElement,r:Recipe,report:(label:string
   const clear=()=>{pressed.clear();keys.clear();};
   canvas.addEventListener('blur',clear,options);window.addEventListener('blur',clear,options);
   let frame=0,status='',last=performance.now(),activeLast=true;
-  function checkpoint(){
-    if(save)try{localStorage.setItem(save,JSON.stringify(run.checkpoint()));}catch{/* Play continues without storage. */}
-  }
   const target=new T.Vector3();
   function draw(now:number){
     const active=document.activeElement===canvas&&!document.hidden&&document.hasFocus();
@@ -101,14 +97,14 @@ export function playTrail(canvas:HTMLCanvasElement,r:Recipe,report:(label:string
     if(!active&&!activeLast){frame=requestAnimationFrame(draw);return;}
     activeLast=active;
     if(active){
-      if(pressed.has('KeyR')){run.reset();checkpoint();}
+      if(pressed.has('KeyR')){run.reset();progress?.checkpoint(run);}
       const jump=pressed.has('Space')&&run.y<=0;if(jump)sound('jump');
       run.move(dt,axis('KeyD','KeyA'),axis('KeyS','KeyW'),axis('ArrowLeft','ArrowRight'),jump);
       if(pressed.has('KeyE')){
         const jobs=run.jobs;
         if(run.interact()){
           sound(run.atDock?'pulse':run.jobs>jobs?'relay':'pickup');
-          checkpoint();
+          progress?.checkpoint(run);
         }
       }
     }

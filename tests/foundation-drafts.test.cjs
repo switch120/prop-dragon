@@ -5,22 +5,31 @@ const {getEventListeners}=require('node:events');
 const {readFileSync}=require('node:fs');
 const {join}=require('node:path');
 const ts=require('typescript');
-const {computed,signal}=require('@angular/core');
+const {computed,signal,untracked}=require('@angular/core');
 const foundation=require('../ui/foundation.ts');
 const game={title:'Kindlefall',recipe:{...foundation.initial,mode:'survival',scenario:'kindle',count:4}};
 const {outputText}=ts.transpileModule(readFileSync(join(__dirname,'../ui/foundation-panel.ts'),'utf8'),{
   compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,experimentalDecorators:true}
 });
+const trailCode=ts.transpileModule(readFileSync(join(__dirname,'../ui/trail-route.ts'),'utf8'),{
+  compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}
+}).outputText;
 
 // Exercise the panel's actual signals and event handler without starting the renderer.
 function fixture(browser=true){
   const win=new EventTarget(),mod={},full=signal(false);
+  const route={},storage=Object.create({
+    getItem(key){return this[key]??null;},setItem(key,value){this[key]=value;},removeItem(key){delete this[key];}
+  });
+  new Function('exports','require','localStorage',trailCode)(route,()=>foundation,storage);
   const noop=()=>{},query=Object.assign(noop,{required:noop});
   let effect,cleanup;
   new Function('exports','require','window',outputText)(mod,name=>{
-    if(name==='@angular/core')return {signal,computed,input:query,output:noop,viewChild:query,
+    if(name==='@angular/core')return {signal,computed,untracked,input:query,output:noop,viewChild:query,
       Component:noop,HostListener:noop,afterRenderEffect:noop,effect:fn=>{effect=fn;}};
     if(name==='./foundation')return foundation;
+    if(name==='./trail-route')return route;
+    if(name==='./pilot')return {account:()=>({memberId:'alice'})};
     return {};
   },win);
   const panel=new mod.FoundationPanel();
@@ -39,7 +48,7 @@ function fixture(browser=true){
     assert.equal(event.defaultPrevented,active);
     assert.equal(event.returnValue,active?true:'');
   }
-  return {panel,expectGuard,full};
+  return {panel,expectGuard,full,route,storage};
 }
 
 test('Web only warns on exit for edited drafts, including name and prompt changes',()=>{
@@ -146,4 +155,68 @@ test('local progress follows a saved Lantern fork across renames and is not shar
   assert.notEqual(panel.playKey(),key);
   panel.close();panel.show('Renamed Ferry',saved);
   assert.equal(panel.playKey(),key);
+});
+
+test('closing a Lantern draft discards unsaved progress and saving transfers just the current layout',async()=>{
+  const {panel,route,storage}=fixture();
+  panel.bench().saveBrief=async(key,rev,data)=>({...data,key,rev:'saved'});
+  const trail={title:'Lantern Trail',recipe:{...foundation.initial,v:3,scenario:'trail'}};
+  const play=()=>{
+    const run=new route.TrailRun(panel.recipe());
+    panel.trail().restore(run);
+    return run;
+  };
+  panel.close();panel.forkGame(trail);
+  const abandoned=play();abandoned.flags=1;panel.trail().checkpoint(abandoned);
+  panel.close();
+  assert.deepEqual(Object.keys(storage),[]);
+  panel.forkGame(trail);
+  const draft=play();draft.flags=2;panel.trail().checkpoint(draft);
+  panel.update({seed:2});
+  const edited=play();edited.flags=4;panel.trail().checkpoint(edited);
+  assert.deepEqual(Object.keys(storage),[]);
+  panel.save();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(panel.error(),'');
+  assert.equal(Object.keys(storage).length,1);
+  const row=panel.record();
+  panel.close();panel.show('Renamed',row);
+  const resumed=play();assert.equal(resumed.flags,4);
+  resumed.flags=5;panel.trail().checkpoint(resumed);
+  panel.update({seed:3});
+  const discarded=play();discarded.flags=1;panel.trail().checkpoint(discarded);
+  panel.close();panel.show('Renamed',row);
+  assert.equal(play().flags,5);
+  assert.equal(Object.keys(storage).length,1);
+});
+
+test('project deletion clears all its Lantern layouts while keeping the shelf, other projects and other owners',()=>{
+  const {route,storage}=fixture();
+  const prefix='pd-trail-v3:';
+  const key=(owner,project,seed)=>prefix+JSON.stringify([JSON.stringify([owner,project]),{seed}]);
+  const keep=[prefix+JSON.stringify(['shelf:"alice"',{seed:1}]),key('alice','pd-10',1),key('bob','pd-1',1),'pd.local.projects'];
+  for(const k of [...keep,key('alice','pd-1',1),key('alice','pd-1',2),key('alice','pd-2',1)])storage.setItem(k,'{}');
+  route.purgeTrailCheckpoints('alice',['pd-1','pd-2']);
+  assert.deepEqual(Object.keys(storage),keep);
+});
+
+test('a failed fork save keeps progress in memory and cannot disturb an existing Community checkpoint',async()=>{
+  const {panel,route,storage}=fixture();
+  const recipe={...foundation.initial,v:3,scenario:'trail'};
+  const shelfKey='pd-trail-v3:'+JSON.stringify(['shelf:"alice"',route.trailState(recipe)]);
+  storage.setItem(shelfKey,JSON.stringify({flags:6,crossed:true,tide:2}));
+  panel.bench().saveBrief=async()=>{throw Error('Offline');};
+  panel.close();panel.forkGame({title:'Lantern Trail',recipe});
+  const draft=new route.TrailRun(recipe);
+  panel.trail().restore(draft);
+  assert.equal(draft.flags,0);
+  draft.flags=3;panel.trail().checkpoint(draft);
+  panel.save();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(panel.error(),'Offline');
+  const retry=new route.TrailRun(recipe);
+  panel.trail().restore(retry);assert.equal(retry.flags,3);
+  panel.close();
+  assert.deepEqual(Object.keys(storage),[shelfKey]);
+  const example=new route.TrailRun(recipe);
+  new route.TrailProgress('alice',undefined,recipe).restore(example);
+  assert.deepEqual(example.checkpoint(),{flags:6,crossed:true,tide:2});
 });

@@ -20,6 +20,49 @@ export function trailState(r:Recipe){
   return {sites,speed:r.speed,seed:r.seed,theme:r.theme,fits:r.fits,pixel:!!r.pixel,seconds:r.seconds};
 }
 
+const trailPrefix='pd-trail-v3:';
+const profileKey=(owner:string,project?:string)=>project===undefined?'shelf:'+JSON.stringify(owner):JSON.stringify([owner,project]);
+export function purgeTrailCheckpoints(owner:string,projects:string[]){
+  const profiles=new Set(projects.map(project=>profileKey(owner,project)));
+  for(const key of Object.keys(localStorage)){
+    if(!key.startsWith(trailPrefix))continue;
+    let parts;
+    try{parts=JSON.parse(key.slice(trailPrefix.length));}catch{continue;}
+    if(Array.isArray(parts)&&profiles.has(parts[0]))localStorage.removeItem(key);
+  }
+}
+
+// Keep draft progress in the open preview. Only a saved recipe or the
+// Community example may write a persistent checkpoint.
+export class TrailProgress {
+  private readonly profile:string;
+  private saved?:string;
+  private drafts=new Map<string,string>();
+  constructor(owner:string,project?:string,recipe?:Recipe){
+    this.profile=profileKey(owner,project);
+    if(recipe)this.commit(recipe);
+  }
+  private key(r:Recipe){return trailPrefix+JSON.stringify([this.profile,trailState(r)]);}
+  restore(run:TrailRun){
+    const key=this.key(run.recipe);
+    try{run.restore(JSON.parse(this.drafts.get(key)??localStorage.getItem(key)??'null'));}catch{/* Ephemeral preview. */}
+  }
+  checkpoint(run:TrailRun){
+    const key=this.key(run.recipe);
+    this.drafts.set(key,JSON.stringify(run.checkpoint()));
+    if(key===this.saved)this.flush(key);
+  }
+  commit(recipe:Recipe){
+    this.saved=recipe.scenario==='trail'?this.key(recipe):undefined;
+    if(this.saved)this.flush(this.saved);
+  }
+  private flush(key:string){
+    const data=this.drafts.get(key);
+    if(data===undefined)return;
+    try{localStorage.setItem(key,data);this.drafts.delete(key);}catch{/* Play continues in memory. */}
+  }
+}
+
 export class TrailRun {
   readonly sites;
   x=0;z=36;y=0;dy=0;yaw=0;elapsed=0;flags=0;crossed=false;

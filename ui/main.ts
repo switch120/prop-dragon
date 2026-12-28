@@ -27,6 +27,7 @@ import { DecimalPipe,NgTemplateOutlet } from '@angular/common';
 import {accept,category,icons as fileIcons,packStudio,unpackStudio,uploadFile} from './asset-transfer';
 import {assetCategory,categoryCounts,categoryKey,categoryName,classify,modelCategories,readCategories,saveCategories,scanGroups,suggestedCategory,tagCounts} from './asset-categories';
 import {purgeKits} from './foundation-vault';
+import {purgeTrailCheckpoints} from './trail-route';
 import {CloudStarter} from './cloud-starter';
 import {Pilot,enter,account,browserScope,type RemoteFile} from './pilot';
 import {ProjectTree} from './project-tree';
@@ -442,6 +443,7 @@ class Workspace implements OnDestroy {
     this.gameRoots.update(map=>new Map([...map].filter(([id])=>!ids.includes(id))));
     for(const id of ids)localStorage.removeItem(reviewKey(this.feedbackOwner(),id));
     const owner=account()?.memberId||this.desktop.member()?.id||'local';
+    purgeTrailCheckpoints(owner,keys);
     void Promise.all([ProjectFiles.remove(owner,keys),purgeKits(owner,keys,rev),this.library.removeProjects(browserScope()||(this.desktop.hasAccount?owner:'local'),ids)])
       .catch(()=>this.importError.set('The project was removed. Local cache cleanup could not finish.'));
   }
