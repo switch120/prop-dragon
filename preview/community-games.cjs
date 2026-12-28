@@ -147,6 +147,8 @@ module.exports=async function games(page,download=async(button,name)=>{
       await panel.getByLabel('Tell Copper what to change').fill('Forest, faster and 6 objectives');
       await button(panel,'Try locally · free').click();
       await panel.getByText(/Copper preview · Pine valley · 6 speed · 6 objectives/).waitFor();
+      await require('./copper-avatar.cjs')(panel.locator('.ask .copper-by'));
+      await require('./copper-avatar.cjs')(panel.locator('.change.copper-by'));
       if(process.env.SHOTS)await page.screenshot({path:join(process.env.SHOTS,'fork.png')});
       await button(panel,'Undo last change').click();
       await panel.getByLabel('Tell Copper what to change').fill('');

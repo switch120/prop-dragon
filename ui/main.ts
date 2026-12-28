@@ -1,3 +1,5 @@
+import workshopPortrait from './workshop.webp';
+import {base64} from './collection';
 import {Tour} from './tour';
 import {RunHistory} from './run-history';
 import {ProjectAssets,binding,availability,thumbnail} from './project-assets';
@@ -68,12 +70,16 @@ type Space='Models'|'Studio'|'Community'|'Project checks';
 type Layout='preview'|'split'|'chat';
 type Tool='animation'|'rig'|'sound';
 
-@Component({selector:'gam-root',imports:[NgTemplateOutlet,ProjectChanges,BugReport,Tour,RunHistory,FeedbackModel,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
+@Component({selector:'gam-root',
+  host:{'[style.--copper-portrait]':'portrait'},
+  imports:[NgTemplateOutlet,ProjectChanges,BugReport,Tour,RunHistory,FeedbackModel,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
 class Workspace implements OnDestroy {
   frame=inject(WorkspaceFrame);
   preview=inject(ListPlayer);
   @ViewChild('player') player?:ElementRef<HTMLAudioElement>;
   desktop=inject(Desktop);
+  // The offline Web build and Desktop share one locally bundled workshop illustration.
+  readonly portrait='url(data:image/webp;base64,'+base64(workshopPortrait)+')';
   dragon=workshop?.logo??'dragon.svg';
   download=workshop?.download;
   pilot=new Pilot(this.desktop);

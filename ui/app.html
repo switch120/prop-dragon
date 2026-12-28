@@ -1,6 +1,6 @@
 <pd-bug-report #bug/>
 <pd-changes #changes [queue]="queue" [files]="files()" (assets)="projectPanel?.show()"/>
-<pd-tour #tour [logo]="dragon"/>
+<pd-tour #tour/>
 
 <ng-template #assetPreview let-item let-root="root">
   @let saved=projectRow(item.id)?.entry?.preview;
@@ -195,7 +195,7 @@
       <span class="line"></span>
     }
     @if(desktop.browser){
-      @if(webMember()){<pd-starter [logo]="dragon" (reference)="bench.startReference($event)" (created)="openGenerated($event)" (logout)="pilot.signOut()"/>}
+      @if(webMember()){<pd-starter (reference)="bench.startReference($event)" (created)="openGenerated($event)" (logout)="pilot.signOut()"/>}
       <button class="web-action desktop-link" (click)="install.showModal()"><gam-icon name="download"/>Get Desktop</button>
     }@else{
     <div class="notifications">
@@ -265,7 +265,7 @@
   <aside class="library">
     <div class="pad">
       <button class="project-chat" aria-label="Copper project chat" [attr.aria-current]="projectVisible()?'location':null" (click)="openProjectChat()">
-        <img [src]="dragon" width="28" height="28" alt="">Copper
+        <span class="copper-avatar" aria-hidden="true"></span>Copper
         <span class="space"></span><small>Project chat</small>
         @if(projectVisible()){<span class="dot"></span>}@else{<gam-icon name="chevron-right"/>}
       </button>
@@ -500,7 +500,7 @@
     <div class="drawer" [class.shut]="layout()==='preview'">
       <div class="drawer-head">
         <button class="copper-handle" aria-label="Toggle Copper chat" [attr.aria-expanded]="layout()!=='preview'" (click)="changeLayout(layout()==='preview'?'split':'preview')">
-          <img [src]="dragon" width="25" height="25" alt="">Copper
+          <span class="copper-avatar" aria-hidden="true"></span>Copper
           <gam-icon [name]="layout()==='preview'?'chevron-up':'chevron-down'"/>
         </button>
         <label class="scope">
@@ -761,7 +761,7 @@
   <form (submit)="$event.preventDefault();newProject(projectName.value,newGroup)">
     @if(tourOffer()){
       <div class="meet-copper">
-        <img [src]="dragon" width="54" height="54" alt="">
+        <span class="copper-avatar" aria-hidden="true"></span>
         <div><h2 id="new-title">Hi, I’m Copper.</h2>
         <p>I can show you where to start a game, make a prop and find your work.</p>
         <div class="row"><button type="button" autofocus class="web-action primary" (click)="newGroup.close();tour.start()">Take the tour</button>

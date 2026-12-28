@@ -1,5 +1,5 @@
 <div class="mast">
-  <img src="dragon.svg" width="32" height="32" alt="">
+  <span class="copper-avatar" aria-hidden="true"></span>
   <div class="asset-head"><h2>Copper <span>/</span> {{asset().name}}</h2><small>{{asset().path}}</small></div>
   <div class="space"></div>
   @if(state();as s){
@@ -20,7 +20,7 @@
   @if(run();as r){
     <div class="brief"><p>{{r.prompt}}</p></div>
     <div class="reply">
-      <img src="dragon.svg" width="25" height="25" alt="">
+      <span class="copper-avatar" aria-hidden="true"></span>
       <div><b>Copper</b> <small>{{r.created|date:'MMM d, HH:mm'}}</small>
         @if(r.message){<p><small>{{r.optimization?'Optimization':'Initial plan'}}</small><br>{{r.message}}</p>}
         <div class="step" [class.running]="r.phase==='working'" [class.failed]="r.phase==='failed'" aria-live="polite">
@@ -94,7 +94,7 @@
               <td>{{row.current.ms<=row.copper.ms&&row.current.ms<=row.automatic.ms?'Baseline':row.copper.ms < row.automatic.ms?'Copper':'Godot auto'}}</td>
             </tr>
           }</tbody></table></div>
-          <p><b>Copper’s suggestion{{r.lod?.provider==='codex'?' · Codex':''}}</b></p>
+          <p><b class="copper-by">Copper’s suggestion{{r.lod?.provider==='codex'?' · Codex':''}}</b></p>
           <p><gam-answer [text]="r.lod?.analysis||r.lod?.recommendation||recommendation(g.rows)"/></p>
           @if(r.lod?.message){<small>{{r.lod?.message}}</small>}
           <small>Godot {{g.godot}} · {{g.renderer}} · {{g.adapter}} · {{g.width}} × {{g.height}} · {{g.frames}} timed frames per cell. Hover for p95 and draws.</small>
@@ -214,7 +214,7 @@
       </details>
     }
   }@else if(state()){
-    <div class="intro"><img src="dragon.svg" alt="" width="60" height="60">
+    <div class="intro"><span class="copper-avatar" aria-hidden="true"></span>
       <h1>What should we change on {{asset().name}}?</h1>
       <p>I can add parts, reshape meshes or material regions, and bind new geometry to a rig. I’ll compare Blender renders and check the exported model before you decide.</p>
       <div class="examples">

@@ -1,4 +1,4 @@
-import {Component, ElementRef, HostListener, input, signal, viewChild} from '@angular/core';
+import {Component, ElementRef, HostListener, signal, viewChild} from '@angular/core';
 
 const stops=[
   ['New project','Start with a playable game','Choose Start a game, change the scenery and try it. Choose Save game to keep it. You can also connect a game folder or start blank.'],
@@ -14,7 +14,7 @@ const stops=[
   <dialog #modal aria-labelledby="tour-title" (keydown)="onKey($event)" (pointerdown)="keyboard=false" (close)="onClose()">
     <div class="ring" #ring></div>
     <section #card>
-      <header><img [src]="logo()" alt="" width="44" height="44"><b>Copper</b>
+      <header><i class="copper-avatar" aria-hidden="true"></i><b>Copper</b>
         <span>{{index()+1}} / {{steps().length}}</span></header>
       <div aria-live="polite" aria-atomic="true">
         <h2 id="tour-title">{{steps()[index()]?.[1]}}</h2>
@@ -48,7 +48,6 @@ const stops=[
   .go{padding:10px 16px;background:#ffb07a;color:#26180f;border-radius:9px;font-weight:650}
   `})
 export class Tour {
-  logo=input.required<string>();
   modal=viewChild.required<ElementRef<HTMLDialogElement>>('modal');
   ring=viewChild.required<ElementRef<HTMLElement>>('ring');
   card=viewChild.required<ElementRef<HTMLElement>>('card');

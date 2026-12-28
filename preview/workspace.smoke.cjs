@@ -182,6 +182,7 @@ async function run(){
     await copper.getByLabel('Ask Copper').fill('How do I import the lantern?');
     await copper.getByRole('button',{name:'Ask Copper',exact:true}).click();
     await copper.getByText(/Drag the GLB/).waitFor();
+    await require('./copper-avatar.cjs')(copper.locator('.local-reply .copper-by'));
     await button('Model only').click();
     await page.context().setOffline(false);
     await page.getByText('Model version 4',{exact:true}).waitFor();
@@ -207,6 +208,7 @@ async function run(){
     await button('Split view').click();
     await copper.getByText(/How do I import the lantern/).waitFor();
     await copper.getByText(/Drag the GLB/).waitFor();
+    await require('./copper-avatar.cjs')(copper.locator('.local-reply .copper-by'));
     await button('Model only').click();
     // A checkpoint is useful even immediately after an autosave.
     await page.getByLabel('Version note').fill('Before lighting');

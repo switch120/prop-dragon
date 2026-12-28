@@ -2,7 +2,7 @@
 .links,.by{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .scroll{padding:12px var(--gutter)}
 .scroll:has(.welcome){display:grid;align-items:safe center;padding-block:12px}
-.welcome{margin:0 auto;text-align:center}
+.welcome{margin:0 auto;text-align:center;--portrait-size:74px}
 .welcome h2{font-size:26px;letter-spacing:-.7px;margin:9px 0}
 .welcome p{color:var(--muted)}
 .welcome .links{justify-content:center;margin:24px 0}
@@ -23,12 +23,12 @@ small{display:block;color:var(--muted);font-size:11.5px;font-weight:450}
 #thread-cost span{display:block}
 [role=alert]{color:#ff9883}
 @media(max-height:770px){
-  .welcome img{width:48px;height:48px}
+  .welcome .copper-avatar{--portrait-size:48px}
   .welcome h2{font-size:22px}
   .welcome .links{margin:14px 0}
 }
 .links{gap:6px}
-:host-context(.split) .welcome img,:host-context(.split) .welcome p{display:none}
+:host-context(.split) .welcome .copper-avatar,:host-context(.split) .welcome p{display:none}
 :host-context(.split) .welcome h2{font-size:16px;margin:2px 0}
 :host-context(.split) .welcome .links{margin:6px 0}
 :host-context(.split) .box{padding:7px}

@@ -266,6 +266,7 @@ async function run(){
     await page.getByLabel('Question for Copper').fill('How do I load this into Godot?');
     await button('Ask Copper · 2 Agent').click();
     await page.getByText(/Drag the GLB/).waitFor();
+    await require('./copper-avatar.cjs')(page.locator('pd-starter .answer .copper-by'));
     await button('Astra · In depth').click();
     await button('Ask Astra · 4 Agent').click();
     await button('Make a prop').click();
