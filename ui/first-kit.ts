@@ -56,10 +56,10 @@ export function firstKit(r:Recipe){
         for(let i=0;i<8;i++)add('wake','jewel',(i%2?1:-1)*(.34+.11*i),1.2-i*.1,.81+.52*i,.52-i*.04,.9-i*.08,.44-i*.035,i%3?aqua:'#ffb4ff');
       }
       // Water lanterns at the shrine or pearl-tipped petals round the lotus.
-      for(const s of sides)for(let i=0;i<(wisp?4:3);i++){
+      for(const s of sides)for(let i=0;i<(wisp?4:2);i++){
         // The flower clusters leave the dotted trails to the tadpoles visible.
-        const x=s*(wisp?4.45+1.16*i:[4.55,6.48,5.88][i]);
-        const z=wisp?-2.6+i*1.81:[.12,-.48,1.35][i];
+        const x=s*(wisp?4.45+1.16*i:13.48+i*1.4);
+        const z=wisp?-2.6+i*1.81:(s>0?-1:1)*(1.8+i*1.4);
         if(wisp){
           add('set','box',x,.15,z,.95,.23,.95,ink,0,.68);
           add('set','bead',x,.66,z,.72,.99,.72,i%2?'#ff94bb':'#ffd28a');
@@ -75,31 +75,21 @@ export function firstKit(r:Recipe){
       if(game==='post'){
         // Leave the roads out of the sorting house clear on both sides.
         for(const s of sides){
-          const x=s*5.24;
-          add('set','box',x,.54,.54,1.94,.23,.16,'f8d8a3');
+          const x=s*3.04;
+          add('set','box',x,.54,-7.4,1.94,.23,.16,'f8d8a3');
           for(const t of [-1,0,1]){
             const a=x+t*.83;
-            add('set','box',a,.51,.54,.25,.96,.28,'d69965');
-            add('set','jewel',a,1.08,.54,.45,.41,.46,milk);
-            add('set','bead',a,.45,1.28,.98,.84,1,'496442');
-            add('set','bead',a,.94,1.28,.4,.35,.4,t?'#f67543':'#ffcf4b');
+            add('set','box',a,.51,-7.4,.25,.96,.28,'d69965');
+            add('set','jewel',a,1.08,-7.4,.45,.41,.46,milk);
+            add('set','bead',a,.45,-6.8,.98,.84,1,'496442');
+            add('set','bead',a,.94,-6.8,.4,.35,.4,t?'#f67543':'#ffcf4b');
           }
         }
       }else{
-        // Campsite panels sit off the red dirt approach paths.
-        for(const s of sides)for(const i of [0,1]){
-          const x=s*(7.7+i*2.63),z=-6.54;
-          if(!i){
-            add('set','box',x,.7,z+2.1,1.67,1.4,1.33,'814027');
-            add('set','box',x,1.39,z+2.1,1.86,.27,1.48,'e49934');
-            add('set','box',x,1.55,z+2.1,1.31,.11,.76,ink);
-            for(const shift of [-.36,0,.36])add('set','box',x+shift,1.64,z+2.1,.15,.13,.45,aqua);
-          }
-          add('set','box',x,.49,z,.3,1,.3,brass);
-          add('set','box',x,1,z,2.45,.18,3.04,'293048',0,0,.32);
-          for(let j=-1;j<=1;j++)for(const k of sides)
-            add('set','box',x+.57*k,1.13-j*.29,z+.85*j,1.06,.06,.8,j===1?'336993':'447faa',0,0,.32);
-          for(const edge of sides)add('set','box',x+1.18*edge,1.1,z,.11,.19,3.1,'e49934',0,0,.32);
+        // Keep the dirt paths and pads clear. Copper trim tracks the builder.
+        for(const s of sides){
+          add('driver','box',s*1.35,.145,1.02,.69,.08,.16,brass,0,s*.76);
+          add('driver','box',s*1.35,.19,1.02,.45,.08,.1,aqua,0,s*.76);
         }
       }
     }
@@ -135,14 +125,15 @@ export function firstKit(r:Recipe){
     }
   }else if(game==='airmail'){
     for(const s of sides){
-      // Wingtip streamers and silk signal balloons.
+      // Wingtip streamers.
       for(let i=0;i<6;i++)add('wake','bead',s*(2.03+.032*i),1.43-i*.018,.26+i*.34,.12-i*.012,.064,.62,'#faffff',0,0,0,.8-i*.11);
-      const x=s===1?6.1:-7.85,z=s===1?-11:-13;
-      add('set','bead',x,8,z,2.1,2.57,2.1,s===1?'c2462d':'257477');
-      for(const h of [-.32,.32])ring('set',x,8+h,z,1.0,.094,milk);
-      add('set','box',x,5.97,z,.67,.58,.63,'a86a46');
-      for(const edge of sides)add('set','box',x+.25*edge,6.51,z,.05,.73,.05,ink);
     }
+    // A single distant balloon clear of both the gate and the turbine blades.
+    const x=19.6,z=-33;
+    add('set','bead',x,9,z,2.1,2.57,2.1,'257477');
+    for(const h of [-.32,.32])ring('set',x,9+h,z,1,.094,milk);
+    add('set','box',x,6.97,z,.67,.58,.63,'a86a46');
+    for(const edge of sides)add('set','box',x+.25*edge,7.51,z,.05,.73,.05,ink);
   }else{
     // Near-field instruments in first person give the player visible agency.
     // They ride with the camera, leaving both the aim line and floor clear.
