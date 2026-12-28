@@ -9,6 +9,11 @@ import {soundLinks} from './model-sounds.data';
 export function modelSummary(release:string,evidence:(string|undefined)[],project:string){
   return [release,...evidence,project].filter(Boolean).join(' ').slice(0,950);
 }
+// A matched candidate has a local Blob URL and no server-side task identity.
+export function projectTaskTargets(library:Asset[],selection:string){
+  const models=library.filter(model=>!model.id.startsWith('trial:'));
+  return {models,last:models.find(model=>model.id===selection)};
+}
 export function composerFor(portable:boolean,candidate:boolean,project:boolean){
   return portable||candidate&&!project?'browser':project?'thread':'guide';
 }

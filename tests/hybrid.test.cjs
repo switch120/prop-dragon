@@ -143,3 +143,13 @@ test('Desktop candidate questions use the mounted browser composer and project q
   assert.equal(composerFor(true,false,true),'browser');
   assert.equal(composerFor(true,true,false),'browser');
 });
+
+test('native project task targets exclude preview candidates even after returning to the original',()=>{
+  const {projectTaskTargets}=mod.exports;
+  const original={id:'a',kind:'model'},candidate={id:'trial:abc',kind:'model'};
+  const library=[original,candidate];
+  assert.deepEqual(projectTaskTargets(library,candidate.id),{models:[original],last:undefined});
+  assert.deepEqual(projectTaskTargets(library,original.id),{models:[original],last:original});
+  assert.deepEqual(projectTaskTargets(library,'non-model'),{models:[original],last:undefined});
+  assert.equal(library.length,2);
+});

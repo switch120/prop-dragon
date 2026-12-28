@@ -1,7 +1,7 @@
 import workshopPortrait from './workshop.webp';
 import {Companion,type Question} from './companion';
 import {base64} from './collection';
-import {modelSummary,composerFor} from './hybrid-data';
+import {modelSummary,composerFor,projectTaskTargets} from './hybrid-data';
 import {HybridPanel} from './hybrid-panel';
 import type {MatchedPair} from './hybrid-library';
 import {GameMotion} from './game-motion';
@@ -1557,6 +1557,7 @@ class Workspace implements OnDestroy {
   dependencies=computed(()=>this.assets().filter(a=>a.uses.includes(this.selected()?.path??'')));
   typeMatch(a:Asset,kind:string){return !kind||a.kind===kind;}
   models=computed(()=>this.assets().filter(a=>a.kind==='model'));
+  taskTargets=computed(()=>projectTaskTargets(this.models(),this.key()));
   categoryCandidates=computed(()=> {
     if(this.separate())return [];
     const q=this.query().trim().toLowerCase(),kind=this.filter();

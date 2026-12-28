@@ -540,7 +540,7 @@
         }@else if(inProject()){
           @if(doc()?.revision){
             @for(id of [project()];track id){
-              <gam-thread [release]="release().summary" [context]="copperContext()" [name]="doc()?.name||''" [project]="id" [models]="models()" [last]="selected()?.kind==='model'?selected():undefined" (visit)="visit($event)"/>
+              <gam-thread [release]="release().summary" [context]="copperContext()" [name]="doc()?.name||''" [project]="id" [models]="taskTargets().models" [last]="taskTargets().last" (visit)="visit($event)"/>
             }
           }@else{<div class="empty">Waiting for the project catalog…</div>}
         }@else if(selected();as a){
