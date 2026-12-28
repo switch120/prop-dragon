@@ -28,6 +28,16 @@ Creators can decline, offer feedback privately, publish criticism or say nothing
 
 If the creator wants the backstory, share [Scott’s account](https://propdragon.app/#github) of building Gumleaf Grove for his daughter. A koala needed a believable walk, a footstep sound and assets he knew he could use. The tools grew from those problems.
 
+## Copper release challenges
+
+For each [Copper suite release](copper-releases.md), prepare one optional challenge for the whole version. Include a cleared project, the previous result, steps to try the new workflow, expected credit use, known limits and the release page. The usual approval, spending and consent checks still apply.
+
+1. **Before launch**, invite approved participants to try the task on the current version and record where they needed help. A chest that opens in Godot makes a good first example once supported.
+2. **During the 14-day preview**, participants with [Workshop or Studio](memberships.md#copper-early-access) can opt in and compare the same input. The proposed complimentary Creator membership follows the Creator schedule. Joining the program alone grants no preview access.
+3. **At general release**, offer the same challenge to the rest of the group. Ask what changed on a second prop of their choice, what they kept and what they had to correct. Keep private feedback private. Obtain permission and confirm credit and disclosure before featuring a result in [Prop Dragon Weekly](newsletter.md#copper-release-issues).
+
+The pilot’s 14-day return visit is measured per participant. The early access window runs once per release. Neither creates a publishing deadline.
+
 ## Communication and consent
 
 Use the [Prop Dragon voice](communication.md) and one specific example from the creator’s work. Keep individual business correspondence separate from [Prop Dragon Weekly](newsletter.md) and beta invitations. Joining one never opts anyone into another. Respect declines and prior opt-outs. A public address alone does not establish permission.

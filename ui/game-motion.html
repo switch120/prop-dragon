@@ -1,0 +1,53 @@
+@let a=model();
+@let animation=mode()==='Animation';
+@let refs=animation?a.gameLinks?.animation:a.gameLinks?.rig;
+@if(refs?.length){
+  <section>
+    <h3>{{animation?'Game motion':'Game rig'}}</h3>
+    @if(field();as f){
+      @if(animation){
+        <div class="quick">
+          <button [attr.aria-pressed]="action()==='reload'" (click)="seek(0);action.set('reload')">Reload</button>
+          <button [attr.aria-pressed]="action()==='fire'" (click)="seek(0);action.set('fire')">Fire</button>
+        </div>
+        <input aria-label="Game motion time" type="range" min="0" max="1" step="any" [value]="phase()" (input)="seek(+$any($event.target).value)" [disabled]="!viewer()">
+        <div class="row quick">
+          <button [disabled]="!viewer()" (click)="play()">{{playing()?'Pause':phase()===1?'Replay':'Play'}}</button>
+          <button (click)="seek(0)">Rest</button>
+          <small>{{phase()*duration()|number:'1.2-2'}} / {{duration()|number:'1.2-3'}} s</small>
+        </div>
+        <p>Timing illustration only. Use a recorded comparison to check actual poses and sound cues.</p>
+      }@else{
+        <small>Pick a grip or socket to locate it on the resting mesh.</small>
+        <div class="quick">
+          @for(p of f.points;track p.name){
+            <button [attr.aria-pressed]="point()===$index" (click)="point.set(point()===$index?-1:$index)">{{p.name}}</button>
+          }
+        </div>
+      }
+    }@else{
+      <small>References found in Godot. Scripted behavior requires the game.</small>
+    }
+    <details [open]="!field()">
+      <summary>Game files · {{refs?.length}}</summary>
+      @for(row of refs;track $index){
+        <div class="reference">{{row.name}}<span class="source">{{row.source}}</span></div>
+      }
+    </details>
+  </section>
+}
+@if(a.facts||a.gameLinks||viewer()){
+  <section>
+    <div class="title">Copper · Motion review</div>
+    <b>{{advice().title}}</b>
+    <p>{{advice().reason}}</p>
+    <details><summary>Integration checks</summary><p>{{advice().keep}}</p></details>
+    <pd-motion-review #comparison [project]="project()" [assets]="assets()" [local]="local()" [model]="a" [viewer]="viewer()" (pauseEditor)="pause();pauseEditor.emit()" (discuss)="discuss.emit($event)"/>
+    @if(advice().trial&&viewer()&&!comparison.installed()){
+      <p>Save the timing illustration with sockets and event times. It omits hand and mechanism motion.</p>
+      <div class="quick"><button (click)="save()">Save GLB trial</button></div>
+      @if(message()){<small class="source" role="status">{{message()}}</small>}
+    }
+    <div class="quick"><button (click)="discuss.emit('Which motions should live in this GLB and which need Godot? Outline a reusable rig, cue events, and tests for this model. '+(comparison.installed()?'A saved motion capture is available. Explain what to check in Generate comparison.':''))">Discuss with Copper</button></div>
+  </section>
+}

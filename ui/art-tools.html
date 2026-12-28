@@ -35,7 +35,7 @@
 }@else{
   <section>
     @if(mode()==='Rigging'){
-      <h3>Skeleton</h3>
+      <h3>Embedded skeleton</h3>
       <dl><dt>Bones</dt><dd>{{m.bones}}</dd><dt>Skinned meshes</dt><dd>{{m.skinned}} / {{m.meshes}}</dd></dl>
         <div class="art-actions">
           @if(m.boneNames.length){
@@ -68,7 +68,7 @@
         }@else if(motion()===null){<p>This clip is invalid or too complex for a quick measurement.</p>}
       }
     </section>
-  }@else if(mode()==='Rigging'){<section><p>No bones or attachment nodes found in this file.</p></section>}
+  }@else if(mode()==='Rigging'){<section><p>The GLB has no embedded bones or attachment nodes.</p></section>}
 }
 <section>
   <h3>Compare stills · {{shots().length}} / 3</h3>

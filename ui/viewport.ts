@@ -1,3 +1,5 @@
+import {anchor,fieldBounds,fieldPose,rigidBounds,trialGlb,type Action} from './field-preview';
+import type {FieldPreview} from '../api/field-links';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -68,7 +70,11 @@ export async function renderAsset(host:HTMLElement, url:string, signal:AbortSign
   group.add(gltf.scene);
   group.scale.setScalar(scale);
   group.position.copy(center).multiplyScalar(-scale);
-  scene.add(group);
+  const pivot=new THREE.Group();
+  const socket=new THREE.Object3D();
+  pivot.add(group,socket);
+  scene.add(pivot);
+  let marker:ReturnType<typeof rigOverlay>|undefined;
   const floor = -size.y * scale * .5;
   const grid = new THREE.GridHelper(40,80,0x69737a,0x59616c);
   grid.material.transparent=true;
@@ -94,21 +100,33 @@ export async function renderAsset(host:HTMLElement, url:string, signal:AbortSign
   let pane = host;
   let autoFrame = true, currentView = 'perspective';
   controls.addEventListener('start',()=>autoFrame=false);
+  let actionBounds:THREE.Box3|undefined;
   const fit = () => {
     // Reuse the measured box while resizing. Explicit view changes refit
     // the current pose, including animated hands, weapons and root motion.
-    const distance = frame(camera, controls.target, bounds, currentView);
+    const distance = frame(camera, controls.target, actionBounds??bounds, currentView);
     controls.maxDistance = Math.max(45, distance * 2);
     controls.update();
     dirty = true;
   };
   group.updateMatrixWorld(true);
   bounds.applyMatrix4(group.matrixWorld);
+  const restBounds=bounds.clone();
+  let rigidClip=-1;
+  const frameClip=(index:number)=>{
+    if(index===rigidClip)return;
+    const clip=gltf.animations[index];
+    const box=clip&&rigidBounds(clip,restBounds,center,scale);
+    if(!box&&rigidClip===-1)return;
+    rigidClip=box?index:-1;
+    actionBounds=box;
+    if(autoFrame&&!flying)fit();
+  };
   const angle = (name:string) => {
     currentView = name;
     autoFrame = true;
     group.updateMatrixWorld(true);
-    bounds.setFromObject(gltf.scene,true);
+    if(!actionBounds)bounds.setFromObject(gltf.scene,true);
     fit();
   };
   const resize = () => {
@@ -171,6 +189,7 @@ export async function renderAsset(host:HTMLElement, url:string, signal:AbortSign
   let last = performance.now();
   const draw = () => {
     rig.update(group);
+    marker?.update(pivot);
     renderer.render(scene,camera);
     dirty = false;
   };
@@ -198,7 +217,7 @@ export async function renderAsset(host:HTMLElement, url:string, signal:AbortSign
     renderer.setAnimationLoop(null);
     observer.disconnect();
     animation.dispose();
-    rig.dispose();
+    rig.dispose();marker?.dispose();
     controls.dispose();
     grid.dispose();
     shadow.geometry.dispose(); shadow.material.dispose();
@@ -208,6 +227,32 @@ export async function renderAsset(host:HTMLElement, url:string, signal:AbortSign
   signal.addEventListener('abort',dispose,{once:true});
   return {
     stats, angle, dispose,flight,textureError,
+    sourceBytes:()=>data.slice(0),
+    frameField(f?:FieldPreview,action?:Action){
+      if(!alive)return;
+      actionBounds=f&&action?fieldBounds(f,action,restBounds):undefined;
+      if(!f)bounds.copy(restBounds);
+      if(autoFrame&&!flying)fit();
+    },
+    field(f?:FieldPreview,action?:Action,t=0,point=-1){
+      if(!alive)return;
+      pivot.position.set(0,0,0);pivot.quaternion.identity();
+      if(f&&action){
+        const pose=fieldPose(f,action,t);
+        pivot.position.copy(pose.offset).multiplyScalar(3.3);
+        pivot.quaternion.copy(pose.rotation);
+      }
+      if(f&&f.points[point]){
+        if(!marker){
+          marker=rigOverlay([socket],renderer.getPixelRatio());
+          scene.add(marker.overlay);
+        }
+        socket.position.copy(anchor(f,point)).multiplyScalar(3.3);
+        marker.highlightBone(0);
+      }else marker?.highlightBone(-1);
+      dirty=true;
+    },
+    trial(f:FieldPreview){return trialGlb(data,f,center,3.3/scale);},
     benchmark:()=>new Promise<number>(finish=>{
       if(!alive||trial)return finish(0);
       trial={start:performance.now(),frames:0,finish};
@@ -329,9 +374,9 @@ export async function renderAsset(host:HTMLElement, url:string, signal:AbortSign
     skeleton(visible:boolean) { rig.skeleton(visible); dirty = true; },
     highlightBone(index:number) { rig.highlightBone(index); dirty = true; },
     mesh(visible:boolean) { group.visible = shadow.visible = visible; dirty = true; },
-    play(index:number,value:boolean) { animation.play(index,value); dirty = true; },
-    seek(index:number,seconds:number) { animation.seek(index,seconds); dirty = true; },
-    rest() { animation.rest(); dirty = true; },
+    play(index:number,value:boolean) { frameClip(index);animation.play(index,value); dirty = true; },
+    seek(index:number,seconds:number) { frameClip(index);animation.seek(index,seconds); dirty = true; },
+    rest() { frameClip(-1);animation.rest(); dirty = true; },
     speed: animation.speed,
     time: animation.time,
   };

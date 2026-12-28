@@ -23,6 +23,8 @@ export function reason(a:Asset){
 }
 export function matches(a:Asset,query:string){
   return !query||[a.name,a.path,a.review?.label,a.review?.context,...a.aliases,...a.uses,
+    ...a.gameLinks?.animation.flatMap(r=>[r.name,r.source])??[],...a.gameLinks?.rig.flatMap(r=>[r.name,r.source])??[],
+    ...a.gameLinks?.sounds.flatMap(r=>[r.name,r.cue,r.path])??[],
     ...a.tags??[],...a.facts?.clips??[],...a.runtime??[],...a.indirect??[],...a.shaders??[]]
     .some(v=>v?.toLowerCase().includes(query));
 }

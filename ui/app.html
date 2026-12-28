@@ -531,7 +531,7 @@
       @if(!separate()&&(drawerMounted()||layout()!=='preview')){
         @if(portable()){
           @for(id of [inProject()?'project':key()+'/'+subject()+'/'+evidence()];track id){
-            <pd-browser-copper [initialQuestion]="inProject()?'':evidence()" [cloudProject]="files()?.cloud?projectKey():''" [context]="copperContext()" [foundation]="foundation()?.foundation" [linked]="!inProject()&&selected()?.creation?key():''" [browser]="desktop.browser" [info]="inProject()?undefined:info()" [count]="models().length" [topic]="inProject()?'Project':subject()" (install)="install.showModal()"/>
+            <pd-browser-copper [initialQuestion]="inProject()?'':evidence()" [cloudProject]="files()?.cloud?projectKey():''" [context]="inProject()?copperContext():modelContext()" [foundation]="foundation()?.foundation" [linked]="!inProject()&&selected()?.creation?key():''" [browser]="desktop.browser" [info]="inProject()?undefined:info()" [count]="models().length" [topic]="inProject()?'Project':subject()" (install)="install.showModal()"/>
           }
         }@else if(inProject()){
           @if(doc()?.revision){
@@ -557,7 +557,7 @@
     }@else{<div class="inspect-title"><gam-icon name="list-filter"/><h2>Details</h2></div>}
     @if(selected();as a){
       @if(art()&&mode()==='Sounds'){
-        <pd-model-sounds [project]="project()" [model]="a" [assets]="assets()" (openStudio)="openTool('sound',a.id,$event)"/>
+        <pd-model-sounds [project]="project()" [model]="a" [assets]="assets()" [local]="portable()?folder(project()).gameSounds:undefined" (openStudio)="openTool('sound',a.id,$event)"/>
       }
       <div class="detail-content" [hidden]="art()&&mode()==='Sounds'">
       @if(files()&&!a.creation&&(a.kind==='model'||a.kind==='sound')){
@@ -604,6 +604,19 @@
             @if(perf()){<small>{{perf()}} · 60 frames or 3 seconds</small>}
           </section>
         }
+        @if(mode()==='Animation'||mode()==='Rigging'){
+          <pd-game-motion [project]="project()" [assets]="assets()" [local]="portable()?folder(project()).gameSounds:undefined"
+            (pauseEditor)="rest()" [viewer]="viewer()" [model]="a" [mode]="mode()" (discuss)="ask('Optimize',$event)"/>
+        }
+        @if(mode()==='Modeling'&&a.gameLinks;as links){
+          <section><h3>From game files</h3>
+            <div class="quick">
+              @if(links.rig.length){<button (click)="mode.set('Rigging');inspector.scrollTop=0">Rigging · {{links.rig.length}}</button>}
+              @if(links.animation.length){<button (click)="mode.set('Animation');inspector.scrollTop=0">Motion · {{links.animation.length}}</button>}
+              @if(links.sounds.length){<button (click)="mode.set('Sounds');inspector.scrollTop=0">Sounds · {{links.sounds.length}}</button>}
+            </div>
+          </section>
+        }
         @if(mode()==='Animation'){
           <section class="quick">
             <button (click)="openTool('animation',a.id)">+ New animation</button>
@@ -618,7 +631,7 @@
             <button (click)="openTool('rig',a.id)">+ New rig suggestion</button>
             <button (click)="ask('Add rigging')">Ask Copper</button>
           </section>
-          @if(rig();as suggestion){
+          @for(suggestion of rigs();track suggestion.id){
             <pd-rig-reference [item]="suggestion"/>
             <section class="quick"><button (click)="openTool('rig',a.id,suggestion.id)">Edit suggestion →</button></section>
           }
@@ -668,7 +681,7 @@
         <section><h3>Geometry</h3>
           <dl><dt>Meshes</dt><dd>{{meta.meshes|number}}</dd><dt>Triangles</dt><dd>{{meta.triangles|number:'1.0-0'}}</dd><dt>Materials</dt><dd>{{meta.materials|number}}</dd></dl>
         </section>
-        <section><h3>Rig &amp; animation</h3>
+        <section><h3>Embedded rig &amp; animation</h3>
           <dl><dt>Bones</dt><dd>{{meta.bones}}</dd><dt>Clips</dt><dd>{{meta.clips.length}}</dd>
           @if(demo()){<dt>Attachment</dt><dd>{{report().blender?.socket}}</dd>}</dl>
         </section>

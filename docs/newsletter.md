@@ -36,6 +36,16 @@ Review both Mailtrap token expirations by 26 November 2027. Renew the worker and
 
 Follow the [Prop Dragon communication guide](communication.md). Start with the [editable HTML issue](../infra/newsletter/weekly.html). Replace every square-bracketed field and the guide link, remove unused sections and add the provider’s live footer. Keep the draft and artwork outside the provider. Verify any user submission and screenshot for private content. Use the [operations checklist](../infra/newsletter/README.md) before scheduling or sending.
 
+## Copper release issues
+
+Use the [Copper suite version](copper-releases.md) and the same release page throughout the cycle. Fold the following into regular, approved issues for confirmed subscribers. A release never triggers an automatic send.
+
+- **At preview** — Lead with a before-and-after example. State that [Workshop and Studio](memberships.md#copper-early-access) have 14 days of opt-in early access, with the actual start and end dates. Give readers on the current version a Godot tip they can try today.
+- **At general release** — Confirm availability first. Under **What changed inside Copper**, name each specialist or tool that materially changed, the problem it solved and what still needs a human check. Link to the editable sample and full notes. If release is delayed, explain what remains available.
+- **In a follow-up** — With permission, show how a [Founding Creator](founding-creators.md#copper-release-challenges) used the same feature on a different project. Credit their work and disclose any complimentary access. A hard-won fix makes a good lesson, too.
+
+An illustrative subject is **Prop Dragon Weekly · Copper 1.1 · Give that chest a working lid**. Use a single issue for the suite and keep experimental work clearly separate from **What shipped**.
+
 ## Capacity and migration
 
 On 26 December 2026 [Mailtrap Free](https://docs.mailtrap.io/account-and-organization/billing/plans) lists 500 stored contacts and 1,500 marketing sends per month. Five issues at 250 readers consume 1,250 sends. At 300 readers those issues alone exhaust the allowance. Include other account lists, tests and automations in that budget. Signups use SES for confirmation.

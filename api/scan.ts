@@ -1,3 +1,4 @@
+import {GameIndex,gameSource,type GameLinks,type GameSource} from './game-links';
 import {modelReview,soundShortlist,type ReviewHint} from './review-metadata';
 import {waveFormat,type WaveFormat} from './wav';
 import {gameDetails,controls} from './game-details';
@@ -18,6 +19,7 @@ export type Asset = {
   version?: string;
   credit?: Credit;
   facts?:MeshFacts;
+  gameLinks?:GameLinks;
   runtime?:string[];
   review?:ReviewHint;
   wave?:WaveFormat;
@@ -36,7 +38,7 @@ const sensitive = /(?:^|[-_. ])(?:secrets?|credentials?|passwords?|api[-_]?keys?
 const sourceTypes = new Set(['.gd', '.tscn', '.tres']);
 const soundTypes = new Set(['.wav', '.ogg', '.mp3']);
 type Entry = { path: string; ext: string; stat: Stats };
-type Analysis = { help:boolean;raw:boolean; bias?:number;shared?:boolean;procedural: boolean; refs: string[]; hints:string[] };
+type Analysis = { gameSource:GameSource; help:boolean;raw:boolean; bias?:number;shared?:boolean;procedural: boolean; refs: string[]; hints:string[] };
 type Cached = { stamp: string; hash?: string; wave?:WaveFormat; analysis?: Analysis; facts?:MeshFacts };
 // Store digests and extracted references, never project source or binary contents.
 const cache = new Map<string, Cached>();
@@ -165,7 +167,7 @@ function analyze(source: string, path: string): Analysis {
     || /\.\s*(?:add_surface_from_arrays|surface_add_vertex|add_vertex)\s*\(/.test(code);
   const bias=Number(code.match(/\.lod_bias\s*=\s*(\d+(?:\.\d*)?)\s*$/m)?.[1]);
   const shared=/\.mesh\s*=\s*\w+\.mesh\b/.test(code);
-  return { ...controls(code),bias:bias>0&&bias<=128?bias:undefined,shared,procedural, refs: [...refs],hints:[...hints] };
+  return { gameSource:gameSource(path,source), ...controls(code),bias:bias>0&&bias<=128?bias:undefined,shared,procedural, refs: [...refs],hints:[...hints] };
 }
 
 async function detail(root: string, entry: Entry, hash:boolean) {
@@ -231,6 +233,7 @@ export async function scan(root: string,creations=false) {
   const labels=await optional('previews/model-review/catalog.csv',modelReview);
   const shortlist=await optional('tools/sound_review/freesound.json',soundShortlist);
   const versions=new Map(files.map(f=>[f.path,assetVersion(f.stat)]));
+  const index=new GameIndex();
   const cueContext=new Map<string,string>();
   const bySize = new Map<number, number>();
   for (const f of files) {
@@ -275,6 +278,7 @@ export async function scan(root: string,creations=false) {
             if(typeof name==='string' && /^[^/\\]+\.(wav|ogg|mp3)$/i.test(name)){
               const asset=join(folder,name);
               record(path,[asset]);
+              index.cue(row.id,asset,path);
               if(typeof row.when==='string')cueContext.set(asset,row.when.slice(0,160));
             }
           }
@@ -290,7 +294,10 @@ export async function scan(root: string,creations=false) {
   const groups = new Map<string, Entry[]>();
   for (const file of files) {
     const data = details.get(file.path);
-    if (data?.analysis) record(file.path, data.analysis.refs);
+    if (data?.analysis) {
+      record(file.path,data.analysis.refs);
+      index.sources.set(file.path,data.analysis.gameSource);
+    }
     if (!sourceTypes.has(file.ext)&&!soundTypes.has(file.ext)&&file.ext!=='.glb') continue;
     if (file.ext === '.tres' || (file.ext === '.gd' && !data?.analysis?.procedural)) continue;
     // Only byte-identical GLBs collapse. A sound or scene can intentionally
@@ -351,6 +358,7 @@ export async function scan(root: string,creations=false) {
       ...(Object.keys(referenceVersions).length?{referenceVersions}:{}),
     });
   }
+  index.connect(assets.filter(a=>a.kind==='model'),new Set(assets.filter(a=>a.kind==='sound').map(a=>a.path)));
   // Files may vanish during an ordinary save, but losing the mount itself
   // must never turn the last good inventory into a mass removal notice.
   const finalConfig = await knownFile(root,config.path,config.ext,maxSource);

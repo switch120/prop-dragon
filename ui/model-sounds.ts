@@ -11,17 +11,25 @@ import {linkExists,projectTakes,sharedReferences,soundLink,soundLinks} from './m
 export class ModelSounds {
   project=input.required<string>();
   assets=input.required<Asset[]>();
+  local=input<Sound[]>();
   model=input.required<Asset>();
   openStudio=output<string>();
   private library=inject(StudioLibrary);
   private player=inject(ListPlayer);
   private modelId=computed(()=>this.model().id);
   private sounds=computed(()=>[
-    ...projectTakes(this.library.items()),
+    ...projectTakes(this.library.items()),...(this.local()??[]),
     ...this.assets().filter(a=>a.kind==='sound').map(a=>projectSound(this.project(),a))
   ]);
   links=computed(()=>soundLinks(this.library.items(),this.model().id,this.sounds()));
-  shared=computed(()=>sharedReferences(this.model(),this.sounds(),this.links().map(row=>row.link)));
+  game=computed(()=>{
+    const byPath=new Map(this.sounds().map(s=>[s.cue?.path,s]));
+    return (this.model().gameLinks?.sounds??[]).map(link=>({link,sound:byPath.get(link.path)}));
+  });
+  shared=computed(()=>{
+    const game=new Set(this.game().map(row=>row.sound));
+    return sharedReferences(this.model(),this.sounds().filter(s=>!game.has(s)),this.links().map(row=>row.link));
+  });
   search=signal('');
   options=computed(()=>{
     const term=this.search().trim().toLowerCase();

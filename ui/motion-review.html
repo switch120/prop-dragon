@@ -1,0 +1,88 @@
+<div class="actions">
+  @if(installed()||model().gameLinks?.takes?.length){
+    <button class="generate" [disabled]="!viewer()" (click)="open()">Generate comparison</button>
+    <small>{{installed()?'Saved Godot capture available. Check its revision against your game.':'Bake supported Godot transform keys into a separate GLB.'}}</small>
+  }
+  <button [disabled]="!viewer()" (click)="pick.click()">Compare local file…</button>
+  <input #pick type="file" hidden accept=".copper-motion,.glb" (change)="pick.files?.[0] && open(pick.files![0]);pick.value=''">
+  <small>Choose a Copper capture or a candidate GLB. Nothing is installed.</small>
+</div>
+<dialog #review aria-label="Copper motion comparison" (cancel)="$event.preventDefault();close()">
+  <header>
+    <div><span class="eyebrow">Copper · Motion review</span><h2>{{model().name}}</h2></div>
+    @if(stage();as s){
+      <select aria-label="Compare action" [value]="active()" (change)="choose(+$any($event.target).value)">
+        @for(c of s.choices;track $index){<option [value]="$index">{{c.name}}</option>}
+      </select>
+      <button (click)="s.frame()">Reset view</button>
+      @if(s.joints){<button [attr.aria-pressed]="bones()" (click)="bones.set(!bones());s.skeleton(bones())">{{s.joints}} joints</button>}
+      @if(choice()?.events?.length){<button [attr.aria-pressed]="sound()" (click)="toggleSound()">Sound {{sound()?'on':'off'}}</button>}
+    }
+    <button autofocus aria-label="Close comparison" (click)="close()">Close</button>
+  </header>
+  <div class="stage">
+    <canvas #surface></canvas>
+    @if(status()){<div class="notice" role="status">{{status()}}</div>}
+    @if(choice();as c){
+      <span class="left">{{c.reference}}</span><span class="right">{{comparison()?.bake?'Baked GLB':'Candidate GLB'}}</span>
+    }
+  </div>
+  @if(choice();as c){
+    <div class="transport">
+      <button class="generate" [disabled]="!c.duration" (click)="play()">{{playing()?'Pause':time()>=c.duration?'Replay':'Play'}}</button>
+      <button aria-label="Previous sample" (click)="step(-1)">‹</button><button aria-label="Next sample" (click)="step(1)">›</button>
+      <select aria-label="Comparison speed" [value]="speed()" (change)="speed.set(+$any($event.target).value)">
+        @for(s of [0.1,0.25,0.5,1];track s){<option [value]="s" [selected]="speed()===s">{{s}}×</option>}
+      </select>
+      <input type="range" aria-label="Comparison time" min="0" [max]="c.duration" step="any" [value]="time()" (input)="seek(+$any($event.target).value)">
+      <output>{{time()|number:'1.3-3'}} / {{c.duration|number:'1.3-3'}} s</output>
+    </div>
+    <div class="markers">
+      @for(e of c.events;track $index){<button [title]="e.cue||e.name" (click)="seek(e.time);cue(e)">{{e.label||e.name}} · {{e.time|number:'1.3-3'}} s</button>}
+      <small role="status">{{soundStatus()}}</small><output>{{delta()}}</output>
+    </div>
+  }
+  @if(comparison();as r){
+    @if(r.checks;as checks){
+      @let best=checks.best;
+      @if(checks.runtime;as b){
+        <details class="checks runtime">
+          <summary>Copper Labs · {{b.decision==='retain'?'Keep the current implementation':b.decision==='review-glb'?'Review GLB playback':'Review the hybrid'}} · GLB failed {{b.glb.failed}} of {{b.cases}} cases</summary>
+          <small>Recorded view animation CPU at {{b.hz}} Hz · {{b.trials}} paired runs × {{b.frames|number}} updates per path · Imported at {{b.importHz}} Hz · No device FPS measurement</small>
+          <table>
+            <thead><tr><th>Playback</th><th>Mean</th><th>p95</th><th>Peak offset</th><th>Visibility changes</th><th>Cue changes</th><th>Failed interruptions</th><th>Total failed</th></tr></thead>
+            <tbody>
+              @for(path of [b.current,b.glb,b.hybrid];track $index){
+                @if(path){
+                  <tr><th>{{['Current','GLB','Hybrid'][$index]}}</th><td>{{path.meanUS|number:'1.1-1'}} µs</td><td>{{path.p95US|number:'1.1-1'}} µs</td><td>{{path.peakMM|number:'1.2-2'}} mm</td><td>{{path.visibilityDifferences}}</td><td>{{path.cueDifferences}}</td><td>{{path.interruptedFailures}} / {{b.interruptions}}</td><td>{{path.failed}} / {{b.cases}}</td></tr>
+                }
+              }
+            </tbody>
+          </table>
+          <small>Cases fail when a tracked point moves more than {{b.toleranceMM}} mm from the current pose, visibility differs or a cue marker changes.
+            @if(b.draws;as d){Mean draw calls over {{d.poses}} poses · Current {{d.current|number:'1.1-1'}} · GLB {{d.glb|number:'1.1-1'}}.}
+            Check the capture revision.</small>
+        </details>
+      }
+      <details class="checks">
+        <summary>Lowest measured drift · {{checks.engine}} · {{best.hz}} Hz · Optimizer {{best.optimizer?'on':'off'}} · Remove immutable tracks {{best.prune?'on':'off'}}</summary>
+        <small>Recorded import results for this export, across {{best.samples|number}} poses. Part offsets include hidden parts.</small>
+        @for(run of [best,...checks.other];track $index){
+          <div>{{run.hz}} Hz · Optimizer {{run.optimizer?'on':'off'}} · Removal {{run.prune?'on':'off'}} · Peak joint offset {{run.jointMM|number:'1.4-4'}} mm · Peak part offset {{run.propMM|number:'1.4-4'}} mm · {{run.misses}} visibility differences</div>
+        }
+      </details>
+    }
+    <footer>
+      <div>
+        @if(r.capture;as p){<strong>{{p.coverage==='body'?'Body only':p.coverage==='rig'?'Rig and parts':'Transform tracks'}} · {{p.revision.slice(0,12)}}</strong> · Shared geometry, captured poses.}
+        @else if(r.bake){<strong>Transform keys only</strong> · Check node mapping and timing in Godot.}
+        @else{<strong>File comparison</strong> · Unmatched actions use the original rest pose.}
+        <small>Source {{r.source.byteLength/1048576|number:'1.2-2'}} MiB · Candidate {{r.bytes.byteLength/1048576|number:'1.2-2'}} MiB
+          @if(r.bake;as b){ · {{b.inputKeys|number}} → {{b.outputKeys|number}} keys · Audio stays external.}
+          @if(!r.checks?.runtime){No runtime benchmark.}</small>
+      </div>
+      <button (click)="discussComparison()">Discuss comparison</button>
+      @if(r.bake){<button class="generate" (click)="save()">Save GLB copy</button>}
+    </footer>
+  }
+</dialog>
