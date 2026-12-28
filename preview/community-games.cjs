@@ -44,7 +44,7 @@ module.exports=async function games(page,download=async(button,name)=>{
     post:['Drawbridge','Bridge bell'],
     spirit:['Cat shelter','Purr'],
     lotus:['Lily raft','River ripple'],
-    outpost:['Relay pylon','Switch click'],
+    outpost:['Relay switch','Switch click'],
     harbor:['Supply ferry','Ferry horn'],
     star:['Cracked shelf','Ice snap'],
     clock:['Cam gate','Pawl click'],
@@ -88,7 +88,14 @@ module.exports=async function games(page,download=async(button,name)=>{
     if(fourth){
       const png=await download(get('Download '+fourth),'pd-v2-'+scenario+'-scenery.png');
       assert.deepEqual(png,Buffer.from(files['assets/scenery.png']));
-      await hub.locator('.games .prop img').nth(3).waitFor();
+      const detail={prism:'Radiant sunstone',burrow:'Ceramic pot cart',corsair:'Floating wharf',
+        cinder:'Fuel dispenser',trench:'Tidal arch',batter:'Candy sights',kindle:'Thaw patch'}[scenario];
+      const art=await download(get('Download '+detail),'pd-v3-'+scenario+'-detail.svg');
+      assert.deepEqual(art,Buffer.from(files['assets/detail.svg']));
+      const pictures=hub.locator('.games .prop img');
+      await pictures.nth(5).waitFor();
+      assert.equal(await pictures.count(),6);
+      await pictures.evaluateAll(elements=>Promise.all(elements.map(img=>img.decode())));
     }
     const prop={rally:'Mesa',lotus:'Irises',umbra:'Satellite'}[scenario];
     if(prop){

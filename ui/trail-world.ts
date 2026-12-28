@@ -92,6 +92,15 @@ export function moduleModel(ferry:boolean){
   return root;
 }
 
+// The classic Relic GLB is shared with other kits. A separate, cut-rose
+// setting clips to its plinth in this scene alone. Both renderers use these
+// same dimensions, measured in the objective's local coordinates.
+export const roseSetting=[
+  {bottom:.18,top:.58,h:.31,y:.21,ink:'#79194e'},
+  {bottom:.58,top:.51,h:.09,y:.41,ink:'#da3268'},
+  {bottom:.51,top:.29,h:.075,y:.4925,ink:'#ff9dae'}
+];
+
 const tint={forest:'#326659',snow:'#94adc1',desert:'#9b6545',dusk:'#38526a'};
 function groundPaint(r:Recipe){
   const sites=trailSites(r);
@@ -144,18 +153,22 @@ export function trailLandscape(r:Recipe){
   // are open, with a walkable dry causeway at the centre and pools to either side.
   let prior:number[]=[];
   for(let j=0;j<=30;j++){
-    const z=j-15,half=wall(z)+.72,h=7+(half-5)*1.55;
+    const z=j-15,half=wall(z)+.72,h=7+(half-5)*1.55,mouth=Math.abs(z)===15;
     const row=Array.from({length:19},(_,i)=>{
       const a=i*Math.PI/18,arch=i===0||i===18;
       const x=half*Math.cos(a)*(1+.04*rand());
-      return cliffs.point(x,arch?-.17:2+h*Math.sin(a)+.4*rand(),z,stone[(i+j)%3],1.22);
+      const y=arch?-.17:2+h*Math.sin(a)+.4*rand();
+      if(mouth&&y<5.6)return cliffs.point(x+Math.sign(x)*1.05,y,z*.966,stone[(i+j)%3],1.22);
+      return cliffs.point(x,y,z,stone[(i+j)%3],1.22);
     });
     for(let i=0;prior.length&&i<18;i++)cliffs.quad(prior[i],prior[i+1],row[i+1],row[i]);
     prior=row;
     for(const s of [-1,1]){
       if(j%2===0){
         basalt(s*13,0,z,4.25,10+rand()*5);
-        basalt(s*(half+1.65),0,z,2.1,7+rand()*5);
+        // Recess the rock behind the metal column instead of letting it
+        // protrude past the wall where the camera traverses the opening.
+        basalt(s*(mouth?8.54:half+1.65),0,mouth?Math.sign(z)*12.7:z,2.1,7+rand()*5);
       }
       if(j%4===0){
         const cx=s*(half-.63);
@@ -175,7 +188,9 @@ export function trailLandscape(r:Recipe){
     for(let k=0;k<15;k++){
       const a=(k+.5)*Math.PI/15;
       const x=6.15*Math.cos(a),y=1.2+7.7*Math.sin(a);
-      basalt(x,y-1,z,1.27,2.4+rand());
+      // Inset the low shoulder stones as well, leaving the high vault intact.
+      if(y<4.9)basalt(Math.sign(x)*Math.max(6.75,Math.abs(x)+.85),y-1,side*13.48,1.27,2.4+rand());
+      else basalt(x,y-1,z,1.27,2.4+rand());
     }
     for(const s of [-1,1]){
       // Inset mineral shelves leave dark shallows and stepping stones
@@ -205,10 +220,78 @@ export function trailLandscape(r:Recipe){
       if(j%3===0)glow.block(1.78*s,.16,j,.15,.04,.38,'#ffdc80');
     }
   }
+  // The tunnel was bored through six-sided basalt. Copper voussoirs and
+  // oxidized trim bring its silhouette forward out of the deep blue rock.
+  for(const side of [-1,1]){
+    // Carve the columns into the blocked wall. On either side of the cave,
+    // |z| >= 15 is walkable and must stay clear for the trailing camera.
+    const z=side*14.51;
+    // Only the hood projects forward from the facade. Its lowest point
+    // clears a full-height jump plus the camera's maximum vertical offset.
+    const hood=side*16.46;
+    for(const sign of [-1,1]){
+      const x=5.12*sign;
+      trim.loft(x,0,z,8,[[0,.69,.32,indigo],[.38,.67,.31,stone[2]],
+        [.52,.65,.3,brass],[.66,.55,.24,bronze],[3.22,.48,.23,'#216376'],
+        [3.39,.64,.29,brass],[3.88,.68,.27,bronze]]);
+      for(const d of [-1,1])glow.block(x+d*.19,1.98,z+side*.24,.053,2.18,.048,'#df955a');
+      trim.block(x,3.72,z,1.36,.31,.64,stone[2]);
+      trim.block(x,4.07,side*15.45,1.43,.39,2.26,stone[2]);
+      for(const y of [.83,3.08])trim.block(x,y,z,1.17,.14,.53,brass);
+    }
+    for(let i=0;i<19;i++){
+      const edge=(ang:number,r:number,d:number,c:string,brush:Brush)=>
+        brush.point(r*Math.cos(ang),3.98+r*Math.sin(ang),hood+side*d,c);
+      const a=Math.PI*(i+.021)/19,b=Math.PI*(i+.979)/19;
+      const face=(r:number,w:number,d:number,c:string,top:string,brush=trim)=>
+        brush.quad(edge(a,r,d,c,brush),edge(b,r,d,c,brush),edge(b,r+w,d,top,brush),edge(a,r+w,d,top,brush));
+      face(4.17,1.38,.02,stone[2],stone[1]);
+      face(4.2,.19,.06,bronze,brass);
+      face(4.41,.69,.06,i%2?'#146275':'#193f56','#298081');
+      face(5.12,.24,.07,brass,bronze);
+      if(i%3===0)face(4.66,.16,.09,'#c77644','#ffd992',glow);
+    }
+    // Hooded keystone lamp and shallow wall sconces kept above the route.
+    trim.loft(0,7.83,hood+side*.31,6,[[0,.35,.37,bronze],[.21,.62,.59,brass],
+      [1.46,.76,.58,'#22687d'],[1.72,.68,.64,brass],[2.07,.05,.04,bronze]]);
+    glow.loft(0,8.13,hood+side*.74,6,[[0,.16,.17,'#dc5828'],[.41,.39,.34,'#ffe284'],[1.11,.24,.23,'#ff9341']]);
+    for(const sign of [-1,1])for(let i=0;i<6;i++){
+      const u=i/6,h=1.09+2.02*(1-u);
+      trim.loft(sign*(5.93+u*5.9),0,z-side*.47,6,
+        [[0,.89,.86,stone[0]],[h,.68,.69,stone[2]],[h+.13,.68,.68,bronze]]);
+    }
+  }
   // A pier, a string of relay lights and brass-inlaid guideposts.
   for(const x of [-1,1]){
     for(let i=0;i<5;i++)lantern(trim,glow,x*(i>2?3.5:3.2),0,38-i*4.18,i%2?1.22:2.35);
-    for(let j=0;j<13;j++)trim.block(x*1.57,.02,42-j*.57,3.08,.09,.51,j%2?'#965a40':'#a66c49');
+    for(let j=0;j<13;j++){
+      const z=42-j*.57;
+      trim.block(x*1.57,.02,z,3.08,.09,.51,j%2?'#965a40':'#a66c49');
+      for(const u of [.27,2.83])trim.loft(x*u,.065,z,6,[[0,.073,.073,indigo],[.018,.053,.053,brass]]);
+      // Unequal grain strokes keep neighboring cedar boards distinct.
+      for(let k=0;k<4;k++){
+        const m=1.4+.38*Math.sin(j*7+k);
+        trim.block(x*m,.068,z-.19+k*.116,1.15+.77*Math.cos(j+k*4),.004,.021,k%3?'#784639':'#d78a5e',.017*Math.cos(k*j));
+      }
+    }
+    for(let i=0;i<4;i++){
+      const post=x*2.97,z=35.6+i*2.08;
+      trim.loft(post,0,z,7,[[0,.16,.16,indigo],[.67,.13,.13,wood],[.71,.19,.19,bronze],[.83,.19,.19,brass]]);
+      if(i===0)continue;
+      let prior:number[]=[];
+      for(let j=0;j<=7;j++){
+        const y=.65-.23*Math.sin(j*Math.PI/7);
+        const rope=Array.from({length:6},(_,k)=>{
+          const a=tau*k/6;
+          return trim.point(post+.044*Math.cos(a),y+.044*Math.sin(a),z-j*2.08/7,'#dfa377');
+        });
+        if(j>0)for(let k=0;k<6;k++){
+          const next=(k+1)%6;
+          trim.quad(prior[k],rope[k],rope[next],prior[next]);
+        }
+        prior=rope;
+      }
+    }
     for(let j=0;j<36;j++)glow.block((rand()-.5)*68,.08,43+rand()*9,.7+rand()*2,.02,.04,'#4685a0');
     for(let j=0;j<12;j++){
       const u=x*(7+j*2.1),z=32-Math.abs(u)*.53;

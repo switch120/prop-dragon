@@ -37,7 +37,7 @@ export async function thumbnails(theme:Theme,version:Recipe['v'],kit?:Recipe){
     }
     const assets=kit?kitAssets(kit):starterAssets(theme,version);
     for(const {recipe,model:name,id,fitted,path,role} of assets){
-      if(path.endsWith('bonus.svg')){
+      if(path==='assets/bonus.svg'||path==='assets/detail.svg'){
         images[id]='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new TextDecoder().decode(await starterFile(recipe,path)));
       }else if(path.endsWith('.png')){
         let binary='';

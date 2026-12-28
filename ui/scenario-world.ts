@@ -84,8 +84,10 @@ export function scenarioTerrain(r:Recipe){
     const edge=Math.max(Math.abs(x),Math.abs(z));
     if(s==='airmail'){
       // Swirling banks with a cool underside and a sunlit upper lip.
-      const cloud=.59*a+.27*b+.14*noise(.87*x,1.2*z);
-      paint(k,0x70addd,0xfff4e1,smooth((cloud-.34)*3.2),8*f+5*grain);
+      const cloud=.64*a+.24*b+.12*noise(.87*x,1.2*z);
+      const curl=noise(.15*x+b,.44*z+a*.72);
+      const rim=smooth(1-Math.abs(cloud+.17*curl-.68)*16);
+      paint(k,0x6797d7,0xfff0d2,smooth((cloud+.17*curl-.42)*3.75),19*rim+8*f+5*grain);
     }else if(s==='harbor'||s==='spirit'){
       const day=s==='harbor';
       const ripple=noise(.72*x+b,3.8*z+a);
@@ -101,9 +103,10 @@ export function scenarioTerrain(r:Recipe){
       if(path>.29)paint(k,0xb67049,0xffd592,path,texture*.6-(brick<.055?13:0));
       else paint(k,0x967135,0xf0b743,.78*a+.36*b,texture-(path>.1?21:0));
     }else if(s==='swarm'){
-      const moss=smooth((a+.35*b-.48)*3);
-      const crumb=grain*20+(f-.5)*36+(noise(x*5,z*5)-.5)*24;
-      paint(k,0x6f4936,0x90ba43,moss,crumb+18*b-22*smooth((edge-20)*.11));
+      // Speckles of pollen catch the light in soft, cool beds of moss.
+      const moss=smooth((a+.35*b-.48)*3),pollen=smooth((noise(x*4,z*4)-.74)*6);
+      const crumb=grain*11+(f-.5)*34+29*pollen;
+      paint(k,0x715148,0x71aa48,moss,crumb+24*b-24*smooth((edge-20)*.11));
     }else{
       // Inlaid circuits, recessed plate seams and a segmented central ring.
       const u=Math.abs((x+42)%6-3),v=Math.abs((z+42)%6-3);
@@ -188,16 +191,25 @@ function cloudways(body:Batch,sky:Batch,light:Batch,rnd:()=>number){
     }
     if(!mill)return;
     const h=w*1.55;
-    body.lathe(x,y,z,[[0,.33*w,wood],[.23*h,.28*w,0xf4a66a],[.84*h,.2*w,ivory],
-      [.85*h,.3*w,red],[h,.05*w,0xff9249]],10);
+    // Whitewashed lookout towers with tiled eaves, timber galleries
+    // and striped canvas tips. Place the sails forward of the galleries.
+    body.lathe(x,y,z,[[0,.35*w,wood],[.13*h,.32*w,red],[.16*h,.29*w,ivory],
+      [.54*h,.24*w,ivory],[.55*h,.31*w,wood],[.59*h,.31*w,wood],
+      [.6*h,.23*w,ivory],[.79*h,.2*w,ivory],[.81*h,.32*w,wood],
+      [.86*h,.29*w,red],[h,.035*w,0xff9249]],10);
+    for(const sign of [-1,1])body.box(x+sign*w*.118,y+.32*h,z+w*.245,.082*w,.26*w,.08*w,wood,0x277578);
     const rotor=(a:number,d:number,b:number):V=>[x+w*(d*Math.cos(a)-b*Math.sin(a)),
-      y+.69*h+w*(d*Math.sin(a)+b*Math.cos(a)),z+w*.32];
+      y+.69*h+w*(d*Math.sin(a)+b*Math.cos(a)),z+w*.36];
     for(let i=0;i<4;i++){
-      const a=i*tau/4+.42;
-      body.panel(rotor(a,.05,0),rotor(a,1.03,0),rotor(a,1.03,.22),rotor(a,.26,.065),wood,ivory);
-      body.panel(rotor(a,.88,.005),rotor(a,1,.005),rotor(a,1,-.16),rotor(a,.85,-.16),red);
+      const a=i*tau/4+.42+x*.081;
+      body.panel(rotor(a,.05,-.023),rotor(a,.98,-.023),rotor(a,.98,.026),rotor(a,.05,.026),wood);
+      const points=[.21,.69,.765,.88,.975];
+      for(let j=1;j<points.length;j++){
+        const l=points[j-1],r=points[j];
+        body.panel(rotor(a,l,.026),rotor(a,r,.026),rotor(a,r,.08+r*.135),rotor(a,l,.08+l*.135),j%2?ivory:red);
+      }
     }
-    body.box(x,y+.69*h,z+w*.35,.2*w,.2*w,.13*w,wood,red);
+    body.box(x,y+.69*h,z+w*.37,.2*w,.2*w,.13*w,wood,0xffb234);
     body.panel([x,y+h,z],[x,y+h+.35*w,z],[x+.67*w,y+h+.22*w,z],[x+.36*w,y+h+.12*w,z],red);
   }
   island(-15,.017,-26,2.65,false);
@@ -215,9 +227,28 @@ function cloudways(body:Batch,sky:Batch,light:Batch,rnd:()=>number){
     if(Math.hypot(x+15,z+26)<10)continue;
     for(let j=-1;j<=1;j++){
       const w=2.5+rnd()*4,h=w*(j===0?.85:.53);
-      sky.lathe(x+j*w*.78,y,z,[[0,.55*w,0x92c2e4],[h*.28,w,0xcbe6ff],
-        [.81*h,.81*w,0xffefd6],[h,.34*w,0xfffbf3]],8,.82);
+      sky.lathe(x+j*w*.73,y,z,[[0,.55*w,0x7995cf],[h*.29,w,0xaacdea],
+        [.64*h,.968*w,0xe3eeff],[.89*h,.62*w,0xffefd6],[h,.16*w,0xfffbef]],8,.82);
+      if(j===0)sky.lathe(x+w*.31,y+h*.26,z+w*.3,[[0,.37*w,0xcce3ef],
+        [h*.39,.61*w,0xe4f2ff],[h*.76,.46*w,0xfff6e4],[h*.91,.12*w,0xfffcf4]],8,.91);
     }
+  }
+  // Balloon gores taper to the wicker basket. Keep the middle of the
+  // approach clear so neither a vane nor a balloon can be read as a gate.
+  for(const [x,y,z,w] of [[-18.9,7.6,-44,2.3],[35,8,29,2.9],[-39,7,34,2.1]]){
+    const rows=[[0,.18],[.66,.71],[1.25,1],[1.87,.89],[2.27,.51],[2.39,.052]];
+    for(let i=0;i<14;i++){
+      const at=(n:number,k:number):V=>{
+        const [h,r]=rows[k],a=tau*n/14;
+        return [x+w*r*Math.sin(a),y+w*h,z+w*r*Math.cos(a)];
+      };
+      for(let k=0;k<rows.length-1;k++){
+        const fabric=i%2?ivory:0xc55435;
+        body.panel(at(i,k),at(i+1,k),at(i+1,k+1),at(i,k+1),k?fabric:wood,fabric);
+      }
+    }
+    body.lathe(x,y,z,[[-.69*w,.2*w,wood],[-.4*w,.26*w,0xe9a451],[-.33*w,.26*w,wood]],8);
+    for(const u of [-1,1])body.box(x+w*.17*u,y-w*.18,z,.027*w,.48*w,.027*w,wood);
   }
   light.lathe(-11,9,-53,[[0,.35,ivory],[.7,2.1,ivory],[2.9,3.15,0xfffaa6],
     [5.1,2.1,ivory],[5.8,.35,ivory]],16,.15);
@@ -350,30 +381,58 @@ function marsh(r:Recipe,body:Batch,lights:Batch,rnd:()=>number){
 function garden(body:Batch,lights:Batch,rnd:()=>number){
   for(let i=0;i<550;i++){
     const a=i*2.4,x=Math.sin(a),z=-Math.cos(a);
-    const radius=(32+rnd()*8)/Math.max(Math.abs(x),Math.abs(z)),height=3+rnd()**2*15;
-    const green=i%3?0x5e9a27:0x127451;
+    // A low sweep in the meadow behind the opening flight path keeps
+    // the dark trajectory dots silhouetted against sky, even in remixes.
+    const growth=z<0?smooth((Math.abs(x)-.29)*5.3):1;
+    const radius=(32+rnd()*8)/Math.max(Math.abs(x),Math.abs(z)),height=2+rnd()**2*(1.6+9.4*growth);
+    const green=i%3?0x4c922b:0x13785a;
     const leaf=(u:number,v:number,h:number):V=>[x*(radius-u)+z*v,h,z*(radius-u)-x*v];
     const base=body.point(leaf(0,-.46,-.36),0x154629),root=body.point(leaf(0,.46,-.36),0x254d2b);
     const l=body.point(leaf(.89,-.92,height*.49),green);
-    const mid=body.point(leaf(1.32,0,height*.53),0x9eca40),q=body.point(leaf(.9,.9,height*.58),green);
-    const tip=body.point(leaf(1.88+rnd()*3.55,rnd()*4-2,height),0xdffa78);
+    const mid=body.point(leaf(1.32,0,height*.53),0x87bf48),q=body.point(leaf(.9,.9,height*.58),green);
+    const tip=body.point(leaf(.76+rnd()*4.67,rnd()*6-3,height),0xbde678);
     body.tri(base,l,mid);body.tri(mid,l,tip);body.tri(base,mid,root);body.tri(root,mid,q);body.tri(mid,tip,q);
   }
   // Lean the flower heads toward the player. Each petal curves up along
   // its centre rib and folds back at the tip.
   for(let i=0;i<19;i++){
     const a=(i+.43)*tau/19,s=Math.sin(a),c=-Math.cos(a),d=34/Math.max(Math.abs(s),Math.abs(c));
-    const h=9+rnd()*6,x=s*(d-3),z=c*(d-3),w=3.2+rnd()*2;
-    const color=[0xff6678,0xffab22,0xffefd4,0xb260e4][i%4];
-    body.lathe(x,0,z,[[0,.81,0x14493e],[h*.7,.43,0x76a727],[h,.73,0xb7cd47]],8);
+    const h=8+rnd()*6.1,x=s*(d-3),z=c*(d-3),w=3.4+rnd()*2;
+    if(i===0||i===18)continue;
+    const color=[0xe65573,0xff7722,0xffb29b,0xc95783][i%4];
+    body.lathe(x,0,z,[[0,.82,0x124339],[h*.7,.49,0x458c36],[h,.69,0x99c346]],8);
     const at=(u:number,v:number,b:number):V=>[x+c*u-s*b,h+v,z-s*u-c*b];
-    for(let j=0;j<10;j++){
-      const t=j*tau/10;
+    // One closed disk behind the seed heads prevents gaps against the sky.
+    const petals=7+i%4,center=body.point(at(0,0,.31*w),0xdb7823);
+    for(let j=0;j<petals;j++){
+      const rim=(a:number)=>body.point(at(.327*w*Math.cos(a),.327*w*Math.sin(a),w*.162),0x91371c);
+      body.tri(center,rim(j*tau/petals),rim((j+1)*tau/petals));
+    }
+    for(let j=0;j<petals;j++){
+      const t=j*tau/petals+i*.93;
       const petal=(u:number,v:number,b:number)=>at(w*(u*Math.cos(t)-v*Math.sin(t)),w*(u*Math.sin(t)+v*Math.cos(t)),w*b);
-      body.panel(petal(.11,-.03,0),petal(.62,-.23,.11),petal(.94,-.12,.02),petal(.69,.05,.16),0xc34429,color);
-      body.panel(petal(.11,-.03,0),petal(.69,.05,.16),petal(.94,-.12,.02),petal(.68,.23,.09),color,0xffedbc);
-      const core=body.point(at(0,0,w*.31),0xffde3b);
-      body.tri(core,body.point(petal(.3,0,.12),0x82361a),body.point(petal(.25,.19,.12),0xce6816));
+      for(const sign of [-1,1]){
+        const rib=petal(.66,0,.16),tip=petal(1,0,.025);
+        const rim=petal(.88,.21*sign,.012),edge=petal(.61,.27*sign,.079);
+        body.panel(petal(.16,0,.08),rib,edge,petal(.3,.08*sign,.087),0xa13235,color);
+        body.panel(rib,tip,rim,edge,color,0xffdfb2);
+      }
+      body.lathe(...petal(.215,0,.32),[[0,.033*w,0xdb7029],[.064*w,.054*w,0xffde77]],5);
+    }
+  }
+  // Low folded clover clusters frame the play area without introducing
+  // another golden target or breaking a shot at eye height.
+  for(let i=2;i<215;i++){
+    const x=(rnd()-.5)*49,z=(rnd()-.5)*49,w=.13+rnd()*.27;
+    if(Math.hypot(x,z)<8)continue;
+    for(let j=0;j<3;j++){
+      const angle=i*1.44+j*tau/3,cs=Math.cos(angle),sn=Math.sin(angle);
+      const p=(u:number,v:number,h:number):V=>[x+w*(u*cs-v*sn),w*h,z+w*(u*sn+v*cs)];
+      for(const side of [-1,1]){
+        const edge=p(.57,.35*side,.38),tip=p(1,.13*side,.46);
+        body.panel(p(0,0,-.13),p(.54,0,.28),p(.88,0,.42),edge,side>0?0x126855:0x368546,0xa5d950);
+        body.tri(body.point(p(.88,0,.42),0x44964c),body.point(tip,0xa4d852),body.point(edge,0x98d954));
+      }
     }
   }
   // Uneven hedgerow at soil level, below the giant grass and stems.

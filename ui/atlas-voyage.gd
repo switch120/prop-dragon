@@ -3,6 +3,7 @@ extends "res://base.gd"
 # second board. Board positions and itineraries are shared with Studio.
 var second: Dictionary = __AFTER__
 const PART = preload("res://assets/bonus.svg")
+const DETAIL = preload("res://assets/detail.svg")
 const CUE = preload("res://sounds/__CUE__.wav")
 const STAGE = {"prism":"Split the beam", "burrow":"Latch the garden", "corsair":"Ride the trade winds",
     "trench":"Dive deeper", "cinder":"Cross the scrap yard"}
@@ -337,6 +338,10 @@ func travel(dt,direction):
     elif reserve < 36 or bag == 2 or b.pieces.is_empty(): note = "Return to the bell"
     elif pos.x > 630: note = "High pressure · Faster oxygen loss"
 
+func detail(center,edge):
+    var size = Vector2.ONE*edge
+    draw_texture_rect(DETAIL,Rect2(center-size/2,size),false)
+
 func part(center,edge,opacity=1.0):
     var size = Vector2.ONE*edge
     draw_texture_rect(PART,Rect2(center-size/2,size),false,Color(1,1,1,opacity))
@@ -389,7 +394,10 @@ func draw_prism(bob):
         halo(center,70,MINT if on else ROSE)
         draw_circle(center,37,INK)
         draw_circle(center,37,color,false,3)
-        sprite(3,center,66)
+        if on: detail(center,75)
+        else:
+            var size = ART[3].get_size() * 62.0 / max(ART[3].get_width(),ART[3].get_height())
+            draw_texture_rect(ART[3],Rect2(center-size/2,size),false,Color(1,1,1,0.65))
         banner("LIT" if on else "OFF",center+Vector2(0,50),70,color)
     for i in b.pieces.size():
         var mirror = b.pieces[i]
@@ -414,7 +422,12 @@ func draw_garden(bob):
     for x in 9:
         for y in 7:
             var center = garden([x,y])
-            pad(center,58,56,Color("#8caa63") if (x+y)%2 else Color("#a7be77"))
+            pad(center,58,56,Color("#536238"))
+            pad(center-Vector2(0,2),58,52,Color("#86a85d") if (x+y)%2 else Color("#a6be73"))
+            draw_line(center+Vector2(-19,-24),center+Vector2(17,-24),Color("#eefaaa83"),2)
+            if (x+3*y)%4 == 1:
+                draw_line(center+Vector2(-17,15),center+Vector2(-20,10),Color("#678443"),3,true)
+                draw_line(center+Vector2(-17,15),center+Vector2(-13,8),Color("#d1e58d"),3,true)
             if y == 3 and x >= 1 and x <= 5:
                 for dy in [-10,10]:
                     draw_line(center+Vector2(-29,dy),center+Vector2(29,dy),Color("#6f4b2a"),6)
@@ -456,13 +469,7 @@ func draw_garden(bob):
             banner(arch if opened else "Leaf pad %d" % (i+1),Vector2(x,302),141)
     var handled = garden([pot,3])
     draw_circle(handled,28,GOLD)
-    for side in [-1,1]: draw_circle(handled+Vector2(18*side,0),8,INK,false,4)
-    sprite(2,handled,42)
-    pad(handled+Vector2(0,15),46,7,INK)
-    for side in [-1,1]:
-        var wheel = handled+Vector2(13*side,21)
-        draw_circle(wheel,6,GOLD)
-        draw_circle(wheel,6,INK,false,3)
+    detail(handled,61)
     var target = 5 if latches&1 else 2
     if latches != 3 and pot < target:
         var tip = garden([target,3])
@@ -503,7 +510,8 @@ func draw_ports(bob):
                 draw_dashed_line(center+dir*57,target-dir*67,GOLD,4,7)
                 arrow(target-dir*66,target-dir*55,GOLD)
             halo(center,80,GOLD)
-            part(center,98)
+            detail(center,98)
+        elif p[3] == 1: part(center,82)
         else: sprite(2,center,94)
         if i in available:
             var plus = center-Vector2(40,33)
@@ -554,15 +562,15 @@ func draw_road(clock):
         if gate[1] != -1:
             var can = Vector2(480+(gate[1]-1)*200*v,y)
             var repair = Vector2(480+(gate[2]-1)*200*v,y)
-            if i >= 6:
-                var pump = can-Vector2(0,90*v)
-                draw_line(can+Vector2(43*v,0),pump+Vector2(43*v,0),MINT,9*v)
-                draw_line(pump+Vector2(43*v,0),pump,MINT,9*v)
-                draw_circle(pump,15*v,MINT,false,3)
             halo(repair,85*v,GOLD)
-            part(repair,150*v)
-            draw_circle(can,62*v,MINT,false,3)
-            sprite(3,can,107*v)
+            part(repair-Vector2(0,20*v),146*v)
+            if i >= 6:
+                var pump = can-Vector2(0,7*v)
+                draw_circle(pump,75*v,MINT,false,3)
+                detail(pump,132*v)
+            else:
+                draw_circle(can,62*v,MINT,false,3)
+                sprite(3,can,107*v)
     sprite(1,Vector2(480+(pos.x-1)*200,406+sin(clock*17)*2),152,(focus-pos.x)*0.08)
     if damage_flash > 0: draw_rect(Rect2(0,0,960,540),Color(1,0.18,0,damage_flash))
 
@@ -581,7 +589,8 @@ func draw_dive(clock,bob):
             var p = fmod(clock*0.29+j*0.091,1.0)
             draw_circle(center+Vector2(-26*p+sin(p*8)*9,18-84*p),17-12*p,CREAM,false,2)
     draw_circle(center,54,GOLD if awake else CREAM,false,3)
-    part(center,86,1.0 if awake else 0.55)
+    if awake: detail(center,111)
+    else: part(center,86,0.55)
     var home = point(b.home)
     halo(home,100,MINT)
     draw_circle(home,65,MINT,false,3)

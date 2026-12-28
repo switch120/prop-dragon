@@ -31,6 +31,8 @@ export function actionStage(ctx:StageContext):Stage{
   const swarm=run.game==='swarm',reactor=run.game==='reactor';
   const oldScale=prop.scale.clone();
   prop.scale.multiplyScalar(flight ? 2.44 : rally ? .37 : reactor ? .58 : swarm ? .88 : 1);
+  // Lift the windsock mouth clear of the wing without widening the base.
+  if(flight){prop.scale.y*=1.39;prop.scale.x*=.83;}
   // The launch deck points along the lane. The default prop axis is +Z.
   if(rally){prop.scale.x*=2.18;prop.scale.z*=1.82;}
   base.add(prop);prop.visible=true;
@@ -67,16 +69,16 @@ export function actionStage(ctx:StageContext):Stage{
     cover.position.copy(goal.position);cover.rotation.y=yaw;
     cover.visible=umbra?!run.open:reactor?run.hot:swarm&&run.hook&&(reduced||phase%30<15);
     marker.position.copy(base.position);
-    marker.rotation.y=umbra?yaw:0;
-    marker.visible=swarm?run.armed:umbra&&!run.powered;
-    motion.position.copy(base.position);motion.visible=base.visible;
-    motion.rotation.y=reduced?0:-run.ticks*.018;
+    marker.rotation.y=shooter?yaw:0;
+    marker.visible=reactor?run.hot:swarm?run.armed:umbra&&!run.powered;
+    motion.position.copy(base.position);motion.visible=base.visible&&(!umbra||run.powered);
+    motion.rotation.y=umbra?yaw:reduced?0:-run.ticks*.018;
     if(swarm||umbra){
       path.position.copy(base.position);path.rotation.y=Math.atan2(px-gx,pz-gz);
       path.scale.z=Math.hypot(gx-px,gz-pz);path.visible=swarm||run.open;
     }
     if(reactor){
-      steam.position.copy(base.position);steam.rotation.y=yaw;steam.visible=base.visible&&score>0;
+      steam.position.copy(base.position);steam.rotation.y=yaw;steam.visible=run.hot;
       steam.scale.y=reduced?1:1+.17*Math.sin(run.ticks*.08);
     }
   }

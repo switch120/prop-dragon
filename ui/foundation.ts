@@ -83,7 +83,7 @@ export const extension={
   post:['Drawbridge','Bridge bell','Deliver letters on both banks of a lifting bridge.'],
   spirit:['Cat shelter','Purr','Calm a timid kitten at the shelter before returning.'],
   lotus:['Lily raft','River ripple','Press E on the bright ripple to board the lily raft.'],
-  outpost:['Relay pylon','Switch click','Use E to build and to reroute power at switches.'],
+  outpost:['Relay switch','Switch click','Use E to build and to reroute power at switches.'],
   harbor:['Supply ferry','Ferry horn','Choose ports with A/D, add with E, undo with S and depart with W.'],
   star:['Cracked shelf','Ice snap','Jump for one star in each pair. Spring from breaking ice to reach the high ones.'],
   clock:['Cam gate','Pawl click','Release Space to wind the cams. Hold it to bounce low under shutters.'],
@@ -113,6 +113,11 @@ export function sceneryPart(recipe:Recipe){
   const model={rally:'Mesa',lotus:'Irises',umbra:'Satellite'}[key];
   return {id:'pd-v2-'+recipe.theme+'-'+model.toLowerCase(),role:'scenery' as const,model,path:'assets/scenery.glb',fit:'Landscape prop · separate model',fitted:false,recipe};
 }
+const detailNames={
+  prism:'Radiant sunstone',burrow:'Ceramic pot cart',corsair:'Floating wharf',
+  cinder:'Fuel dispenser',trench:'Tidal arch',batter:'Candy sights',kindle:'Thaw patch'
+} as const;
+
 export function kitAssets(recipe:Recipe){
   const extra=sceneryPart(recipe);
   const slots=[...catalog(recipe).map(slot=>({...slot,recipe})),...extra?[extra]:[]];
@@ -129,6 +134,8 @@ export function kitAssets(recipe:Recipe){
       prop(extension[key][0],'pd-v3-'+key+'-bonus',flat?'assets/bonus.svg':'assets/bonus.glb',
         flat?'256 × 256 · centered':'2 m · ground pivot');
     }
+    const illustration=atlas(recipe);
+    if(illustration)prop(detailNames[illustration],'pd-v3-'+illustration+'-detail','assets/detail.svg','256 × 256 · centered');
   }
   return slots;
 }

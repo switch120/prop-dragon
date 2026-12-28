@@ -278,6 +278,7 @@ func build_set():
     bonus.show()
     var size: float = {"airmail":2.44, "rally":0.37, "reactor":0.58, "swarm":0.88, "umbra":1.0}[CONFIG.scenario]
     bonus.scale *= size
+    if CONFIG.scenario == "airmail": bonus.scale *= Vector3(0.83, 1.39, 1)
     if CONFIG.scenario == "rally": bonus.scale *= Vector3(2.18, 1, 1.82)
     for spec in CONFIG.kit:
         var mesh := MeshInstance3D.new()
@@ -367,11 +368,11 @@ func paint_set():
     var hook := route.points >= 3 and route.phase % 240 >= 120 and route.phase % 240 < 180
     pieces.cover.visible = (umbra and not route.exposed()) or (reactor and route.hot) or (swarm and hook and (reduced_motion or route.phase % 30 < 15))
     pieces.marker.position = pieces.base.position
-    pieces.marker.rotation.y = angle if umbra else 0.0
-    pieces.marker.visible = (swarm and route.armed) or (umbra and not route.powered)
+    pieces.marker.rotation.y = angle if route.shooter else 0.0
+    pieces.marker.visible = (reactor and route.hot) or (swarm and route.armed) or (umbra and not route.powered)
     pieces.motion.position = pieces.base.position
-    pieces.motion.visible = pieces.base.visible
-    pieces.motion.rotation.y = 0.0 if reduced_motion else -route.ticks * 0.018
+    pieces.motion.visible = pieces.base.visible and (not umbra or route.powered)
+    pieces.motion.rotation.y = angle if umbra else (0.0 if reduced_motion else -route.ticks * 0.018)
     if swarm or umbra:
         pieces.path.position = pieces.base.position
         pieces.path.rotation.y = atan2(b.x - a.x, b.y - a.y)
@@ -380,5 +381,5 @@ func paint_set():
     if reactor:
         pieces.steam.position = pieces.base.position
         pieces.steam.rotation.y = angle
-        pieces.steam.visible = pieces.base.visible and route.points > 0
+        pieces.steam.visible = route.hot
         pieces.steam.scale.y = 1.0 if reduced_motion else 1.0 + 0.17 * sin(route.ticks * 0.08)

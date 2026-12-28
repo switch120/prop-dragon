@@ -4,7 +4,7 @@ import {model,dispose} from './foundation-art';
 import {effects} from './foundation-world';
 import {nightCue} from './atlas-parts';
 import {TrailRun,blocked,cameraReach,elevation,type TrailProgress} from './trail-route';
-import {moduleModel,trailLandscape} from './trail-world';
+import {moduleModel,roseSetting,trailLandscape} from './trail-world';
 
 export function playTrail(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>void,muted:()=>boolean,custom?:T.Group,progress?:TrailProgress){
   const run=new TrailRun(r),scene=new T.Scene();
@@ -50,6 +50,10 @@ export function playTrail(canvas:HTMLCanvasElement,r:Recipe,report:(label:string
   const posts=run.sites.map(({x,z},i)=>{
     const item=model(r,treasure.model);
     item.position.set(x,elevation(x),z);item.scale.setScalar(1.2);
+    for(const {top,bottom,h,y,ink} of roseSetting){
+      const cut=new T.Mesh(new T.CylinderGeometry(top,bottom,h,8),new T.MeshBasicMaterial({color:ink}));
+      cut.position.y=y;item.add(cut);
+    }
     const post=i?relay.clone():relay;
     const postX=x+(x<0?-1.6:1.6);
     post.position.set(postX,elevation(postX),z);
