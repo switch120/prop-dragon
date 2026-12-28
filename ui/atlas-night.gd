@@ -3,6 +3,7 @@ extends "res://base.gd"
 # deadlines below come from the same offline layout as the Studio preview.
 var second: Dictionary = __AFTER__
 const PART = preload("res://assets/bonus.svg")
+const DETAIL = preload("res://assets/detail.svg")
 const CUE = preload("res://sounds/__CUE__.wav")
 var night = false
 var jammed = -1
@@ -11,6 +12,7 @@ var hut = -1
 var shot = -1
 
 func restart():
+    opening = true
     night = false
     jammed = -1
     frozen = 0
@@ -24,6 +26,7 @@ func bonus_sound():
 
 func begin_night():
     restart()
+    opening = false
     night = true
     charge = 3
     if game == "batter":
@@ -180,9 +183,16 @@ func travel(dt,direction):
     elif camp and storm: note = "Wait for the skies to clear"
     elif storm: note = "Blizzard · Head for warmth"
 
+func detail(center,edge,opacity=1.0):
+    var size = Vector2.ONE*edge
+    draw_texture_rect(DETAIL,Rect2(center-size/2,size),false,Color(1,1,1,opacity))
+
 func part(center,edge,alpha=1.0):
     var size = Vector2.ONE*edge
     draw_texture_rect(PART,Rect2(center-size/2,size),false,Color(1,1,1,alpha))
+
+func sights(center):
+    detail(center,87)
 
 func deadlines():
     for p in b.pieces:
@@ -209,7 +219,12 @@ func draw_siege(bob):
             for k in 13: draw_circle(Vector2(302+k*39,y+30+sin(k*1.5)*3),4+k%5,Color("#ff7caa"))
             part(Vector2(847,y),64)
         if i == focus:
-            draw_dashed_line(Vector2(251,y),Vector2(866,y),GOLD,4)
+            var nearest = 8
+            for enemy in b.pieces:
+                if enemy[0] == focus: nearest = min(nearest,enemy[1])
+            var target_x = 252 + nearest * 88
+            draw_dashed_line(Vector2(255,y),Vector2(target_x-40 if nearest<=7 else 868,y),GOLD,5,9)
+            if nearest <= 7: detail(Vector2(target_x,y),87)
             sprite(1,Vector2(225,y),90)
         if damage_flash > 0 and shot in [3,i]:
             draw_line(Vector2(252,y-8),Vector2(895,y-8),Color("#ff87ad"),10)
@@ -272,11 +287,13 @@ func draw_frost(bob,clock):
         pad(site_pos+Vector2(0,64),168,29,INK)
         text("Restore warmth" if built else "E  Build · 1 log",site_pos+Vector2(0,64),17,GOLD if built else MINT)
     glow(home,147,Color("#ffc144"))
+    detail(home,129,0.36)
+    glow(home,77,Color("#ffb02c"))
     glow(home-Vector2(0,85),100,Color("#ff8b23"))
     draw_circle(home,65,GOLD,false,3)
     sprite(2,home-Vector2(0,94),88+bob)
-    pad(home+Vector2(0,64),198,29,INK)
-    text("Fire · Deliver logs",home+Vector2(0,64),17,GOLD)
+    pad(home+Vector2(0,64),228,29,INK)
+    text("Warm up · Deliver logs",home+Vector2(0,64),17,GOLD)
     if not outcome and (pos.distance_to(home)<65 or (hut != -1 and hut == site())):
         var right = pos.x <= 480
         var marker = pos+Vector2(82 if right else -82,0)

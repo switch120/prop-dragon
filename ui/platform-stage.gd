@@ -14,7 +14,46 @@ var message := ""
 var flash := 0.0
 var hit := false
 
+# Articulated tail or wing for the opening only, independent of the hitbox.
+const PLUME = __PLUME__
+const FINCH = __FINCH__
+@export var reduced_motion := false
+var stride := 0.0
+var facing := 1.0
+var feather_angle := 0.0
+
+func _ready():
+    $Horizon.z_index = -1
+
+func animate_opening(dt: float):
+    if PLUME.is_empty(): return
+    var direction := Input.get_axis("left","right")
+    if direction != 0: facing = signf(direction)
+    var running := direction != 0 and grounded and not reduced_motion
+    var air := 0.0 if reduced_motion else clampf(vertical/540,-1,1)
+    if running: stride += dt*15
+    var beat := sin(stride) if running else 0.0
+    $Pilot.flip_h = facing < 0
+    $Pilot.offset.y = -absf(beat)*3
+    pilot.rotation = facing*((0.065 if running else 0.0)+air*0.14)
+    feather_angle = air*0.58+beat*0.33 if FINCH else air*0.65+beat*0.15
+    queue_redraw()
+
+func draw_plume():
+    if PLUME.is_empty(): return
+    var pivot := Vector2(-6*facing,6 if FINCH else 11)
+    draw_set_transform(pilot.position+pivot.rotated(pilot.rotation),pilot.rotation+feather_angle*facing,Vector2(facing,1))
+    for layer in PLUME:
+        var points := PackedVector2Array()
+        for i in range(1,layer.size(),2):
+            points.append(Vector2(layer[i],layer[i+1]))
+        draw_colored_polygon(points,Color(layer[0]))
+    draw_set_transform(Vector2.ZERO)
+
 func begin_course():
+    $Pilot.flip_h = false
+    $Pilot.offset.y = 0
+    pilot.rotation = 0
     second = true
     age = 0
     upper = 0
@@ -43,6 +82,7 @@ func _physics_process(dt: float) -> void:
     if not second:
         if score < TOTAL:
             super._physics_process(dt)
+            animate_opening(dt)
         elif enter:
             begin_course()
         else:
@@ -124,7 +164,9 @@ func orb(p: Vector2,high: bool):
     draw_texture_rect($Goal0.texture,Rect2(p-Vector2(16,16),Vector2(32,32)),false)
 
 func _draw():
-    if not second: return
+    if not second:
+        draw_plume()
+        return
     draw_texture(BACKDROP,Vector2.ZERO)
     var next := 0
     while next<TOTAL and found.has(next): next+=1

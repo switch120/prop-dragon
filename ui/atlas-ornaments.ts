@@ -5,17 +5,23 @@ const trim=`<defs>
 <linearGradient id="glaze" x2=".45" y2="1"><stop stop-color="#e9fff1"/><stop offset=".32" stop-color="#3ef9eb"/><stop offset="1" stop-color="#125488"/></linearGradient>
 <linearGradient id="wood" x2="0" y2="1"><stop stop-color="#ffd283"/><stop offset=".56" stop-color="#ca764c"/><stop offset="1" stop-color="#834051"/></linearGradient>
 </defs>`;
-const prism=`<g id="splitter" stroke="#14133c" stroke-width="7" stroke-linejoin="round">
- <path fill="url(#metal)" d="m128 11 116 177-116 56L12 188Z"/>
- <path fill="#562899" d="m128 34-99 148 99 45 99-45Z"/>
- <path fill="url(#glaze)" d="M128 34 29 182l103-34Z"/>
- <path fill="#bd8cff" d="m128 34 99 148-95-34Z"/>
- <path fill="#389de4" d="m29 182 103-34-4 79Z"/>
- <path fill="#e84bcf" d="m132 148 95 34-99 45Z"/>
- <path fill="none" stroke="#fffaf7" stroke-width="4" d="m58 120 71 4 15 27 11 20 24 21m-50-68 68 13"/>
- <path fill="#fffab4" stroke="#fff" stroke-width="4" d="m126 83 11 31 27 9-27 9-10 30-10-30-31-10 31-8Z"/>
- <path fill="#fff3cb" d="M128 7 150 32 128 54 106 32Z"/>
- <path fill="url(#metal)" d="m30 155 21 32-16 18L9 189Zm196 0-21 32 16 18 26-16Z"/>
+const prism=`<g id="splitter" stroke="#211740" stroke-width="7" stroke-linejoin="round">
+ <path fill="url(#metal)" d="M128 8 231 145 242 191 151 239 128 223 105 239 14 191 25 145Z"/>
+ <path fill="#833448" d="M14 191 128 192 242 191 151 239 128 223 105 239Z"/>
+ <path fill="#fff9ce" d="M128 8 231 145 128 35 25 145Z" stroke="none"/>
+ <path fill="#702d9a" d="M128 32 214 146 225 182 128 216 31 182 42 146Z"/>
+ <g stroke="none">
+  <path fill="url(#glaze)" d="M128 38 46 148 128 135Z"/>
+  <path fill="#c28dfa" d="M128 38 210 148 128 135Z"/>
+  <path fill="#c2ffff" d="M128 38 46 148 74 135Z"/>
+  <path fill="#f15cc9" d="M210 148 220 180 128 210 128 135Z"/>
+  <path fill="#307de8" d="M46 148 36 180 128 210 128 135Z"/>
+  <path fill="#772abe" d="M36 180 128 210 220 180 128 191Z"/>
+  <path fill="#fff9ff" d="M128 72 140 122 206 147 142 141 128 189 114 141 50 147 116 122Z"/>
+  <path fill="#fff" d="M170 78 176 94 193 100 176 106 170 122 164 106 147 100 164 94Z"/>
+ </g>
+ <path fill="url(#metal)" d="M82 230 128 173 174 230 155 242 128 214 101 242Z"/>
+ <path fill="#fffad3" stroke="none" d="M93 227 128 181 163 227 128 197Z"/>
 </g>`;
 const burrow=`<g stroke="#432338" stroke-width="6" stroke-linejoin="round">
  <g id="hazel"><path fill="url(#wood)" d="M35 202V69l25-25 24 25v133Zm54 0V54l27-27 25 27v148Zm57 0V66l26-25 25 25v136Z"/>
@@ -45,6 +51,8 @@ const trench=`<g stroke="#101934" stroke-width="7" stroke-linejoin="round">
  <g id="vent"><path fill="#35568a" d="M19 201l19-53 31-8 7-38 79-6 12 51 31-13 42 66-34 31-124 9Z"/>
  <path fill="#19274d" d="m39 198 38-67 13 73 16-65 47-5-15 77 36-46 49 41-28 18-104 5Z"/>
  <path fill="url(#glaze)" d="M72 112q60-37 88-7l-7 26-66 20Z"/>
+ <path fill="#185c78" d="M34 139 117 165 209 138 225 160 117 195 27 161Z"/>
+ <path fill="#a7e7d3" d="M48 143 117 168 197 142 200 153 117 181 44 155Z" stroke="none"/>
  <path fill="#9cfff8" d="m34 143 28-15 16 21-33 16Zm146-5 26-15 18 17-32 17Z"/>
  </g><g id="bubbles" fill="url(#glaze)">
  <circle cx="148" cy="55" r="40"/><circle cx="76" cy="60" r="23"/><circle cx="192" cy="106" r="17"/>
@@ -55,10 +63,15 @@ const cinder=`<g stroke="#1b1b32" stroke-width="7" stroke-linejoin="round">
  <g id="frame"><path fill="url(#metal)" d="M18 228V61l27-24h165l28 23v168h-39V90H58v138Z"/>
  <path fill="#544155" d="M9 209h57v28H9Zm181 0h57v28h-57Z"/>
  <path fill="#2a2236" d="m22 122 32-20v18l-32 20Zm0 40 32-20v18l-32 20Zm179-44 32-20v18l-32 20Zm0 40 32-20v18l-32 20Z"/>
- <path fill="#a7fff3" d="M19 61h218v26H19Z"/>
+ <path fill="#fff3b1" d="M19 61h218v26H19Z"/>
+ <path fill="#de7830" stroke-width="4" d="M19 62 45 39 71 39 42 62ZM187 39 211 39 237 62 213 62Z"/>
+ <path fill="#fff9cb" stroke="none" d="M21 92h7v101h-7Zm181 0h7v101h-7Z"/>
+ <path fill="#995336" d="M18 178h39v30H18Zm181 0h39v30h-39Z"/>
+ <path stroke="#d8e1e2" stroke-width="5" d="M20 215h37m141 0h37"/>
  </g><g id="hose"><path fill="none" stroke="#18cdd7" stroke-width="11" d="M204 94q-39 15-23 74t-24 45l-5-44"/>
  <rect x="134" y="137" width="34" height="44" rx="6" fill="#347ba5"/>
  </g><g id="wrench"><path fill="#34354b" d="M77 19h105l12 17-8 63-58 26-61-26-4-63Z"/>
- <path fill="#ffda65" d="m120 84 22-22-1-21 21-11 1 21-10 22-27 29-24-6-9-26 16-8Z"/>
+ <path fill="#fff4a2" stroke="none" d="M97 80 133 52Q132 30 159 28L151 43 160 52 174 42Q173 69 151 68L115 100Q103 110 93 96Q87 87 97 80Z"/>
+ <circle cx="105" cy="91" r="6" stroke="none" fill="#34354b"/>
  </g></g>`;
 export const ornaments={prism:trim+prism,burrow:trim+burrow,corsair:trim+corsair,trench:trim+trench,cinder:trim+cinder};

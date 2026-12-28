@@ -197,8 +197,9 @@ export class ActionRun{
 
 // Each ornament is expressed once, in local metres, for both scene graphs.
 // Materials are unlit for guidance strips, shaded for structural elements.
-export type Part=['base'|'motion'|'marker'|'goal'|'cover'|'path'|'steam',
+export type Ornament<Layer extends string>=[Layer,
   'box'|'ring'|'jewel'|'bead',number,number,number,number,number,number,string,number,number,number,number];
+export type Part=Ornament<'base'|'motion'|'marker'|'goal'|'cover'|'path'|'steam'>;
 export function actionKit(r:Recipe){
   const parts:Part[]=[];
   function add(parent:Part[0],shape:Part[1],x:number,y:number,z:number,w:number,h:number,d:number,color:string,
@@ -262,10 +263,23 @@ export function actionKit(r:Recipe){
     case 'umbra':{
       for(const s of [-1,1]){
         add('base','box',s*.7,1,0,.16,2,.23,night);
-        for(let i=0;i<5;i++)add('base','box',s*.7,.32+i*.34,.13,.17,.107,.07,amber,-.4);
-        add('base','box',s*.52,.06,.16,.076,.12,1.44,amber);
+        for(const y of [.26,1.76])add('base','bead',s*.7,y,.124,.085,.085,.043,'849ca9');
+        add('base','box',s*.52,.06,.16,.14,.12,1.44,'374d63');
         add('marker','box',s*.15,2.29,0,.36,.14,.14,amber,s*.52);
       }
+      // The safety shield closes over the yellow strike face once powered.
+      add('motion','box',0,.84,.583,1.16,1.2,.135,'192f43',0,0,-.604);
+      add('motion','box',0,.845,.68,.89,.87,.036,'526c7e',0,0,-.604);
+      for(const s of [-1,1]){
+        add('motion','box',0,.86+s*.147,.704-s*.101,.83,.154,.026,'203344',.38,0,-.604);
+        // The amber pointer travels with the active target. A paired tick
+        // marks the breaker as complete, including during a closed cycle.
+        add('goal','box',s*.19,2.94,.19,.46,.15,.15,amber,s*.52);
+      }
+      add('motion','box',-.135,.835,.778,.33,.097,.032,'#81ffbb',-.73,0,-.604);
+      add('motion','box',.094,.89,.74,.55,.097,.032,'#81ffbb',.78,0,-.604);
+      for(const s of [-1,1])for(const k of [-1,1])
+        add('motion','bead',s*.505,.84+k*.37,.663-k*.256,.075,.075,.062,'688298');
       for(let i=0;i<11;i++){
         add('path','box',0,.049,-(i+.5)/11,.55,.09,.076,night);
         add('path','box',0,.102,-(i+.5)/11,.35,.033,.045,teal);
@@ -286,10 +300,13 @@ export function actionKit(r:Recipe){
         const a=i*tau/9,x=Math.sin(a),z=Math.cos(a);
         add('base','bead',1.07*x,.3,1.07*z,.51,.42,1.3,i%2?'7435a3':'5448bd',0,a);
         add('base','bead',1.2*x,.48,1.2*z,.32,.28,.68,i%2?'f896e3':'baa0ff',0,a);
-        if(i%3===0){
-          add('marker','jewel',1.21*x,1.12,1.21*z,.42,2.55,.53,cream,0,a,.65);
-          add('marker','bead',1.95*x,2.15,1.95*z,.43,.43,.43,teal);
-        }
+        // Open a broad pollen collar when armed. Place the raised stamens
+        // beside the seed, clear of the spiral seam and the beetle.
+        add('marker','bead',1.18*x,.55,1.18*z,.74,.34,1.07,'ffdf93',0,a,-.33);
+      }
+      for(const s of [-1,1]){
+        add('marker','jewel',1.3*s,1.26,0,.34,2.31,.39,'ffe898',-s*.45);
+        add('marker','bead',1.77*s,2.3,0,.41,.41,.41,teal);
       }
       for(let i=0;i<11;i++){
         const t=(i+.5)/11;
@@ -302,11 +319,13 @@ export function actionKit(r:Recipe){
       break;
     }
     case 'reactor':{
-      band('base',0,.093,0,1.45,'#ffd560',true);
+      // Keep the dock visible, but light its guidance ring only while cooling is possible.
+      add('base','ring',0,.093,0,1.45,1.45,.093,night,0,0,-Math.PI/2);
+      add('marker','ring',0,.146,0,1.45,1.45,.06,'#ffd560',0,0,-Math.PI/2);
       for(let i=0;i<8;i++){
         const a=i*tau/8;
         add('base','box',1.79*Math.sin(a),.12,1.79*Math.cos(a),.35,.14,.48,night,0,a);
-        add('base','box',1.79*Math.sin(a),.203,1.79*Math.cos(a),.25,.042,.33,cream,0,a);
+        add('marker','box',1.79*Math.sin(a),.203,1.79*Math.cos(a),.25,.042,.33,cream,0,a);
       }
       for(const s of [-1,1]){
         for(let i=0;i<2;i++)add('steam','box',s*.28,2.14+i*.43,0,.68,.13,.14,amber,s*.55);

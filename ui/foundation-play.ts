@@ -1,3 +1,5 @@
+import {drawPilot,firstHorizon} from './first-platform';
+import {firstPlay} from './first-play';
 import {opening,expansion} from './foundation';
 import {actionStage} from './action-stage';
 import {overheadStage} from './overhead-stage';
@@ -54,11 +56,12 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
   }
   const sprites:HTMLImageElement[]=[],goals:T.Group[]=[],buildings:T.Group[]=[];
   let pilot:T.Group;
+  let first:ReturnType<typeof firstPlay>|undefined;
   if(flat){
     for(const name of names){
       const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(sprite(r,name));sprites.push(img);
     }
-    const bg=new Image();bg.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(backdrop(r));sprites.push(bg);
+    const bg=new Image();bg.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(act?firstHorizon(backdrop(r),clock,pads):backdrop(r));sprites.push(bg);
   }else{
     scene.background=world?new T.Color(0x628199):makeSky(r);
     if(r.v===1)scene.fog=new T.Fog(sky,14,59);
@@ -108,13 +111,16 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
       if(sim){const b=add(1,x,z);b.visible=false;buildings.push(b);}
     }
     pilot=add(0,0,0);pilot.visible=!shoot;
+    if(act)first=firstPlay(recipe,scene,pilot,camera,goals);
     if(over){if(r.v===2)camera.position.set(0,42,43);else camera.position.set(0,32,14);camera.lookAt(0,0,0);}
   }
   const keys=new Set<string>(),pressed=new Set<string>(),done=new Set<number>();
   const clamp=(x:number,min:number,max:number)=>Math.max(min,Math.min(max,x));
+  let facing=1,stride=0;
   let letters=2,follower=-1,leap=0,notice=0;
   let frame=0,last=performance.now(),yaw=0,x=0,z=0,y=0,dy=0,grounded=true,remaining=0,status='';
   function reset(){
+    first?.clear();facing=1;stride=0;
     yaw=dy=0;z=post||rescue?6:0;x=flat?40:0;y=flat?464:0;grounded=true;remaining=r.seconds;done.clear();
     letters=2;follower=-1;leap=notice=0;
     if(lotus)pilot.rotation.y=0;
@@ -238,6 +244,7 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
     if(prop){prop.removeFromParent();dispose(prop);prop=undefined;}
   }
   function enterStage(){
+    first?.clear();
     if(ctx)return platformStage(recipe,ctx,sprites,sound,reduced.matches);
     for(const item of [...goals,...buildings])item.visible=false;
     prop=stageModel(recipe);
@@ -265,6 +272,7 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
       frame=requestAnimationFrame(draw);
       return;
     }
+    const firing=active&&pressed.has('Space');
     if(active)step(dt);
     last=now;pressed.clear();
     const label=(done.size===r.count?'Complete · ':remaining<=0?'Time up · ':!active?'Click to play · ':'')+done.size+' / '+r.count+(shoot||rally?' · '+Math.max(0,Math.ceil(remaining))+'s':'')+guidance()+
@@ -277,9 +285,18 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
       ctx.save();ctx.translate(-clamp(x-400,0,width-960),0);
       drawSprite(3,0,0);
       pads.forEach(([px,py],i)=>{drawSprite(1,px-54,py);if(!done.has(i))drawSprite(2,px-16,py-68);});
-      drawSprite(0,x-18,y-22);ctx.restore();
+      if(act&&names[0]!=='Runner'){
+        const direction=axis('KeyD','KeyA');
+        if(direction)facing=direction;
+        const running=!!direction&&grounded&&!reduced.matches;
+        if(running)stride+=dt*15;
+        drawPilot(ctx,sprites[0],x,y,names[0]==='Finch',running?1:0,running?Math.sin(stride):0,facing,
+          reduced.matches?0:clamp(dy/540,-1,1));
+      }else drawSprite(0,x-18,y-22);
+      ctx.restore();
     }else if(renderer){
       pilot.position.set(x,flight?2.7:leap>.79?1.5*Math.sin((1.15-leap)*Math.PI/.36):y,z);
+      if(first)pilot.rotation.set(0,pilot.rotation.y,0);
       if(!over)pilot.rotation.y=yaw;
       else if(axis('KeyD','KeyA')||axis('KeyS','KeyW'))pilot.rotation.y=Math.atan2(-axis('KeyD','KeyA'),-axis('KeyS','KeyW'));
       if(over&&r.v===2)camera.position.z=43+z*.35;
@@ -290,6 +307,8 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
         camera.position.set(flight?0:.65,flight?3.8:3,flight?7:5).applyEuler(pilot.rotation).add(pilot.position);
         camera.lookAt(new T.Vector3(0,.7,-3).applyEuler(pilot.rotation).add(pilot.position));
       }
+      const steer=axis('KeyD','KeyA'),moving=!!(steer||axis('KeyS','KeyW'));
+      first?.draw(dt,moving&&remaining>0&&done.size<r.count,steer,keys.has('Space'),firing,reduced.matches);
       renderer.render(scene,camera);
     }
     frame=requestAnimationFrame(draw);

@@ -11,7 +11,7 @@
     @if(message()&&page()!=='Prepare to share'){<p role="status">{{message()}}</p>}
     @if(page()==='Games'){
       @let game=gameChoice();
-      <section class="games" (keydown.escape)="stopGame($event)">
+      <section class="games" [class.playing]="playing()" (keydown.escape)="stopGame($event)">
         <div class="game-title"><h2 #gamesHeading tabindex="-1">Game foundations</h2><small>Free to play and reuse · 0 credits</small></div>
         <div class="genres" role="group" aria-label="Filter games">
           <button [attr.aria-pressed]="!filter()" (click)="filterGames(null)">All {{totalGames}}</button>
@@ -19,61 +19,71 @@
             <button [attr.aria-pressed]="filter()===mode" (click)="filterGames(mode)">{{genres[mode]}}</button>
           }
         </div>
-        <div class="shelf" [class.pair]="games().length===2" [class.trio]="games().length===3">
-          @for(item of games();track item.title){
-            <button [attr.aria-pressed]="item===game" [attr.aria-label]="item.title" (click)="selectGame(item)">
-              <img [src]="item.cover" alt="">
-              <span>{{item.genre}}</span>
-              <strong>{{item.title}}</strong>
-            </button>
-          }
-        </div>
-        <section #controls class="choice" aria-live="polite">
-          <div><h3>{{game.title}}</h3><p>{{instructions(game.recipe)}}</p></div>
-          <div class="actions">
-            <button #start class="start" (click)="playing()?stopGame():playing.set(true)"><gam-icon [name]="playing()?'square':'play'"/>{{playing()?'Stop':'Play'}}</button>
-            <button class="zip" (click)="playing.set(false);forkGame.emit(game)"><gam-icon name="copy"/>Fork this game</button>
-            <a class="zip" [pdGameFile]="game" #zip="gameFile" aria-label="Download Godot ZIP"><gam-icon name="download"/>{{zip.loading()?'Preparing…':'Download Godot ZIP'}}</a>
-          </div>
-        </section>
-        @if(playing()){
-          <div class="player">
-            <div class="playfield"><canvas #stage width="960" height="540" tabindex="0" [attr.aria-label]="'Play '+game.title" (click)="stage.focus()"></canvas>
-            @if(game.recipe.mode==='shooter'){<b class="target" [class.locked]="score().includes('SHOOT')" aria-hidden="true">+</b>}
-            </div>
-            <span>{{score()}}</span>
-            <button (click)="muted.set(!muted())">{{muted()?'Unmute':'Mute'}}</button>
-          </div>
-          <pd-game-controls [canvas]="stage" [recipe]="game.recipe"/>
-          <p class="play-help"><span>Click the game or use Tab to focus it · </span>R to reset · Esc to stop</p>
-        }
-        <p class="game-help">Fork to change a private copy with Copper. The ZIP includes all game assets and sounds. Unzip it, import <b>project.godot</b> in Godot 4.8 and press F5.</p>
-        <h3>Assets from {{game.title}}</h3>
-        <div class="parts">
-          @for(part of gameParts();track part.id){
-            <a class="card prop" [attr.aria-label]="'Download '+part.model" [pdGameFile]="part">
-              @if(pictures()[part.id];as image){<img [src]="image" alt="">}@else{<gam-icon name="box"/>}
-              <span><small>{{part.role}} · {{part.path.slice(-3).toUpperCase()}}</small><b>{{part.model}}</b><small>{{part.fit}}</small></span>
-              <gam-icon name="download"/>
-            </a>
-          }
-        </div>
-        @if(catalogSearch()){
-          <button class="use" (click)="changePage('Model catalog',catalogSearch())"><gam-icon name="chevron-left"/>Back to Model catalog</button>
-        }
-        <details>
-          <summary>Sound effects · {{gameSounds().length}} WAV files</summary>
-          <div class="parts">
-            @for(sound of gameSounds();track sound.label){
-              <div class="tile sound">
-                <a class="card" [attr.aria-label]="'Download '+sound.label" [pdGameFile]="sound.file" #clip="gameFile">
-                  <span><b>{{sound.label}}</b></span><gam-icon name="download"/>
-                </a>
-                @if(clip.file();as file){<audio controls preload="none" [src]="file.url" [attr.aria-label]="'Preview '+sound.label"></audio>}
-              </div>
+        <div class="showcase">
+          <div #shelfView class="shelf" tabindex="-1" role="group" aria-label="Choose a game" [class.pair]="games().length===2" [class.trio]="games().length===3">
+            @for(item of games();track item.title){
+              <button [attr.aria-pressed]="item===game" [attr.aria-label]="item.title" [attr.aria-description]="item.genre+' · '+item.goal" (click)="selectGame(item)">
+                <img [src]="item.cover" width="960" height="540" alt="">
+                <span>{{item.genre}}</span>
+                <strong>{{item.title}}</strong>
+                @if(item===game){<gam-icon name="check" aria-hidden="true"/>}
+              </button>
             }
           </div>
-        </details>
+          <div #detailsView class="details" tabindex="-1">
+            <section #controls class="choice">
+              @if(!playing()){<img [src]="game.cover" width="960" height="540" alt="">}
+              <div class="mission" aria-live="polite" aria-atomic="true">
+                @if(!playing()){<small>{{game.genre}} · {{game.recipe.scenario==='trail'?'Two caves':'Two stages'}}</small>}
+                <h3>{{game.title}}</h3>
+                <p id="game-goal">{{playing()?instructions(game.recipe):game.goal}}</p>
+              </div>
+              <div class="actions">
+                <button #start class="start" aria-describedby="game-goal" (click)="playing()?stopGame():playing.set(true)"><gam-icon [name]="playing()?'square':'play'"/>{{playing()?'Stop':'Play'}}</button>
+                <button class="zip" (click)="playing.set(false);forkGame.emit(game)"><gam-icon name="copy"/>Fork this game</button>
+                <a class="zip" [pdGameFile]="game" #zip="gameFile" aria-label="Download Godot ZIP"><gam-icon name="download"/>{{zip.loading()?'Preparing…':'Download Godot ZIP'}}</a>
+              </div>
+            </section>
+            @if(playing()){
+              <div class="player">
+                <div class="playfield"><canvas #stage width="960" height="540" tabindex="0" [attr.aria-label]="'Play '+game.title" (click)="stage.focus()"></canvas>
+                @if(game.recipe.mode==='shooter'){<b class="target" [class.locked]="score().includes('SHOOT')" aria-hidden="true">+</b>}
+                </div>
+                <span>{{score()}}</span>
+                <button (click)="muted.set(!muted())">{{muted()?'Unmute':'Mute'}}</button>
+              </div>
+              <pd-game-controls [canvas]="stage" [recipe]="game.recipe"/>
+              <p class="play-help"><span>Click the game or use Tab to focus it · </span>R to reset · Esc to stop</p>
+            }
+            <p class="game-help">Fork a private copy to edit with Copper. The ZIP includes all art and sounds. Unzip it, import <b>project.godot</b> in Godot 4.8 and press F5.</p>
+            <h3>Assets from {{game.title}}</h3>
+            <div class="parts">
+              @for(part of gameParts();track part.id){
+                <a class="card prop" [attr.aria-label]="'Download '+part.model" [pdGameFile]="part">
+                  @if(pictures()[part.id];as image){<img [src]="image" alt="">}@else{<gam-icon name="box"/>}
+                  <span><small>{{part.role}} · {{part.path.slice(-3).toUpperCase()}}</small><b>{{part.model}}</b><small>{{part.fit}}</small></span>
+                  <gam-icon name="download"/>
+                </a>
+              }
+            </div>
+            @if(catalogSearch()){
+              <button class="use" (click)="changePage('Model catalog',catalogSearch())"><gam-icon name="chevron-left"/>Back to Model catalog</button>
+            }
+            <details>
+              <summary>Sound effects · {{gameSounds().length}} WAV files</summary>
+              <div class="parts">
+                @for(sound of gameSounds();track sound.label){
+                  <div class="tile sound">
+                    <a class="card" [attr.aria-label]="'Download '+sound.label" [pdGameFile]="sound.file" #clip="gameFile">
+                      <span><b>{{sound.label}}</b></span><gam-icon name="download"/>
+                    </a>
+                    @if(clip.file();as file){<audio controls preload="none" [src]="file.url" [attr.aria-label]="'Preview '+sound.label"></audio>}
+                  </div>
+                }
+              </div>
+            </details>
+          </div>
+        </div>
       </section>
     }@else if(page()==='Model catalog'){
       @for(mode of [communityMode()];track mode){

@@ -90,17 +90,22 @@ export function overheadStage(ctx:StageContext):Stage{
     const prev=markers.map(o=>o.visible);
     markers.forEach(o=>o.visible=false);
     const hull=bay?buildings[i]:undefined;
-    if(hull)hull.visible=true;
-    const pylon=grid?place(x,z,1.69):undefined;
+    if(hull){
+      hull.visible=true;
+      hull.scale.set(1.46,1,1.46);
+      hull.position.y=.06;
+    }
+    const pylon=grid?place(x,z,1.04):undefined;
     const crate=bay?beam(x,1,z+1.84,1.5,1.76,1.32,'#ef7c32'):undefined;
     return {m,pylon,crate,paint:plaque(root),rim:ring([x,z],2.22,mint),
       wire:grid||bay?cable():undefined,restore:()=>{
         markers.forEach((o,j)=>o.visible=prev[j]);
+        if(hull){hull.position.set(x,0,z);hull.scale.setScalar(1);}
         m.position.set(ctx.pads[i][0],0,ctx.pads[i][1]);
       }};
   });
   const bonus=grid?null:place(0,0,post?1.26:bay?1.55:raft?.76:1.55);
-  const glow=new T.PointLight(post?gold:mint,65,9);root.add(glow);
+  const glow=new T.PointLight(post?gold:mint,bay?9:rescue?13:raft?16:65,9);root.add(glow);
   const aura=ring(home,rescue?3.64:raft?3.43:2.5,rescue?gold:cream,rescue||raft?.32:.18);
   const symbols:Paint[]=[];
   if(post){
@@ -128,7 +133,7 @@ export function overheadStage(ctx:StageContext):Stage{
       focus=s.refilling?home:bell?[1.5,0]:pads[n]??home;
       bonus!.rotation.z=s.lowered?0:1.1;bonus!.position.y=s.lowered?.18:1.74;
       symbols.forEach(m=>m.visible=s.lowered);
-      spot(4,6,0,s.lowered?'CROSS':bell?'E  BELL':'CLOSED',s.lowered?mint:gold);
+      spot(4,6,-2.1,s.lowered?'CROSS':bell?'E  BELL':'CLOSED',s.lowered?mint:gold);
       aura.position.set(1.5,.23,0);aura.visible=bell;
       glow.position.set(4,2,0);
       caption='Canal mail    '+s.letters+' in bag    ·    '+(s.refilling?'Return to office':bell?'E at the bell':s.wantsEast?'Any east ✉  →':'←  Any west ✉');
@@ -136,24 +141,25 @@ export function overheadStage(ctx:StageContext):Stage{
       const p=stops[s.timid]??home;
       const keeper=s.timid>=0;
       focus=s.mustCalm?p:s.escort?home:pads[n]??home;
-      bonus!.visible=keeper;bonus!.position.set(p[0],.15,p[1]-3.12);glow.visible=keeper;glow.position.set(p[0],2.1,p[1]);
-      spot(p[0],6.2,p[1]-3.12,keeper?(s.calm===48?'CALM':'REST'):'',gold);
+      bonus!.visible=keeper;bonus!.position.set(p[0],.15,p[1]-3.65);glow.visible=keeper;glow.position.set(p[0],2.1,p[1]);
+      spot(p[0],7.96,p[1]-4.03,keeper?(s.calm===48?'CALM':'REST'):'',gold);
       aura.visible=keeper;aura.position.set(p[0],.23,p[1]);aura.scale.setScalar(1-.16*s.calm/48);
-      caption=s.mustCalm?'Stay still in the shelter    '+capacity(Math.floor(s.calm/8),6):
-        s.escort?'Lead your companion home':'Moon meadow    ·    E calls a kitten';
+      caption=s.mustCalm?'Stay still at the shelter to calm the kitten    '+capacity(Math.floor(s.calm/8),6):
+        s.escort?'Lead your kitten to the gate':keeper&&!s.has(s.timid)?
+        'E calls a kitten    ·    Calm the shy one at the shelter':'E calls a nearby kitten    ·    Lead it to the gate';
     }else if(raft){
       const p=s.ride?s.pos:s.stop??home;
       focus=s.mustRide?p:s.escort?home:pads[n]??home;
       const visible=s.mustRide;
-      bonus!.visible=visible;bonus!.position.set(p[0],.15,p[1]-(s.ride?0:2.46));glow.visible=visible;glow.position.set(p[0],2,p[1]);
+      bonus!.visible=visible;bonus!.position.set(p[0]-(s.ride?0:.61),.15,p[1]);glow.visible=visible;glow.position.set(p[0],2,p[1]);
       if(s.ride)pilot.position.y=1.68;
-      spot(p[0],8.1,p[1],visible&&!s.ride?(s.open?'E  BOARD':'WAIT'):'',s.open?mint:gold);
+      spot(p[0],9.13,p[1],visible&&!s.ride?(s.open?'E  BOARD':'WAIT'):'',s.open?mint:gold);
       aura.visible=visible;aura.position.set(p[0],.22,p[1]);
       aura.scale.setScalar(s.open?1.12+bob*.10:.89);aura.material.color.set(s.open?mint:gold);
       caption=s.ride?'Petal ferry    ·    Returning to lotus':s.mustRide?'Board on a bright ripple    ·    E':
         s.escort?'Escort the first tadpole home':'Lily tide    ·    E calls a tadpole';
     }else if(grid){
-      focus=pads[n<0?s.destination:n];spot(0,2.55,0,'GEN',gold);
+      focus=pads[n<0?s.destination:n];spot(0,5.91,0,'GEN',gold);
       const tip=n<0?'E reroute ['+siteName(s.destination)+'] → '+siteName(s.redirect):'E install at any open site';
       caption='Load    '+capacity(Math.min(s.load,s.n+1),s.n+1)+'    '+s.load+'/'+(s.n+1)+'   ·   '+tip;
     }else if(bay){
@@ -164,10 +170,11 @@ export function overheadStage(ctx:StageContext):Stage{
         m.position.set((i%4-1.5)*.71,1.22,2.1+Math.floor(i/4)*.87).applyEuler(bonus!.rotation).add(bonus!.position);
       });
       aura.position.set(x,.19,z);aura.scale.setScalar(1+.1*bob);glow.position.set(x,2,z);
-      const action=next<s.n?'◆ Next '+(s.cursor+1)+'  ·  E add':s.used<=data.budget?'W depart':'S undo';
-      const itinerary=next?'Route '+s.route.map(i=>i+1).join('›')+'   ·   ':'A/D choose   ·   ';
+      const action=next<s.n?'◆ Next '+(s.cursor+1)+' · E add'+(next?' · S undo':''):
+        s.used<=data.budget?'W depart · S undo':'S undo';
+      const itinerary=next?'Route '+s.route.map(i=>i+1).join('›')+' · ':'A/D choose   ·   ';
       caption=ship?'Supply run    ·    '+(s.n-s.score)+' crates aboard':
-        itinerary+action+(next<s.n?'   ·   If added ':'   ·   ')+(s.proposed/100).toFixed(2)+' / '+(data.budget/100).toFixed(2)+' m';
+        itinerary+action+(next<s.n?' · If added ':' · ')+(s.proposed/100).toFixed(2)+' / '+(data.budget/100).toFixed(2)+' m';
     }
     target.visible=!s.complete;target.position.set(focus[0],.21,focus[1]);
     target.scale.setScalar((bay||grid?1.27:1)+bob*.06);
@@ -176,7 +183,7 @@ export function overheadStage(ctx:StageContext):Stage{
       const [px,pz]=pads[i],hit=s.has(i);
       let label='',color=cream;
       m.visible=!hit&&!bay;
-      if(s.following===i)m.position.set(x+(raft?4.02:3.33),s.ride?1.36:.17,z+1.1);
+      if(s.following===i)m.position.set(x+(raft?(s.mustRide?6.6:4.02):3.33),s.ride?1.36:.17,z+1.1);
       if(rescue&&s.returned===i){
         const p=stops[s.timid];m.visible=true;m.position.set(p[0]-3.63,.15,p[1]+.96);
       }
@@ -185,9 +192,12 @@ export function overheadStage(ctx:StageContext):Stage{
         if(!hit){label=(s.eligible(i)?'✉  ':'')+(px>4?'EAST':'WEST');color=s.eligible(i)?mint:soft;}
       }else if(rescue){
         if(i===s.timid&&!hit&&s.following!==i){label='SHY';color=gold;}
+        else if(i===n&&!s.escort&&!hit)label=s.near(pads[i])?'E  CALL':'NEAREST';
       }else if(grid){
         const live=s.chain.includes(i),to=s.links[i];
         pylon!.visible=hit;
+        const end=pads[to];
+        if(end)pylon!.rotation.y=Math.atan2(end[0]-px,end[1]-pz);
         wire!(pads[i],pads[to],live);
         label=siteName(i)+(hit&&i<3?' › '+siteName(to):'');color=hit?(live?mint:soft):cream;
         if(n<0&&!s.complete&&i===s.destination){label='['+siteName(i)+'] › '+siteName(to);color=gold;}
@@ -203,7 +213,9 @@ export function overheadStage(ctx:StageContext):Stage{
         rim.visible=true;
       }
       rim.material.color.set(color);
-      paint(px,4.56,pz< -15?pz+7.85:pz,label,color);
+      const below=pz< -15;
+      const lift=below?4.56:grid?6.36:bay?5.02:4.56;
+      paint(px,lift,below?pz+(bay?7.85:8.72):pz,label,color);
     });
     sign(0,2,26.8,s.complete?'Complete   ·   R to restart':caption,s.complete?mint:(grid&&s.load>s.n+1||bay&&!ship&&s.proposed>data.budget)?red:cream);
   }

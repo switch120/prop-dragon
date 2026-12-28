@@ -76,9 +76,26 @@ export class Community implements OnDestroy{
   sounds=computed(()=>keys(cues).filter(key=>(key+' sound wav').includes(this.query().trim().toLowerCase())));
   cues=cues;
   private scroller=viewChild.required<ElementRef<HTMLElement>>('scroller');
+  private shelfView=viewChild<ElementRef<HTMLElement>>('shelfView');
+  private detailsView=viewChild<ElementRef<HTMLElement>>('detailsView');
   private heading=viewChild<ElementRef<HTMLElement>>('gamesHeading');
   constructor(){
     afterNextRender(()=>this.heading()?.nativeElement.focus({preventScroll:true}));
+    afterRenderEffect(()=>{
+      // Restore just the shelf on remount, filtering or return from play. Never
+      // scroll the whole workspace when the selected card comes back into view.
+      const shelf=this.shelfView()?.nativeElement;
+      if(!shelf||this.playing())return;
+      this.gameChoice();this.filter();
+      const card=shelf.querySelector('button[aria-pressed=true]');
+      if(!card)return;
+      const box=shelf.getBoundingClientRect(),item=card.getBoundingClientRect();
+      if(shelf.scrollWidth>shelf.clientWidth){
+        shelf.scrollLeft+=item.left-box.left+(item.width-shelf.clientWidth)/2;
+      }else if(item.top<box.top||item.bottom>box.bottom){
+        shelf.scrollTop+=item.top-box.top+(item.height-shelf.clientHeight)/2;
+      }
+    });
     afterRenderEffect(cleanup=>{
       const canvas=this.stage()?.nativeElement;
       if(!canvas)return;
@@ -199,6 +216,9 @@ export class Community implements OnDestroy{
   filterGames(mode:Recipe['mode']|null){
     this.filter.set(mode);
     this.selectGame(this.games().find(item=>item===this.gameChoice())??this.games()[0],false);
+    // The details pane might still be showing the previous game's assets.
+    const details=this.detailsView()?.nativeElement;
+    if(details)details.scrollTop=0;
     // A queued Tab / Enter must navigate the new shelf, even before the next frame.
     this.changes.detectChanges();
   }
@@ -207,7 +227,7 @@ export class Community implements OnDestroy{
     event?.preventDefault();
     event?.stopPropagation();
     this.playing.set(false);
-    this.focusPlay();
+    afterNextRender(()=>{if(!this.playing())this.focusPlay();},{injector:this.injector});
   }
   instructions=instructions;
   playing=signal(false);
@@ -218,7 +238,9 @@ export class Community implements OnDestroy{
   private stage=viewChild<ElementRef<HTMLCanvasElement>>('stage');
   private focusPlay(){
     this.controls()?.nativeElement.scrollIntoView({block:'nearest'});
-    this.start()?.nativeElement.focus({preventScroll:true});
+    const play=this.start()?.nativeElement;
+    play?.scrollIntoView({block:'nearest'});
+    play?.focus({preventScroll:true});
   }
   openGame(game:typeof games[number],query:string){
     this.filter.set(null);

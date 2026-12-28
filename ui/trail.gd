@@ -37,6 +37,7 @@ func _ready():
     resume_trail()
     refresh_sites()
     refresh_view()
+    opening_frame(0.0)
 
 func checkpoint():
     var save := FileAccess.open(save_path, FileAccess.WRITE)
@@ -65,6 +66,7 @@ func resume_trail():
     elapsed = phase
 
 func restart():
+    close_intro()
     if FileAccess.file_exists(save_path):
         DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
     flags = 0
@@ -266,3 +268,4 @@ func _physics_process(delta: float):
     if Input.is_action_just_pressed("interact"):
         interact()
     refresh_view()
+    opening_frame(delta)

@@ -4,7 +4,11 @@
 
 Community opens on Games. Choose from 20 first-party projects in eight genres. Play runs inside the detail view, Fork this game opens an editable private copy and Download Godot ZIP includes the project, source, art, sound effects and credits. Use the individual GLB, SVG, PNG or WAV downloads to take just one part. Desktop forks start locally. No sharing step is part of a fork.
 
-The [20 Foundations 3.0 games](foundations.md#foundations-30) include 21 additional reusable parts and 20 sound effects. Lantern Trail is an open world under Adventure. For the other 19, win the opening and press E for the next stage. See the [stage playtest](foundations.md#stage-two-playtest) for controls and alternative paths.
+The [20 Foundations 3.0 games](foundations.md#foundations-30) include 28 additional reusable parts and 20 sound effects. Lantern Trail is an open world under Adventure. For the other 19, win the opening and press E for the next stage. See the [stage playtest](foundations.md#stage-two-playtest) for controls and alternative paths.
+
+Each card shows a staged view of the game's own characters, props and terrain. Select a title to see the first objective. **Play** shows the actual starting camera and controls. Stop to return to the same selection. Use the genre filters to narrow the shelf or **All 20** to browse again.
+
+To reproduce the cover art locally with Playwright, Chromium, esbuild and sharp installed, run `node scripts/render-starter-covers.cjs .local/covers`. Use a fresh output directory. Set `PW_CHROMIUM` to select a local Chromium executable. Check the results at card size and full size before replacing the WebP files in `ui/games`. The renderer uses bundled starter inputs only.
 
 A browser can tell Studio when it requested a download. Only the browser knows whether it saved the file. If it is missing, use the filename in the download notice to try again, or use **Save Link As** in the browser.
 

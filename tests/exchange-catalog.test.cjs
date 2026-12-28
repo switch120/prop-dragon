@@ -76,3 +76,27 @@ test('game search downloads have the same bytes and credit IDs as the Godot file
     }
   }
 });
+
+test('illustrated second-stage props are distinct and reusable in Community and in Godot',async()=>{
+  const ids=new Set(),illustrations=new Set();
+  for(const {title,recipe} of games){
+    const slots=kitAssets(recipe);
+    if(!slots.some(s=>s.path==='assets/pilot.png'))continue;
+    const part=slots.find(s=>s.path==='assets/detail.svg');
+    assert(part,title);
+    assert.match(part.id,/^pd-v3-[a-z]+-detail$/);
+    assert(matchingGameAssets(part.model,recipe.mode).some(hit=>hit.part.id===part.id));
+    const bytes=await starterFile(recipe,part.path),svg=Buffer.from(bytes).toString();
+    assert.match(svg,/<svg [^>]*width="256" height="256" viewBox="0 0 256 256"/);
+    assert.doesNotMatch(svg,/href=|<image|<script|<foreignObject|on\w+=/i);
+    const zip=await generate(recipe,title);
+    assert.deepEqual(zip[part.path],bytes);
+    const manifest=JSON.parse(Buffer.from(zip['foundation.json']));
+    assert.equal(manifest.assets.find(a=>a.path===part.path)?.source.id,part.id);
+    assert.match(Buffer.from(zip['controller.gd']).toString(),/preload\("res:\/\/assets\/detail\.svg"\)/);
+    assert(!kitAssets({...recipe,v:2}).some(s=>s.path===part.path));
+    assert(!Object.hasOwn(await generate({...recipe,v:2},title),part.path));
+    ids.add(part.id);illustrations.add(svg);
+  }
+  assert.equal(ids.size,7);assert.equal(illustrations.size,7);
+});

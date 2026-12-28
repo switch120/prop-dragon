@@ -32,6 +32,44 @@ var history = []
 var paused = false
 var sound = AudioStreamPlayer.new()
 
+# Only two-act kits opt in. These display values never drive the board.
+@export var reduced_motion := false
+var opening = false
+var gesture_age = 1.0
+var gesture_origin = Vector2.ZERO
+var gesture_source = -1
+var steering_kick = 0
+var walk_phase = 0.0
+var stride_distance = 0.0
+var travel_direction = Vector2.ZERO
+var tracks = []
+var opening_time = 0.0
+
+func gesture():
+    if not opening: return
+    gesture_age = 1.0 if reduced_motion else 0.0
+    gesture_source = focus
+    gesture_origin = pos
+
+func footprints(delta,from_pos):
+    if reduced_motion:
+        tracks.clear()
+        walk_phase = 0.0
+        travel_direction = Vector2.ZERO
+        stride_distance = 0.0
+        return
+    var offset = pos - from_pos
+    travel_direction = offset.normalized()
+    for spot in tracks: spot.age += delta
+    while not tracks.is_empty() and tracks[0].age >= 0.65: tracks.pop_front()
+    walk_phase += offset.length()/7
+    stride_distance += offset.length()
+    if stride_distance >= 17:
+        stride_distance = fmod(stride_distance,17.0)
+        var side = 4 if sin(walk_phase)>0 else -4
+        tracks.push_back({"point":from_pos+Vector2(-travel_direction.y,travel_direction.x)*side,"age":0.0})
+
+
 func _ready():
     add_child(sound)
     sound.volume_db = -9
@@ -59,6 +97,14 @@ func restart():
     outcome = ""
     note = ""
     history.clear()
+    gesture_age = 1.0
+    gesture_source = -1
+    steering_kick = 0
+    walk_phase = 0.0
+    stride_distance = 0.0
+    tracks.clear()
+    travel_direction = Vector2.ZERO
+    opening_time = 0.0
     if b.pixel: texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
     queue_redraw()
 
@@ -105,6 +151,7 @@ func act(key):
         KEY_DOWN, KEY_S: delta_cell = Vector2.DOWN
         KEY_SPACE, KEY_E: pass
         KEY_U:
+            gesture_age = 1.0
             if not history.is_empty():
                 var prev = history.pop_back()
                 pos = prev[0]
@@ -119,7 +166,11 @@ func act(key):
     if game == "cinder":
         if delta_cell.x or key in [KEY_SPACE,KEY_E]:
             active = true
-            focus = clampi(focus + int(delta_cell.x),0,2)
+            var target_lane = clampi(focus + int(delta_cell.x),0,2)
+            if opening and target_lane != focus:
+                gesture()
+                steering_kick = target_lane - focus
+            focus = target_lane
         return
     if game == "prism" or game == "burrow":
         var prior = [pos, focus, score, b.pieces.duplicate(true)]
@@ -127,6 +178,7 @@ func act(key):
             if move:
                 focus = posmod(focus + move, b.n)
                 return
+            gesture()
             b.pieces[focus][2] = 1 - b.pieces[focus][2]
             var path = beam()
             var hits = {}
@@ -147,6 +199,8 @@ func act(key):
                     note = "Blocked · U to undo"
                     return
                 b.pieces[i] = pair
+            gesture()
+            if opening and delta_cell.x: facing = sign(delta_cell.x)
             pos = next
             score = 0
             for p in b.pieces:
@@ -162,7 +216,10 @@ func act(key):
         if burst and charge < 3:
             note = "Charge with three hits"
             return
-        if burst: charge = 0
+        gesture()
+        if burst:
+            if opening: gesture_source = 3
+            charge = 0
         for lane in ([0,1,2] if burst else [focus]):
             var target = []
             for p in b.pieces:
@@ -191,6 +248,7 @@ func act(key):
             focus = options[posmod(options.find(focus)+move,options.size())]
             return
         if not focus in options: return
+        gesture()
         b.pieces[focus][3] = 1
         score += b.pieces[focus][2]
         if score >= b.n:
@@ -253,7 +311,13 @@ func jelly(p):
 
 func _process(delta):
     queue_redraw()
-    if paused or outcome != "": return
+    if paused: return
+    # The winning move still has to land after gameplay stops.
+    if opening:
+        gesture_age = 1.0 if reduced_motion else min(1.0,gesture_age+delta)
+    if outcome != "": return
+    if opening:
+        opening_time = 0.0 if reduced_motion else opening_time+delta
     if game == "cinder":
         drive(min(delta,0.05),Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S))
         return
@@ -262,7 +326,9 @@ func _process(delta):
     var left = int(Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A))
     var up = int(Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W))
     var down = int(Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S))
+    var from_pos = pos
     travel(min(delta,0.05),Vector2(right-left,down-up))
+    if opening: footprints(delta,from_pos)
 
 func drive(dt,brake):
     if not active or outcome: return
@@ -336,6 +402,18 @@ func travel(dt,direction):
     elif storm: note = "Blizzard · Find cover"
     elif immune > 0: note = "Stung · Lost oxygen"
 
+# The two-act siege supplies a sight texture. The original kit has no extra art.
+func sights(_center):
+    pass
+
+func shine(center,radius,col):
+    for i in range(12,0,-1):
+        draw_circle(center,radius*i/12.0,Color(col,0.13*col.a))
+
+func ribbon(label,center,width,col):
+    pad(center,width,30,INK)
+    text(label,center,16,col)
+
 func sprite(index,center,edge,angle=0,face=1):
     var tex = ART[index]
     var size = tex.get_size() * edge / max(tex.get_width(),tex.get_height())
@@ -363,15 +441,27 @@ func _draw():
     draw_texture_rect(ART[0],Rect2(0,0,960,540),false)
     if b.color != "": draw_rect(Rect2(0,0,960,540),Color(b.color+"7f"))
     draw_rect(Rect2(0,0,960,540),Color("#0e142335"))
+    if opening:
+        var tint = {"prism":"#28142f20","burrow":"#23132e62","batter":"#331b3b52","trench":"#0015394d","kindle":"#001f3d1c"}
+        if game in tint: draw_rect(Rect2(0,0,960,540),Color(tint[game]))
     var header = ""
     var hint = ""
     var clock = Time.get_ticks_msec()*0.002
+    if opening: clock = opening_time*2.0
     var bob = sin(clock)*3
+    var beat = sin(gesture_age/0.3*PI) if gesture_age<0.3 else 0.0
     match game:
         "prism":
             header = "LIGHT THE SUNSTONE"
             hint = "Click to turn  ·  Arrows + Space  ·  U Undo"
             pad(Vector2(480,263),698,322,Color("#042943cc"))
+            if opening:
+                pad(Vector2(480,262),684,308,Color("#06143755"))
+                for a in [-1,1]:
+                    for d in [-1,1]:
+                        var corner = Vector2(480+316*a,262+130*d)
+                        draw_polyline(PackedVector2Array([corner+Vector2(-39*a,14*d),corner+Vector2(-14*a,14*d),corner+Vector2(14*a,-14*d),corner+Vector2(14*a,-40*d)]),GOLD,3,true)
+                        draw_circle(corner+Vector2(7*a,7*d),6,CREAM,false,2)
             for x in 9:
                 for y in 5: draw_circle(prism_at([x,y]),2,CREAM)
             var path = beam()
@@ -381,47 +471,105 @@ func _draw():
                 draw_line(prism_at(path[i-1]),tail,GOLD,10)
                 draw_line(prism_at(path[i-1]),tail,Color.WHITE,4)
             sprite(1,Vector2(91,prism_at(b.start).y+47),148)
-            sprite(4,Vector2(68,130+bob),79)
+            if opening:
+                shine(Vector2(91,prism_at(b.start).y),44+beat*18,GOLD)
+                sprite(4,Vector2(72+beat*19,129+bob*2-beat*10),98,beat*0.15)
+                if b.home[0]==9: ribbon("Sunstone",Vector2(871,prism_at(b.home).y+61),119,GOLD)
+            else: sprite(4,Vector2(68,130+bob),79)
             sprite(3,prism_at(b.home).clamp(Vector2(0,86),Vector2(900,449)),(82 if b.home[0]==9 else 55)+bob)
             for i in b.pieces.size():
                 var p = b.pieces[i]
                 var center = prism_at(p)
-                draw_circle(center,30,GOLD if i==focus else MINT)
-                draw_circle(center,26,INK)
+                if opening:
+                    var struck = beat if gesture_source==i else 0.0
+                    if struck: shine(center,67,Color("#87e9ff"))
+                    draw_circle(center,30,Color("#a65819") if i==focus else Color("#37617b"))
+                    draw_circle(center,25,Color("#162341"))
+                    draw_circle(center,25,GOLD if i==focus else Color("#aee8fc"),false,4 if i==focus else 2)
+                    for side in [-1,1]:
+                        var pin = center+Vector2(side*(28+struck*7),0)
+                        draw_circle(pin,5,GOLD if i==focus else MINT)
+                        if i==focus: draw_line(center+Vector2(side*7,-40),center+Vector2(0,-34),GOLD,4)
+                else:
+                    draw_circle(center,30,GOLD if i==focus else MINT)
+                    draw_circle(center,26,INK)
                 var v = Vector2(19,-19 if p[2] else 19)
+                if opening and i==gesture_source:
+                    var swing = max(0.0,1-gesture_age/0.14)
+                    v = Vector2.from_angle((1-2*swing*swing)*v.angle())*27
                 draw_line(center-v,center+v,MINT,8)
                 sprite(2,center,57,v.angle())
+                if opening and i==gesture_source and gesture_age>=0.14 and gesture_age<0.23:
+                    draw_circle(center+v*(2*(gesture_age-0.14)/0.09-1),3.5,CREAM)
         "burrow":
             header = "PLANT EVERY ACORN"
             hint = "Arrows  Walk & push  ·  U Undo"
+            var hop = min(1.0,gesture_age/0.20)
+            var glide = (1-hop)*(1-hop)
+            var rise = sin(hop*PI)
+            var offset = gesture_origin-pos
+            var pushed = opening and glide>0 and not history.is_empty() and [int(pos.x),int(pos.y)] in history.back()[3]
             pad(Vector2(480,268),556,419,Color("#233723"))
             for x in 9:
                 for y in 7:
                     var center = Vector2(240+x*60,95+y*58)
                     var pot = [x,y] in b.targets
-                    pad(center,58,56,Color("#8caa63") if (x+y)%2 else Color("#a7be77"))
+                    if opening:
+                        pad(center,58,56,Color("#536238"))
+                        pad(center-Vector2(0,2),58,52,Color("#86a85d") if (x+y)%2 else Color("#a6be73"))
+                        draw_line(center-Vector2(19,24),center+Vector2(17,-24),Color("#eefaaa83"),2)
+                    else: pad(center,58,56,Color("#8caa63") if (x+y)%2 else Color("#a7be77"))
                     if pot: sprite(2,center,48)
                     if [x,y] in b.pieces:
                         if pot: draw_circle(center,26,MINT,false,3)
-                        sprite(3,center,32 if pot else 49)
+                        if pushed and Vector2(x,y)==pos-offset:
+                            sprite(3,center+offset*Vector2(60,58)*glide,32 if pot else 49,-offset.x*rise*0.46)
+                        else: sprite(3,center,32 if pot else 49)
                     if [x,y] in b.obstacles:
                         pad(center,54,52,Color("#475839"))
                         sprite(4,center,48)
                     if pos == Vector2(x,y):
                         pad(center,56,54,CREAM)
-                        sprite(1,center,55)
+                        if not opening: sprite(1,center,55)
+            if opening:
+                var pilot = Vector2(240,95)+(pos+offset*glide)*Vector2(60,58)
+                draw_circle(pilot+Vector2(0,12),12,Color("#6434132e"))
+                sprite(1,pilot+Vector2(0,-rise*9+bob*0.15),52,-offset.x*rise*0.19,facing)
         "batter":
             header = "CAKE  %d   /   VOLLEY  %d of 3" % [max(0,life),charge]
             hint = "E  Volley ready! Hit one in each lane" if charge == 3 else "Up / down  Aim  ·  Space  Shoot  ·  3 hits charge a volley"
+            if opening:
+                ribbon("Numbers show turns to impact",Vector2(552,111),308,CREAM)
+                shine(Vector2(97,305),139,Color("#48152d"))
             sprite(2,Vector2(98,305),178)
             for i in 3:
                 var y = 207+102*i
                 pad(Vector2(552,y),747,95,Color("#802740da") if i==focus else Color("#32192ccc"))
+                if opening:
+                    for k in range(1,8): draw_circle(Vector2(252+88*k,y),4,Color("#fdf5d568"))
                 if i == focus:
-                    draw_dashed_line(Vector2(251,y),Vector2(866,y),GOLD,4)
-                    sprite(1,Vector2(225,y),90)
+                    if opening:
+                        var nearest = 8
+                        for enemy in b.pieces:
+                            if enemy[0] == focus: nearest = min(nearest,enemy[1])
+                        var target_x = 252 + nearest * 88
+                        draw_dashed_line(Vector2(255,y),Vector2(target_x-40 if nearest<=7 else 868,y),GOLD,5,9)
+                        if nearest <= 7: sights(Vector2(target_x,y))
+                        var kick = 0.0
+                        if gesture_age<0.24 and gesture_source in [i,3]:
+                            kick = gesture_age/0.06 if gesture_age<0.06 else pow((0.24-gesture_age)/0.18,2)
+                        sprite(1,Vector2(225-kick*7,y),90,-0.08*kick)
+                    else:
+                        draw_dashed_line(Vector2(251,y),Vector2(866,y),GOLD,4)
+                        sprite(1,Vector2(225,y),90)
+                if opening and gesture_age<0.35 and gesture_source in [i,3]:
+                    draw_line(Vector2(252,y-8),Vector2(895,y-8),Color("#ff87ad"),10)
+                    shine(Vector2(880-(0.35-gesture_age)*1650,y-8),49,Color("#ffeedc"))
             for p in b.pieces:
-                if p[1] <= 7: sprite(4 if p[2]==2 else 3,Vector2(252+p[1]*88,207+102*p[0]+bob),80)
+                if p[1] <= 7:
+                    var enemy_pos = Vector2(252+p[1]*88,207+102*p[0]+bob)
+                    if opening and p[2]==2: draw_circle(enemy_pos,31,GOLD)
+                    sprite(4 if p[2]==2 else 3,enemy_pos,68 if opening else 80)
         "corsair":
             header = "YOU  %d   /   FIRST TO %d   /   PIRATES  %d" % [score,b.n,pirates]
             hint = "Choose a cyan port  ·  Compass +2  ·  Red marks pirate target"
@@ -431,16 +579,28 @@ func _draw():
                 var a = b.pieces[pair[0]]
                 var z = b.pieces[pair[1]]
                 draw_dashed_line(Vector2(a[0],a[1]),Vector2(z[0],z[1]),CREAM,3)
-            sprite(1,Vector2(85,250+bob),151)
-            sprite(3,Vector2(875,286-bob),149)
+            if opening:
+                shine(Vector2(85,250),215,Color("#100f30d9"))
+                shine(Vector2(875,286),215,Color("#160d28d9"))
+                ribbon("You",Vector2(83,355),92,MINT)
+                ribbon("Pirates",Vector2(875,390),113,ROSE)
+            var lift = sin(gesture_age*2*PI/0.65)*10*max(0,1-gesture_age/0.65)
+            sprite(1,Vector2(85,250+bob+lift),151,-0.08*beat)
+            sprite(3,Vector2(875,286-bob),149,0.08*beat)
             for i in b.pieces.size():
                 var p = b.pieces[i]
                 var center = Vector2(p[0],p[1])
                 var col = MINT if i in available or p[3]==1 else (ROSE if i==danger or p[3]==2 else CREAM)
-                if i==focus: draw_circle(center,57,GOLD,false,4)
+                if i==focus: draw_circle(center,57,GOLD,false,2 if opening else 4)
                 draw_circle(center,52,col)
                 draw_circle(center,48,INK)
-                sprite(2,center,94)
+                if opening and p[3] and (i!=gesture_source or gesture_age>=0.35):
+                    sprite(1 if p[3]==1 else 3,center+Vector2(0,8+bob),84,sin(clock+i)*0.04)
+                else: sprite(2,center,94)
+                if opening and i in available:
+                    var plus = center-Vector2(40,33)
+                    draw_circle(plus,15,MINT)
+                    text("+",plus,25,INK)
                 var badge = center+Vector2(33,-24)
                 if p[3]:
                     draw_circle(badge,23,col)
@@ -452,10 +612,29 @@ func _draw():
                 if i == danger:
                     pad(center+Vector2(0,43),62,26,ROSE)
                     text("Next",center+Vector2(0,43),16,INK)
+            if opening and gesture_age<0.35 and gesture_source>=0:
+                var dest = b.pieces[gesture_source]
+                var u = gesture_age/0.35
+                var arrival = Vector2(85,250).lerp(Vector2(dest[0],dest[1]),u)-Vector2(0,48*sin(u*PI))
+                shine(arrival,42,MINT)
+                sprite(1,arrival,68,-0.16*cos(u*PI))
         "cinder":
             header = "HULL  %d / 3     FUEL  %d%%" % [life,max(0,ceil(reserve))]
             hint = "Dodge fires  ·  Take blue cans  ·  Down to brake" if active else "Left / right to start  ·  Collect blue fuel cans"
             draw_rect(Rect2(310,52,max(0,3.4*reserve),8),ROSE if reserve<32 else MINT)
+            if opening:
+                shine(Vector2(33,274),375,Color("#040b1bba"))
+                shine(Vector2(927,274),375,Color("#040b1bba"))
+                shine(Vector2(480,215),116,Color("#ffa82f73"))
+                for side in [-1,1]:
+                    draw_line(Vector2(480+side*42,240),Vector2(480+side*386,479),Color("#fbcb8a99"),4)
+                    draw_line(Vector2(480+side*47,240),Vector2(480+side*405,479),Color("#281f21ae"),7)
+                if crossing < b.pieces.size():
+                    var incoming = b.pieces[crossing]
+                    for lane in 3:
+                        var danger = lane in [incoming[0],incoming[2]]
+                        if danger or incoming[1]==lane:
+                            ribbon("× Fire" if danger else "+ Fuel",Vector2(480+(lane-1)*200,135),103,ROSE if danger else MINT)
             for side in [-1,1]:
                 for k in 12:
                     var v = 1.0/(1.0+1.35*(k+1-fmod(elapsed*4,1.0))/4.0)
@@ -471,7 +650,21 @@ func _draw():
                     var can_pos = Vector2(480+(gate[1]-1)*200*v,y)
                     draw_circle(can_pos,62*v,MINT,false,3)
                     sprite(3,can_pos,107*v)
-            sprite(1,Vector2(480+(pos.x-1)*200,406+sin(clock*17)*2),152,(focus-pos.x)*0.08)
+            if opening:
+                var car = Vector2(480+(pos.x-1)*200,406+(sin(clock*17)*2 if active else 0.0))
+                shine(Vector2(car.x,400),117,Color("#030b15"))
+                var roll = 0.018*max(0.0,(0.28-gesture_age)/0.1)
+                if gesture_age<0.1: roll = -0.052*gesture_age/0.1
+                elif gesture_age<0.18: roll = -0.052+0.07*(gesture_age-0.1)/0.08
+                sprite(1,car,152,roll*steering_kick)
+                for side in [-1,1]:
+                    shine(car+Vector2(side*44,8),17,Color("#ff5425b2"))
+                    if active and not reduced_motion:
+                        for j in 3:
+                            var f = fmod(clock+j/3.0,1.0)
+                            var drift = steering_kick*beat*14
+                            shine(car+Vector2(side*(46+f*15)-drift,61+f*25),12+f*13,Color("#e6af7755"))
+            else: sprite(1,Vector2(480+(pos.x-1)*200,406+sin(clock*17)*2),152,(focus-pos.x)*0.08)
             if damage_flash>0: draw_rect(Rect2(0,0,960,540),Color(1,0.18,0,damage_flash))
         _:
             var ice = game == "kindle"
@@ -479,14 +672,53 @@ func _draw():
             hint = "Carry logs to the fire  ·  Pines shelter you" if ice else "Dodge jellies  ·  Bring pearls to the diving bell"
             if not active: hint = "Arrows or WASD to start  ·  "+hint
             var home = Vector2(b.home[0],b.home[1])
+            if opening:
+                for spot in tracks:
+                    var f = spot.age/0.65
+                    if ice:
+                        draw_line(spot.point+Vector2(-2,26),spot.point+Vector2(2,29),Color(Color("#002448"),(1-f)*0.52),5)
+                        draw_line(spot.point+Vector2(-2,30),spot.point+Vector2(1,32),Color(CREAM,1-f),2)
+                    else: draw_circle(spot.point-Vector2(0,26*f),5-3*f,Color(CREAM,1-f),false,1.5)
+                if ice:
+                    shine(home,168,Color("#ff9b28a3"))
+                    for i in 8:
+                        var f = fmod(opening_time*0.8+i/8.0,1.0)
+                        var spark = home+Vector2(sin(7*i+f*5)*18,-27-f*72)
+                        draw_line(spark,spark+Vector2(1,3),GOLD,2)
+                shine(home,119,Color("#ffc144df") if ice else Color("#00f9ffcf"))
+                if not active and not b.pieces.is_empty():
+                    ribbon("YOU",pos-Vector2(0,51),60,GOLD)
+                    var first = b.pieces[0]
+                    draw_circle(Vector2(first[0],first[1]),42+bob,GOLD,false,3)
             for p in b.obstacles:
                 sprite(4,Vector2(p[0],p[1]) if ice else jelly(p),115 if ice else 90+bob)
             draw_circle(home,65,GOLD if ice else MINT,false,3)
             sprite(2,home,96+bob)
             if not outcome: pad(home+Vector2(0,56),150,26,INK)
             if not outcome: text("Campfire" if ice else "Bell · Refill",home+Vector2(0,56),17)
-            for p in b.pieces: sprite(3,Vector2(p[0],p[1]+bob*0.65),64 if ice else 70)
-            if immune <= 0 or int(clock*5)%2 == 0: sprite(1,pos,85 if ice else 94,0,facing)
+            for p in b.pieces:
+                var pickup = Vector2(p[0],p[1])
+                if opening:
+                    var warmth = Color("#ffbd5a91") if pos.distance_to(pickup)>200 else Color("#ffbd5aeb")
+                    shine(pickup,54,warmth if ice else Color("#d394ffeb"))
+                sprite(3,pickup+Vector2(0,bob*0.65),64 if ice else 70)
+            if immune <= 0 or int(clock*5)%2 == 0:
+                if opening:
+                    var walking = travel_direction!=Vector2.ZERO
+                    var stride = sin(walk_phase) if walking else 0.0
+                    var center = pos+Vector2(0,-abs(stride)*5 if ice and walking else sin(clock*2)*2)
+                    var angle = (stride*0.075 if ice else travel_direction.y*0.17)*facing
+                    shine(center,66 if ice else 87,Color("#074066bd") if ice else Color("#001831fe"))
+                    if not ice:
+                        var rear = center-Vector2(40*facing,0)
+                        var blade = Vector2(0,12*cos(walk_phase))
+                        draw_line(rear-blade,rear+blade,GOLD,4)
+                        if walking:
+                            for j in 3:
+                                var u = fmod(walk_phase*0.12+j/3.0,1.0)
+                                draw_circle(rear-Vector2(facing*(8+26*u),18*u*u),5-3*u,CREAM,false,1.5)
+                    sprite(1,center,85 if ice else 94,angle,facing)
+                else: sprite(1,pos,85 if ice else 94,0,facing)
             draw_rect(Rect2(310,52,max(0,3.4*reserve),8),ROSE if reserve<32 else MINT)
     pad(Vector2(480,31),406,41,INK)
     text(header,Vector2(480,31),19,GOLD)

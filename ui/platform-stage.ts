@@ -102,6 +102,21 @@ export function platformStage(r:Recipe,c:CanvasRenderingContext2D,sprites:HTMLIm
     return img;
   }
   const bg=photo(platformBackdrop(r)),part=photo(iceOrGear(plan.clock));
+  // The landscape never moves relative to the course. Rasterize it once
+  // at native size, then let the camera scroll across the same pixels.
+  let landscape:HTMLCanvasElement|undefined;
+  function showLandscape(){
+    if(!bg.complete||!bg.naturalWidth)return;
+    if(!landscape){
+      const sheet=document.createElement('canvas');
+      sheet.width=plan.width;sheet.height=540;
+      const context=sheet.getContext('2d');
+      if(!context){c.drawImage(bg,0,0);return;}
+      context.drawImage(bg,0,0);
+      landscape=sheet;
+    }
+    c.drawImage(landscape,0,0);
+  }
   function show(img:HTMLImageElement,x:number,y:number,w:number,h:number){
     if(img.naturalWidth)c.drawImage(img,x,y,w,h);
   }
@@ -116,7 +131,7 @@ export function platformStage(r:Recipe,c:CanvasRenderingContext2D,sprites:HTMLIm
     const {clock,width,steps}=plan,t=reduced?0:run.elapsed;
     c.save();c.translate(-Math.floor(run.camera),0);
     c.fillStyle='#253651';c.fillRect(0,0,width,540);
-    show(bg,0,0,width,540);
+    showLandscape();
     for(const [i,[x,y]] of steps.entries()){
       if(x<run.camera-200||x>run.camera+1090)continue;
       if(clock){
@@ -167,5 +182,8 @@ export function platformStage(r:Recipe,c:CanvasRenderingContext2D,sprites:HTMLIm
     run.tick(dt,Number(keys.has('KeyD'))-Number(keys.has('KeyA')),pressed.has('Space'),keys.has('Space'),sound);
     paint();
     return run.label();
-  },dispose(){}};
+  },dispose(){
+    if(landscape)landscape.width=0;
+    landscape=undefined;
+  }};
 }

@@ -34,9 +34,17 @@ Give each player one goal before showing controls. Record their first attempted 
 | F21 · challenge player | Return every pearl in Midnight Trench. | Try taking a sting and reaching safety. Repeat the farthest dive at speed 3. |
 | F22 · racing fan | Reach the refuge in Cinder Mile. | Choose a safe lane and collect fuel. Hold the brake and compare distance before the tank runs dry. |
 
-Repeat from **Start a game** and **Community**. Switch between starters in a genre and undo. Fork, change a palette, count and layout, save to a disposable fixture, close, reopen and compare the recipe in the downloaded ZIP. Compare each standalone PNG and WAV with the matching file inside the ZIP. Check the four PNG thumbnails, saved backdrop, and script. No real sign-in, subscription change or public sharing is needed for the fixture.
+Repeat from **Start a game** and **Community**. Switch between starters in a genre and undo. Fork, change a palette, count and layout, save to a disposable fixture, close, reopen and compare the recipe in the downloaded ZIP. Compare each standalone PNG, SVG and WAV with the matching file inside the ZIP. In the current illustrated games, check the four PNG thumbnails and both SVGs. Verify the backdrop and script too. No real sign-in, subscription change or public sharing is needed for the fixture.
 
 Run `node --test tests/atlas.test.cjs` to exercise puzzle and strategy layouts, including every allowed seed and count with duplicate boards collapsed. The survival checks use the two starter seeds at all seven speeds and eight pickups. Use `FOUNDATION_GODOT` with the Foundation tests for the seven default winning routes. Godot replay drives controller methods with fixed steps. Test actual keyboard and pointer input separately in the browser and Electron.
+
+## Compare the art across all 20 games
+
+1. Use the same starter, seed, speed, palette, inputs and camera on the release and candidate. Capture the first view of the second stage and a changed state at 960 × 540. For Lantern Trail, use the tunnel and boardwalk. Save the input sequence, tick and HUD state with each pair.
+2. Show each pair in both orders without naming the revision. Ask what to interact with, what changed and which version the player would keep. Record ties and identical frames separately. Check the silhouette at thumbnail size, then materials and moving edges at play size. Separate model judgments from human observations.
+3. Check the inactive and active states of the prop in Studio and the Godot export. For example, check that Batter Brigade marks only the first target in the selected lane and clears its marker for an empty lane. Approach both boardwalk entrances from each side in Lantern Trail and check for camera obstruction.
+4. In Community, try each game, fork it and download the kit. Compare the seven illustrated detail downloads with `assets/detail.svg` in their own ZIPs. Open older kits and verify the new slots are absent from version 2. Compare extracted files and manifest hashes across browser engines and Electron. Record the engine version and whether the run used an installed release or a local build.
+5. Record the opening, six early movement samples and the game card at shelf size. For an additional static screenshot on software WebGL, exercise inputs first, move focus to **Fork this game** without activating it and wait for **Click to play**. Label that screenshot as paused. Check timing separately with focus on the game.
 
 ## Coordinator
 

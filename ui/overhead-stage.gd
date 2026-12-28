@@ -49,7 +49,9 @@ func _physics_process(delta: float) -> void:
     if not second:
         if score < TOTAL:
             super._physics_process(delta)
+            opening_frame(delta)
         elif Input.is_action_just_pressed("interact"):
+            close_intro()
             start_district(REGION)
             set_up()
             paint()
@@ -398,14 +400,16 @@ func set_up():
             child.visible = false
     glow = OmniLight3D.new()
     glow.light_color = GOLD if activity == "post" else MINT
-    glow.light_energy = 2.1
+    glow.light_energy = 0.52 if bay or activity in ["spirit", "lotus"] else 2.1
     glow.omni_range = 8.6
     add_child(glow)
     spot = plaque(Vector3.ZERO)
     var banner := ColorRect.new()
     banner.color = Color("#10172ef5")
-    banner.position = Vector2(171,490)
-    banner.size = Vector2(618,38)
+    # Leave room for a seven-stop itinerary and its undo hint.
+    var width := 750 if bay and TOTAL > 5 else 618
+    banner.position = Vector2((960 - width) * 0.5,490)
+    banner.size = Vector2(width,38)
     $Overlay.add_child(banner)
     sign = Label.new()
     sign.size = banner.size
@@ -423,7 +427,9 @@ func set_up():
         for marker in ["Beacon","Ring","Outline"]:
             if goal.has_node(marker): goal.get_node(marker).visible = false
         rims.append(ring(p,2.22,MINT))
-        labels.append(plaque(station(p + Vector2(0,7.85 if p.y < -15 else 0),4.56)))
+        var below := p.y < -15
+        var lift := 4.56 if below else 6.36 if grid else 5.02 if bay else 4.56
+        labels.append(plaque(station(p + Vector2(0,(7.85 if bay else 8.72) if below else 0),lift)))
         if grid or bay:
             wires.append(box(0,0.15,0,1,0.05,1,GOLD))
             var head := CylinderMesh.new()
@@ -435,15 +441,15 @@ func set_up():
         if grid:
             var tower: Node3D = $Bonus.duplicate()
             tower.position = station(p,0.12)
-            tower.scale = Vector3.ONE * 1.69
+            tower.scale = Vector3.ONE * 1.04
             add_child(tower)
             pylons.append(tower)
         if bay:
             cargo.append(box(p.x,1,p.y+1.84,1.5,1.76,1.32,Color("#ef7c32")))
             pieces.append(box(0,0,0,0.68,0.7,0.81,Color("#ffa85a") if i%2 else Color("#df5031")))
             var beacon: Node3D = $Prop0.duplicate()
-            beacon.position = station(p,0)
-            beacon.scale = Vector3.ONE
+            beacon.position = station(p,0.06)
+            beacon.scale = Vector3(1.46,1.0,1.46)
             add_child(beacon)
     pilot.visible = not bay
     $Bonus.visible = not grid
@@ -493,7 +499,7 @@ func paint():
             $Bonus.rotation.z = 0 if lowered else 1.1
             $Bonus.position.y = 0.18 if lowered else 1.74
             for piece in pieces: piece.visible = lowered
-            spot.position = Vector3(4,6,0)
+            spot.position = Vector3(4,6,-2.1)
             spot.text = "CROSS" if lowered else "E  BELL" if bell else "CLOSED"
             if lowered: spot.modulate = MINT
             pulse_ring.position = station(BELL,0.23)
@@ -505,26 +511,29 @@ func paint():
             if n>=0 and carried<0: target = pads[n]
             if calming(): target = p
             $Bonus.visible = timid >= 0
-            $Bonus.position = station(p + Vector2(0,-3.12),0.15)
+            $Bonus.position = station(p + Vector2(0,-3.65),0.15)
             glow.visible = $Bonus.visible
             glow.position = station(p,2.1)
-            spot.position = station(p + Vector2(0,-3.12),6.2)
+            spot.position = station(p + Vector2(0,-4.03),7.96)
             spot.text = ("CALM" if calm==48 else "REST") if timid>=0 else ""
             pulse_ring.visible = timid >= 0
             pulse_ring.position = station(p,0.23)
             pulse_ring.scale = Vector3.ONE * (1-0.16*calm/48)
-            caption = "Stay still in the shelter    %d%%" % floori(calm * 100 / 48.0) if calming() else "Lead your companion home" if carried>=0 else "Moon meadow    ·    E calls a kitten"
+            if calming(): caption = "Stay still at the shelter to calm the kitten    %d%%" % floori(calm * 100 / 48.0)
+            elif carried>=0: caption = "Lead your kitten to the gate"
+            elif timid>=0 and not has_site(timid): caption = "E calls a kitten    ·    Calm the shy one at the shelter"
+            else: caption = "E calls a nearby kitten    ·    Lead it to the gate"
         "lotus":
             var p := pos if ride else stops[carried] if carried>=0 else Vector2.ZERO
             if n>=0 and carried<0: target = pads[n]
             if boarding(): target = p
             $Bonus.visible = boarding()
-            $Bonus.position = station(p if ride else p+Vector2(0,-2.46),0.15)
+            $Bonus.position = station(p if ride else p+Vector2(-0.61,0),0.15)
             glow.visible = boarding()
             glow.position = station(p,2)
             var contact := ticks % 240 < 120
             if ride: pilot.position.y = 1.68
-            spot.position = station(p,8.1)
+            spot.position = station(p,9.13)
             spot.text = ("E  BOARD" if contact else "WAIT") if boarding() and not ride else ""
             if contact: spot.modulate = MINT
             pulse_ring.visible = boarding()
@@ -535,7 +544,7 @@ func paint():
         "outpost":
             var redirect := junction()
             target = pads[redirect if n<0 else n]
-            spot.position = Vector3(0,2.55,0)
+            spot.position = Vector3(0,5.91,0)
             spot.text = "GEN"
             caption = "Load   " + "|".repeat(mini(demand,TOTAL+1)) + ".".repeat(maxi(0,TOTAL+1-demand)) + "    %d / %d" % [demand,TOTAL+1]
             if n < 0:
@@ -555,9 +564,12 @@ func paint():
             glow.position = station(pos,2)
             var itinerary := PackedStringArray()
             for stop in route: itinerary.append(str(stop+1))
-            var action := "◆ Next %d · E add" % (cursor+1) if route.size()<TOTAL else "W depart" if cost()<=region.budget else "S undo"
-            var ports := "A/D choose   ·   " if route.is_empty() else "Route " + "›".join(itinerary) + "   ·   "
-            caption = "Supply run    ·    %d crates aboard" % (TOTAL-score) if sailed else ports + action + ("   ·   If added" if route.size()<TOTAL else "   ·  ") + " %.2f / %.2f m" % [cost(true)/100.0,region.budget/100.0]
+            var action := "W depart · S undo" if cost()<=region.budget else "S undo"
+            if route.size()<TOTAL:
+                action = "◆ Next %d · E add" % (cursor+1)
+                if not route.is_empty(): action += " · S undo"
+            var ports := "A/D choose   ·   " if route.is_empty() else "Route " + "›".join(itinerary) + " · "
+            caption = "Supply run    ·    %d crates aboard" % (TOTAL-score) if sailed else ports + action + (" · If added" if route.size()<TOTAL else " ·") + " %.2f / %.2f m" % [cost(true)/100.0,region.budget/100.0]
     focus.visible = score < TOTAL
     focus.position = station(target,0.21)
     focus.scale = Vector3.ONE * ((1.27 if bay or grid else 1.0)+bob*0.06)
@@ -567,7 +579,7 @@ func paint():
         var tint := CREAM
         var label := ""
         goal.visible = not hit and not bay
-        if carried == i: goal.position = station(pos + Vector2(4.02 if activity == "lotus" else 3.33,1.1),1.36 if ride else 0.17)
+        if carried == i: goal.position = station(pos + Vector2((6.6 if boarding() else 4.02) if activity == "lotus" else 3.33,1.1),1.36 if ride else 0.17)
         if activity == "spirit" and keeper == i:
             goal.visible = true
             goal.position = station(stops[timid] + Vector2(-3.63,0.96),0.15)
@@ -578,10 +590,15 @@ func paint():
         elif activity == "spirit" and i == timid and not hit and carried != i:
             label = "SHY"
             tint = GOLD
+        elif activity == "spirit" and i == n and carried < 0 and not hit:
+            label = "E  CALL" if near(pads[i]) else "NEAREST"
         elif grid:
             var to := links[i]
             pylons[i].visible = hit
-            if to>=0: cable(i,pads[i],pads[to],chain.has(i))
+            if to>=0:
+                var arm := pads[to] - pads[i]
+                pylons[i].rotation.y = atan2(arm.x,arm.y)
+                cable(i,pads[i],pads[to],chain.has(i))
             label = address(i) + (" › " + address(to) if hit and i<3 else "")
             tint = MINT if hit and chain.has(i) else SOFT if hit else CREAM
             if n<0 and score<TOTAL and i==junction():

@@ -1,3 +1,4 @@
+import {roseSetting} from './trail-world';
 import type {Recipe} from './foundation';
 import {elevation,trailSites} from './trail-route';
 
@@ -32,6 +33,17 @@ ambient_light_energy = 0.53
 fog_enabled = true
 fog_density = 0.009
 fog_light_color = Color(${sky}, 1)
+
+${roseSetting.map(({top,bottom,h,ink},i)=>`
+[sub_resource type="StandardMaterial3D" id="Enamel${i}"]
+shading_mode = 0
+albedo_color = Color(${[1,3,5].map(k=>parseInt(ink.slice(k,k+2),16)/255).join(', ')}, 1)
+[sub_resource type="CylinderMesh" id="Setting${i}"]
+material = SubResource("Enamel${i}")
+radial_segments = 8
+top_radius = ${top}
+bottom_radius = ${bottom}
+height = ${h}`).join('\n')}
 
 [sub_resource type="StandardMaterial3D" id="Gold"]
 shading_mode = 0
@@ -124,6 +136,10 @@ light_energy = 5.5
 omni_range = 9.0
 omni_attenuation = 0.6`).join('\n')}
 ${sites.map(({x,z},i)=>model('Goal'+i,'objective',x,z,1.2)+model('Relay'+i,'relay',x+Math.sign(x)*1.6,z)+`
+${roseSetting.map(({y},j)=>`
+[node name="Setting${j}" type="MeshInstance3D" parent="Goal${i}"]
+position = Vector3(0, ${y}, 0)
+mesh = SubResource("Setting${j}")`).join('\n')}
 [node name="Ring" type="MeshInstance3D" parent="Goal${i}"]
 position = Vector3(0, 0.15, 0)
 mesh = SubResource("Ring")${i===1?'\nmaterial_override = SubResource("Tide")':''}

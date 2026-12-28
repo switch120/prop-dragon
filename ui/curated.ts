@@ -58,6 +58,8 @@ export function curatedTerrain(r:Recipe,key:Pack){
     const i=Math.floor(v*384*(key==='umbra'?4:2)/size)%768;
     return i<384?i:767-i;
   };
+  // A signed distance of one ground texel spans the transition across an ink edge.
+  const cover=(distance:number)=>Math.max(0,Math.min(1,.5+distance*size/76));
   const paths=pads.map(([x,z])=>[x,z,x*x+z*z]);
   let red=0,green=0,blue=0;
   function mix(color:number,f:number){
@@ -68,22 +70,78 @@ export function curatedTerrain(r:Recipe,key:Pack){
     red=base[idx];green=base[idx+1];blue=base[idx+2];
     if(key==='lotus')mix(0x032746,.68);
     if(key==='umbra'){
-      mix(0x05132c,.28);
-      if(z<=4&&z>=-9&&Math.abs(Math.abs(x)-1.64)<.067)mix(0x00ecff,.95);
+      mix(0x071027,.47);
+      // Chamfered service tiles with captive fasteners and a recessed
+      // runway. Keep saturated amber for the breaker's live strike plate.
+      // Align the panel repeat to the mirrored base tile for PNG compression.
+      const u=Math.abs((x+38)%3.8-1.9),v=Math.abs((z+38)%(19/6)-19/12);
+      const panel=Math.min(1.9-u,19/12-v,(3.08-u-v)*.71);
+      mix(0x071328,.87*cover(.07-panel));
+      mix(0x8eacd0,.27*cover(.055-Math.abs(panel-.17)));
+      if(u>1.42&&v>.91){
+        const bolt=Math.sqrt((u-1.61)**2+(v-1.1)**2);
+        mix(0x06152a,.94*cover(.15-bolt));
+        mix(0x9caec3,.8*cover(.069-bolt));
+      }
+      if(u<.53&&v<.92){
+        mix(0x0b1d32,.65*cover(.47-u));
+        mix(0x7493ac,.6*cover(.42-u)*cover(.082-Math.abs(v%.37-.18)));
+      }
+      const rail=Math.abs(Math.abs(x)-1.64);
+      if(z<=4&&z>=-9&&rail<.67){
+        mix(0x0a182a,.86*cover(.39-rail));
+        mix(0x7dacc5,.54*cover(.06-Math.abs(rail-.32)));
+        mix(0x008ca8,.36*cover(.14-rail));
+        mix(0x39d8f0,.89*cover((r.pixel ? .15 : .062)-rail));
+      }
     }
+    let lane=Infinity,pad=Infinity;
     for(const [px,pz,length] of paths){
       const dist=(x-px)**2+(z-pz)**2;
       if(key==='umbra'){
         if(dist<10)mix(0x00b7e5,Math.min(.55,1-dist/10));
-        if(Math.abs(dist-2.69)<.24)mix(0x8dfbff,1);
+        if(dist<4)mix(0x8dfbff,cover((r.pixel ? .16 : .09)-Math.abs(Math.sqrt(dist)-1.64)));
         continue;
       }
       const t=Math.min(1,Math.max(0,(x*px+z*pz)/length));
+      if(key==='rally'&&!r.pixel){
+        // Paint the union once. Spokes meet at an open junction, with no dark
+        // end caps crossing the next lane. Keep the pixel-art routes intact.
+        lane=Math.min(lane,(x-t*px)**2+(z-t*pz)**2);
+        pad=Math.min(pad,dist);
+        continue;
+      }
       const width=key==='rally'&&px===0&&z<7&&z>pz?Math.abs(x):Math.hypot(x-t*px,z-t*pz);
       if(key==='rally'){
         if(width<2.65)mix(width>2.35?0x582214:width>1.7?0xffad57:0xffce7d,.74);
         if(dist<5.76)mix(0x7b2a1c,.6);
       }else if(width<.65)mix(0x85eee9,width<.16&&t*17%1<.32?.68:.15);
+    }
+    if(lane<7.4){
+      const d=Math.sqrt(lane),hub=Math.sqrt(x*x+z*z),target=Math.sqrt(pad);
+      // Burnished sand, a deep clay keyline and a sunlit curb. Mirror the
+      // palette of the jump ramp. Fade the wheel ruts into the junction.
+      const grain=base[idx+1]/255;
+      const curb=cover(.12-Math.abs(d-2.14));
+      const stripe=cover(.15-Math.abs(d-2.4));
+      mix(0x642b25,.82*cover(2.65-d));
+      mix(0xe58139,.89*cover(2.47-d));
+      mix(0xffce82,(.78+grain*.22)*cover(1.94-d));
+      mix(0xffedb0,.78*curb);
+      const along=Math.sqrt(Math.max(0,hub*hub-lane));
+      mix(0x933425,.83*stripe*cover(.53-Math.abs(along%2-1)));
+      const fade=Math.min(1,Math.max(0,(hub-2.93)*.55));
+      const rut=Math.abs(d-.78);
+      mix(0xba5c28,(.19+.18*grain)*fade*cover(.17-rut));
+      mix(0xffe3a4,.43*fade*cover(.09-Math.abs(d-1.03)));
+      // Repeat the goal's turquoise inlay against warm copper, without
+      // painting a second pickup icon below the actual moving scarab.
+      if(target<2.5){
+        mix(0x8c3e22,.77*cover(2.45-target));
+        mix(0xffdf83,.93*cover(.13-Math.abs(target-2.21)));
+        mix(0x177473,.85*cover(.13-Math.abs(target-1.88)));
+        mix(0xe89644,.68*cover(1.6-target));
+      }
     }
     const pixel=tint(Math.round(red)<<16|Math.round(green)<<8|Math.round(blue)),offset=(row*size+col)*4;
     data[offset]=pixel>>16;data[offset+1]=pixel>>8;data[offset+2]=pixel;data[offset+3]=255;
