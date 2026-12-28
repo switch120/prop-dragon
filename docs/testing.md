@@ -28,7 +28,7 @@ git diff --check
 
 ## Copper’s First Flight
 
-Run `node --test tests/first-flight.test.cjs` for the complete island route, checkpoint recovery and shield counter. Run `node --test tests/sterling.test.cjs` to verify the reusable ZIP inventory. The Community walkthrough downloads Sterling, opens the showcase, checks keyboard and pointer fire, pauses, restarts and checks that the selection and focus survive closing. Confirm **All 20** still lists the reusable projects. Check the flight controls on a narrow touch screen and verify that the game pauses on window blur.
+Run `node --test tests/first-flight.test.cjs` for the complete island route, checkpoint recovery and shield counter. Run `node --test tests/sterling.test.cjs` to verify the reusable ZIP inventory and Sterling rig. Check that the GLB downloaded separately matches the one in the ZIP. The Community walkthrough downloads Sterling, opens the showcase, checks keyboard and pointer fire, pauses, restarts and checks that the selection and focus survive closing. Confirm **All 22** still lists the reusable projects. Play as both dragons. Check the flight controls on a narrow touch screen and verify that the game pauses on window blur.
 
 ## Copper companion
 
@@ -115,7 +115,7 @@ Open Community with a disposable member profile on both Web and Desktop. Games s
 | Petal Patrol | Ranger, Blossom, Beetle | Lead a moving target and fire within 14 m |
 | Reactor Rush | Bot, Reactor, Core | Confirm a shot from spawn misses, then move within 8 m |
 
-Check All 20, three each in Adventure, RPG, Shooter and Survival, and two each in Platformer, Simulation, Puzzle and Strategy. After the offline preview build, run `node preview/game-controls.smoke.cjs` on Chromium and repeat with `PD_BROWSER=webkit` for phone-width controls. Run the Foundation test suite with FOUNDATION_GODOT set to verify every scenario from spawn to its completion message using controller input.
+Check All 22, three each in Adventure, RPG, Shooter and Survival, and two each in 2.5D, Platformer, Simulation, Puzzle and Strategy. After the offline preview build, run `node preview/game-controls.smoke.cjs` on Chromium and repeat with `PD_BROWSER=webkit` for phone-width controls. Run the Foundation test suite with FOUNDATION_GODOT set to verify every scenario from spawn to its completion message using controller input.
 
 1. Play in the game detail. Check mute, R to restart, Escape to stop, switching games, and returning from the model catalog. Resize to a narrow window.
 2. Download a Godot ZIP, all its models or sprites including the separate scenery prop where available and all four sounds. Follow the [stage playtest](foundations.md#stage-two-playtest). Compare the files with the ZIP and verify the credits and asset hashes. Import project.godot in Godot 4 and play to completion.

@@ -12,6 +12,7 @@ import type {TrailProgress} from './trail-route';
 import {scenarioColors} from './scenario-world';
 import {backdrop,terrain,sky as makeSky,scenery,effects} from './foundation-world';
 import * as T from 'three';
+import {playDepth} from './depth/play';
 import {playAtlas} from './atlas-play';
 import {atlas,extent,wayfinding,layout,catalog,palettes,type Recipe} from './foundation';
 export {loadWorld} from './foundation-art';
@@ -21,6 +22,7 @@ import {loadWorld,model,sprite,dispose} from './foundation-art';
 // It never evaluates source files, including scripts in an attached project.
 export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>void,muted:()=>boolean,customPilot?:T.Group,world?:Awaited<ReturnType<typeof loadWorld>>,progress?:TrailProgress){
   if(r.scenario==='trail')return playTrail(canvas,r,report,muted,customPilot,progress);
+  if(r.mode==='depth')return playDepth(canvas,r,report,muted);
   if(atlas(r))return playAtlas(canvas,r,report,muted);
   const recipe=r,act=expansion(r),spawnYaw=openingHeading(r);
   r=opening(recipe);

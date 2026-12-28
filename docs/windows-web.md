@@ -7,7 +7,7 @@ Once the workflow is on the default branch, choose **Actions → Windows Web and
 | Evidence folder under each browser | What is under test | What can leave the runner |
 |---|---|---|
 | `public` | [First visit](beta-entry.md) on the live Prop Dragon and Aethercode sites at 390 × 844 and 1440 × 900. Checks the tour, guide, prices against the selected revision's catalog, request form and sign-in page. | The browser tests permit public GET requests to those sites. Forms stay empty. |
-| `games` | Offline Studio, Community, all 20 playable starters, forks and editable exports. | Screenshots only. Generated ZIPs stay on the runner. |
+| `games` | Offline Studio, Community, all 22 playable starters, forks and editable exports. | Screenshots only. Generated ZIPs stay on the runner. |
 | `candidate` | [Plan changes](beta-plans.md) in `dist/pilot/index.html`, built from the selected revision with fixture endpoints. Covers checkout cancellation, delayed confirmation, failed upgrades, credit resets, resumption and expiry. | The test intercepts browser requests and simulates accounts and billing locally. |
 
 The build downloads npm dependencies. No test needs a production session, Stripe key, cloud credentials or Docker. No invitations, checkout submissions or deployments occur.

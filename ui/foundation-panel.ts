@@ -39,6 +39,7 @@ export class FoundationPanel {
   instructions=instructions;suggestedSeconds=suggestedSeconds;
   objectives=computed(()=>{
     if(this.recipe().scenario==='trail')return 'Sites including three repairs';
+    if(this.recipe().mode==='depth')return this.recipe().scenario==='vault'?'Spires':'Waves';
     const key=atlas(this.recipe());
     return key?{prism:'Mirrors',burrow:'Acorns',batter:'Waves',corsair:'Winning score',cinder:'Miles',kindle:'Log bundles',trench:'Pearls'}[key]:'Objectives';
   });
@@ -182,7 +183,7 @@ export class FoundationPanel {
     this.note.set({text:slot.model+(current?' · Preview in this project. Save changes to keep the palette and fit.':' · New foundation preview. Your current project stays unchanged.')});
   }
   tryPilot(model:PrivateModel,base?:Recipe){
-    const compatible=base&&!atlas(base)&&base.mode!=='platform'&&base.mode!=='shooter';
+    const compatible=base&&!illustrated(base.mode)&&base.mode!=='platform'&&base.mode!=='shooter';
     this.show('Private pilot',undefined,compatible?{...base}:{...initial},model);
   }
   show(name:string,row?:ProjectBrief,preview?:Recipe,pilot?:PrivateModel,local=!this.bench().connected()||!!row?.local){
@@ -203,7 +204,7 @@ export class FoundationPanel {
   // A saved kit or undo snapshot can omit pixel. Applying it as a patch
   // would keep the style from whichever recipe happened to be open.
   replaceRecipe(next:Recipe){
-    if(!valid(next)||this.pilot()&&(atlas(next)||next.mode==='shooter'||next.mode==='platform'))return;
+    if(!valid(next)||this.pilot()&&(illustrated(next.mode)||next.mode==='shooter'||next.mode==='platform'))return;
     this.releaseFiles();this.previous.set(this.recipe());this.recipe.set(next);this.error.set('');this.note.set(null);
   }
   changeMode(mode:Mode){

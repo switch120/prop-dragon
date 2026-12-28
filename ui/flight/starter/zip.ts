@@ -1,4 +1,5 @@
-import {strToU8,zipSync} from 'three/examples/jsm/libs/fflate.module.js';
+import model from './sterling.gz';
+import {gunzipSync,strToU8,zipSync} from 'three/examples/jsm/libs/fflate.module.js';
 import {project,scene} from './project';
 import island from './island.gd';
 import flight from './flight.gd';
@@ -33,12 +34,12 @@ an owl during its dive. Hit the keeper when its shield drops. After lighting
 all three braziers, ride the updraft to the bell. P pauses and M toggles sound.
 
 Try a change
-- Open scripts/sterling.gd. Change TEAL to "6634dd" and press F5 to recolor the wings.
+- Open scripts/sterling.gd. Try increasing the wing beat from 17 to 28.
 - Open scripts/flight.gd to move a feather in QUILLS, change the jump or edit LEDGES.
 - scripts/island.gd handles input and the camera. scripts/painter.gd draws the island.
-- To use Sterling in a different project, copy scripts/sterling.gd to a SubViewport,
-  display its texture and call pose() each frame as shown in scripts/island.gd.
-  His 3D shapes and animation are created entirely in that script.
+- To use Sterling in a different project, import art/sterling.glb. It includes
+  a 16-bone skeleton and three clips (Perch, Bound and Soar). For live movement,
+  attach scripts/sterling.gd to a SubViewport and call pose() as in scripts/island.gd.
 
 Reuse
 You may use, change and share the project files included here, including Sterling,
@@ -47,9 +48,10 @@ applies only to these files. The Prop Dragon mascot and branding are reserved.
 `;
 
 // Explicit inventory. Never collect files by walking the showcase's art folder.
+export const sterlingModel=()=>gunzipSync(model);
 export function sterlingArchive(){
   const files:Record<string,Uint8Array>={
-    'project.godot':strToU8(project),'island.tscn':strToU8(scene),'README.md':strToU8(guide)
+    'art/sterling.glb':sterlingModel(),'project.godot':strToU8(project),'island.tscn':strToU8(scene),'README.md':strToU8(guide)
   };
   for(const [name,text] of Object.entries({island,flight,painter,sounds,sterling}))
     files['scripts/'+name+'.gd']=strToU8(text);

@@ -1,3 +1,4 @@
+import {Sterling} from './sterling';
 import {GameFile} from '../game-download';
 import {Component,ElementRef,OnDestroy,signal,viewChild} from '@angular/core';
 import {Action,Cue,dt,Island} from './island';
@@ -18,7 +19,7 @@ const keys:Record<string,Action>={
   KeyF:'fire',KeyJ:'fire',KeyK:'dash',ShiftLeft:'dash',ShiftRight:'dash'
 };
 
-@Component({imports:[GameFile],selector:'pd-first-flight',templateUrl:'./showcase.html',styleUrl:'./showcase.css',
+@Component({imports:[GameFile,Sterling],selector:'pd-first-flight',templateUrl:'./showcase.html',styleUrl:'./showcase.css',
   host:{'(window:blur)':'pause()', '(document:visibilitychange)':'visibility()'}})
 export class Showcase implements OnDestroy{
   readonly cover=cover;
@@ -28,6 +29,8 @@ export class Showcase implements OnDestroy{
   ] as const;
   readonly panel=viewChild.required<ElementRef<HTMLDialogElement>>('panel');
   readonly stage=viewChild.required<ElementRef<HTMLCanvasElement>>('stage');
+  readonly sterling=signal(false);
+  readonly silver=viewChild.required<ElementRef<HTMLButtonElement>>('silver');
   readonly trigger=viewChild.required<ElementRef<HTMLButtonElement>>('trigger');
   readonly state=signal<'closed'|'loading'|'playing'|'paused'|'won'|'failed'>('closed');
   readonly muted=signal(false);
@@ -76,7 +79,8 @@ export class Showcase implements OnDestroy{
     if(this.muted())this.silence();
     else if(this.state()==='playing')this.audio();
   }
-  async start(){
+  async start(sterling=this.sterling()){
+    this.sterling.set(sterling);
     const panel=this.panel().nativeElement,canvas=this.stage().nativeElement;
     if(!panel.open)panel.showModal();
     this.release();this.audio();
@@ -84,7 +88,7 @@ export class Showcase implements OnDestroy{
     this.game=new Island(name=>this.play(name));
     let painter:Painter|undefined;
     try{
-      painter=this.painter=new Painter(canvas.getContext('2d')!,matchMedia('(prefers-reduced-motion: reduce)').matches);
+      painter=this.painter=new Painter(canvas.getContext('2d')!,matchMedia('(prefers-reduced-motion: reduce)').matches,sterling);
       await painter.ready;
       if(this.painter!==painter || !panel.open)return;
       this.elapsed=0;
@@ -163,7 +167,7 @@ export class Showcase implements OnDestroy{
   }
   close(){
     this.stop();
-    this.trigger().nativeElement.focus({preventScroll:true});
+    (this.sterling()?this.silver():this.trigger()).nativeElement.focus({preventScroll:true});
   }
   private stop(){
     cancelAnimationFrame(this.frame);this.release();this.silence();this.painter=undefined;this.state.set('closed');

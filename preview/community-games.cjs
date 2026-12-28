@@ -16,7 +16,7 @@ module.exports=async function games(page,download=async(button,name)=>{
   const get=name=>button(hub,name);
   await hub.getByRole('heading',{name:'Game foundations'}).waitFor();
   assert.equal(await get('Games').getAttribute('aria-pressed'),'true');
-  assert.equal(await hub.locator('.shelf button').count(),20);
+  assert.equal(await hub.locator('.shelf button').count(),22);
   await require('./first-flight.cjs')(page,download);
   await require('./community-keyboard.cjs')(page,download);
   // Real download pairs above run at full speed. The 150-file inventory below
@@ -29,13 +29,13 @@ module.exports=async function games(page,download=async(button,name)=>{
     next=Date.now()+150;
     return save(control,name);
   };
-  for(const genre of ['Adventure','RPG','Platformer','Shooter','Simulation','Puzzle','Strategy','Survival']){
+  for(const genre of ['2.5D','Adventure','RPG','Platformer','Shooter','Simulation','Puzzle','Strategy','Survival']){
     await get(genre).click();
     await hub.locator('.shelf.pair,.shelf.trio').waitFor();
     await hub.getByRole('button',{name:genre,pressed:true,exact:true}).waitFor();
     assert.equal(await hub.locator('.shelf button').count(),['Adventure','RPG','Shooter','Survival'].includes(genre)?3:2);
   }
-  await get('All 20').click();
+  await get('All 22').click();
   const additions={
     airmail:['Alpine windsock','Updraft rush'],
     rally:['Canyon ramp','Suspension landing'],
@@ -56,6 +56,8 @@ module.exports=async function games(page,download=async(button,name)=>{
     cinder:['Repair gantry','Pump clunk'],
   };
   for(const [title,mode,theme,fits,models,scenario,seed=2,count=5,speed=5,seconds=45] of [
+    ['Embervault','depth','dusk',0,['Sunwarden','Cinder imp','Ember spire'],'vault',47,5,6],
+    ['Tidebreak','depth','desert',0,['Captain Reef','Reef bruiser','Admiral Ink'],'tide',63,3,6],
     ['Prismwake','puzzle','desert',0,['Sunspire','Mirror','Sunstone'],'prism',17,6],
     ['Bramble Burrow','puzzle','forest',0,['Badger','Flowerpot','Acorn'],'burrow',29,4],
     ['Batter Brigade','strategy','dusk',0,['Jam cannon','Cake castle','Cookie'],'batter',16,5],
@@ -104,7 +106,9 @@ module.exports=async function games(page,download=async(button,name)=>{
       assert.deepEqual(data,Buffer.from(files['assets/scenery.glb']));
     }
     if(manifest.recipe.v===3){
-      const extra=scenario==='trail'?[['Lantern relay','relay.glb'],['Ferry','ferry.glb']]:
+      const extra=scenario==='vault'?[['Sun bolt','strike.png'],['Knife lunge','attack.png'],['Sun sigil','sigil.png']]:
+        scenario==='tide'?[['Anchor punch','strike.png'],['Shark punch','attack.png'],['Hook sweep','hook.png']]:
+        scenario==='trail'?[['Lantern relay','relay.glb'],['Ferry','ferry.glb']]:
         additions[scenario]?[[additions[scenario][0],fourth||mode==='platform'?'bonus.svg':'bonus.glb']]:
         [[scenario==='batter'?'Jam jar':'Lean-to','bonus.svg']];
       for(const [name,file] of extra){

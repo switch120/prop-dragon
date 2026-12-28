@@ -9,6 +9,7 @@ export const classicModes={
 };
 export const modes={
   ...classicModes,
+  depth:['2.5D','Move across the floor with WASD or arrows. Space attacks and E uses your special.'],
   puzzle:['Puzzle','Solve the board one move at a time.'],
   strategy:['Strategy','Choose your next move.'],
   survival:['Survival','Watch your reserves and get back to safety.']
@@ -35,6 +36,8 @@ export const illustratedScenarios={
 } as const;
 export const scenarios={
   ...illustratedScenarios,
+  vault:['depth','Sunwarden','Cinder imp','Ember spire'],
+  tide:['depth','Captain Reef','Reef bruiser','Admiral Ink'],
   star:['platform','Runner','Stone','Star'],outpost:['sim','Scout','Pine','Pad'],
   trail:['adventure','Scout','Pine','Crystal'],
   rally:['adventure','Sunrunner','Temple','Scarab'],
@@ -50,26 +53,26 @@ export const scenarios={
 } as const;
 export type Scenario=keyof typeof scenarios;
 export const originalThemes:Record<Scenario,Theme>={
-  prism:'desert',burrow:'forest',batter:'dusk',corsair:'desert',kindle:'snow',cinder:'desert',trench:'dusk',
+  vault:'dusk',tide:'desert',prism:'desert',burrow:'forest',batter:'dusk',corsair:'desert',kindle:'snow',cinder:'desert',trench:'dusk',
   star:'snow',outpost:'desert',trail:'dusk',rally:'desert',lotus:'dusk',umbra:'dusk',airmail:'snow',harbor:'snow',post:'desert',spirit:'dusk',swarm:'forest',reactor:'dusk',clock:'forest'
 };
 export type Recipe={v:1|2|3;scenario?:Scenario;pixel?:boolean;mode:Mode;theme:Theme;speed:number;count:number;seconds:number;seed:number;fits:number};
 export const initial:Recipe={v:2,mode:'adventure',theme:'forest',speed:5,count:5,seconds:45,seed:1,fits:0};
 export const keys=<T extends object>(o:T)=>Object.keys(o) as (keyof T)[];
-export const illustrated=(mode:Mode)=>mode==='puzzle'||mode==='strategy'||mode==='survival';
+export const illustrated=(mode:Mode)=>mode==='depth'||mode==='puzzle'||mode==='strategy'||mode==='survival';
 export function atlas(r:Recipe){
   return typeof r.scenario==='string'&&Object.hasOwn(illustratedScenarios,r.scenario)?r.scenario as keyof typeof illustratedScenarios:undefined;
 }
 export const valid=(r:Recipe)=>!!r&&(r.v===1||r.v===2||r.v===3)&&
   (r.v===3?r.scenario!==undefined:!['trail','star','outpost'].includes(r.scenario??''))&&Object.keys(r).length===8+Number(r.pixel!==undefined)+Number(r.scenario!==undefined)&&
-  (!illustrated(r.mode)||!!atlas(r)&&r.fits===0)&&
+  (!illustrated(r.mode)||r.fits===0&&(r.mode==='depth'?r.v===3:!!atlas(r)))&&
   (r.pixel===undefined||typeof r.pixel==='boolean')&&
   (r.scenario===undefined||r.v!==1&&typeof r.scenario==='string'&&Object.hasOwn(scenarios,r.scenario)&&scenarios[r.scenario][0]===r.mode)&&typeof r.mode==='string'&&typeof r.theme==='string'&&Object.hasOwn(modes,r.mode)&&Object.hasOwn(palettes,r.theme)&&
   [[r.speed,3,9],[r.count,3,8],[r.seconds,15,120],[r.seed,1,99999],[r.fits,0,7]].every(([n,a,b])=>Number.isInteger(n)&&n>=a&&n<=b);
 // Play the original opening with a v2 recipe. The second act is selected
 // by the outer v3 recipe and never changes legacy art IDs or layout seeds.
 export function opening(r:Recipe):Recipe{
-  if(r.v!==3||r.scenario==='trail')return r;
+  if(r.v!==3||r.scenario==='trail'||r.mode==='depth')return r;
   const {scenario,...rest}=r;
   return scenario==='star'||scenario==='outpost'?{...rest,v:2}:{...r,v:2};
 }
@@ -123,6 +126,13 @@ export function kitAssets(recipe:Recipe){
   const slots=[...catalog(recipe).map(slot=>({...slot,recipe})),...extra?[extra]:[]];
   if(recipe.v===3){
     const prop=(model:string,id:string,path:string,fit:string)=>slots.push({model,id,path,fit,recipe,fitted:false,role:'scenery'});
+    if(recipe.mode==='depth'){
+      const names=recipe.scenario==='vault'?{strike:'Sun bolt',attack:'Knife lunge',sigil:'Sun sigil'}:
+        {strike:'Anchor punch',attack:'Shark punch',hook:'Hook sweep'};
+      for(const [key,name] of Object.entries(names))
+        prop(name,'pd-v3-'+recipe.scenario+'-'+key,'assets/'+key+'.png','Action sprite · feet centered');
+      return slots;
+    }
     if(recipe.scenario==='trail'){
       prop('Lantern relay','pd-v3-trail-relay','assets/relay.glb','3.5 m · ground pivot');
       prop('Ferry','pd-v3-trail-ferry','assets/ferry.glb','Waterline pivot');
@@ -189,6 +199,9 @@ export function instructions(r:Recipe):string{
       (suggested?' The opening timer may be too short. Try '+suggested+' seconds.':'');
   }
   if(r.v===3){
+    if(r.mode==='depth')return 'WASD or arrows to move. '+(r.scenario==='vault'?
+      'Hold Space to fire at the nearest threat. E bursts nearby enemies. Dodge red circles. Break spires, collect sigils and reach the sun door in both chambers.':
+      'Line up on the dock and hold Space for a three-hit combo. E leaps over red attacks and slams down. Follow the arrows right and beat Admiral Ink.');
     if(r.scenario==='trail')return 'Open world · Explore two caves by lantern light. WASD to move, ← → to turn, Space to jump, E to interact. Repair two sites and return to the dock. R resets this local run.';
     if(r.scenario==='batter')return 'Choose lanes with ↑ ↓. Space fires and E spends a volley. Win, then press E for the siege. U lays a jam trap.';
     if(r.scenario==='kindle')return 'Bring wood to the fire with WASD or arrows. Win, then press E for a night storm. E spends one log at a marked shelter site.';
@@ -276,6 +289,8 @@ export function layout(r:Recipe){
 export function catalog(r:Recipe){
   const flat=r.mode==='platform';
   return roles.map((role,i)=>{
+    if(r.mode==='depth'&&r.scenario)return {role,model:scenarios[r.scenario][i+1],id:'pd-v3-'+r.scenario+'-'+role,
+      path:'assets/'+role+'.png',fitted:false,fit:'Illustrated sprite · feet centered'};
     const key=atlas(r);
     if(key)return {role,model:illustratedScenarios[key][i+1],id:'pd-v2-'+key+'-'+role,path:'assets/'+role+'.png',fitted:false,fit:'Illustrated sprite · centered'};
     const alt=fitted(r,i);
@@ -308,19 +323,19 @@ export function localEdit(r:Recipe,words:string){
   if(/\b(forest|pine|valley|green)\b/.test(text))next.theme='forest';
   if(!turnBased(r)&&/\b(faster|quicker)\b/.test(text))next.speed=Math.min(9,r.speed+1);
   if(!turnBased(r)&&/\b(slower|slow)\b/.test(text))next.speed=Math.max(3,r.speed-1);
-  const objectives='(?:pads|docks|buoys|crystals|relics|targets|drones|stars|gems|objectives|goals|mirrors|acorns|waves|miles|points|log bundles|logs|pearls|platforms|gears|hoops|tadpoles|neighbou?rs|kittens|beetles|cores|scarabs|sentries)';
+  const objectives='(?:pads|docks|buoys|crystals|relics|targets|drones|stars|gems|objectives|goals|mirrors|acorns|spires|sigils|waves|miles|points|log bundles|logs|pearls|platforms|gears|hoops|tadpoles|neighbou?rs|kittens|beetles|cores|scarabs|sentries)';
   const amounts=['zero','one','two','three','four','five','six','seven','eight'];
   const countText=text.replace(/\b(three|four|five|six|seven|eight)\b/g,word=>String(amounts.indexOf(word)));
   const count=new RegExp(`\\b([3-8])\\s+${objectives}\\b`).exec(countText)
     ??new RegExp(`\\b(?:number of )?${objectives}\\s+(?:to|at|=)\\s*([3-8])\\b`).exec(countText)
     ??/\b(?:goal|objective) count (?:to )?([3-8])\b/.exec(countText);
-  const delta=new RegExp(`\\b(?:1|one) (more|fewer|less) (?:${objectives}|objective|goal|target|wave|mirror|log bundle|pearl)\\b`).exec(text);
+  const delta=new RegExp(`\\b(?:1|one) (more|fewer|less) (?:${objectives}|objective|goal|target|wave|spire|sigil|mirror|log bundle|pearl)\\b`).exec(text);
   if(count)next.count=+count[1];
   else if(delta)next.count=Math.max(3,Math.min(8,r.count+(delta[1]==='more'?1:-1)));
   const seconds=/\b(\d{2,3})\s*(?:s|seconds?)\b/.exec(text);
   if(seconds&&(r.mode==='shooter'||r.scenario==='rally'))next.seconds=+seconds[1];
   if(/\b(remix|shuffle)\b/.test(text))next.seed=1+r.seed%99999;
-  if(atlas(r))return next;
+  if(illustrated(r.mode))return next;
   const defaults=catalog({...r,fits:0}),alternates=catalog({...r,fits:7});
   for(let i=0;i<3;i++){
     const requested=(model:string)=>new RegExp('\\b(?:fit|use|restore|swap to) (?:a )?'+model+'\\b','i').test(text);

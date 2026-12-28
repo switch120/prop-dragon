@@ -17,7 +17,20 @@ async function verify(engine){
       route.fulfill({contentType:'text/html',body:readFileSync('dist/preview/index.html')}):route.abort());
     await page.goto(url);
     await button(page,'Community').tap();
-    await button(hub,'All 20').waitFor();
+    await button(hub,'All 22').waitFor();
+    await button(hub,'2.5D').tap();
+    for(const [title,action,special] of [['Embervault','Fire','Burst'],['Tidebreak','Punch','Leap']]){
+      await button(hub,title).tap();
+      await button(hub,'Play').tap();
+      await score.filter({hasText:'HP 8 / 8'}).waitFor();
+      await button(pad,action).tap();
+      await button(pad,special).tap();
+      await button(pad,'Reset').tap();
+      assert(await pad.locator('button').evaluateAll(keys=>keys.length===7&&keys.every(k=>{
+        const b=k.getBoundingClientRect();return b.width>=44&&b.height>=44&&b.left>=0&&b.right<=innerWidth;
+      })));
+      await button(hub,'Stop').tap();
+    }
     await button(hub,'Survival').tap();
     await hub.locator('.shelf.trio').waitFor();
     assert.equal(await hub.locator('.shelf button').count(),3);

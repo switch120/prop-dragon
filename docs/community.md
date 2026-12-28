@@ -4,13 +4,13 @@
 
 Community opens on Games. **Copper’s First Flight** is a free adventure above the reusable shelf. Light three braziers, counter the bell keeper and ride the wind to the bell. The showcase uses local artwork, rendered character frames and sound effects. It costs no credits and stores no progress. The Copper model, rig and original Godot project stay private. Aethercode reserves the mascot and its rendered images.
 
-Choose **Sterling Godot ZIP** beside Play for a separate, editable version of the same island. Unzip, import `project.godot` in Godot 4.8 and press F5. The ZIP includes a reusable silver dragon created in `scripts/sterling.gd`, the island scripts, scenery and sounds. Try changing the wing colors in the script. This standalone starter is edited in Godot. It has no in-Studio fork or catalog listing.
+Choose **Play Sterling** to fly the same island with frames rendered from his rig. Select **Godot ZIP** beside Sterling for a separate, editable version of the same island. Unzip, import `project.godot` in Godot 4.8 and press F5. The ZIP includes the reusable silver dragon in `art/sterling.glb`, the island scripts, scenery and sounds. Change the wing beat in `scripts/sterling.gd`. Edit the island directly in Godot. For the dragon alone, choose **Download GLB** or search the Model catalog for **Sterling**. The same rig includes Perch, Bound and Soar animation clips.
 
-Under **Game foundations**, choose from 20 first-party projects in eight genres. Play runs inside the detail view, Fork this game opens an editable private copy and Download Godot ZIP includes the project, source, art, sound effects and credits. Use the individual GLB, SVG, PNG or WAV downloads to take just one part. Desktop forks start locally. No sharing step is part of a fork.
+Under **Game foundations**, choose from 22 first-party projects in nine categories. Play runs inside the detail view, Fork this game opens an editable private copy and Download Godot ZIP includes the project, source, art, sound effects and credits. Use the individual GLB, SVG, PNG or WAV downloads to take just one part. Desktop forks start locally. No sharing step is part of a fork.
 
-The [20 Foundations 3.0 games](foundations.md#foundations-30) include 28 additional reusable parts and 20 sound effects. Lantern Trail is an open world under Adventure. For the other 19, win the opening and press E for the next stage. See the [stage playtest](foundations.md#stage-two-playtest) for controls and alternative paths.
+The [22 Foundations 3.0 games](foundations.md#foundations-30) include an open world under Adventure and two **2.5D** games. Move through the sun door in Embervault or walk right along the pier in Tidebreak to progress. For the other 19, win the opening and press E for the next stage. See the [stage playtest](foundations.md#stage-two-playtest) for controls and alternative paths.
 
-Each card shows a staged view of the game's own characters, props and terrain. Select a title to see the first objective. **Play** shows the actual starting camera and controls. Stop to return to the same selection. Use the genre filters to narrow the shelf or **All 20** to browse again.
+Each card shows a staged view of the game's own characters, props and terrain. Select a title to see the first objective. **Play** shows the actual starting camera and controls. Stop to return to the same selection. Use the genre filters to narrow the shelf or **All 22** to browse again.
 
 To reproduce the cover art locally with Playwright, Chromium, esbuild and sharp installed, run `node scripts/render-starter-covers.cjs .local/covers`. Use a fresh output directory. Set `PW_CHROMIUM` to select a local Chromium executable. Check the results at card size and full size before replacing the WebP files in `ui/games`. The renderer uses bundled starter inputs only.
 
@@ -18,6 +18,7 @@ A browser can tell Studio when it requested a download. Only the browser knows w
 
 | Type | First starter | Second starter |
 | --- | --- | --- |
+| 2.5D | Embervault · break spires and collect sun sigils | Tidebreak · fight in depth and clear the wharf |
 | Adventure | Lantern Trail · explore two caves and restore a ferry | Cloudwake Run · fly through hoops in sequence, hold Space to boost |
 | Platformer | Star Chase · time jumps by hand | Clockwork Canopy · steer the bouncing finch, hold Space for a low jump |
 | RPG | Midnight Strays · lead each stray home | Maple Post · carry two letters per trip |
@@ -29,7 +30,7 @@ A browser can tell Studio when it requested a download. Only the browser knows w
 
 Survival also includes **Cinder Mile**. Steer a salvage truck through burning barricades, ration fuel and reach the refuge. The reusable parts are Hauler, Floodlight, Fuel can and Barricade.
 
-Each illustrated starter uses four original transparent PNGs. Download them individually from the game detail. The Godot ZIP also includes the painted setting, award, sound effects and an editable controller. These illustrations stay the same across palettes. The selected palette changes the scene lighting. Part IDs combine the scenario and role. The fourth PNG can be a hazard, scenery or a bonus.
+The 2.5D games each have six reusable character, action and object PNGs. Puzzle, Strategy and Survival starters each use four transparent PNGs. Download them individually from the game detail. The Godot ZIP also includes the painted setting, award, sound effects and an editable controller. These illustrations stay the same across palettes. The selected palette changes the scene lighting. Part IDs combine the scenario and role. The fourth PNG can be a hazard, scenery or a bonus.
 
 Three featured starters add a fourth reusable model to their three gameplay parts. The landscape contains the placed scenery, while `assets/scenery.glb` is a standalone prop for other scenes. Its individual download has the same bytes and credit ID. These models and environments are built into the clients. No member data or model call is needed.
 

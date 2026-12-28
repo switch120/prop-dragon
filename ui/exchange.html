@@ -180,6 +180,7 @@
      <p>{{page()==='Saved'?'Save a member model with the bookmark icon. Only you can see this list.':page()==='Following'?'Follow a creator to see their models here.':'No matching models here yet.'}}</p>
    }
    @if(page()==='Discover'){
+     @if(showSterling()){<article class="game-part"><pd-sterling/></article>}
      @if(kits().length){
        <h3>Foundation collection · {{kits().length}} {{kits().length===1?'model':'models'}}</h3>
        <div class="grid">
@@ -200,7 +201,7 @@
            <a [attr.aria-label]="'Download '+hit.part.model" [pdGameFile]="hit.part" [lazy]="gameAssets().length>8"><gam-icon name="download"/>Download {{hit.format}}</a>
          </article>
        }
-     }@else if(!kits().length&&!cards().length&&!(online()&&!filter()&&(fieldMatches()||matchesWildlife()))){
+     }@else if(!showSterling()&&!kits().length&&!cards().length&&!(online()&&!filter()&&(fieldMatches()||matchesWildlife()))){
        <p>No matching models or game assets. <button (click)="clear()">Clear filters</button></p>
      }
    }

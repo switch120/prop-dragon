@@ -6,7 +6,7 @@ import {heritage} from './heritage';
 import {craft} from './collection-art';
 import {base64,from64,source,titles,type Build,type Receipt} from './collection';
 import {fingerprint} from './reuse';
-import {atlas,type Recipe} from './foundation';
+import {illustrated,type Recipe} from './foundation';
 const tint=[0xffffff,0xff9f75,0x6dffdf,0xbcb1ff,0xe0efff,0xffbe6c];
 
 function decoded(vertices:string){
@@ -129,7 +129,7 @@ export async function pack(m:Build,receipt?:Receipt,recipe?:Recipe){
  const author='pack'in m?[source(m.pack),...(m.offset?[source(m.extra)]:[])].join(' + '):'Member mesh';
  const title=receipt?.title||('pack'in m?titles[m.pack]:'Member mesh');
  const credits=[author,...[...(receipt?.credits||[]),...(receipt?[receipt]:[])].map(c=>c.title+' by '+c.byline+' · '+c.id+' · '+c.version)].join('\n');
- const flat=recipe?.mode==='platform'||!!recipe&&!!atlas(recipe);
+ const flat=recipe?.mode==='platform'||!!recipe&&illustrated(recipe.mode);
  const files:Record<string,Uint8Array>=recipe?await (await import('./foundation-godot')).generate(recipe,title):{};
  const path=recipe?'assets/objective.'+(flat?'png':'glb'):'model.glb';
  const bytes=await binary(m,receipt);

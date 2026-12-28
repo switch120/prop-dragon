@@ -1,3 +1,4 @@
+import {depthArt} from '../ui/depth/art';
 // Promotional stills use the actual game actors, sets and lighting palettes.
 // They are staged separately so thumbnail legibility never changes gameplay.
 import * as T from 'three';
@@ -11,21 +12,21 @@ import {ornament} from '../ui/action-stage';
 import {trailLandscape} from '../ui/trail-world';
 
 export const list=gameKits.map(({recipe:r,title})=>({
-  key:r.scenario!,name:atlas(r)??title.toLowerCase().replaceAll(' ','-')
+  key:r.scenario!,name:r.mode==='depth'?r.scenario!:atlas(r)??title.toLowerCase().replaceAll(' ','-')
 }));
 export async function render(key:string){
   const {recipe:r}=gameKits.find(item=>item.recipe.scenario===key)!;
   const canvas=document.createElement('canvas');
   canvas.width=1440;canvas.height=810;
-  if(atlas(r)||r.mode==='platform')return illustration(canvas,r);
+  if(atlas(r)||r.mode==='depth'||r.mode==='platform')return illustration(canvas,r);
   return diorama(canvas,r);
 }
 
 async function illustration(canvas:HTMLCanvasElement,r:Recipe){
   const c=canvas.getContext('2d')!,k=r.scenario!;
   c.scale(1.5,1.5);c.imageSmoothingQuality='high';
-  const files=atlas(r)?artFiles(r):null;
-  const art=files?[files['textures/backdrop.jpg'],...['pilot','landmark','objective','scenery'].map(key=>files['assets/'+key+'.png'])]:
+  const files=r.mode==='depth'?depthArt(r):atlas(r)?artFiles(r):null;
+  const art=files?[files['textures/backdrop.jpg'],...['pilot','landmark','objective',r.mode==='depth'?'strike':'scenery'].map(key=>files['assets/'+key+'.png'])]:
     [backdrop(opening(r)),...catalog(r).map(a=>sprite(r,a.model))];
   const images=await Promise.all(art.map(async(value,i)=>{
     const img=new Image(),isSvg=typeof value==='string';
@@ -65,6 +66,11 @@ async function illustration(canvas:HTMLCanvasElement,r:Recipe){
   dark.addColorStop(0,'#120f2900');dark.addColorStop(1,'#0a132890');
   c.fillStyle=dark;c.fillRect(0,0,960,540);
   switch(k){
+    case 'vault':
+    case 'tide':
+      item(k==='vault'?2:3,716,265,367);
+      item(1,291,273,410);
+      break;
     case 'prism':{
       c.fillStyle='#051c3a4d';c.fillRect(0,0,960,540);
       glow(132,205,190,'#ffaf35d9');glow(754,172,257,'#f502bcaf');

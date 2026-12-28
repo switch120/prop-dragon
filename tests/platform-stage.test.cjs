@@ -10,18 +10,18 @@ const {validRecipe}=require('../infra/starter/workspace.cjs');
 const silent=()=>{};
 const courses=gameKits.map(t=>t.recipe).filter(r=>r.mode==='platform');
 test('each v3 starter has a single mode, preserves its opening and names its new part',()=>{
-  assert.equal(gameKits.length,20);
+  assert.equal(gameKits.length,22);
   const ids=new Set();
   for(const {recipe:r} of gameKits){
     assert.equal(r.v,3);
     for(const gate of [valid,validRecipe]){
       assert(gate(r));assert(gate(opening(r)));
       assert(!gate({...r,mode:r.mode==='platform'?'rpg':'platform'}));
-      if(['star','outpost','trail'].includes(r.scenario))assert(!gate({...r,v:2}));
+      if(['star','outpost','trail','vault','tide'].includes(r.scenario))assert(!gate({...r,v:2}));
     }
     ids.add(kitAssets(r).find(a=>a.id.startsWith('pd-v3-')).id);
   }
-  assert.equal(ids.size,20);
+  assert.equal(ids.size,22);
 });
 function play(r,high,dt){
   const run=new Traverse(platformPlan(r));

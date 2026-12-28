@@ -117,7 +117,7 @@ module.exports=async function keyboard(page,download){
   await search.fill('Sentry');
   const sentry=download&&await direct('Download Sentry','pd-v2-dusk-sentry.glb');
   await get('Open Umbra Station').click();
-  await selected('All 20','Umbra Station');
+  await selected('All 22','Umbra Station');
   await hub.locator('.shelf img').evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
   await playFocused();
   await press('Tab');
@@ -140,9 +140,9 @@ module.exports=async function keyboard(page,download){
   assert.equal(await search.inputValue(),'Sentry');
   assert(await search.evaluate(el=>el===document.activeElement));
   await get('Games').click();
-  await selected('All 20','Umbra Station');
+  await selected('All 22','Umbra Station');
   assert.equal(await back.count(),0);
-  await get('All 20').click();
+  await get('All 22').click();
   await get('Prismwake').click();
   await playFocused();
   console.log('Community filters, keyboard actions, stop focus and return to source passed');

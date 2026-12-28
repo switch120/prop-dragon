@@ -17,6 +17,7 @@ A foundation gives a creator a running project with reusable assets. The first v
 | Top-down RPG | Walk to a pickup and press E to gather it. |
 | Countdown shooter | Move with WASD, turn with arrow keys and fire with Space before the timer expires. |
 | 2D platformer | Move with A and D and jump with Space to reach raised collectibles. |
+| 2.5D | Move with WASD or the arrows. Hold Space to attack. Press E when the blue bar fills. |
 | 3D simulation | Move to a construction pad and press E to place a landmark. |
 | Puzzle | Redirect light with mirrors or push acorns into pots. Press U to undo a move. |
 | Strategy | Claim a skyport or defend a lane. Choose with the arrows and act with Space. |
@@ -24,7 +25,7 @@ A foundation gives a creator a running project with reusable assets. The first v
 
 ### Foundations 3.0
 
-Start with **Community → Games**. Play an example directly or choose **Fork this game** for a private, editable recipe. All 20 Community starters use generator 3. Lantern Trail opens into a connected region. The other 19 add a second stage after the first win. Earlier saved games remain playable under their original rules. A new client, Desktop handoff and Starter validator must all support the version before saving these recipes in a hosted workspace.
+Start with **Community → Games**. Play an example directly or choose **Fork this game** for a private, editable recipe. All 22 Community starters use generator 3. Lantern Trail opens into a connected region. The two 2.5D games advance during play. The other 19 add a second stage after the first win. Earlier saved games remain playable under their original rules. A new client, Desktop handoff and Starter validator must all support the version before saving these recipes in a hosted workspace.
 
 The opening camera, scenery and actor gestures help introduce the first objective. Test the first successful move, an immediate second input, restart and the transition out of the opening. Compare Studio and the exported game with reduced motion enabled. A gesture must never delay an action or change the outcome.
 
@@ -73,6 +74,13 @@ Run the same cases on Web and Desktop and replay the exported projects in Godot.
 5. Give each run of `preview/community-games.cjs` a fresh `SHOTS` directory. Run `node scripts/compare-starter-exports.cjs <brave-dir> <firefox-dir> <webkit-dir> <electron-dir>` from the matching checkout. It checks the saved settings, asset hashes and uncompressed contents of every file, including scripts. Supply additional Desktop capture directories as needed.
 6. Run `node --test tests/trail.test.cjs tests/atlas-night.test.cjs tests/action-stage.test.cjs tests/atlas-voyage.test.cjs tests/overhead-stage.test.cjs tests/platform-stage.test.cjs tests/foundations.test.cjs tests/beta-check-export.test.cjs` on the built checkout. For engine runs set `FOUNDATION_GODOT` to a headless launcher with an isolated user data directory. Add `--test-concurrency=1` after `--test` for sequential imports. The Trail test refuses to reset a pre-existing checkpoint.
 
+### 2.5D
+
+Choose **New project → Start a game → Game type → 2.5D**, then pick a starter. Both games use a projected floor, overlapping sprites and depth-aware targeting. The Web and Desktop previews and the editable Godot project use the same encounter plan. In Godot, change `PLAN` in `controller.gd` to move enemies or spires. The three additional action frames are separate PNGs in `assets/`.
+
+- **Embervault**. Hold Space to shoot the closest threat. Sidestep red circles and use E to burst enemies nearby. Break spires before they summon more imps. Recover the dropped sigils, clear the room and enter the sun door. Escape the second vault to win. Try “six spires, faster” as a free local command.
+- **Tidebreak**. Line up with a pirate and hold Space to land a three-hit combo. Press E to leap over a sweep and slam down. Walk right between waves and defeat Admiral Ink. Try “four waves, shuffle” to change the encounters.
+
 ### Illustrated starters
 
 Pick **Puzzle**, **Strategy** or **Survival** under **Game type** and choose a game in **Starter**. Changing starter loads its default settings. Use **Undo last change** to go back. A fork starts with the selected game and remains private.
@@ -119,7 +127,7 @@ Each round uses up to 6 Agent and 10 Render credits. Starting with a new build a
 
 ## Project limits and deletion
 
-Community includes one Cloud project, Creator ten and Workshop thirty. Studio and the verified owner have no plan limit. All eight foundation types are available on Community. Existing projects remain accessible above a lower plan limit.
+Community includes one Cloud project, Creator ten and Workshop thirty. Studio and the verified owner have no plan limit. All nine foundation types are available on Community. Existing projects remain accessible above a lower plan limit.
 
 In **Project settings**, choose **Delete project…**, type its saved name and choose **Delete permanently**. This frees a slot and deletes the project, its synced asset versions, gallery, reviews and associated saved kits. Other devices clear project drafts when they refresh. Already used credits stay spent. Independent library items, downloads, storage folders and attached Godot files stay intact. Older kit snapshots without a project identifier remain if their revision cannot establish ownership.
 

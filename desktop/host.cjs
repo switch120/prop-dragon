@@ -2,7 +2,7 @@
 const starterModes={
   adventure:['trail','airmail','rally'],rpg:['post','spirit','lotus'],platform:['star','clock'],
   shooter:['umbra','swarm','reactor'],sim:['harbor','outpost'],
-  puzzle:['prism','burrow'],strategy:['batter','corsair'],survival:['kindle','cinder','trench']
+  depth:['vault','tide'],puzzle:['prism','burrow'],strategy:['batter','corsair'],survival:['kindle','cinder','trench']
 };
 const {execFile} = require('node:child_process');
 const {promisify} = require('node:util');

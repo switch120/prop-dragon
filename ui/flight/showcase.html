@@ -1,20 +1,23 @@
 <div class="feature">
   <img class="land" [src]="sky" alt="">
-  <button #trigger class="banner" aria-haspopup="dialog" aria-label="Play Copper’s First Flight" aria-describedby="flight-terms" (click)="start()">
+  <button #trigger class="banner" aria-haspopup="dialog" aria-label="Play Copper’s First Flight" (click)="start(false)">
     <img class="portrait" [src]="cover" alt="">
     <span class="title"><small>Featured adventure</small><strong>Copper’s First Flight</strong></span>
     <span class="launch">Play <span aria-hidden="true">▶</span></span>
   </button>
   <div class="starter">
-    <span id="flight-terms">Build your own with Sterling, a reusable silver dragon. Copper stays in the showcase.</span>
-    <a [pdGameFile]="'sterling'" #zip="gameFile" aria-label="Download Sterling’s First Flight Godot ZIP" aria-describedby="flight-terms">
-      {{zip.loading()?'Preparing…':'Sterling Godot ZIP ↓'}}
-    </a>
+    <pd-sterling/>
+    <div class="actions">
+      <button #silver aria-haspopup="dialog" aria-label="Play Sterling’s First Flight" (click)="start(true)">Play Sterling ▶</button>
+      <a [pdGameFile]="'sterling'" #zip="gameFile" aria-label="Download Sterling’s First Flight Godot ZIP">
+        {{zip.loading()?'Preparing…':'Godot ZIP ↓'}}
+      </a>
+    </div>
   </div>
 </div>
 <dialog #panel aria-labelledby="flight-title" (keydown)="key($event)" (keyup)="key($event)" (close)="close()">
   <header>
-    <strong id="flight-title">Copper’s First Flight</strong>
+    <strong id="flight-title">{{sterling()?'Sterling':'Copper'}}’s First Flight</strong>
     <button (click)="toggleSound()">{{muted()?'Unmute':'Mute'}}</button>
     @if(state()==='playing' || state()==='paused'){
       <button (click)="state()==='playing'?pause():resume()">{{state()==='playing'?'Pause':'Resume'}}</button>
@@ -42,5 +45,5 @@
     }
   </div>
   <p id="flight-keys">A / D or arrows to move · Space to jump, tap again to flap, hold to glide · F for fire · Shift to dash · P to pause · Esc to close</p>
-  <footer>Free to play · 0 credits · Copper © Aethercode. The editable Godot starter stars Sterling.</footer>
+  <footer>Free to play · 0 credits · {{sterling()?'Reuse Sterling in your own game with the GLB or Godot ZIP.':'Copper © Aethercode. The editable Godot starter stars Sterling.'}}</footer>
 </dialog>

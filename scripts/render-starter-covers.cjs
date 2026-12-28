@@ -21,7 +21,7 @@ const bundle=buildSync({
     page.on('pageerror',error=>errors.push(error.message));
     await page.addScriptTag({content:bundle});
     const list=await page.evaluate(()=>Covers.list);
-    assert.equal(list.length,20);
+    assert.equal(list.length,22);
     assert(selected.every(k=>list.some(item=>item.key===k)),'Unknown scenario');
     for(const {key,name} of list){
       if(selected.length&&!selected.includes(key))continue;

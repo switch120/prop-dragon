@@ -13,7 +13,7 @@ const Reader=class{readAsArrayBuffer(blob){blob.arrayBuffer().then(bytes=>{this.
 new Function('module','FileReader',bundle.outputFiles[0].text)(lib,Reader);
 const {archive,gameKits}=lib.exports;
 
-test('beta checker accepts classic v1/v2, illustrated v2 and all 20 v3 starter exports',async()=>{
+test('beta checker accepts classic v1/v2, illustrated v2 and all 22 v3 starter exports',async()=>{
   for(const {title:name,recipe:r} of gameKits){
     const classic=lib.exports.opening(r);
     for(const recipe of r.scenario==='star'?[r,classic,{...classic,v:1}]:r.scenario==='prism'?[r,classic]:[r]){
