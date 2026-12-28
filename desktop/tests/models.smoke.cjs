@@ -387,7 +387,7 @@ async function exercise(browser,compact){
     await page.getByLabel('Copper conversation').selectOption('Discuss');
     assert.equal(await modelDraft.inputValue(),'Model draft');
     await button('Sounds',inspector).click();
-    await inspector.getByRole('heading',{name:/Attached sounds/}).waitFor();
+    await inspector.getByRole('heading',{name:'Studio attachments',exact:true}).waitFor();
     await button('New sound',inspector).waitFor();
     await shot('model');
     await button('New sound',inspector).click();
