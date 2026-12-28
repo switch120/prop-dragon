@@ -6,7 +6,7 @@ const line=(v,n)=>typeof v==='string'&&v.length<=n&&!/[\p{Cc}\p{Cs}]/u.test(v);
 const fields=(o,spec)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===Object.keys(spec).length&&
  Object.entries(spec).every(([k,n])=>line(o[k],n));
 const creator={displayName:60,studioName:80,avatar:12,role:40,experience:40,bio:240};
-const project={name:80,description:400,genre:60,platform:60,directions:500};
+const project={name:80,description:400,genre:60,platform:160,directions:500};
 const themes=['forest','dusk','desert','snow'];
 const tunable={fits:[0,7],speed:[3,9],count:[3,8],seconds:[15,120],seed:[1,99999]};
 const illustrated=mode=>['puzzle','strategy','survival'].includes(mode);

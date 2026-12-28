@@ -255,7 +255,7 @@
     }
     <button class="primary" aria-describedby="model-cost" [disabled]="pending()||quote()?.blocked||(!text().trim()&&!optimize())||!state()?.usage?.configured" (click)="submit()">{{optimize()?'Generate reductions':'Ask Copper'}} <gam-icon name="play"/></button></div>
   </div>
-  <small>OpenAI receives your brief, recent context for this model and rendered views. Approval unlocks downloads. Your game stays read-only.</small>
+  <small>OpenAI receives your brief, release targets, recent context for this model and rendered views. Approval unlocks downloads. Your game stays read-only.</small>
 </div>
 
 <dialog #loupe class="loupe" aria-label="Full resolution render" (close)="preview.set(null)" (click)="($event.target===loupe)&&loupe.close()">

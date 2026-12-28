@@ -1,6 +1,9 @@
 import workshopPortrait from './workshop.webp';
 import {Companion,type Question} from './companion';
 import {base64} from './collection';
+import {modelSummary,composerFor,projectTaskTargets} from './hybrid-data';
+import {HybridPanel} from './hybrid-panel';
+import type {MatchedPair} from './hybrid-library';
 import {GameMotion} from './game-motion';
 import {motionAdvice} from '../api/motion-advice';
 import {Tour} from './tour';
@@ -22,8 +25,9 @@ import {Workbench,type ProjectBrief} from './workbench';
 import {GameOrganizer,type Indexed} from './game-organizer';
 import {gameFiles,inspectGame,type Directory} from './browser-library';
 import type {GameInfo} from '../api/game-details';
+import {releaseContext} from '../api/release-targets';
 import { bootstrapApplication } from '@angular/platform-browser';
-import { untracked, Component, signal, effect, inject, computed, ViewChild, ElementRef, OnDestroy, HostListener, afterNextRender, Injector, linkedSignal } from '@angular/core';
+import { untracked, Component, signal, effect, inject, computed, viewChild, ViewChild, ElementRef, OnDestroy, HostListener, afterNextRender, Injector, linkedSignal } from '@angular/core';
 import { DecimalPipe,NgTemplateOutlet } from '@angular/common';
 import {accept,category,icons as fileIcons,packStudio,unpackStudio,uploadFile} from './asset-transfer';
 import {assetCategory,categoryCounts,categoryKey,categoryName,classify,modelCategories,readCategories,saveCategories,scanGroups,suggestedCategory,tagCounts} from './asset-categories';
@@ -76,7 +80,7 @@ type Tool='animation'|'rig'|'sound';
 
 @Component({selector:'gam-root',
   host:{'[style.--copper-portrait]':'portrait'},
-  imports:[Companion,NgTemplateOutlet,ProjectChanges,BugReport,Tour,RunHistory,FeedbackModel,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,GameMotion,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
+  imports:[Companion,HybridPanel,NgTemplateOutlet,ProjectChanges,BugReport,Tour,RunHistory,FeedbackModel,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,GameMotion,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
 class Workspace implements OnDestroy {
   frame=inject(WorkspaceFrame);
   preview=inject(ListPlayer);
@@ -325,20 +329,31 @@ class Workspace implements OnDestroy {
   askAbout(entry:Entry){
     this.contextFocus.set(entry.id);this.navigate('Models');this.openProjectChat();
   }
+  hybrid=viewChild(HybridPanel);
+  private toolsPanel=viewChild(ArtTools);
+  locateJoint(index:number){
+    const tools=this.toolsPanel();
+    if(!tools||!Number.isInteger(index)||index<0||index>=tools.meta().boneNames.length)return;
+    this.mode.set('Rigging');tools.joint.set(index);tools.skeleton.set(true);
+  }
   modelContext=computed(()=>{
     const a=this.selected();
-    if(!a?.facts||!a.gameLinks)return this.copperContext();
-    const advice=motionAdvice(a);
-    return [advice.title,advice.reason,advice.keep,this.copperContext()].join(' ').slice(0,950);
+    if(!a||a.kind!=='model')return this.copperContext();
+    const advice=this.hybrid()?.advice()??motionAdvice(a);
+    return modelSummary(this.releaseSummary(),[this.hybrid()?.summary(),advice.title,advice.reason],this.projectDetails());
   });
-  copperContext=computed(()=>{
-    const project=this.cloudProject()??this.briefs().find(b=>b.key===this.projectKey());
+  private projectBrief=computed(()=>this.briefs().find(b=>b.key===this.projectKey()));
+  release=computed(()=>releaseContext(this.projectBrief()?.platform??'',this.game()?.releaseHints));
+  private releaseSummary=computed(()=>this.projectBrief()||this.game()?this.release().summary:'');
+  copperContext=computed(()=>[this.releaseSummary(),this.projectDetails()].filter(Boolean).join(' | ').slice(0,950));
+  private projectDetails=computed(()=>{
+    const project=this.projectBrief();
     if(!project)return '';
     const rows=[...this.files()?.rows().values()||[]].map(r=>r.entry);
     const focus=this.contextFocus()||this.projectRow(this.key())?.entry.id;
     const summary=rows.sort((a,b)=>Number(b.id===focus)-Number(a.id===focus)).slice(0,10)
       .map(a=>[a.name,a.tags.join(', '),a.collections?.join(', '),a.review,a.note,a.model?'for '+(this.files()?.rows().get(a.model)?.entry.name||'linked model'):'',a.uses+' references',a.facts?a.facts.triangles+' triangles':'',a.file?'available':'metadata only'].filter(Boolean).join(' · '));
-    return [project.name,project.genre,project.platform,project.description.slice(0,180),project.directions.slice(0,200),...summary].filter(Boolean).join(' | ').slice(0,950);
+    return [project.name,project.genre,project.description.slice(0,180),project.directions.slice(0,200),...summary].filter(Boolean).join(' | ').slice(0,950);
   });
   newLocal=signal(false);
   openNewProject(input:HTMLInputElement,dialog:HTMLDialogElement){
@@ -1142,8 +1157,7 @@ class Workspace implements OnDestroy {
     this.layout.set(mode);
     if(mode!=='preview')this.drawerMounted.set(true);
     if(mode!=='preview')requestAnimationFrame(()=>{
-      if(this.inProject())this.thread?.focusComposer();
-      else this.guide?.focusComposer();
+      this.activeComposer()?.focusComposer();
     });
   }
   openTool(kind:Tool,model='',start=''){
@@ -1320,6 +1334,10 @@ class Workspace implements OnDestroy {
   @ViewChild(Thread) thread?:Thread;
   @ViewChild(BrowserCopper) portableChat?:BrowserCopper;
   @ViewChild(CopperStudio) reviewChat?:CopperStudio;
+  composer=computed(()=>composerFor(this.portable(),this.trying(),this.inProject()));
+  private activeComposer(){
+    return this.composer()==='browser'?this.portableChat:this.composer()==='guide'?this.guide:this.thread;
+  }
   prepareQuestion(q:Question){
     if(this.project()!==q.project||q.asset&&q.asset!==this.selected()?.id)return q.done('The selection changed. Open Copper again.');
     // A review or portable composer is destroyed when its conversation changes.
@@ -1331,7 +1349,7 @@ class Workspace implements OnDestroy {
     if(q.asset)this.ask('Discuss');else this.openProjectChat();
     afterNextRender(()=>{
       if(this.project()!==q.project||q.asset&&q.asset!==this.selected()?.id)return q.done('The selection changed. Open Copper again.');
-      const chat=this.portable()?this.portableChat:q.asset?this.guide:this.thread;
+      const chat=this.activeComposer();
       if(!chat)return q.done('Wait for this project to finish opening, then try again.');
       const draft=chat instanceof BrowserCopper?chat.question:chat.text;
       if(draft().trim()&&q.text)return q.done('You have an unsent message here. Open chat to finish it first.');
@@ -1418,7 +1436,7 @@ class Workspace implements OnDestroy {
     names.delete('Maps');
     return ['Maps',...[...names].sort((a,b)=>a.localeCompare(b))];
   });
-  private gameGenre=computed(()=>this.briefs().find(b=>b.key===this.projectKey())?.genre||'');
+  private gameGenre=computed(()=>this.projectBrief()?.genre||'');
   private scan=computed(()=>{
     const assets=this.doc()?.assets??[];
     const groups=scanGroups(assets,[this.gameGenre(),...this.game()?.actions??[]].join(' '));
@@ -1488,7 +1506,40 @@ class Workspace implements OnDestroy {
     this.categoryFilter(this.activeCategory()?next:'',overrides);
     if(this.query()&&!this.visible().some(row=>row.id===a.id))this.query.set('');
   }
-  assets=computed(()=> (this.doc()?.assets??[]).map((a):Asset=>{
+  // A single candidate is a local preview. It never replaces the scanned
+  // record, takes its ID, or goes through the project import/save path.
+  private trial=signal<{project:string;original:string;version:string;asset:Asset;url:string}|undefined>(undefined);
+  trying=computed(()=>!!this.trial()&&this.trial()?.project===this.project()&&this.trial()?.asset.id===this.key());
+  openTrial({file,model}:MatchedPair){
+    const original=this.selected();
+    if(!original)return;
+    const asset:Asset={id:'trial:'+model.candidate,version:model.candidate,kind:'model',
+      path:file.name,name:'Candidate · '+file.name,bytes:file.size,mtime:file.lastModified,uses:[],aliases:[],geometryPending:true};
+    this.clearTrial();
+    this.trial.set({project:this.project(),original:original.id,version:String(original.version??original.mtime),asset,url:URL.createObjectURL(file)});
+    this.select(asset,true);
+  }
+  clearTrial(){
+    const trial=this.trial();
+    if(trial){URL.revokeObjectURL(trial.url);this.trial.set(undefined);}
+  }
+  backToOriginal(){
+    const source=this.assets().find(a=>a.id===this.trial()?.original);
+    this.clearTrial();
+    const next=source??this.preferred();
+    if(next)this.select(next,true);
+    else{this.unload();this.key.set('');}
+  }
+  private localAssets=computed(()=>{
+    const rows=this.doc()?.assets??[],trial=this.trial();
+    if(trial?.project!==this.project())return rows;
+    // Show evidence for the source alongside the candidate. Never run source
+    // pose controls or apply its animation tracks to a different skeleton.
+    const original=rows.find(a=>a.id===trial.original&&String(a.version??a.mtime)===trial.version)?.gameLinks;
+    const gameLinks=original?{rig:original.rig,animation:original.animation,sounds:original.sounds}:undefined;
+    return [...rows,{...trial.asset,gameLinks}];
+  });
+  assets=computed(()=> this.localAssets().map((a):Asset=>{
     const shared=this.projectRow(a.id)?.entry;
     const raw=shared?.tags??[...new Set([...this.organizer.labels(a),...(this.tags()?.byId[a.id]??a.tags??[])])];
     const tags=this.demo()?raw.filter(t=>t!=='Unlinked'):raw;
@@ -1497,7 +1548,7 @@ class Workspace implements OnDestroy {
   }));
   findingKey=computed(()=>checksKey(this.project(),this.desktop.browser?account()?.memberId:undefined));
   findingChoices=linkedSignal(()=>savedChoices(this.findingKey()));
-  checkAssets=computed(()=>this.project()==='cloud-browser'?this.assets().filter(a=>a.id!=='rig'):this.assets());
+  checkAssets=computed(()=>this.assets().filter(a=>a.id!==this.trial()?.asset.id&&(this.project()!=='cloud-browser'||a.id!=='rig')));
   findings=computed(()=>findings(this.checkAssets(),this.findingChoices(),this.demo(),!this.portable()));
   urgent=computed(()=>urgentCount(this.findings()));
   urgentLabel=computed(()=>this.urgent()+' open critical or high priority '+(this.urgent()===1?'finding':'findings'));
@@ -1506,6 +1557,7 @@ class Workspace implements OnDestroy {
   dependencies=computed(()=>this.assets().filter(a=>a.uses.includes(this.selected()?.path??'')));
   typeMatch(a:Asset,kind:string){return !kind||a.kind===kind;}
   models=computed(()=>this.assets().filter(a=>a.kind==='model'));
+  taskTargets=computed(()=>projectTaskTargets(this.models(),this.key()));
   categoryCandidates=computed(()=> {
     if(this.separate())return [];
     const q=this.query().trim().toLowerCase(),kind=this.filter();
@@ -1524,7 +1576,8 @@ class Workspace implements OnDestroy {
   });
   selected=computed(()=> this.assets().find(a=>a.id===this.key()));
   demo=computed(()=>this.project()==='workshop');
-  resolveAsset=(id:string,version:string)=>this.portable()?this.folder(this.project()).url(id):
+  resolveAsset=(id:string,version:string)=>this.trial()?.project===this.project()&&this.trial()?.asset.id===id?this.trial()!.url:
+    this.portable()?this.folder(this.project()).url(id):
     '/api/projects/'+encodeURIComponent(this.project())+'/assets/'+encodeURIComponent(id)+'/file?v='+encodeURIComponent(version);
   source=computed(()=>{
     // Read the selection so replacing the same model invalidates its previous object URL.
@@ -1568,9 +1621,9 @@ class Workspace implements OnDestroy {
     if(this.desktop.browser)this.gameTimer=window.setInterval(()=>void this.refreshGame(),15000);
     effect(()=>{
       const doc=this.doc(),game=this.game(),key=browserScope()+'.'+this.project()+'.'+(game?.name||'');
-      const genre=this.gameGenre(),hints=this.scan().hints;
+      const genre=this.gameGenre(),hints=this.scan().hints,release=this.release().organization;
       const categories=[...new Set(hints.values())];
-      untracked(()=>this.organizer.use(key,game,doc?.catalog??doc?.assets??[],{genre,categories,hints}));
+      untracked(()=>this.organizer.use(key,game,doc?.catalog??doc?.assets??[],{genre,categories,hints,release}));
     });
     this.loadMap();
     if(this.pilot.driveEnabled)this.pollClock=window.setInterval(()=>this.discoverRemote(false),3000);
@@ -1662,7 +1715,7 @@ class Workspace implements OnDestroy {
     this.drawerMounted.set(false);this.flight.set(false);this.perf.set('');
     this.media?.abort();this.viewer.set(null);this.playing.set(false);this.loading.set(false);
   }
-  ngOnDestroy(){clearTimeout(this.resumeClock);clearInterval(this.gameTimer);clearInterval(this.pollClock);this.clearFile();this.tagGeneration++;clearTimeout(this.tagTimer);clearInterval(this.timer);this.unload();this.folders.forEach(folder=>folder.dispose());}
+  ngOnDestroy(){this.clearTrial();clearTimeout(this.resumeClock);clearInterval(this.gameTimer);clearInterval(this.pollClock);this.clearFile();this.tagGeneration++;clearTimeout(this.tagTimer);clearInterval(this.timer);this.unload();this.folders.forEach(folder=>folder.dispose());}
   @HostListener('window:keydown',['$event'])
   shortcuts(e:KeyboardEvent) {
     if(document.querySelector('dialog[open]:not(.embedded),:popover-open'))return;
@@ -1730,7 +1783,7 @@ class Workspace implements OnDestroy {
     this.preview.transport.clear();this.epoch++;
     const localGroup=!this.desktop.browser&&this.briefs().some(row=>row.local&&'cloud-'+row.key===id);
     if(localGroup||(!id.startsWith('cloud-')&&!id.startsWith('drive-')))localStorage.setItem('project',id);
-    this.unload();this.doc.set(null);this.project.set(id);
+    this.clearTrial();this.unload();this.doc.set(null);this.project.set(id);
     this.tagGeneration++;clearTimeout(this.tagTimer);this.tags.set(null);this.brief.set('');
     this.query.set('');this.filter.set('');this.tagSet.set([]);this.key.set('');this.stale.set(false);
     this.list.nativeElement.scrollTop=0;
@@ -1764,8 +1817,10 @@ class Workspace implements OnDestroy {
     this.inspector.nativeElement.scrollTop=0;
     this.modelError.set(false);this.copied.set(false);this.still.set(false);
     this.key.set(a.id);
-    localStorage.setItem(this.selectionKey(),a.id);
-    if(a.kind==='model')localStorage.setItem('model:'+this.project(),a.id);
+    if(!this.trying()){
+      localStorage.setItem(this.selectionKey(),a.id);
+      if(a.kind==='model')localStorage.setItem('model:'+this.project(),a.id);
+    }
     this.waveform.set([]);
     this.loading.set(a.kind==='model');
     if(this.separate()){this.loading.set(false);return;}
@@ -1779,11 +1834,15 @@ class Workspace implements OnDestroy {
       const model=await renderAsset(this.surface.nativeElement,url,signal);
       if(signal.aborted){model.dispose();return;}
       this.viewer.set(model);
-      if(this.portable()){
+      if(this.portable()||this.trying()){
         const {triangles,meshes,clips,bones,textured}=model.stats;
         const links=this.selected()?.gameLinks;
         const tags=[bones?'Rigged':links?.rig.length?'Game rig':'',clips.length?'Animated':links?.animation.length?'Game motion':'',textured?'Textured':''].filter(Boolean);
         const facts={triangles,instances:meshes,clips,bones,textures:textured};
+        if(this.trying()){
+          this.trial.update(t=>t&&({...t,asset:{...t.asset,tags,facts,geometryPending:false}}));
+          return;
+        }
         this.folder(this.project()).recordInspection(this.key(),facts,tags);
         this.doc.update(doc=>doc&&({...doc,assets:doc.assets.map(a=>a.id===this.key()?{...a,tags,facts,geometryPending:false}:a)}));
         const row=this.projectRow(this.key()),store=this.files();

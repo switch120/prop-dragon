@@ -23,6 +23,7 @@ export type Topic=keyof typeof prompts;
 @Component({selector:'gam-guide',imports:[Answer,Perform,AddSound],templateUrl:'./guide.html',styleUrl:'./guide.css'})
 export class Guide{
   context=input('');
+  reportedClips=input(0);
   embedded=input(false);
   evidence=input('');
   private poll?:ReturnType<typeof setTimeout>;
@@ -41,8 +42,8 @@ export class Guide{
     this.library.loading().has(this.asset().id)||this.library.errors().has(this.asset().id)));
   prompt=computed(()=>{
     const a=this.asset();
-    if(this.topic()==='Optimize'&&a.facts&&a.gameLinks){
-      const advice=motionAdvice(a);
+    if(this.topic()==='Optimize'&&a.facts){
+      const advice=motionAdvice(a,this.reportedClips());
       return [advice.title,advice.reason,advice.keep].join(' · ');
     }
     return prompts[this.topic()];

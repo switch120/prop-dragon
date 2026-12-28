@@ -84,7 +84,7 @@
       @if(connected()){
         <div class="copper"><strong>Copper organization</strong>
           <p>Copper suggests categories and tags for new or changed assets while this project is open. Each batch of up to 24 costs 1 Agent. Your category choices take priority.</p>
-          <p>OpenAI receives game name, genre, engine settings, input actions, asset names, catalog counts and suggested groups. Source code, media and personal category choices stay on this device.</p>
+          <p>OpenAI receives game name, genre, recognized release targets, engine settings, input actions, asset names, catalog counts and suggested groups. Source code, media and personal category choices stay on this device.</p>
           <div class="actions">
             <button class="quiet" [disabled]="busy()" (click)="ai.set(!ai.enabled())">{{ai.enabled()?'Pause automatic labels':'Enable auto-labeling · '+ai.cost()+' Agent now'}}</button>
             @if(ai.draft()){<button (click)="fill()">Fill blank fields</button>}
@@ -103,11 +103,44 @@
       <button class="quiet" (click)="sheet.close();checks.emit()">Review Godot guidance in Checks <gam-icon name="chevron-right"/></button>
     }
     <fieldset [disabled]="busy()">
-      <label>Project name<input maxlength="80" [value]="form.name" (input)="form.name=$any($event.target).value"></label>
       <div class="pair">
+        <label>Project name<input maxlength="80" [value]="form.name" (input)="form.name=$any($event.target).value"></label>
         <label>Genre<input maxlength="60" placeholder="e.g. Exploration" [value]="form.genre" (input)="form.genre=$any($event.target).value"></label>
-        <label>Target platforms<input maxlength="60" placeholder="e.g. PC and iPad" [value]="form.platform" (input)="form.platform=$any($event.target).value"></label>
       </div>
+      <fieldset class="release">
+        <legend>Release targets</legend>
+        <p>Choose all that apply. Copper uses these to advise on controls, performance and distribution.</p>
+        <div class="choices">
+          @for(target of destinations;track target){
+            <button type="button" [attr.aria-pressed]="release.targets.includes(target)" (click)="toggleDestination(target)">{{target}}</button>
+          }
+          <button type="button" [attr.aria-pressed]="custom" (click)="custom=!custom;release.other='';updateRelease()">Other</button>
+          <button type="button" [attr.aria-pressed]="release.tbd" (click)="setRelease(release.tbd?'':'TBD')">TBD</button>
+        </div>
+        @if(custom){
+          <label>Other release targets<input maxlength="60" placeholder="e.g. Meta Quest" [value]="release.other" (input)="release.other=$any($event.target).value;updateRelease()"></label>
+        }
+        <div aria-live="polite">
+          @if(release.tbd){
+            <p>Copper will keep the release platform open and ignore suggestions.</p>
+          }@else if(suggestions().length){
+            <div class="suggestions">
+              <div>
+                <strong>{{form.platform?'File suggestions · Your choices take priority':'File suggestions · Copper treats these as possibilities'}}</strong>
+                @for(hint of game()?.releaseHints;track hint.source){
+                  <p>{{hint.source}} · {{hint.targets.join(', ')}}</p>
+                }
+              </div>
+              @if(!form.platform){<button type="button" (click)="setRelease(suggestions().join(', '))">Use suggestions</button>}
+            </div>
+          }@else if(!form.platform){
+            <p>Leave blank for automatic suggestions from a linked game, or choose TBD to skip them.</p>
+          }
+          @for(tip of warnings(form.platform?release.targets:suggestions());track tip){
+            <p class="tradeoff">{{tip}}</p>
+          }
+        </div>
+      </fieldset>
       <label>About the game<textarea rows="2" maxlength="400" [value]="form.description" (input)="form.description=$any($event.target).value"></textarea></label>
       <label>Player instructions<textarea rows="3" maxlength="500" placeholder="Controls, goals and first steps" [value]="form.directions" (input)="form.directions=$any($event.target).value"></textarea></label>
       <p>{{onDevice()?'Details stay on this device.':'Project details sync across your devices. Game folders stay local.'}}</p>

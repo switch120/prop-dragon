@@ -209,6 +209,13 @@ export function playback(root: THREE.Object3D, clips: THREE.AnimationClip[]) {
   }
   return {
     play, seek, rest, advance, motion,
+    // Prime mixer bindings without playing any action or changing the current pose.
+    warm(){
+      if(clips.length>512||clips.reduce((sum,c)=>sum+c.tracks.length,0)>32000)
+        throw Error('Large animation library. Preview one clip at a time.');
+      for(const clip of clips)mixer.clipAction(clip);
+      return clips.length;
+    },
     time: () => action?.time ?? 0,
     speed(scale: number) { mixer.timeScale = Number.isFinite(scale) ? scale : 1; },
     dispose() { rest(); mixer.uncacheRoot(root); },

@@ -238,7 +238,7 @@ export class FoundationPanel {
       const row=this.record(),name=this.name().trim(),foundation=this.recipe();
       if(!name||(!row&&this.names().some(n=>n.toLowerCase()===name.toLowerCase())))throw Error('Choose a unique project name.');
       const genre=modes[foundation.mode][0],directions=instructions(foundation);
-      const data={name,foundation,genre,platform:row?.platform??'Desktop',directions,description:brief(foundation)};
+      const data={name,foundation,genre,platform:row?.platform??'',directions,description:brief(foundation)};
       if(row?.foundation){
         const oldGenre=modes[row.foundation.mode][0],oldDirections=instructions(row.foundation);
         if(row.genre!==oldGenre)data.genre=row.genre;

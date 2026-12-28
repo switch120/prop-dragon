@@ -1,3 +1,7 @@
+import {type MatchedPair,verifyPair} from './hybrid-library';
+import {reportSummary} from '../api/hybrid-review';
+import {CuePlayer} from './cue-player';
+import {cueBank} from './hybrid-data';
 import {Component,ElementRef,ViewChild,computed,effect,input,output,signal,untracked} from '@angular/core';
 import {DecimalPipe} from '@angular/common';
 import type {Viewer} from './art-tools';
@@ -8,6 +12,7 @@ import {maxPacket,type MotionEvent} from '../api/motion-data';
 
 @Component({selector:'pd-motion-review',imports:[DecimalPipe],templateUrl:'./motion-review.html',styleUrl:'./motion-review.css'})
 export class MotionReview{
+  paired=input<MatchedPair>();
   model=input.required<Asset>();
   viewer=input.required<Viewer|null>();
   project=input.required<string>();
@@ -29,7 +34,7 @@ export class MotionReview{
       'Source '+r.source.byteLength+' bytes, candidate '+r.bytes.byteLength+' bytes.',
       r.bake?'Keys reduced from '+r.bake.inputKeys+' to '+r.bake.outputKeys+'.':'',
       best?'Best import over '+best.samples+' poses at '+best.hz+' Hz, optimizer '+(best.optimizer?'on':'off')+', track pruning '+(best.prune?'on':'off')+'. Peak joint offset '+best.jointMM.toFixed(4)+' mm. Visibility differences '+best.misses+'.':'',
-      r.checks?.summary??'No game benchmark.',
+      this.paired()?reportSummary(this.paired()!.report):r.checks?.summary??'No game benchmark.',
       'Which behavior should stay in Godot, which clips can be shared, and what would you verify before changing code?'
     ].filter(Boolean).join(' ');
     this.close();this.discuss.emit(summary);
@@ -49,28 +54,22 @@ export class MotionReview{
   delta=signal('');
   sound=signal(false);
   soundStatus=signal('');
-  available=computed(()=>{
-    const map=new Map<string,Sound>();
-    const sounds=this.local()??this.assets().filter(a=>a.kind==='sound').map(a=>projectSound(this.project(),a));
-    for(const link of this.model().gameLinks?.sounds??[]){
-      const s=sounds.find(x=>x.cue?.path===link.path);
-      if(s&&link.cue&&!map.has(link.cue))map.set(link.cue,s);
-    }
-    return map;
-  });
+  private player=new CuePlayer();
+  private sounds=computed(()=>this.local()??this.assets().filter(a=>a.kind==='sound').map(a=>projectSound(this.project(),a)));
+  available=computed(()=>cueBank(this.model(),this.sounds()));
+  private routes=computed(()=>new Map(this.paired()?.model.routes?.map(r=>[r.cue,r])));
   endpoint=computed(()=>{
+    if(this.paired())return '';
     const p=this.project(),id=this.model().id;
     return this.local()===undefined&&/^[0-9a-f]{16}$/.test(p)&&/^[0-9a-f]{24}$/.test(id)?
       '/api/projects/'+p+'/assets/'+id+'/motion':'';
   });
   private task?:AbortController;
   private animation=0;
-  private audio=new Set<HTMLAudioElement>();
-  private urls=new Map<File,string>();
   constructor(){
     effect(cleanup=>{
       const url=this.endpoint(),viewer=this.viewer();
-      this.model().version;
+      this.model().version;this.paired();
       this.installed.set(false);
       const controller=new AbortController();
       if(url&&viewer)void fetch(url,{method:'HEAD',signal:controller.signal}).then(r=>{
@@ -88,11 +87,12 @@ export class MotionReview{
     this.status.set('Preparing both views…');
     try{
       const {unpackMotion,bakeMotion,importChecks}=await import('./motion-bake');
-      const source=v.sourceBytes();
+      const source=v.sourceBytes(),paired=this.paired();
       let result:Comparison;
       if(file&&file.size>maxPacket)throw Error('Choose a file under 160 MiB.');
       if(file&&/\.glb$/i.test(file.name)){
         result={source,bytes:await file.arrayBuffer()};
+        if(paired)await verifyPair(paired,source,result.bytes);
       }else{
         let packet:ArrayBuffer|undefined;
         if(file)packet=await file.arrayBuffer();
@@ -112,6 +112,7 @@ export class MotionReview{
       signal.throwIfAborted();
       const stage=await motionStage(this.canvas.nativeElement,result,signal);
       if(signal.aborted){stage.dispose();return;}
+      if(paired&&stage.choices.length!==paired.model.clips){stage.dispose();throw Error('Library clip count disagrees with this report.');}
       this.stage.set(stage);this.comparison.set(result);
       this.status.set('');this.choose(0);
     }catch(error){
@@ -123,17 +124,14 @@ export class MotionReview{
     this.dialog?.nativeElement.close();
     this.stage()?.dispose();this.stage.set(null);this.comparison.set(null);
     this.sound.set(false);this.bones.set(false);this.soundStatus.set('');this.delta.set('');
-    this.urls.forEach(u=>URL.revokeObjectURL(u));this.urls.clear();
+    this.player.dispose();
   }
   ngOnDestroy(){this.close();}
   choose(index:number){this.pause();this.active.set(index);this.soundStatus.set('');this.render(0);}
   private render(t:number){
     this.time.set(t);this.delta.set(this.stage()?.seek(this.active(),t)??'');
   }
-  private quiet(){
-    for(const a of this.audio){a.pause();a.removeAttribute('src');a.load();}
-    this.audio.clear();
-  }
+  private quiet(){this.player.stop();}
   pause(){this.playing.set(false);cancelAnimationFrame(this.animation);this.quiet();}
   seek(t:number){this.pause();this.render(t);}
   step(direction:number){
@@ -145,21 +143,11 @@ export class MotionReview{
   toggleSound(){this.quiet();this.sound.update(v=>!v);this.soundStatus.set('');}
   cue(event:MotionEvent){
     if(!this.sound())return;
-    if(event.stop){this.quiet();return;}
-    if(!event.cue)return;
-    const s=this.available().get(event.cue);
-    let url=s?.url;
-    if(s?.file){
-      if(!this.urls.has(s.file))this.urls.set(s.file,URL.createObjectURL(s.file));
-      url=this.urls.get(s.file);
-    }
-    if(!url){this.soundStatus.set('Missing cue · '+event.cue);return;}
-    if(this.audio.size>=12)return;
-    const a=new Audio(url);a.volume=.35;a.playbackRate=event.rate??1;
-    a.preservesPitch=false;
-    if(event.offset)a.currentTime=event.offset;
-    this.audio.add(a);a.onended=()=>this.audio.delete(a);
-    void a.play().catch(()=>{if(this.audio.delete(a))this.soundStatus.set('Could not play '+event.cue);});
+    const key=event.cue??'',route=this.routes().get(key);
+    if(this.paired()?.model.routes&&!route&&!event.stop)return;
+    // The report never supplies a playable URL. Resolve only existing project files.
+    const sound=route?this.sounds().find(s=>s.cue?.path===route.path):this.available()(key).sound;
+    this.player.play(route?{...event,rate:route.rate}:event,sound,message=>this.soundStatus.set(message));
   }
   play(){
     if(this.playing()){this.pause();return;}

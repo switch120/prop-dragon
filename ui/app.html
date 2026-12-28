@@ -6,7 +6,7 @@
   @let saved=projectRow(item.id)?.entry?.preview;
   <div [class]="'thumb '+item.kind">
     @if(saved){<img [src]="saved" alt="">}
-    @else if(portable()||item.id.startsWith('project:')){
+    @else if(portable()||item.id.startsWith('project:')||item.id.startsWith('trial:')){
       @if(item.id==='rig'){<img [src]="desktop.sampleThumb" alt="">}
       @else if(portable()&&folder(project()).preview(item.id);as image){<img [src]="image" alt="">}
       @else{<gam-icon name="box" title="Open the model to preview it"/>}
@@ -412,7 +412,7 @@
       @if(selected();as a){
         @if(a.kind==='model'){
           @if(loading()){<div class="waiting">Loading geometry…</div>}
-          @if((still() || modelError()) && demo()){
+          @if((still() || modelError()) && demo()&&!trying()){
             <img class="flat" [alt]="'Blender preview of Beacon · '+renderView()" [src]="'/api/projects/workshop/assets/rig/'+renderView()+'?v='+a.mtime">
           }@else if(modelError()){
             <div class="placeholder"><gam-icon name="box"/><h2>Preview unavailable</h2><p>This file could not be opened in the 3D viewer.</p></div>
@@ -422,7 +422,7 @@
               @if(!still()&&viewer()){
                 <button [class.active]="flight()" [attr.aria-label]="flight()?'Orbit':'Free fly'" [title]="flight()?'Orbit':'Free fly'" (click)="fly(!flight())"><gam-icon name="move-3d"/><span>{{flight()?'Orbit':'Free fly'}}</span></button>
               }
-              @if(demo()&&!flight()){
+              @if(demo()&&!trying()&&!flight()){
                 @if(!modelError()){<button [class.active]="!still()" title="3D" aria-label="3D" (click)="still.set(false)"><gam-icon name="box"/><span>3D</span></button>}
                 <button [class.active]="still()||modelError()" title="Render" aria-label="Render" (click)="showRender()"><gam-icon name="image"/><span>Render</span></button>
               }
@@ -515,7 +515,7 @@
             @if(selected();as a){
               <optgroup [label]="a.name">
                 @for(t of subjects;track t){
-                  @if(t!=='Review'||(art()&&!portable())){
+                  @if(t!=='Review'||(art()&&!portable()&&!trying())){
                     <option [value]="t" [selected]="!inProject()&&t===subject()">{{t==='Review'?'Blender review':t==='Discuss'?'Discuss '+a.name:t}}</option>
                   }
                 }
@@ -533,22 +533,22 @@
         </div>
       </div>
       @if(!separate()&&(drawerMounted()||layout()!=='preview')){
-        @if(portable()){
+        @if(composer()==='browser'){
           @for(id of [inProject()?'project':key()+'/'+subject()+'/'+evidence()];track desktop.browser?id:project()+'/'+id){
             <pd-browser-copper [initialQuestion]="inProject()?'':evidence()" [cloudProject]="files()?.cloud?projectKey():''" [context]="inProject()?copperContext():modelContext()" [foundation]="foundation()?.foundation" [linked]="!inProject()&&selected()?.creation?key():''" [browser]="desktop.browser" [info]="inProject()?undefined:info()" [count]="models().length" [topic]="inProject()?'Project':subject()" (install)="install.showModal()"/>
           }
         }@else if(inProject()){
           @if(doc()?.revision){
             @for(id of [project()];track id){
-              <gam-thread [context]="copperContext()" [name]="doc()?.name||''" [project]="id" [models]="models()" [last]="selected()?.kind==='model'?selected():undefined" (visit)="visit($event)"/>
+              <gam-thread [release]="release().summary" [context]="copperContext()" [name]="doc()?.name||''" [project]="id" [models]="taskTargets().models" [last]="taskTargets().last" (visit)="visit($event)"/>
             }
           }@else{<div class="empty">Waiting for the project catalog…</div>}
         }@else if(selected();as a){
           @for(identity of [project()+'/'+a.id+'/'+(a.version??a.mtime)+'/'+subject()+'/'+runId()+'/'+evidence()];track identity){
             @if(subject()==='Review'){
-              <gam-copper [initial]="brief()" [initialRun]="runId()" [asset]="a" [project]="project()"/>
+              <gam-copper [release]="release().summary" [initial]="brief()" [initialRun]="runId()" [asset]="a" [project]="project()"/>
             }@else{
-              <gam-guide [context]="copperContext()" [embedded]="true" [evidence]="evidence()" [topic]="guideTopic()" [asset]="a" [viewer]="viewer()" [project]="project()" (draft)="edit($event)"/>
+              <gam-guide [context]="modelContext()" [reportedClips]="hybrid()?.reportedClips()??0" [embedded]="true" [evidence]="evidence()" [topic]="guideTopic()" [asset]="a" [viewer]="viewer()" [project]="project()" (draft)="edit($event)"/>
             }
           }
         }
@@ -560,11 +560,22 @@
       <div class="model-tabs">@for(m of modes;track m){<button [attr.aria-pressed]="mode()===m" [class.on]="mode()===m" (click)="mode.set(m);still.set(false);inspector.scrollTop=0">{{m==='Modeling'?'Model':m}}</button>}</div>
     }@else{<div class="inspect-title"><gam-icon name="list-filter"/><h2>Details</h2></div>}
     @if(selected();as a){
+      @if(art()&&a.kind==='model'){
+        @if(trying()){
+          <section class="quick"><button (click)="backToOriginal()">Back to original</button>
+            <small>Local candidate · Game references belong to the original. Studio links are separate.</small></section>
+        }
+        <pd-hybrid [model]="a" [viewer]="viewer()" [assets]="assets()" [project]="project()" [mode]="mode()"
+          [local]="portable()?folder(project()).gameSounds:undefined" [clip]="clip()" [elapsed]="elapsed()" [playing]="playing()"
+          (switchTab)="mode.set($event);still.set(false);inspector.scrollTop=0"
+          (selectClip)="still.set(false);playback($event,false)" (seek)="still.set(false);seek($event)"
+          (pauseEditor)="rest()" (track)="locateJoint($event)" (discuss)="ask('Optimize',$event)" (inspect)="openTrial($event)"/>
+      }
       @if(art()&&mode()==='Sounds'){
-        <pd-model-sounds [project]="project()" [model]="a" [assets]="assets()" [local]="portable()?folder(project()).gameSounds:undefined" (openStudio)="openTool('sound',a.id,$event)"/>
+        <pd-model-sounds [project]="project()" [model]="a" [assets]="assets()" [joints]="info()?.boneNames??[]" [local]="portable()?folder(project()).gameSounds:undefined" (openStudio)="openTool('sound',a.id,$event)"/>
       }
       <div class="detail-content" [hidden]="art()&&mode()==='Sounds'">
-      @if(files()&&!a.creation&&(a.kind==='model'||a.kind==='sound')){
+      @if(files()&&!trying()&&!a.creation&&(a.kind==='model'||a.kind==='sound')){
         <section class="quick">
           @if(projectRow(a.id);as record){<button (click)="projectPanel?.show(record.entry.id)">{{rowStatus(record)}} · Details</button>}
           @if(!a.id.startsWith('project:')){<button (click)="projectPanel?.review([a])">{{files()?.cloud?'Keep in cloud…':'Save to project…'}}</button>}
@@ -603,23 +614,14 @@
             @if(pilot.active&&!files()){<button (click)="openCloud()"><gam-icon name="cloud"/>{{project().startsWith('drive-')?'Import to Prop Dragon…':'Cloud folder'}}</button>}
             <button (click)="ask('Discuss')"><gam-icon name="copper-chat"/> Ask Copper</button>
             @if(desktop.browser){<button (click)="install.showModal()">Blender on Desktop ↗</button>}
-            @else if(!portable()){<button (click)="edit()">Blender review →</button>}
+            @else if(!portable()&&!trying()){<button (click)="edit()">Blender review →</button>}
             @if(viewer()){<button (click)="measure()" [disabled]="perf()==='Measuring…'">Benchmark</button>}
             @if(perf()){<small>{{perf()}} · 60 frames or 3 seconds</small>}
           </section>
         }
         @if(mode()==='Animation'||mode()==='Rigging'){
-          <pd-game-motion [project]="project()" [assets]="assets()" [local]="portable()?folder(project()).gameSounds:undefined"
+          <pd-game-motion [project]="project()" [reportedClips]="hybrid()?.reportedClips()??0" [assets]="assets()" [local]="portable()?folder(project()).gameSounds:undefined"
             (pauseEditor)="rest()" [viewer]="viewer()" [model]="a" [mode]="mode()" (discuss)="ask('Optimize',$event)"/>
-        }
-        @if(mode()==='Modeling'&&a.gameLinks;as links){
-          <section><h3>From game files</h3>
-            <div class="quick">
-              @if(links.rig.length){<button (click)="mode.set('Rigging');inspector.scrollTop=0">Rigging · {{links.rig.length}}</button>}
-              @if(links.animation.length){<button (click)="mode.set('Animation');inspector.scrollTop=0">Motion · {{links.animation.length}}</button>}
-              @if(links.sounds.length){<button (click)="mode.set('Sounds');inspector.scrollTop=0">Sounds · {{links.sounds.length}}</button>}
-            </div>
-          </section>
         }
         @if(mode()==='Animation'){
           <section class="quick">
@@ -640,7 +642,7 @@
             <section class="quick"><button (click)="openTool('rig',a.id,suggestion.id)">Edit suggestion →</button></section>
           }
         }
-        @if(mode()==='Modeling'&&demo() && report().blender?.native_verified){
+        @if(mode()==='Modeling'&&demo()&&!trying() && report().blender?.native_verified){
           <section class="native">
             <a href="/api/projects/workshop/assets/rig/source" download="Beacon.blend"><gam-icon name="box"/>Download Beacon.blend</a>
             @if(still()||modelError()){<p>Blender renders show the reimported model. Switch to 3D to work with the preview.</p>}
@@ -661,7 +663,7 @@
           }
         }
       }
-      @if(a.kind==='model'&&mode()==='Modeling'&&!portable()){
+      @if(a.kind==='model'&&mode()==='Modeling'&&!portable()&&!trying()){
         <section class="quick">
           <button (click)="openContribution()"><gam-icon name="users-round"/> Prepare to share</button>
         </section>
@@ -674,8 +676,8 @@
       }
       <section>
         <h3>Source</h3>
-        <div class="filepath"><span>{{demo()||portable()?a.path:'res://'+a.path}}</span>
-          @if(!demo()&&!portable()){<button class="icon" title="Copy resource path" aria-label="Copy resource path" (click)="copy(a.path)"><gam-icon [name]="copied()?'check':'copy'"/></button>}
+        <div class="filepath"><span>{{demo()||portable()||trying()?a.path:'res://'+a.path}}</span>
+          @if(!demo()&&!portable()&&!trying()){<button class="icon" title="Copy resource path" aria-label="Copy resource path" (click)="copy(a.path)"><gam-icon [name]="copied()?'check':'copy'"/></button>}
         </div>
         <dl><dt>Type</dt><dd>{{labels[a.kind]}}</dd><dt>Size</dt><dd>{{size(a.bytes)}}</dd>
         @if(demo()){<dt>Created with</dt><dd>{{a.kind==='model'?'Blender':a.kind==='sound'?'Python · FFmpeg':'Godot'}}</dd>}

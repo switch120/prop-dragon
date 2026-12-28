@@ -151,4 +151,11 @@ test('browser game folders resolve local audio, refresh source-only edits and le
   second.retainImports(first);
   assert.equal(second.assets()[0].gameLinks,undefined);
   assert.equal(second.assets().length,1);
+  const large=file('large.glb','placeholder'),oversize=file('oversize.glb','placeholder');
+  Object.defineProperty(large,'size',{value:85*1024*1024});
+  Object.defineProperty(oversize,'size',{value:161*1024*1024});
+  const viewer=new BrowserLibrary();
+  await viewer.linkGame(await inspectGame([files[0],large,oversize]));
+  assert.deepEqual(viewer.assets().map(a=>a.name),['large.glb']);
+  await assert.rejects(viewer.import(large),/64 MiB/);
 });

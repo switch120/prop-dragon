@@ -1,3 +1,4 @@
+import {releaseHint} from './release-targets';
 // The same allowlist is used by native scans and user-selected browser folders.
 // Do not evaluate project settings or keep script bodies in the catalog.
 export function gameDetails(source:string,fallback:string){
@@ -13,8 +14,11 @@ export function gameDetails(source:string,fallback:string){
   }
   const value=(key:string)=>/^"((?:\\.|[^"\\])*)"/.exec(config.get(key)??'')?.[1].replace(/\\"/g,'"');
   const features=config.get('application/config/features')??'';
+  const description=(value('application/config/description')||'').slice(0,400);
+  const platforms=value('application/config/target_platforms')||value('application/config/release_targets');
+  const releaseHints=releaseHint('project.godot',description+'\n'+(platforms?'Targets: '+platforms:''));
   return {name:(value('application/config/name')||fallback).slice(0,80),
-    description:(value('application/config/description')||'').slice(0,400),
+    description,releaseHints,
     main:(value('application/run/main_scene')||'').slice(0,180), actions,
     renderer:value('rendering/renderer/rendering_method')??(features.includes('"GL Compatibility"')?'gl_compatibility':
       features.includes('"Forward Plus"')?'forward_plus':features.includes('"Mobile"')?'mobile':''),

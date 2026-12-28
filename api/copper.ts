@@ -18,7 +18,8 @@ import {offer,measure,selection,type Lod} from './lod';
 import {levels,profileMesh,type Profile} from './reduction';
 import {difference,type Differences} from './render-diff';
 
-const request=z.object({fromThread:z.boolean().optional(),optimization:z.boolean().optional(),prompt:z.string().trim().min(1).max(1600),slots:z.number().int().min(1).max(2),version:z.string().max(100)}).strict();
+export const releaseSummary=z.string().max(210).refine(s=>!/[\p{Cc}\p{Cs}]|sk-(?:proj-)?[\w-]{18,}|-----BEGIN .*PRIVATE KEY-----/iu.test(s)).optional();
+const request=z.object({release:releaseSummary,fromThread:z.boolean().optional(),optimization:z.boolean().optional(),prompt:z.string().trim().min(1).max(1600),slots:z.number().int().min(1).max(2),version:z.string().max(100)}).strict();
 const decision=z.object({index:z.number().int().min(1).max(3),decision:z.enum(['approved','rejected'])}).strict();
 type Scope={project:string;asset:string};
 type Draft=Attempt&{profile?:Profile;diff?:Differences;mode?:'blender';proof?:Evidence;trianglesAdded?:number;digest?:string;nativeDigest?:string;decision?:'approved'|'rejected'};
@@ -188,7 +189,7 @@ export class Copper implements OnModuleInit,OnApplicationShutdown {
     job.step='Comparing the measured frame times with visual review notes';
     await this.persist(job);
     try{
-      const context={topic:'Optimize',asset:job.assetName,
+      const context={topic:'Optimize',asset:job.assetName,release:job.release,
         question:'Recommend the best practical Godot LOD setup for this model in 120 words or fewer. Use the measured fastest per band as a starting point. Consider p95, small differences, extra memory, visual compromises and implementation complexity. Give a concrete choice at each distance. Distinguish auto bias 1 on the original from the custom-only selector. The sampled widths are not measured switch points. Flag limits and the next validation. No table. No approvals or game changes.',
         scope:'One imported mesh, synchronized native Mac GPU frames, milliseconds. No gameplay or target-device FPS measurements.',
         godot:{adapter:lod.result.adapter,frames:lod.result.frames,baselineBias:lod.bias,rows},
@@ -337,7 +338,7 @@ export class Copper implements OnModuleInit,OnApplicationShutdown {
           const safe=Math.max(diff.front.outline,diff.side.outline)<5;
           const reason=safe?'Blender confirmed the reduced counts and matching material and image inventory.':'At least 5% of the visible silhouette changed.';
           const review=await this.artist.ask(verdict,{request:'Evaluate this intentional geometry reduction for '+['close','medium','distant'][i]+' views. No further edits. The second angle is a three-quarter view.',
-            brief:job.prompt,original:base,candidate:profile,checks:{safe,reason},outlineChangePercent:[diff.front.outline,diff.side.outline]},
+            brief:job.prompt,release:job.release,original:base,candidate:profile,checks:{safe,reason},outlineChangePercent:[diff.front.outline,diff.side.outline]},
             [original,folder],signal,scope);
           signal.throwIfAborted();
           job.attempts.push({index,profile,diff,idea:{title:level.title,edits:[]},review,safe,reason,accepted:safe&&review.decision==='ready',
@@ -355,7 +356,7 @@ export class Copper implements OnModuleInit,OnApplicationShutdown {
       await step('Planning edits from the original and your brief');
       const history=(await this.history(job,5)).filter(h=>h.id!==job.id&&h.digest===job.digest&&h.phase==='done').slice(0,3)
         .map(h=>({request:h.prompt.slice(0,400),reply:h.message.slice(0,300),candidates:h.attempts.filter(t=>t.accepted).map(t=>({idea:t.idea,decision:t.decision??'pending'}))}));
-      const context={request:job.prompt,numberOfIdeas:job.slots,asset:this.asset(job).name.slice(0,160),metadata:meta,inventory,
+      const context={request:job.prompt,release:job.release,numberOfIdeas:job.slots,asset:this.asset(job).name.slice(0,160),metadata:meta,inventory,
         useCount:job.uses.length,uses:job.uses.slice(0,5).map(u=>u.slice(0,200)),previousNewestFirst:history};
       const proposal=await this.artist.ask(plan,context,[original],signal,initial);
       job.message=safeText(proposal.message);
@@ -363,7 +364,7 @@ export class Copper implements OnModuleInit,OnApplicationShutdown {
       await runLoop(proposal.ideas.slice(0,job.slots),job.slots,async(idea,index,retry)=>{
         const folder=join(root,job.id,'take-'+index),scope={...initial,pass:index,retry};
         const previous=job.attempts.map(t=>t.review.critique.slice(0,360));
-        const brief={request:job.prompt,asset:context.asset,metadata:meta,inventory,idea,
+        const brief={request:job.prompt,release:job.release,asset:context.asset,metadata:meta,inventory,idea,
           original:metricSummary(baseline),previous};
         const revise=async(reason:string)=>{
           await step('Pass '+index+' · Checking how to correct the draft');

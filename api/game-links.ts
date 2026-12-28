@@ -99,6 +99,16 @@ export class GameIndex {
     if(list.length<128)list.push({path,source});
     this.bank.set(id,list);
   }
+  // Reverse lookup is built once per scan. Consumers must reject ambiguous cues.
+  soundKeys(){
+    const keys=new Map<string,Set<string>>();
+    for(const [cue,files] of this.bank)for(const file of files){
+      const set=keys.get(file.path)??new Set<string>();
+      if(set.size<128)set.add(cue);
+      keys.set(file.path,set);
+    }
+    return new Map([...keys].map(([path,set])=>[path,[...set]]));
+  }
   connect(models:Model[],sounds:Set<string>){
     const paths=new Map<string,Model>();
     for(const m of models)for(const p of [m.path,...m.aliases])paths.set(p,m);

@@ -17,7 +17,8 @@ const game=join(base,'Café Orchard'),model=join(game,'Relay.glb');
 const digest=()=>createHash('sha256').update(fs.readFileSync(model)).digest('hex');
 for(const folder of [dir,native,game,evidence])fs.mkdirSync(folder,{recursive:true});
 const from=path.resolve('desktop');
-for(const f of ['main.cjs','native.cjs','window-size.cjs','host.cjs','game-runner.cjs','provider.cjs','index.html','style.css','dragon.svg','preload.cjs','desktop.js'])
+fs.mkdirSync(join(dir,'perch'));
+for(const f of require('../local-files.cjs'))
  fs.copyFileSync(join(from,f),join(dir,f));
 fs.writeFileSync(join(dir,'package.json'),JSON.stringify({...require('../package.json'),localOnly:true}));
 require('../foundation-build.cjs')(join(dir,'foundation-game.cjs'));

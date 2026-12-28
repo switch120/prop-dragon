@@ -9,6 +9,7 @@ import {Icon} from './icon';
 import {Desktop} from './desktop';
 import {account,memberRequest,liveConnected} from './pilot';
 import type {GameInfo} from '../api/game-details';
+import {destinations,parsePlatforms,releaseWarnings,suggestedTargets,type Destination} from '../api/release-targets';
 import {cloudFile} from './revisions';
 import {GameOrganizer} from './game-organizer';
 
@@ -94,6 +95,25 @@ export class Workbench {
   filtered=computed(()=>this.items().filter(i=>i.title.toLowerCase().includes(this.query().toLowerCase().trim())));
   results=computed(()=>this.organizer().entries().filter(a=>[a.name,a.kind,this.categories().get(a.id),...this.organizer().labels(a)].join(' ').toLowerCase().includes(this.query().toLowerCase().trim())));
   form:Brief={name:'',genre:'',description:'',directions:'',platform:''};
+  destinations=destinations;
+  suggestions=computed(()=>suggestedTargets(this.game()?.releaseHints));
+  release=parsePlatforms('');
+  custom=false;
+  warnings=releaseWarnings;
+  toggleDestination(target:Destination){
+    const picked=this.release.targets;
+    this.release.targets=picked.includes(target)?picked.filter(t=>t!==target):[...picked,target];
+    this.updateRelease();
+  }
+  setRelease(value:string){
+    this.form.platform=value;
+    this.release=parsePlatforms(value);
+    this.custom=!!this.release.other;
+  }
+  updateRelease(){
+    this.release.tbd=false;
+    this.form.platform=[...this.release.targets,this.release.other.trim()].filter(Boolean).join(', ');
+  }
   private key='';private rev='';private sequence=0;
   private pendingSave?:Promise<unknown>;
   date(item:Creation){return Number(item.key.split('#')[0]);}
@@ -213,6 +233,7 @@ export class Workbench {
       const game=this.game(),draft=this.organizer().draft();
       this.form={name:row?.name||game?.name||this.title(),genre:row?.genre??draft?.genre??'',platform:row?.platform??'',
         description:row?.description??(game?.description||draft?.description||''),directions:row?.directions??draft?.directions??''};
+      this.setRelease(this.form.platform);
     });
   }
   list(more=false){

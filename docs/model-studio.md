@@ -6,9 +6,23 @@ The catalog in **Models** shows static previews even when Copper is expanded. As
 
 ## Inspect motion and sound from a game folder
 
-Connect the Godot project root to include its game files. **Model → From game files** opens the relevant inspector tab. **Animation** lists motion and animation resources, **Rigging** lists skeletons and attachment points, and **Sounds** lets you audition the original recordings. Studio attachments are editable separately. Opening a GLB on its own gives access to the embedded data only.
+Connect the Godot project root to include its game files. **Model → Motion & sound** shows embedded GLB data, game references and Studio work side by side. Select a row to inspect its sources. **Animation** lists motion and animation resources, **Rigging** lists skeletons and attachment points, and **Sounds** lets you audition the original recordings. GLB sound counts refer to event markers. Opening a GLB alone cannot discover its game files.
 
-The local scan follows text scene nodes, resource assignments, animation libraries, recognizable script references and cue sheets. References are evidence to check in the game. Shared scripts can mention unrelated actions, and runtime generation, binary resources and dynamic paths can leave gaps. No project script runs during this scan.
+### Manage a hybrid model
+
+1. Expand **Copper** in **Motion & sound** for a proposed split between the editable asset and the game. Keep repeatable poses, pivots, sockets, skinning and cue timing with the asset. Keep responsive reach, state, interruption, blending and audio selection in the game. **Discuss with Copper** prepares a draft for review.
+2. In **Sounds**, select a project recording and optionally choose an action, a rig or an attachment. This records the intended context of a sound, including for procedural actions. Detach removes the link and keeps the recording.
+3. With an embedded animation, select the action under **Clip cues**. Scrub to the event, choose **+ Cue**, and select a recording and optional joint. Use **Link** to resolve a missing or ambiguous recording. Select a saved marker to return to the joint. Timed links are scoped to the model version in local Studio storage. Check any unresolved links after changing files.
+4. Enable **Sound** to hear markers during playback. **Preload clips** prepares animation bindings for this viewer. It does not measure Godot or build game libraries.
+5. **Save plan JSON** downloads the source hash, asset structure, references, Studio notes, routing and advice. It may contain private project paths. **Save GLB with markers** adds new event names and times to a separate self-contained GLB. Existing events remain in place. Recording overrides and joint context are in the plan. The game needs a controller to consume markers.
+
+### Review a benchmarked library
+
+Open a trusted **.copper-hybrid** report with **Load benchmark…** in the Copper section. Use **Match GLBs…** to select the candidate files together. The editor checks SHA-256 hashes against the selected original and the candidates. It uses only recordings already in the selected project. Reattach the report and files when starting a new review session.
+
+Choose **Compare matched GLB** to inspect a pair, or **Open candidate in editor** for a separate local preview with its own Studio links. **Back to original** closes that preview. The report describes a specific revision and workload across the roster. Verify the revision and hardware before relying on it. Matching model bytes cannot verify a report's author, game scripts or runtime build.
+
+The local scan follows text scene nodes, resource assignments, animation libraries, recognizable script references and cue sheets. References are evidence to check in the game. Shared scripts can mention unrelated actions, and runtime generation, binary resources and dynamic paths can leave gaps. No project script runs during this scan. The browser can inspect individual GLBs up to 160 MiB from a read-only game root. Separate GLB imports retain their 64 MiB limit.
 
 For Broadcast Zed’s first-person weapons, use **Rigging** to highlight the fitted sockets. In **Animation**, play or scrub Fire and Reload. This timing illustration uses game timing and a generic body gesture. Use a saved capture for measured poses. Reopen the game to verify hand contact, shader-driven moving parts, camera motion, interruptions and the final audio mix.
 

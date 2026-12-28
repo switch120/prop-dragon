@@ -28,7 +28,8 @@ export class GameMotion{
   viewer=input.required<Viewer|null>();
   mode=input.required<string>();
   discuss=output<string>();
-  advice=computed(()=>motionAdvice(this.model()));
+  reportedClips=input(0);
+  advice=computed(()=>motionAdvice(this.model(),this.reportedClips()));
   field=computed(()=>this.model().gameLinks?.field);
   action=signal<Action>('reload');
   point=signal(0);
