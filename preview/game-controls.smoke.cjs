@@ -18,6 +18,16 @@ async function verify(engine){
     await page.goto(url);
     await button(page,'Community').tap();
     await button(hub,'All 22').waitFor();
+    await button(hub,'Simulation').tap();
+    const search=hub.getByRole('searchbox',{name:'Search all game titles'});
+    await search.fill('maple post');
+    await button(hub,'Maple Post').waitFor();
+    assert.equal(await hub.locator('.shelf button').count(),1);
+    await search.fill('never matches');
+    await button(hub,'Show all games').waitFor();
+    assert(!await button(hub,'Play').isVisible());
+    await button(hub,'Show all games').tap();
+    await hub.locator('.shelf button').nth(21).waitFor();
     // No scroll after launch. A button under the workspace footer still has a
     // bounding box and can pass an automated click that scrolls it into view.
     const checkLayout=async(root,label)=>{
@@ -52,6 +62,10 @@ async function verify(engine){
           const r=el.getBoundingClientRect();
           return el.contains(document.elementFromPoint(r.x+r.width/2,r.bottom-2));
         }),'Mute fits compact preview');
+      }
+      if(width<=820){
+        await preview.locator('button.jump-settings').tap();
+        await preview.locator('fieldset:focus').waitFor();
       }
       await button(preview,'Close game preview').tap();
       await preview.waitFor({state:'hidden'});

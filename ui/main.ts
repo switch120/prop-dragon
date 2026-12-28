@@ -1573,6 +1573,14 @@ class Workspace implements OnDestroy {
   }));
   findingKey=computed(()=>checksKey(this.project(),this.desktop.browser?account()?.memberId:undefined));
   findingChoices=linkedSignal(()=>savedChoices(this.findingKey()));
+  measured({asset,facts}:{asset:Asset;facts?:Asset['facts']}){
+    const a=this.checkAssets().find(a=>a.id===asset.id);
+    if(!this.portable()||!a?.geometryPending||a.version!==asset.version||a.mtime!==asset.mtime)return;
+    const tags=facts?[facts.bones?'Rigged':a.gameLinks?.rig.length?'Game rig':'',
+      facts.clips.length?'Animated':a.gameLinks?.animation.length?'Game motion':'',facts.textures?'Textured':''].filter(Boolean):a.tags;
+    this.folder(this.project()).recordInspection(a.id,facts,tags);
+    this.doc.update(doc=>doc&&({...doc,assets:doc.assets.map(row=>row.id===a.id?{...row,tags,facts,geometryPending:false}:row)}));
+  }
   checkAssets=computed(()=>this.assets().filter(a=>a.id!==this.trial()?.asset.id&&(this.project()!=='cloud-browser'||a.id!=='rig')));
   findings=computed(()=>findings(this.checkAssets(),this.findingChoices(),this.demo(),!this.portable()));
   urgent=computed(()=>urgentCount(this.findings()));

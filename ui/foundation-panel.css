@@ -103,3 +103,5 @@ canvas{height:auto}
   .help .mute{float:none;width:100%;margin:0;justify-content:center}
   .help span{display:none}
 }
+.jump-settings{display:none}
+@media(max-width:820px){.top .jump-settings{display:inline-flex;color:var(--copper);min-height:44px}.top:has(.jump-settings) h2{font-size:15px}}

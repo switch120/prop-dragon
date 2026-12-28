@@ -6,6 +6,7 @@ import {assetCategory,categoryCounts,tagCounts} from './asset-categories';
 import {guidance,checkQuestion,levels,type Level} from './check-guide';
 import {displayName,type Feedback} from './feedback';
 import {Icon} from './icon';
+import {OptimizationQueue} from './optimization-queue';
 
 // Electron already gives each member a separate storage partition. Keep
 // existing native reviews. Signed-in Web members share a browser origin.
@@ -34,7 +35,7 @@ export class ChecksView {
   }
 }
 
-@Component({selector:'gam-performance',imports:[Icon,NgTemplateOutlet],templateUrl:'./performance.html',styleUrl:'./performance.css'})
+@Component({selector:'gam-performance',imports:[Icon,NgTemplateOutlet,OptimizationQueue],templateUrl:'./performance.html',styleUrl:'./performance.css'})
 export class PerformancePanel {
   @Input({required:true}) view!:ChecksView;
   preview=input.required<TemplateRef<{$implicit:Asset;root:HTMLElement}>>();
@@ -43,6 +44,44 @@ export class PerformancePanel {
   project=input.required<string>();assets=input.required<Asset[]>();
   // Unopened models can have zero findings. Use the whole catalog here.
   pending=computed(()=>this.assets().filter(a=>a.geometryPending));
+  urlFor=input.required<(id:string,version:string)=>string>();
+  scope=input.required<string>();
+  native=input(false);
+  measured=output<{asset:Asset;facts?:Asset['facts']}>();
+  comparing=signal<Asset|null>(null);
+  scanning=signal(false);progress=signal('');
+  private batch?:AbortController;
+  cancelBatch(){
+    this.batch?.abort();this.batch=undefined;this.scanning.set(false);
+    this.progress.set('Stopped. Completed measurements are kept.');
+  }
+  ngOnDestroy(){this.batch?.abort();}
+  async scan(){
+    if(this.scanning())return;
+    const run=this.batch=new AbortController(),scope=this.scope();
+    const list=this.pending();
+    this.scanning.set(true);
+    let count=0,failed=0;
+    try{
+      const {measureAsset}=await import('./viewport');
+      for(const asset of list){
+        if(run.signal.aborted||scope!==this.scope())return;
+        this.progress.set('Measuring '+(count+1)+' of '+list.length+' · '+displayName(asset));
+        let facts:Asset['facts'];
+        try{
+          const url=this.urlFor()(asset.id,String(asset.version??asset.mtime));
+          const m=await measureAsset(url,run.signal);
+          facts={triangles:m.triangles,instances:m.meshes,clips:m.clips,bones:m.bones,textures:m.textured};
+        }catch{failed++;}
+        if(run.signal.aborted||scope!==this.scope())return;
+        this.measured.emit({asset,facts});
+        count++;
+        await new Promise(done=>setTimeout(done,0));
+      }
+      if(!run.signal.aborted)this.progress.set('Measured '+(count-failed)+' of '+list.length+' models.'+(failed?' See Geometry unavailable for unreadable files.':''));
+    }catch{if(!run.signal.aborted)this.progress.set('Could not complete measurements. Try again.');}
+    finally{if(this.batch===run){this.batch=undefined;this.scanning.set(false);}}
+  }
   inspectNext(){
     const asset=this.pending()[0];
     if(!asset)return;

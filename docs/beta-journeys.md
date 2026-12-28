@@ -55,3 +55,14 @@ Append a row per release or failed rerun. Record only the alias tag and private 
 | 2026-12-26 UTC · 33d7e6bade46 | Build and sign out · pd-4d26-tour | Production and headless Godot 4.7.2 | Shuffled Pine to layout 5774, saved privately and exported the ZIP. Imported the download and tested movement and five pickups. Signed out and closed the browser. Test membership retained pending review. Evidence in the private Signup QA 2026-12-26 folder. |
 | 2026-12-26 UTC · 9c452c23fad9 | Registration and Copper fixes | Intercepted browser | Direct and same-tab links, invalid input, denial, retry, Enter, back to ordinary login, focus, Escape, replay and repeat visit passed. Seven highlights and card bounds checked at 320 × 650, 390 × 844 and 1400 × 920. |
 | 2026-12-26 UTC · 699846e | Access and session boundaries | Automated | Tested admission, linking, replay denial, suspension, account separation, credit handling and Desktop sessions in fixtures. Live password recovery, Google linking and an enrolled Desktop round trip require separate controlled sessions. |
+
+### Organize and compare a disposable game
+
+Use a separate copy and a clean profile per tester. Record the starting file hashes. Keep cloud sync and paid tools out of this exercise.
+
+1. Finish the tour by keyboard, search Community for a title outside the selected genre, play it, then open its fork. On a short touch screen use Edit to reach the settings. Check that closing restores focus.
+2. Open the game folder. Find a model, change its category, and reopen it from Checks. Toggle Advanced, switch tabs, then return to the filtered list. Record the steps needed to recover your place. On Web, start Measure all remaining, stop midway and resume. Verify that completed measurements remain.
+3. From a model finding, choose Compare a copy. Try the identical file first, then a different self-contained GLB. Include a file larger than 64 MiB. On Desktop also try Create smaller copy for an eligible static mesh. Test an unsupported model and confirm the prepared-copy path remains usable.
+4. Rotate and zoom both ways with views linked. Unlink, move just one view, then relink. Inspect textures, seams, silhouettes and moving parts close up and at the intended play distance. Do not infer a speedup from triangle counts.
+5. If you can run the game, measure the same route on the same device with identical camera, settings and frame cap. Record both frame times and add them to the note. Otherwise mark runtime untested. Choose a preference or keep the model flagged. Reopen the same pair to check the saved note. Check a different copy does not inherit it.
+6. Confirm the original hashes match. Record problems per persona, including viewport, input method, expected action, observed result, recovery and untested steps. Keep private game files and screenshots out of public reports.

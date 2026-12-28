@@ -228,3 +228,8 @@ summary{cursor:pointer;color:var(--copper);margin-top:10px;font-size:13px}
   .player span{font:12px/1.3 system-ui;padding:4px 8px}
   pd-game-controls{margin:0}
 }
+.title-search{display:flex;align-items:center;gap:7px;margin-left:auto;background:var(--base);color:var(--muted);padding:6px 10px;border:1px solid var(--line);border-radius:8px}
+.title-search input{width:166px;font:inherit;color:var(--ink);background:none;border:0}
+.title-search:focus-within{border-color:var(--copper)}
+.clear-title{color:var(--copper);text-decoration:underline}
+@media(max-width:600px){.title-search{margin:0;width:100%;min-height:44px}.title-search input{flex:1;min-width:0}}

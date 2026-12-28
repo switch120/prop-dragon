@@ -88,3 +88,26 @@ test('difference uses the foreground union and separates outline from shading',a
   await save(take,0,80);
   assert.equal((await difference(dir,take,'front')).outline,50);
 });
+
+test('local comparison requires a matching source, releases its slot and returns a smaller copy without a provider',async()=>{
+  const {EventEmitter}=require('node:events');
+  const {createHash}=require('node:crypto');
+  const {Copper}=require('../dist/api/copper');
+  const original=fixture(),before=Buffer.from(original);
+  const digest=createHash('sha256').update(original).digest('hex');
+  const res=new EventEmitter();
+  let copy;
+  res.type=mime=>{assert.equal(mime,'model/gltf-binary');return res};
+  res.send=b=>{copy=b};
+  const trial=Object.create(Copper.prototype);
+  trial.source=async()=>original;
+  const request={version:'1',digest};
+  await assert.rejects(trial.localCopy({},{...request,digest:'0'.repeat(64)},res),/source changed/);
+  const pending=trial.localCopy({},request,res);
+  await assert.rejects(trial.localCopy({},request,res),/other local comparison/);
+  await pending;
+  assert(copy.length<original.length);
+  assert.deepEqual(parse(copy).materials,parse(original).materials);
+  assert.deepEqual(original,before);
+  assert.equal(res.listenerCount('close'),0);
+});

@@ -70,6 +70,7 @@ export class Copper implements OnModuleInit,OnApplicationShutdown {
   }
   async onApplicationShutdown(){
     this.active?.abort.abort();
+    this.localReview?.abort();
     await this.active?.work;
     await this.db.end();
   }
@@ -89,6 +90,25 @@ export class Copper implements OnModuleInit,OnApplicationShutdown {
       if(bytes.length!==size)throw new CopperError('The source changed while reading.');
       return bytes;
     }finally{await fd.close();}
+  }
+  private localReview?:AbortController;
+  async localCopy(scope:Scope,body:unknown,res:Response){
+    const {version,digest}=readInput(z.object({version:z.string().max(200),digest:z.string().regex(/^[a-f0-9]{64}$/)}).strict(),body);
+    if(this.localReview)throw new ConflictException('Finish the other local comparison first.');
+    const stop=this.localReview=new AbortController();
+    const closed=()=>stop.abort();
+    res.once('close',closed);
+    try{
+      const original=await this.source(scope,version);
+      if(hash(original)!==digest)throw new ConflictException('The source changed. Reopen the model.');
+      const result=await profileMesh(original,levels[0].ratio,stop.signal)
+        .catch(()=>{throw new BadRequestException('Choose a static single-mesh GLB or bring your own copy.');});
+      if(!result.bytes||result.bytes.length>=original.length)throw new ConflictException('No smaller copy available.');
+      res.type('model/gltf-binary').send(Buffer.from(result.bytes));
+    }finally{
+      res.off('close',closed);
+      this.localReview=undefined;
+    }
   }
   private async persist(job:Job){
     await this.db.query(`INSERT INTO copper_runs(id,project,asset,job) VALUES($1,$2,$3,$4::jsonb)
@@ -414,6 +434,8 @@ export class CopperController {
   state(@Param() s:Scope,@Query("include") include?:string){return this.jobs.state(s,include);}
   @Post()
   start(@Param() s:Scope,@Body() body:unknown){return this.jobs.start(s,body);}
+  @Post('local-copy')
+  copy(@Param() s:Scope,@Body() body:unknown,@Res() res:Response){return this.jobs.localCopy(s,body,res);}
   @Post(':id/benchmark')
   benchmark(@Param() p:Scope&{id:string},@Body() body:unknown){return this.jobs.benchmark(p,body);}
   @Get(':id/lod-script')

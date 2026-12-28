@@ -2,6 +2,9 @@
 .row{justify-content:space-between;padding:11px 0;border-top:1px solid var(--line)}
 input[type=search]{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:9px;color:inherit}
 a,button[aria-pressed=true]{color:var(--copper)}small{margin:5px 0}
+.timing{margin-bottom:10px}
+.timing label{display:inline-block;width:min(100%,155px);font-size:12px;margin:8px 10px 8px 0}
+.timing input{display:block;width:100%;padding:7px;border-radius:6px;background:var(--base);border:1px solid var(--line);color:var(--ink)}
 .decision{background:var(--surface);padding-block:6px 10px}
 @media(min-height:600px) and (min-width:821px){
   :host(.comparing){height:100%;display:flex;flex-direction:column;margin:0}

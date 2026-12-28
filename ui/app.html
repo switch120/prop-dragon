@@ -230,7 +230,7 @@
   @if(importError()){<button role="alert" class="import-error" (click)="importError.set('')">{{importError()}} ×</button>}
   @if(performancePage()){
     @for(view of [checksView()];track view){
-      <gam-performance [project]="project()" [view]="view" [game]="game()" [assets]="checkAssets()" [all]="findings()" [preview]="assetPreview"
+      <gam-performance [urlFor]="resolveAsset" [native]="!portable()" [scope]="feedbackScope()" (measured)="measured($event)" [project]="project()" [view]="view" [game]="game()" [assets]="checkAssets()" [all]="findings()" [preview]="assetPreview"
         [(choices)]="findingChoices" [storageKey]="findingKey()" [queued]="queue.ready()" (inspect)="inspectCheck($event)"
         (feedback)="queue.open($event.a,{finding:$event.title})"/>
     }

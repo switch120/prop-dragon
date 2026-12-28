@@ -213,7 +213,16 @@ export class Community implements OnDestroy{
   filter=this.shelf.filter;
   gameChoice=this.shelf.game;
   totalGames=games.length;
-  games=computed(()=>games.filter(game=>!this.filter()||game.recipe.mode===this.filter()));
+  titleQuery=signal('');
+  games=computed(()=>{
+    const q=this.titleQuery().trim().toLowerCase();
+    return games.filter(game=>q?game.title.toLowerCase().includes(q):!this.filter()||game.recipe.mode===this.filter());
+  });
+  searchTitles(value:string){
+    this.titleQuery.set(value);
+    this.filter.set(null);
+    this.refreshShelf();
+  }
   openGames(){
     if(this.saving())return;
     this.changePage('Games');
@@ -223,8 +232,14 @@ export class Community implements OnDestroy{
     heading?.scrollIntoView({block:'nearest'});
   }
   filterGames(mode:Recipe['mode']|null){
+    this.titleQuery.set('');
     this.filter.set(mode);
-    this.selectGame(this.games().find(item=>item===this.gameChoice())??this.games()[0],false);
+    this.refreshShelf();
+  }
+  private refreshShelf(){
+    const next=this.games().find(item=>item===this.gameChoice())??this.games()[0];
+    if(next)this.selectGame(next,false);
+    else this.playing.set(false);
     // The details pane might still be showing the previous game's assets.
     const details=this.detailsView()?.nativeElement;
     if(details)details.scrollTop=0;
@@ -252,6 +267,7 @@ export class Community implements OnDestroy{
     play?.focus({preventScroll:true});
   }
   openGame(game:typeof games[number],query:string){
+    this.titleQuery.set('');
     this.filter.set(null);
     this.changePage('Games',query);
     this.selectGame(game);

@@ -97,3 +97,9 @@ Use **Finding type → Exclude reference checks** to focus on file and geometry 
 Checks flag repeated files, sources of at least 16 MiB, over 100,000 estimated mesh triangles, at least 250 mesh nodes, unreadable geometry, possible overlap with procedural geometry and assets without known direct links. A matching string in a script is a possible runtime link. Cue sheets can provide direct file references. Generated paths, UID references and external libraries can escape detection. Never delete a file on this evidence alone.
 
 **Benchmark** redraws the selected model for 60 frames or three seconds. The result depends on this browser, hardware, display refresh and viewport. Verify runtime bottlenecks with the game profiler before changing assets.
+
+### Comparing a model from Checks
+
+Open a model finding and choose **Compare a copy**. Supply a second GLB with embedded textures on Web or Desktop (up to 160 MiB per file). Desktop can also build a temporary local copy of a supported static single mesh up to 64 MiB. It targets 40% of the triangles and leaves texture resolution unchanged. This uses no generation credits.
+
+The previews start linked. Use **Link views** to change how you inspect them. **Record an in-game test** accepts your own frame times. Studio does not run or time the game. Choose a preference or **Keep flagged** to save the note locally. To revisit it, open the same comparison with the same files in this profile. **Save B** exports the copy separately. Choosing B leaves the game untouched.

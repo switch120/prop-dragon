@@ -20,9 +20,16 @@
       <div><b>Project geometry · {{pending().length}} {{pending().length===1?'model left':'models left'}}</b>
         <small>Counts can change as you open models. Next opens one unchecked model from the whole project.</small>
       </div>
-      <button class="toggle" data-finding="next-geometry" (click)="inspectNext()" [title]="name(pending()[0])">Inspect next model →</button>
+      <div class="actions">
+        @if(scanning()){<button class="toggle" (click)="cancelBatch()">Stop measuring</button>}
+        @else{
+          <button class="toggle" (click)="scan()">Measure all remaining</button>
+          <button class="toggle" data-finding="next-geometry" (click)="inspectNext()" [title]="name(pending()[0])">Inspect next model →</button>
+        }
+      </div>
     </div>
   }
+  @if(progress()){<small role="status">{{progress()}}</small>}
   <div class="totals" role="group" aria-label="Filter by priority">
     <button [attr.aria-pressed]="!v.priority()" (click)="v.priority.set('')"><strong>{{current().length}}</strong><span>{{v.done()?'Reviewed':'Open'}}<span class="suffix"> findings</span></span></button>
     @for(t of totals();track t.priority){
@@ -129,6 +136,9 @@
       @if(editable(f.a)){
         <div class="check-line choices">
           <button class="toggle" [attr.data-finding]="f.key" (click)="visit(f)"><gam-icon name="eye"/>Inspect {{f.a.kind}}</button>
+          @if(f.a.kind==='model'){
+            <button class="toggle" (click)="comparing.set(f.a);pairDialog.showModal()">Compare a copy</button>
+          }
           <button class="toggle" (click)="visit(f,true)"><gam-icon name="copper-chat"/>Ask Copper</button>
           <button class="toggle" (click)="feedback.emit(f)"><gam-icon name="pen-line"/>Record feedback</button>
           @if(hasNote(f)){<b role="status">Feedback queued</b>}
@@ -178,3 +188,9 @@
     </select>
   </label>
 </ng-template>
+<dialog #pairDialog class="pair-dialog" aria-label="Compare a copy" (close)="comparing.set(null)">
+  @if(comparing();as asset){
+    <pd-optimization-queue [scope]="scope()" [native]="native()" [base]="''" [direct]="asset"
+      [resolve]="urlFor()" [project]="project()" (dismiss)="pairDialog.close()"/>
+  }
+</dialog>

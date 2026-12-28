@@ -50,6 +50,11 @@ export class FoundationPanel {
     if(game)this.replaceRecipe({...game.recipe});
   }
   starterCount=gameKits.length;
+  jumpToSettings(sheet:HTMLDialogElement){
+    const fields=sheet.querySelector('fieldset');
+    fields?.focus({preventScroll:true});
+    fields?.scrollIntoView({block:'start'});
+  }
   modes=modes;types=keys(modes);themes=keys(palettes);palettes=palettes;
   pilot=signal<PrivateModel|undefined>(undefined);
   slots=computed(()=>catalog(this.recipe()));

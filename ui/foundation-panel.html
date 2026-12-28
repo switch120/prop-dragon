@@ -3,6 +3,7 @@
     <gam-icon name="mountain"/><div><small>GODOT 4 · GAME PREVIEW</small>
     <h2 id="foundation-title">{{record()?.name||(communityGame()?'Fork this game':'Start a playable game')}}</h2></div>
     @if(!pilot()){<button style="margin-left:auto" [disabled]="busy()" (click)="library()?backToPreview():libraryView()">{{library()?'Back to preview':'Saved game kits'}}</button>}@else{<small style="margin-left:auto">Private copy</small>}
+    @if(communityGame()&&!library()){<button class="jump-settings" (click)="jumpToSettings(sheet)">Edit</button>}
     <button class="dismiss" [disabled]="busy()" aria-label="Close game preview" (click)="requestClose(discard)"><gam-icon name="x"/></button>
   </div>
   @if(library()){
@@ -63,7 +64,7 @@
           </details>
         }
       </div>
-      <fieldset [disabled]="busy()">
+      <fieldset tabindex="-1" [disabled]="busy()">
         @if(!record()&&!pilot()){
           <label>Project name<input autofocus maxlength="64" placeholder="Name your game" [value]="name()" (input)="name.set($any($event.target).value)"></label>
         }
