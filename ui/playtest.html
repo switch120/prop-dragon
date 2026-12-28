@@ -1,0 +1,71 @@
+<div class="modes" role="group" aria-label="Preview mode">
+  <button aria-label="Model preview" [attr.aria-pressed]="mode()==='model'" (click)="close()">Model</button>
+  <button [attr.aria-pressed]="mode()==='scene'" [disabled]="!eligible()||!viewer()" (click)="open('scene')">Scene</button>
+  <button [attr.aria-pressed]="mode()==='gameplay'" [disabled]="!eligible()||!viewer()" (click)="open('gameplay')">Gameplay</button>
+</div>
+@if(!eligible()){<small>For Scene and Gameplay, open the original game GLB in Desktop.</small>}
+<dialog #sheet (cancel)="$event.preventDefault();close()" aria-labelledby="playtest-title">
+  <header>
+    <div><small>{{mode()==='scene'?'Scene sandbox':'Copper Gameplay'}}</small><h2 id="playtest-title">{{model().name}}</h2></div>
+    <button (click)="close()">{{live()?'Stop & return to model':'Back to model'}}</button>
+  </header>
+  @if(plan();as p){
+    <p>{{p.location}}</p>
+    @if(!live()){
+      <div class="brief">
+        <b>{{p.scenario?'Practice controls':p.mode==='scene'?'Inspect the placement':'Test game input'}}</b>
+        @if(p.mode==='scene'){<p>Orbit, zoom and isolate the model. Step through available clips.</p>}
+        @else if(p.actions.length){
+          <div class="row">@for(a of p.actions;track a.name){<span>{{a.name}} @if(!p.scenario){ · {{a.ticks>1?'hold':'tap'}} ({{a.via==='binding'?'script':a.via==='model'?'learned':'default'}})}</span>}</div>
+          @if(!p.scenario){<p>These controls belong to the project. The selected scene may use only some of them. Change the press duration during the test.</p>}
+        }@else{<p>No mapped inputs detected. Run the scene and step through its simulation. Custom controls need an adapter.</p>}
+        @if(p.advice.length){
+          <b>Copper Optimize · test priorities</b>
+          @for(text of p.advice;track text){<p>{{text}}</p>}
+        }
+      </div>
+      <p>Run scripts only from a game you trust. Desktop copies project resources to a temporary folder and runs Godot with networking off and a fresh profile. Import can take several minutes. Preview textures use lighter settings up to 1,024 px where supported. Verify final quality in game.</p>
+      <button class="launch" (click)="start()">Run {{p.mode}} in a copy</button>
+    }@else if(frame();as f){
+      <div class="stage"><img [src]="'data:image/jpeg;base64,'+f.image" alt="Current Godot frame"></div>
+      <div class="row"><b>{{stage()}}</b><small>{{f.detail}}</small><small>{{f.visible?'Target node visible':'Target hidden or awaiting spawn'}}</small></div>
+      <fieldset [disabled]="pending()">
+        <button class="launch" (click)="send(f.running?'pause':'play')">{{f.running?'Pause':'Play'}}</button>
+        <button (click)="send('step')">Step</button>
+        <button (click)="send('advance')">+12 frames</button>
+        @if(f.camera){
+          <button (click)="send('left')" aria-label="Orbit left">←</button><button (click)="send('right')" aria-label="Orbit right">→</button>
+          <button (click)="send('up')" aria-label="Orbit up">↑</button><button (click)="send('down')" aria-label="Orbit down">↓</button>
+          <button (click)="send('zoomIn')" aria-label="Zoom in">+</button><button (click)="send('zoomOut')" aria-label="Zoom out">−</button>
+          <button (click)="send('reset')">Reset view</button>
+          <button (click)="send('isolate')">{{f.isolated?'Restore scene':'Isolate'}}</button>
+          @if(f.clips){<button (click)="send('clip')">Next clip</button>}
+        }
+      </fieldset>
+      @if(p.actions.length){
+        <fieldset [disabled]="pending()">
+          @if(!p.scenario){
+            <select aria-label="Input duration" [value]="duration()" (change)="duration.set(+$any($event.target).value)">
+              <option value="0">Suggested</option><option value="1">Tap</option><option value="12">Hold 12 frames</option>
+            </select>
+          }
+          @for(a of p.actions;track a.name){
+            <button (click)="send('action',$index)">{{a.name}} @if(!p.scenario){ · {{(duration()||a.ticks)>1?'hold':'tap'}}}</button>
+          }
+        </fieldset>
+      }
+      <div class="row">
+        <button [attr.aria-pressed]="listen()" (click)="sound()">Sound {{listen()?'on':'off'}}</button>
+        <button (click)="receipt()">Save run JSON</button>
+        <small>{{warnings()}} engine notices · Sampled frames and audio · Software rendering</small>
+      </div>
+    }
+    <footer>
+      @if(p.suite){Copper {{p.suite}} · Gameplay {{p.gameplay}} · Optimize {{p.optimize}} (rules)}
+      @else{Manual controls · No matching Copper suite installed}
+      <small>{{p.engine}} @if(p.suite){ · {{p.scenario?'Reviewed game adapter':p.mode==='scene'?'Scene viewer':'Input Map'}}}</small>
+    </footer>
+  }
+  @if(error()){<p role="alert">{{error()}}</p>}
+  @else if(!frame()&&stage()){<p role="status">{{stage()}}</p><progress></progress>}
+</dialog>

@@ -1,7 +1,7 @@
 import {type MatchedPair,verifyPair} from './hybrid-library';
 import {reportSummary} from '../api/hybrid-review';
 import {CuePlayer} from './cue-player';
-import {cueBank} from './hybrid-data';
+import {cueBank,tracedEvent} from './hybrid-data';
 import {Component,ElementRef,ViewChild,computed,effect,input,output,signal,untracked} from '@angular/core';
 import {DecimalPipe} from '@angular/common';
 import type {Viewer} from './art-tools';
@@ -143,11 +143,13 @@ export class MotionReview{
   toggleSound(){this.quiet();this.sound.update(v=>!v);this.soundStatus.set('');}
   cue(event:MotionEvent){
     if(!this.sound())return;
+    const observed=tracedEvent(event,this.active(),this.paired()?.model.events,this.sounds());
+    if(observed){this.player.playEvent(observed,message=>this.soundStatus.set(message));return;}
     const key=event.cue??'',route=this.routes().get(key);
     if(this.paired()?.model.routes&&!route&&!event.stop)return;
     // The report never supplies a playable URL. Resolve only existing project files.
     const sound=route?this.sounds().find(s=>s.cue?.path===route.path):this.available()(key).sound;
-    this.player.play(route?{...event,rate:route.rate}:event,sound,message=>this.soundStatus.set(message));
+    this.player.play(route?{...event,rate:route.rate,offset:route.offset??event.offset}:event,sound,message=>this.soundStatus.set(message));
   }
   play(){
     if(this.playing()){this.pause();return;}

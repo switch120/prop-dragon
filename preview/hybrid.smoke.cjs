@@ -42,6 +42,7 @@ async function run(){
     await page.addInitScript(({avatar,audio})=>{
       const bytes=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
       const files={'project.godot':'[application]\nconfig/name="Studio example"','actor.glb':bytes(avatar),
+        'level.tscn':'[gd_scene format=3]\n[ext_resource type="PackedScene" path="res://actor.glb" id="1_actor"]\n[node name="Room" type="Node3D"]\n[node name="Actor" parent="." instance=ExtResource("1_actor")]',
         'bell.wav':bytes(audio),'cues.json':'{"cues":[{"id":"bell","file":"bell.wav"}]}',
         'actor.gd':'const ACTOR=preload("res://actor.glb")\nfunc pose():\n  player.play("Wave")\n  sk.find_bone("Chest")\n  sound("bell")'};
       window.showDirectoryPicker=async()=>({name:'Studio test',async *values(){
@@ -78,6 +79,8 @@ async function run(){
       await click(name);return readFileSync(await (await download).path());
     };
     const plan=JSON.parse(await output('Save plan JSON'));
+    assert.deepEqual(plan.sceneTest,{scene:'level.tscn',node:'Actor',depth:0});
+    assert.match(plan.checks.geometry,/triangles/);
     assert.equal(plan.clips[1].events[0].time,.2);
     assert.equal(plan.clips[1].events[0].recording,'bell.wav');
     assert.equal(plan.clips[1].events[0].joint,plan.rig[0]);
@@ -101,11 +104,11 @@ async function run(){
     await click('Save context');
     await sounds.locator('.clip').filter({hasText:'General'}).getByTitle('Detach from model').click();
     await click('Model');
-    await panel.locator('summary').click();
+    await panel.locator('summary').filter({hasText:'Copper'}).click();
     const timing={median:2,p95:3,overBudget:0};
     const data={format:'copper-hybrid-1',revision:'a'.repeat(40),scope:'roster',samples:8,budget:16.6,
       models:[{source:plan.source,candidate:createHash('sha256').update(copy).digest('hex'),clips:2,
-        routes:[{cue:'Chime',path:'bell.wav',rate:1}]}],current:timing,demand:timing,preload:timing,
+        events:[{cue:'Chime',clip:1,time:.2,observations:2,voices:[{path:'bell.wav',rate:1}]}]}],current:timing,demand:timing,preload:timing,
       setupMS:30,extraMiB:2,contactsMM:1,reachMM:2,decision:'review-preload',reviewReach:true};
     const report=()=>panel.locator('input[type=file]:not([multiple])').setInputFiles({name:'test.copper-hybrid',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
     await report();await panel.getByText(/Original matched/).waitFor();
@@ -119,13 +122,14 @@ async function run(){
     await panel.getByText(/Candidate matched/).waitFor();
     await panel.getByLabel('Cue animation').selectOption('1');
     await panel.locator('.jump').getByText('bell.wav').waitFor();
+    await panel.locator('.jump').getByText(/2 observations/).waitFor();
     assert.equal(await panel.getByRole('button',{name:'Edit',exact:true}).count(),0);
     await click('Back to original');
     await panel.getByText(/Original matched/).waitFor();
     data.models[0].source='c'.repeat(64);
     await report();await panel.getByText(/No exact model match/).waitFor();
     await click('Clear');
-    await panel.locator('summary').click();
+    await panel.locator('summary').filter({hasText:'Copper'}).click();
     for(const width of [1050,390]){
       await page.setViewportSize({width,height:850});
       if(await panel.isVisible()){

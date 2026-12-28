@@ -22,6 +22,20 @@ Open a trusted **.copper-hybrid** report with **Load benchmark…** in the Coppe
 
 Choose **Compare matched GLB** to inspect a pair, or **Open candidate in editor** for a separate local preview with its own Studio links. **Back to original** closes that preview. The report describes a specific revision and workload across the roster. Verify the revision and hardware before relying on it. Matching model bytes cannot verify a report's author, game scripts or runtime build.
 
+When a report includes a game trace, the editor matches each occurrence by candidate hash, clip index, cue and time. **Hear** plays the selected take with its layers. Every layer must resolve to one project recording. A missing file leaves the event silent. The observation count comes from the report. A **Stop marker voices** entry interrupts handling or movement sounds while independent effects continue. A local link overrides the take for that marker. The preview does not reproduce spatial mixing, variant selection or effects driven by the current game state.
+
+### Test a model in context
+
+Expand **Copper** to review triangle count, level of detail, rig, motion and audio for any model. Triangle count covers the source model. Check the number of visible copies, silhouette, shading and measured frame cost at real camera distances before simplifying.
+
+Open the original GLB in a linked Desktop project. Choose the scene and node under **Scene test** when more than one placement exists. **Save plan JSON** keeps that location with the model digest. Choose a mode under **Motion & sound**.
+
+* **Model** keeps the normal editor, rig, clip and sound controls.
+* **Scene** shows the model with its surroundings. Orbit, isolate, restore, play a clip or step through a pose. A standalone stage is labeled when no placement was found.
+* **Gameplay** opens a supported game scenario or the selected scene. For dynamic models it can try the game entry. Check the target and camera before drawing conclusions. Input durations use direct script evidence first, then an optional Gameplay suggestion and finally a manual tap. You can switch an Input Map action to a twelve-frame hold. Scenarios have their own controls.
+
+Review the setup before selecting **Run in a copy**. Trust the game before running its scripts. The [Desktop runner](../tools/model-sandbox/README.md) needs the preinstalled offline Docker image. It opens no native Godot window. Use **Save run JSON** to record the model and runner hashes, installed specialist versions, commands and final state. Keep these local reports private. **Stop & return to model** discards the copy. The web preview supports the model and plan. Hardware profiling remains a separate test.
+
 The local scan follows text scene nodes, resource assignments, animation libraries, recognizable script references and cue sheets. References are evidence to check in the game. Shared scripts can mention unrelated actions, and runtime generation, binary resources and dynamic paths can leave gaps. No project script runs during this scan. The browser can inspect individual GLBs up to 160 MiB from a read-only game root. Separate GLB imports retain their 64 MiB limit.
 
 For Broadcast Zed’s first-person weapons, use **Rigging** to highlight the fitted sockets. In **Animation**, play or scrub Fire and Reload. This timing illustration uses game timing and a generic body gesture. Use a saved capture for measured poses. Reopen the game to verify hand contact, shader-driven moving parts, camera motion, interruptions and the final audio mix.

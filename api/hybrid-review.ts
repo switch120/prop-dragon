@@ -1,7 +1,18 @@
 // Data-only interchange. Labs owns the recommendation, the editor verifies scope and identity.
 // No report-provided prose, paths or executable data are accepted as Copper instructions.
-export type VoiceRoute={cue:string;path:string;rate:number};
-export type ModelPair={source:string;candidate:string;clips:number;routes?:VoiceRoute[]};
+export type RecordedVoice={path:string;rate:number;offset?:number};
+export type VoiceRoute=RecordedVoice & {cue:string};
+// Ordinary markers can be interrupted together. Independent effects may outlive the action.
+export type VoiceGroup='marker'|'effect';
+export type EventTrace={clip:number;time:number;cue:string;observations:number;voices:RecordedVoice[];stop?:boolean;voiceGroup?:VoiceGroup};
+export type ModelPair={source:string;candidate:string;clips:number;routes?:VoiceRoute[];events?:EventTrace[]};
+function validVoice(x:RecordedVoice){
+  return !!x&&typeof x.path==='string'&&x.path.length<512&&!/[\\:\x00-\x1f]/.test(x.path)&&
+    !x.path.split('/').some(s=>!s||s==='.'||s==='..')&&/\.(wav|mp3|ogg)$/i.test(x.path)&&
+    Number.isFinite(x.rate)&&x.rate>=.1&&x.rate<=4&&
+    (x.offset===undefined||Number.isFinite(x.offset)&&x.offset>=0&&x.offset<=3600);
+}
+const cueName=(s:string)=>typeof s==='string'&&s.length>0&&s.length<=160&&!/[\x00-\x1f]/.test(s);
 type Timing={median:number;p95:number;overBudget:number};
 export type LibraryReport={
   format:'copper-hybrid-1';revision:string;scope:'roster';samples:number;budget:number;
@@ -22,10 +33,13 @@ export function readReport(data:unknown):LibraryReport{
        if(!r||!hash(r.source)||!hash(r.candidate)||r.source===r.candidate||!count(r.clips)||seen.has(r.source)||seen.has(r.candidate))return false;
        if(r.routes!==undefined&&(!Array.isArray(r.routes)||r.routes.length>256||
           new Set(r.routes.map(x=>x?.cue)).size!==r.routes.length||
-          !r.routes.every(x=>x&&typeof x.cue==='string'&&x.cue.length>0&&x.cue.length<=160&&
-            typeof x.path==='string'&&x.path.length<512&&!/[\\:\x00-\x1f]/.test(x.path)&&
-            !x.path.split('/').some(s=>!s||s==='.'||s==='..')&&/\.(wav|mp3|ogg)$/i.test(x.path)&&
-            Number.isFinite(x.rate)&&x.rate>=.1&&x.rate<=4)))return false;
+          !r.routes.every(x=>validVoice(x)&&cueName(x.cue))))return false;
+       if(r.events!==undefined&&(!Array.isArray(r.events)||r.events.length>1024||
+          !r.events.every(e=>e&&Number.isInteger(e.clip)&&e.clip>=0&&e.clip<r.clips&&metric(e.time)&&
+            cueName(e.cue)&&count(e.observations)&&Array.isArray(e.voices)&&e.voices.length<=8&&
+            (e.voiceGroup===undefined||e.voiceGroup==='marker'||e.voiceGroup==='effect')&&
+            e.voices.every(validVoice)&&(e.stop===true?e.voices.length===0:e.stop===undefined&&e.voices.length>0))||
+          new Set(r.events.map(e=>JSON.stringify([e.clip,e.cue,e.time]))).size!==r.events.length))return false;
        seen.add(r.source);seen.add(r.candidate);return true;
      })||![d.setupMS,d.extraMiB,d.contactsMM,d.reachMM].every(metric)||typeof d.reviewReach!=='boolean'||
      !['review-preload','review-demand','retain'].includes(d.decision)||

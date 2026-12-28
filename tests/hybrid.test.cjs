@@ -78,7 +78,12 @@ test('reports reject external, ambiguous, and malformed sound routes',()=>{
   const route={path:'effects/click.wav',cue:'click',rate:1};
   const record={format:'copper-hybrid-1',scope:'roster',samples:4,budget:16,revision:'f'.repeat(40),
     current:time,demand:time,preload:time,decision:'retain',setupMS:0,extraMiB:0,contactsMM:0,reachMM:0,reviewReach:false};
-  const load=routes=>readReport({...record,models:[{routes,source:'a'.repeat(64),candidate:'b'.repeat(64),clips:1}]});
+  const load=(routes,events)=>readReport({...record,models:[{routes,events,source:'a'.repeat(64),candidate:'b'.repeat(64),clips:1}]});
+  const trace={clip:0,time:.5,cue:'tap',observations:2,voices:[route]};
+  assert.ok(load([], [trace]));
+  for(const change of [{clip:1},{time:-1},{stop:true},{observations:0},{voiceGroup:'unknown'},{voices:[]},{voices:[{...route,path:'../x.wav'}]}])
+    assert.throws(()=>load([], [{...trace,...change}]));
+  assert.throws(()=>load([], [trace,trace]));
   assert.ok(load([route]));
   for(const path of ['../a.wav','/a.wav','local/../a.wav','data:x.wav','https://remote.test/a.wav','bad.txt','effects\\a.wav']){
     assert.throws(()=>load([{...route,path}]));
@@ -91,6 +96,36 @@ test('reports reject external, ambiguous, and malformed sound routes',()=>{
   assert.equal(rows([{...route,cue:'step'}])[0].sound,undefined);
   const event=rows([{cue:'tap',path:'unused.wav',rate:1},{cue:'step',path:'private.wav',rate:1.5}])[0];
   assert.equal(event.sound,sound);assert.equal(event.rate,1.5);
+});
+
+test('traces distinguish repeated actions, preserve layers together and stop marker voices only',()=>{
+  const layer={key:'s2',cue:{path:'other.wav'}};
+  const events=[.2,.4,.6].map(time=>({name:'Heel',cue:'step',time}));
+  const trace={clip:0,cue:'step',observations:2,time:.2,voices:[{path:'other.wav',rate:.9},{path:'private.wav',rate:1.2}]};
+  const resolve=(sounds,links=[])=>schedule(actor,sounds,links,['Step'],[1],[events],[],[
+    {...trace,voiceGroup:'effect'},{...trace,time:.4,voices:[],stop:true,voiceGroup:'marker'},{...trace,clip:1,time:.6}
+  ]).rows[0];
+  const [a,b,c]=resolve([sound,layer]);
+  assert.equal(a.sound,layer);assert.equal(a.layers[0].sound,sound);assert.equal(a.layers[0].rate,1.2);
+  assert.equal(b.stop,true);assert.equal(c.sound,undefined);
+  assert.equal(resolve([layer])[0].sound,undefined);
+  assert.equal(resolve([layer,sound],[item])[0].layers,undefined);
+  const module={exports:{}},players=[];
+  class Audio{
+    constructor(){players.push(this)}
+    play(){return Promise.resolve()}
+    pause(){this.paused=true}
+    removeAttribute(){} load(){}
+  }
+  new Function('module','Audio',buildSync({entryPoints:['ui/cue-player.ts'],bundle:true,platform:'node',format:'cjs',write:false}).outputFiles[0].text)(module,Audio);
+  const player=new module.exports.CuePlayer();
+  sound.url='blob:test';layer.url='blob:other';
+  player.playEvent({...events[0],sound},assert.fail);
+  player.playEvent(a,assert.fail);
+  player.playEvent(b,assert.fail);
+  assert.deepEqual(players.map(p=>!!p.paused),[true,false,false]);
+  player.dispose();assert.ok(players.every(p=>p.paused));
+  delete sound.url;
 });
 
 test('library matching verifies both files again after indexing and honors cancellation',async()=>{

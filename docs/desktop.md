@@ -4,6 +4,8 @@ For a standalone build without sign-in or AWS, follow [Prop Dragon Local](worksp
 
 Choose **Sign in to Prop Dragon** and complete sign-in through your default browser. The confirmation page tells you when you can close the tab. Prop Dragon returns to the foreground. The local service starts only after verification of an active membership. The app bundles the web client, API, PostgreSQL 18 and two Workshop visuals. It runs the installed Apple silicon editions of Blender 5.2 and Godot 4.7 from Applications. Blender uses Cycles CPU for paired previews. Godot uses the Apple GPU for LOD tests. The optional visual review, planning and advice providers still need a network connection and account.
 
+For **Model**, **Scene** and **Gameplay**, see [model inspection](model-studio.md) and [disposable Godot tests](../tools/model-sandbox/README.md). The local sandbox preview runs in Docker Desktop. It does not require opening native Godot.
+
 ## Build and launch connected Desktop
 
 The pilot requires [operator enrollment](../infra/members/README.md) for the membership, privacy and usage APIs. An unapproved installation cannot connect. Earlier desktop builds without request signing cannot use these APIs.

@@ -1,3 +1,4 @@
+import {SandboxController} from "./sandbox";
 import {serveMotion} from './motion-files';
 import {gameRoot,desktop} from './paths';
 import 'reflect-metadata';
@@ -95,7 +96,7 @@ class Api {
   }
 }
 
-@Module({controllers:[Api,LibraryController,CopperController,MetricsController],providers:[Catalog,Copper]})
+@Module({controllers:[Api,SandboxController,LibraryController,CopperController,MetricsController],providers:[Catalog,Copper]})
 class AppModule {}
 
 export async function bootstrap(onShutdownReady?: () => void) {

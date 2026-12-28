@@ -8,6 +8,10 @@ Before a major release, run the [computer-use rehearsal](beta-computer-use.md) f
 
 After building the pilot, run `PW_CHROMIUM="/Applications/Brave Browser.app/Contents/MacOS/Brave Browser" node preview/picker.smoke.cjs` with Playwright available. This uses a temporary browser profile and a simulated cloud API. It checks picker cancellation, multiple selection, disk files dropped on both targets, byte integrity and rejected drops. The browser automation supplies the files. Native macOS dialogs and extension permissions require separate verification.
 
+## Model sandbox on Apple silicon
+
+After building the service and web client, run `node desktop/tests/sandbox.smoke.cjs` with Playwright and the [offline Docker runner](../tools/model-sandbox/README.md). It opens the built editor against a separate temporary profile, exercises Scene and Gameplay, saves run receipts and checks the source stays unimported. The test uses Chromium and the Desktop service. Verify the installed app separately.
+
 ## Automated checks
 
 Run from the repository root with Node 22.22.3 and Python 3.11 or later. The Linux CI job exercises the web client, API and desktop helpers. These checks use fixtures and require no account.

@@ -1,6 +1,6 @@
 import {clipEvents} from '../api/clip-events';
 import type {MotionEvent} from '../api/motion-data';
-import type {VoiceRoute} from '../api/hybrid-review';
+import type {VoiceRoute,EventTrace,VoiceGroup} from '../api/hybrid-review';
 import type {Asset} from './findings';
 import type {Sound} from './audio-tools';
 import type {StudioItem} from './studio-library';
@@ -19,7 +19,7 @@ export function composerFor(portable:boolean,candidate:boolean,project:boolean){
 }
 
 export type CuePoint={joint?:number;jointName?:string;index:number;clip:string;time:number;name:string;version:string};
-export type Scheduled=MotionEvent & {sound?:Sound;local?:StudioItem;ambiguous?:boolean};
+export type Scheduled=MotionEvent & {sound?:Sound;local?:StudioItem;ambiguous?:boolean;observations?:number;voiceGroup?:VoiceGroup;layers?:{sound:Sound;rate:number;offset?:number}[]};
 export const sourceVersion=(a:Asset)=>String(a.version??(a.bytes+'-'+a.mtime));
 export function pointOf(item:StudioItem):CuePoint|undefined{
   const p=item.meta?.['point'] as CuePoint|undefined;
@@ -50,16 +50,35 @@ export function cueBank(asset:Asset,sounds:Sound[]){
     return {sound:group?.size===1?group.values().next().value:undefined,ambiguous:(group?.size??0)>1};
   };
 }
-export function schedule(asset:Asset,sounds:Sound[],items:StudioItem[],clips:string[],durations:number[],events:MotionEvent[][],routes?:VoiceRoute[]){
+// A trace describes one occurrence, including simultaneous layers. Never
+// substitute a similarly named recording or play only part of a traced mix.
+export function tracedEvent(e:MotionEvent,clip:number,traces:EventTrace[]|undefined,sounds:Sound[]):Scheduled|undefined{
+  if(!traces||e.stop||!e.cue)return;
+  const hits=traces.filter(t=>t.clip===clip&&t.cue===e.cue&&Math.abs(t.time-e.time)<.000011);
+  if(!hits.length)return;
+  if(hits.length>1)return {...e,ambiguous:true};
+  const {observations,voices,stop,voiceGroup}=hits[0];
+  if(stop)return {...e,observations,voiceGroup,stop:true};
+  const layers=[];
+  for(const voice of voices){
+    const matches=sounds.filter(s=>s.cue?.path===voice.path);
+    if(matches.length!==1)return {...e,observations,ambiguous:matches.length>1};
+    layers.push({sound:matches[0],rate:voice.rate,offset:voice.offset});
+  }
+  return {...e,observations,voiceGroup,...layers[0],layers:layers.slice(1)};
+}
+export function schedule(asset:Asset,sounds:Sound[],items:StudioItem[],clips:string[],durations:number[],events:MotionEvent[][],routes?:VoiceRoute[],traces?:EventTrace[]){
   const bank=cueBank(asset,sounds);
   const byCue=new Map(routes?.map(r=>[r.cue,r]));
   const rows:Scheduled[][]=clips.map((_,i)=>(events[i]??[]).map(e=>{
     if(!e.cue||e.stop)return {...e};
+    const trace=tracedEvent(e,i,traces,sounds);
+    if(trace)return trace;
     const r=byCue.get(e.cue);
     // A report with an explicit routing table can also contain silent gameplay
     // events. Never resolve them from an unrelated cue with the same name.
     if(routes&&!r)return {...e};
-    return r?{...e,sound:sounds.find(s=>s.cue?.path===r.path),rate:r.rate}:{...e,...bank(e.cue)};
+    return r?{...e,sound:sounds.find(s=>s.cue?.path===r.path),rate:r.rate,offset:r.offset??e.offset}:{...e,...bank(e.cue)};
   }));
   const issues:StudioItem[]=[];
   for(const {link,sound,changed} of soundLinks(items,asset.id,sounds)){
@@ -70,7 +89,7 @@ export function schedule(asset:Asset,sounds:Sound[],items:StudioItem[],clips:str
     const old=list.find(e=>!e.stop&&e.name===p.name&&Math.abs(e.time-p.time)<1e-6);
     // Never choose a recording arbitrarily when an imported mapping conflicts.
     if(old?.local){old.sound=undefined;old.ambiguous=true;issues.push(link);continue;}
-    if(old)Object.assign(old,{sound,ambiguous:false,local:link});
+    if(old)Object.assign(old,{sound,ambiguous:false,local:link,layers:undefined,observations:undefined,offset:undefined,rate:undefined});
     else list.push({time:p.time,name:p.name,cue:p.name,sound,local:link});
   }
   for(const list of rows)list.sort((a,b)=>a.time-b.time);

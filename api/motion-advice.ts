@@ -1,6 +1,24 @@
-import type {GameLinks} from './game-links';
+import type {GameLinks,SceneUse} from './game-links';
 
-type Evidence={gameLinks?:GameLinks;facts?:{clips:string[];bones:number}};
+type Evidence={gameLinks?:GameLinks;facts?:{clips:string[];bones:number;triangles?:number;instances?:number};sceneUses?:SceneUse[]};
+
+// The same checks apply to a landscape, actor or prop. Counts describe a
+// single model, not the visible triangle workload of an entire frame.
+export function modelChecks(a:Evidence){
+  const f=a.facts,t=f?.triangles,uses=a.sceneUses??[];
+  const geometry=t===undefined?'Inspect the geometry before choosing a triangle budget.':
+    t.toLocaleString('en-US')+(t===1?' triangle':' triangles')+
+    (f?.instances===undefined?'':' in '+f.instances+(f.instances===1?' mesh node':' mesh nodes'))+'. '+
+    'Check how many copies are visible at typical camera distances before simplifying. '+
+    'Compare silhouettes, shading and frame cost on the target device.';
+  const rig=f?.bones?'Check skin weights, joint motion and attachment points at extreme poses. Preserve the rest pose.':
+    a.gameLinks?.rig.length?'Verify game attachments and pivots before adding bones.':'Use rigid pivots for moving parts. Add skinning only for deformation.';
+  const animation=f?.clips.length||a.gameLinks?.animation.length?'Check transitions, loops and interruptions in context.':'Confirm whether code drives motion before authoring clips.';
+  const audio='Check the event, recording and timing together. Keep variants, stops and spatial mixing under game control.';
+  const scene=uses.length?'Inspect the placed model with its surrounding scene, then isolate it. Verify the active camera and game state.':
+    'No placed instance found. Use the model viewer first. Dynamic spawning may need a recorded game session.';
+  return {geometry,rig,animation,audio,scene,placements:uses.length};
+}
 export function motionAdvice({gameLinks:game,facts}:Evidence,candidateClips=0){
   const clips=facts?.clips.length??0;
   const field=game?.field;
@@ -30,7 +48,7 @@ export function motionAdvice({gameLinks:game,facts}:Evidence,candidateClips=0){
 // Only derived advice and counts enter a conversation. No game paths or source.
 export function motionContext(a:Evidence){
   const advice=motionAdvice(a),g=a.gameLinks;
-  return {hybrid:hybridPlan(a),recommendation:advice.title,reason:advice.reason,keep:advice.keep,
+  return {checks:modelChecks(a),hybrid:hybridPlan(a),recommendation:advice.title,reason:advice.reason,keep:advice.keep,
     motionReferences:g?.animation.length??0,rigReferences:g?.rig.length??0,soundEvents:g?.sounds.length??0};
 }
 

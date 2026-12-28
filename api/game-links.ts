@@ -9,7 +9,8 @@ export type GameLinks={
 type Evidence={take?:Take;animation:string[];rig:string[];refs:string[];cues:string[]};
 type Section=Evidence & {node?:string;type:string;id:string;instance?:string;libraries?:string[]};
 export type GameSource={sections:Section[];field?:ReturnType<typeof fieldSource>};
-type Model={path:string;aliases:string[];gameLinks?:GameLinks};
+export type SceneUse={scene:string;node:string;depth:number};
+type Model={path:string;aliases:string[];gameLinks?:GameLinks;sceneUses?:SceneUse[]};
 
 function relative(path:string,value:string){
   if(value.startsWith('res://'))return value.slice(6);
@@ -62,7 +63,7 @@ export function gameSource(path:string,text:string):GameSource{
       if(header.startsWith('[node')){
         const parent=attr(header,'parent');
         row.node=!parent?'':(parent==='.'?'':parent+'/')+name;
-        const instance=header.match(/\sinstance=ExtResource\(\s*"([^"]+)"\s*\)/)?.[1];
+        const instance=header.match(/\sinstance\s*=\s*ExtResource\(\s*"([^"]{1,100})"\s*\)/)?.[1];
         if(instance)row.instance='ext:'+instance;
         // Only the default AnimationPlayer root (its parent) is supported.
         // Neither general resource references nor a nearby GLB prove ownership.
@@ -112,6 +113,37 @@ export class GameIndex {
   connect(models:Model[],sounds:Set<string>){
     const paths=new Map<string,Model>();
     for(const m of models)for(const p of [m.path,...m.aliases])paths.set(p,m);
+    // Only a PackedScene assigned as the node's instance establishes a placement.
+    // A script preload, exported property or unused dependency cannot establish one.
+    const scenes=new Map<string,{node:string;file:string}[]>();
+    for(const [file,src] of this.sources)if(file.endsWith('.tscn')){
+      const packed=new Map(src.sections.filter(s=>s.id.startsWith('ext:')&&s.type==='PackedScene').map(s=>[s.id,s.refs[0]]));
+      const instances=src.sections.flatMap(s=>{
+        const target=s.instance&&packed.get(s.instance);
+        return target&&s.node!==undefined?[{node:s.node,file:target}]:[];
+      });
+      scenes.set(file,instances);
+    }
+    for(const scene of scenes.keys()){
+      const active=new Set<string>();
+      let remaining=4096;
+      const resolve=(path:string,parent:string)=>{
+        if(active.size>=16||active.has(path))return;
+        active.add(path);
+        for(const item of scenes.get(path)??[]){
+          if(--remaining<0)break;
+          const node=[parent,item.node].filter(Boolean).join('/');
+          if(node.length>1024||node.split('/').some(n=>n==='..'||n==='.'))continue;
+          const m=paths.get(item.file);
+          if(m){
+            const uses=m.sceneUses??=[];
+            if(uses.length<128)uses.push({scene,node:node||'.',depth:active.size-1});
+          }else if(scenes.has(item.file))resolve(item.file,node);
+        }
+        active.delete(path);
+      };
+      resolve(scene,'');
+    }
     const links=(model:Model):GameLinks=>model.gameLinks??={animation:[],rig:[],sounds:[]};
     const visited=new Map<Model,Set<Evidence>>();
     const add=(model:Model,path:string,row:Evidence)=>{
