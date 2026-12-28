@@ -8,9 +8,13 @@ permissions:
 
 jobs:
   web:
-    name: Edge and Chrome on Windows Server 2025
+    name: ${{ matrix.browser }} on Windows Server 2025
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [Edge, Chrome]
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         shell: pwsh
@@ -46,9 +50,10 @@ jobs:
           } | ConvertTo-Json | Set-Content -Encoding utf8NoBOM $env:PD_WEB_CONFIG
           node preview/build.mjs
 
-      - name: Check public entry and offline candidate plans separately
+      - name: Check public entry, offline games and mock plan changes
         env:
           PD_BROWSER: chromium
+          PD_WINDOWS_BROWSER: ${{ matrix.browser }}
         run: |
           $env:NODE_PATH = Join-Path $env:RUNNER_TEMP 'browser\node_modules'
           $evidence = Join-Path $env:RUNNER_TEMP 'evidence'
@@ -65,25 +70,21 @@ jobs:
             candidate = 'preview/beta-plans.smoke.cjs'
           }
           $failures = @()
-          foreach ($browser in $browsers.Keys) {
-            $exe = @($env:ProgramFiles, ${env:ProgramFiles(x86)}) |
-              ForEach-Object { Join-Path $_ $browsers[$browser] } |
-              Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
-              Select-Object -First 1
-            if (!$exe) {
-              $failures += "$browser missing from the runner"
-              continue
-            }
-            $env:PW_CHROMIUM = $exe
-            $version = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
-            "$browser $version" | Add-Content $versions
-            foreach ($check in $checks.Keys) {
-              $env:SHOTS = Join-Path $evidence "$browser\$check"
-              New-Item -ItemType Directory -Path $env:SHOTS -Force | Out-Null
-              Write-Host "Running $browser $version $check"
-              node ($checks[$check])
-              if ($LASTEXITCODE -ne 0) { $failures += "$browser $check" }
-            }
+          $browser = $env:PD_WINDOWS_BROWSER
+          $exe = @($env:ProgramFiles, ${env:ProgramFiles(x86)}) |
+            ForEach-Object { Join-Path $_ $browsers[$browser] } |
+            Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
+            Select-Object -First 1
+          if (!$exe) { throw "$browser missing from the runner" }
+          $env:PW_CHROMIUM = $exe
+          $version = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
+          "$browser $version" | Add-Content $versions
+          foreach ($check in $checks.Keys) {
+            $env:SHOTS = Join-Path $evidence "$browser\$check"
+            New-Item -ItemType Directory -Path $env:SHOTS -Force | Out-Null
+            Write-Host "Running $browser $version $check"
+            node ($checks[$check])
+            if ($LASTEXITCODE -ne 0) { $failures += "$browser $check" }
           }
           if ($failures.Count) { throw ($failures -join ', ') }
 
@@ -91,7 +92,7 @@ jobs:
         if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: windows-web-${{ github.run_id }}-${{ github.run_attempt }}
+          name: windows-web-${{ matrix.browser }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/evidence/
             !${{ runner.temp }}/evidence/**/*.zip

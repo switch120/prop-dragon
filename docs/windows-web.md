@@ -1,8 +1,8 @@
 # Windows Web and Desktop smoke test
 
-[Windows Web and Desktop smoke](../.github/workflows/windows-web.yml) runs the installed Edge and Chrome browsers headlessly on one GitHub-hosted Windows Server 2025 x64 runner. Both browsers use Playwright's Chromium driver. A missing browser fails the run.
+[Windows Web and Desktop smoke](../.github/workflows/windows-web.yml) runs the installed Edge and Chrome browsers headlessly on separate GitHub-hosted Windows Server 2025 x64 runners. Both browsers use Playwright's Chromium driver. A missing browser fails the run.
 
-Once the workflow is on the default branch, choose **Actions → Windows Web and Desktop smoke → Run workflow**, then select the revision to check. Only a manual dispatch starts it. The browser job has a 20 minute timeout. The independent Desktop job has an 18 minute timeout. GitHub provides [standard hosted runners](https://docs.github.com/en/billing/concepts/product-billing/github-actions) free for public repositories. Check the allowance before running on a private fork.
+Once the workflow is on the default branch, choose **Actions → Windows Web and Desktop smoke → Run workflow**, then select the revision to check. Only a manual dispatch starts it. Each browser has a 30 minute job timeout. The games test allows up to 60 seconds per action on the software renderer. Record slow interactions separately from functional failures. The independent Desktop job has an 18 minute timeout. GitHub provides [standard hosted runners](https://docs.github.com/en/billing/concepts/product-billing/github-actions) free for public repositories. Check the allowance before running on a private fork.
 
 | Evidence folder under each browser | What is under test | What can leave the runner |
 |---|---|---|
@@ -12,7 +12,7 @@ Once the workflow is on the default branch, choose **Actions → Windows Web and
 
 The build downloads npm dependencies. No test needs a production session, Stripe key, cloud credentials or Docker. No invitations, checkout submissions or deployments occur.
 
-Download the `windows-web` artifact within three days. Match the commit and browser versions in `versions.txt` to the run. Look in each browser's folders for screenshots, `entry-chromium-report.json` and `plan-results.json`. Review warnings and observations even on a passing run. A failed test may leave only a screenshot and log. If public pricing differs from an unreleased revision, compare the deployed version before attributing the difference to Windows.
+Download the `windows-web-Edge` and `windows-web-Chrome` artifacts within three days. Match the commit and browser versions in `versions.txt` to the run. Look in each browser's folders for screenshots, `entry-chromium-report.json` and `plan-results.json`. Review warnings and observations even on a passing run. A failed test may leave only a screenshot and log. If public pricing differs from an unreleased revision, compare the deployed version before attributing the difference to Windows.
 
 ## Desktop rehearsal
 

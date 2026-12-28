@@ -100,7 +100,21 @@ async function visit(browser, width, height) {
       report.heroActions=await hero.locator('.actions a,.actions button').evaluateAll(nodes=>nodes.map(node=>({
         name:node.textContent.trim(),aboveFold:node.getBoundingClientRect().bottom<=innerHeight
       })));
-      const tour=hero.getByRole('button',{name:'Studio tour'});
+      // The jump demo leads to a focused player, not the Studio tour.
+      // Older site candidates still put the tour directly in the hero.
+      const jump=hero.getByRole('button',{name:'Watch the jump',exact:true});
+      const hasJump=await jump.isVisible();
+      if(hasJump){
+        await jump.press('Enter');
+        await page.locator('#community .player:focus').waitFor();
+        await page.waitForFunction(()=>{
+          const image=document.querySelector('#community .player img');
+          return image?.complete && image.naturalWidth>0;
+        });
+        await view('jump');
+      }
+      report.tourSource=hasJump?'features':'hero';
+      const tour=(hasJump?page.locator('#features'):hero).getByRole('button',{name:'Studio tour',exact:true});
       await tour.press('Enter');
       const dialog=page.getByRole('dialog');
       await dialog.waitFor();
