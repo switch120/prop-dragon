@@ -26,6 +26,10 @@ python3 -I -B tests/rotation_test.py
 git diff --check
 ```
 
+## Copper’s First Flight
+
+Run `node --test tests/first-flight.test.cjs` for the complete island route, checkpoint recovery and shield counter. Run `node --test tests/sterling.test.cjs` to verify the reusable ZIP inventory. The Community walkthrough downloads Sterling, opens the showcase, checks keyboard and pointer fire, pauses, restarts and checks that the selection and focus survive closing. Confirm **All 20** still lists the reusable projects. Check the flight controls on a narrow touch screen and verify that the game pauses on window blur.
+
 ## Copper companion
 
 The Models walkthrough exercises the Desktop toolbar, scope selection, check suggestions, paste, cost review, unsent drafts, motion and disabling the companion. The Web smoke test rejects Desktop companion access. The native window test runs with Electron 45.8.2 on a disposable virtual display using `xvfb-run -a electron desktop/tests/perch.smoke.cjs`. It intercepts the Studio origin locally and briefly registers a keyboard shortcut. Keep it off your active desktop.

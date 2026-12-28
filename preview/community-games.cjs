@@ -17,6 +17,7 @@ module.exports=async function games(page,download=async(button,name)=>{
   await hub.getByRole('heading',{name:'Game foundations'}).waitFor();
   assert.equal(await get('Games').getAttribute('aria-pressed'),'true');
   assert.equal(await hub.locator('.shelf button').count(),20);
+  await require('./first-flight.cjs')(page,download);
   await require('./community-keyboard.cjs')(page,download);
   // Real download pairs above run at full speed. The 150-file inventory below
   // can fire a click every 33 ms and trigger Chromium's burst protection.

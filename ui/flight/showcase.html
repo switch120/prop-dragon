@@ -1,0 +1,46 @@
+<div class="feature">
+  <img class="land" [src]="sky" alt="">
+  <button #trigger class="banner" aria-haspopup="dialog" aria-label="Play Copper’s First Flight" aria-describedby="flight-terms" (click)="start()">
+    <img class="portrait" [src]="cover" alt="">
+    <span class="title"><small>Featured adventure</small><strong>Copper’s First Flight</strong></span>
+    <span class="launch">Play <span aria-hidden="true">▶</span></span>
+  </button>
+  <div class="starter">
+    <span id="flight-terms">Build your own with Sterling, a reusable silver dragon. Copper stays in the showcase.</span>
+    <a [pdGameFile]="'sterling'" #zip="gameFile" aria-label="Download Sterling’s First Flight Godot ZIP" aria-describedby="flight-terms">
+      {{zip.loading()?'Preparing…':'Sterling Godot ZIP ↓'}}
+    </a>
+  </div>
+</div>
+<dialog #panel aria-labelledby="flight-title" (keydown)="key($event)" (keyup)="key($event)" (close)="close()">
+  <header>
+    <strong id="flight-title">Copper’s First Flight</strong>
+    <button (click)="toggleSound()">{{muted()?'Unmute':'Mute'}}</button>
+    @if(state()==='playing' || state()==='paused'){
+      <button (click)="state()==='playing'?pause():resume()">{{state()==='playing'?'Pause':'Resume'}}</button>
+    }
+    <button aria-label="Close First Flight" (click)="panel.close()">Close</button>
+  </header>
+  <div class="view">
+    <canvas #stage width="1280" height="720" tabindex="0" (pointerdown)="aim($event)" (pointerup)="lift($event)" (pointercancel)="lift($event)" (lostpointercapture)="lift($event)" aria-label="The Bell of Emberfall" aria-describedby="flight-hint flight-keys"></canvas>
+    @if(state()==='paused' || state()==='won'){
+      <div class="veil">
+        <strong>{{state()==='paused'?'Flight paused':'The bell sings again'}}</strong>
+        <div>
+          @if(state()==='paused'){<button (click)="resume()">Keep flying</button>}
+          <button (click)="start()">{{state()==='won'?'Fly again':'Restart'}}</button>
+        </div>
+      </div>
+    }
+  </div>
+  <div class="report"><b>{{stats()}}</b><span role="status" id="flight-hint">{{hint()}}</span></div>
+  <div class="pad" role="group" aria-label="Flight controls">
+    @for(item of pad;track item[0]){
+      <button [attr.aria-label]="item[2]" [disabled]="state()!=='playing'" (pointerdown)="touch($event,item[0])"
+        (pointerup)="lift($event)" (pointercancel)="lift($event)" (lostpointercapture)="lift($event)"
+        (contextmenu)="$event.preventDefault()" (click)="activate($event,item[0])">{{item[1]}}</button>
+    }
+  </div>
+  <p id="flight-keys">A / D or arrows to move · Space to jump, tap again to flap, hold to glide · F for fire · Shift to dash · P to pause · Esc to close</p>
+  <footer>Free to play · 0 credits · Copper © Aethercode. The editable Godot starter stars Sterling.</footer>
+</dialog>

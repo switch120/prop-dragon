@@ -10,6 +10,7 @@
   <div class="content">
     @if(message()&&page()!=='Prepare to share'){<p role="status">{{message()}}</p>}
     @if(page()==='Games'){
+      @if(!playing() && !filter()){<pd-first-flight/>}
       @let game=gameChoice();
       <section class="games" [class.playing]="playing()" (keydown.escape)="stopGame($event)">
         <div class="game-title"><h2 #gamesHeading tabindex="-1">Game foundations</h2><small>Free to play and reuse · 0 credits</small></div>
