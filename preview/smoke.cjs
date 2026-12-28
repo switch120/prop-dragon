@@ -133,6 +133,7 @@ async function run(){
       if(hosted){
         await button('Ask on device').click();
         await page.getByText('On-device reply',{exact:true}).waitFor();
+        await require('./copper-avatar.cjs')(page.locator('pd-browser-copper .local-reply .copper-by'));
         await page.locator('pd-browser-copper textarea').first().fill('Fail');
         await button('Ask on device').click();
         await page.getByText(/On-device AI unavailable/).waitFor();

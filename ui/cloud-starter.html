@@ -2,7 +2,7 @@
 <dialog #sheet aria-labelledby="cloud-title" (cancel)="pending()?$event.preventDefault():null">
   @if(member();as m){
     <div class="top">
-      <img [src]="logo()" width="36" alt="">
+      <span class="copper-avatar" aria-hidden="true"></span>
       <b>Copper · Prop Dragon AI · {{m.plan}}</b>
       <button class="dismiss" aria-label="Close Copper Cloud" [disabled]="pending()" (click)="sheet.close()">×</button>
     </div>
@@ -50,7 +50,7 @@
       <textarea aria-label="Question for Copper" rows="4" maxlength="1100" placeholder="How do I import a GLB into Godot?" [value]="question()" (input)="question.set($any($event.target).value)"></textarea>
       @if(!stale()){<small class="forecast" [class.short]="forecast().short">{{forecast().text}}</small>}
       <button class="web-action primary go" [disabled]="pending()||question().trim().length<3||forecast().short" (click)="run('chat')">{{pending()?'Thinking…':deep()?'Ask Astra · 4 Agent':'Ask Copper · 2 Agent'}}</button>
-      @if(answer()){<p class="answer">{{answer()}}</p>}
+      @if(answer()){<div class="answer"><strong class="copper-by">Copper</strong><p>{{answer()}}</p></div>}
     }@else{
       <h2 id="cloud-title">Prop Dragon updates</h2>
       <p>Get occasional news from the workshop. To join or rejoin Prop Dragon Weekly, open the link we email you and confirm within 24 hours. Turning this off also stops Weekly.</p>

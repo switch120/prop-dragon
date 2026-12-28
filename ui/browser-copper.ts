@@ -11,7 +11,7 @@ type DeviceAI={availability():Promise<string>;create():Promise<Session>};
 // The standalone preview uses only the local path. Cloud sends the visible summary on explicit submission.
 @Component({selector:'pd-browser-copper',template:`
   @if(member();as m){
-    <div class="local-note"><strong>Copper · Prop Dragon AI</strong>
+    <div class="local-note"><strong class="copper-by">Copper · Prop Dragon AI</strong>
       <button [disabled]="busy()" (click)="personal.set(!personal());notice.set('')">{{personal()?'Use Prop Dragon AI':'Use my AI'}}</button>
     </div>
     @if(!personal()){
@@ -48,10 +48,10 @@ type DeviceAI={availability():Promise<string>;create():Promise<Session>};
     @if(turns().length){<small>This model conversation syncs privately to My Creations.</small>}
     @for(turn of turns();track $index){
       <p><strong>You · {{turn.topic||'Discuss'}}</strong></p><p>{{turn.question}}</p>
-      <div class="local-reply"><strong>Copper</strong><br>{{turn.reply}}</div>
+      <div class="local-reply"><strong class="copper-by">Copper</strong><span>{{turn.reply}}</span></div>
     }
   }
-  @if(answer()){<div class="local-reply">{{answer()}}</div>}
+  @if(answer()){<div class="local-reply"><strong class="copper-by">Copper</strong><span>{{answer()}}</span></div>}
 `})
 export class BrowserCopper implements OnDestroy {
   linked=input('');

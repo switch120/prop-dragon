@@ -36,7 +36,10 @@ for(const p of projects){
 }
 for(const model of models){
   data['/api/copper/library/cinder/'+model.id+'/conversation/Discuss']={
-    configured:true,provider:'codex',turns:[{question:'What can move?',reply:'Try the arm on '+model.name+'.'}]
+    configured:true,provider:'codex',turns:[
+      {question:'What can move?',reply:'Try the arm on '+model.name+'.'},
+      {question:'Which animation should I play?',reply:'Select Wave to see it move.'}
+    ]
   };
 }
 
@@ -326,6 +329,7 @@ async function exercise(browser,compact){
     await checkCategories(page,button,rail,rows);
     await pin.click();
     await history('Cinder Bay').waitFor();
+    await require('../../preview/copper-avatar.cjs')(page.locator('gam-thread .by .copper-avatar'));
     await page.waitForFunction(()=>document.activeElement.matches('gam-thread textarea'));
     await projectDraft.fill('Optimize Beacon');
     const price=page.locator('#thread-cost');
@@ -372,6 +376,10 @@ async function exercise(browser,compact){
     await search.fill('Radio');
     await rows.getByText('Radio',{exact:true}).click();
     await page.getByText('Try the arm on Radio.',{exact:true}).waitFor();
+    const speakers=page.locator('gam-guide .mine + .copper-by');
+    assert.equal(await speakers.count(),2);
+    for(const speaker of await speakers.all())await require('../../preview/copper-avatar.cjs')(speaker);
+    assert.equal(await page.locator('gam-guide .mine.copper-by, gam-guide .mine .copper-avatar').count(),0);
     assert.equal(await modelDraft.inputValue(),'');
     await modelDraft.pressSequentially('Model draft');
     await pin.click();

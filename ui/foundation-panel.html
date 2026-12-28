@@ -44,7 +44,7 @@
           </div>
         }
         @if(bench().connected()&&record()&&!dirty()&&!illustrated(r.mode)&&r.mode!=='platform'){
-          <p>Copper · Before building a replacement prop, I recommend concept art to check its shape and palette.</p>
+          <p class="copper-by">Copper · Before building a replacement prop, I recommend concept art to check its shape and palette.</p>
           <button [disabled]="busy()" (click)="sheet.close();bench().startReference({kind:'custom',prompt:'A '+slots()[1].model+' for '+palettes[r.theme][0]+', '+slots()[1].fit+'. Palette '+palettes[r.theme].slice(2).join(', ')})">Start with reference art</button>
         }
         @if(material().length){
@@ -66,7 +66,7 @@
           <label>Project name<input autofocus maxlength="64" placeholder="Name your game" [value]="name()" (input)="name.set($any($event.target).value)"></label>
         }
         <ng-template #tune>
-        <label class="ask">{{communityGame()?'Tell Copper what to change':'Ask Copper to adjust the foundation'}}
+        <label class="ask"><span class="copper-by">{{communityGame()?'Tell Copper what to change':'Ask Copper to adjust the foundation'}}</span>
           <textarea maxlength="400" [rows]="communityGame()?4:2" [value]="prompt()" (input)="prompt.set($any($event.target).value)" [placeholder]="illustrated(r.mode)?'Try a violet dusk palette, shuffle and 5 objectives':communityGame()?'Where does it take place? How should it feel? Try a pine forest, slower movement and 6 objectives.':'Try snow, faster movement and 6 objectives'"></textarea>
         </label>
         <div class="actions">
@@ -78,7 +78,7 @@
         @if(communityGame()&&!record()){
           <p class="guide">Your copy is private. @if(illustrated(r.mode)){Choose a starter and describe your changes.}@else{Describe the setting, pace and goal, or ask for a different starter asset.}</p>
           <ng-container *ngTemplateOutlet="tune"/>
-          @if(note()){<p class="change" role="status">{{note()}}</p>}
+          @if(note();as message){<p class="change" role="status" [class.copper-by]="message.copper">{{message.text}}</p>}
           @if(previous()){<button class="undo" (click)="replaceRecipe(previous()!);previous.set(null)">Undo last change</button>}
         }
         <label>Game type<select [value]="r.mode" (change)="changeMode($any($event.target).value)">
@@ -118,7 +118,7 @@
     </div>
   }
   @if(error()){<p class="message error" role="alert">{{error()}}</p>}
-  @if(note()&&(!communityGame()||record()||library())){<p class="message" role="status">{{note()}}</p>}
+  @if((!communityGame()||record()||library())&&note();as message){<p class="message" role="status" [class.copper-by]="message.copper">{{message.text}}</p>}
   @if(open()&&!library()){
     <div class="footbar">
       @if(downloadName();as zip){

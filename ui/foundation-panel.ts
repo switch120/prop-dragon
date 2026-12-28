@@ -82,7 +82,7 @@ export class FoundationPanel {
   }
   previous=signal<Recipe|null>(null);
   muted=signal(false);
-  status=signal('');error=signal('');note=signal('');busy=signal(false);
+  status=signal('');error=signal('');note=signal<{text:string;copper?:boolean}|null>(null);busy=signal(false);
   kitTitle=kitTitle;
   owner(){return account()?.memberId||this.bench().desktop.member()?.id||'local';}
   kits=signal<Kit[]>([]);cursor='';library=signal(false);
@@ -134,7 +134,7 @@ export class FoundationPanel {
   }
   reuse(k:Kit){
     this.replaceRecipe(k.recipe);this.backToPreview();
-    void this.run(async()=>{await this.inventory(k);this.note.set('Loaded '+k.name+' as a preview. Save to keep these settings here.');});
+    void this.run(async()=>{await this.inventory(k);this.note.set({text:'Loaded '+k.name+' as a preview. Save to keep these settings here.'});});
   }
   extract(path:string,hash:string){
     void this.run(async()=>downloadFile(await getAsset(this.owner(),hash),path.split('/').pop()!));
@@ -173,7 +173,7 @@ export class FoundationPanel {
     const next=current||fitStarter(slot.id,slot.recipe.theme);
     if(!next)return;
     this.show(current?row!.name:'',current?row:undefined,next);
-    this.note.set(slot.model+(current?' · Preview in this project. Save changes to keep the palette and fit.':' · New foundation preview. Your current project stays unchanged.'));
+    this.note.set({text:slot.model+(current?' · Preview in this project. Save changes to keep the palette and fit.':' · New foundation preview. Your current project stays unchanged.')});
   }
   tryPilot(model:PrivateModel,base?:Recipe){
     const compatible=base&&!atlas(base)&&base.mode!=='platform'&&base.mode!=='shooter';
@@ -182,7 +182,7 @@ export class FoundationPanel {
   show(name:string,row?:ProjectBrief,preview?:Recipe,pilot?:PrivateModel,local=!this.bench().connected()||!!row?.local){
     this.startingName='';this.communityGame.set(false);this.local.set(local);
     this.pilot.set(pilot);this.releaseFiles();this.library.set(false);
-    this.error.set('');this.note.set('');this.prompt.set('');this.appliedPrompt.set('');this.previous.set(null);
+    this.error.set('');this.note.set(null);this.prompt.set('');this.appliedPrompt.set('');this.previous.set(null);
     this.playKey.set(row?.key??'pd-'+crypto.randomUUID());
     this.record.set(row);this.name.set(name);this.status.set('');
     const r=preview??row?.foundation??{...initial,seed:1+Math.floor(Math.random()*99999)};
@@ -198,7 +198,7 @@ export class FoundationPanel {
   // would keep the style from whichever recipe happened to be open.
   replaceRecipe(next:Recipe){
     if(!valid(next)||this.pilot()&&(atlas(next)||next.mode==='shooter'||next.mode==='platform'))return;
-    this.releaseFiles();this.previous.set(this.recipe());this.recipe.set(next);this.error.set('');this.note.set('');
+    this.releaseFiles();this.previous.set(this.recipe());this.recipe.set(next);this.error.set('');this.note.set(null);
   }
   changeMode(mode:Mode){
     const {scenario,...other}=this.recipe();
@@ -210,7 +210,7 @@ export class FoundationPanel {
   alternate(i:number){const r=this.recipe();return catalog({...r,fits:r.fits^(1<<i)})[i].model;}
   private async run(job:()=>Promise<void>){
     if(this.busy())return;
-    this.busy.set(true);this.error.set('');this.note.set('');this.downloadName.set('');
+    this.busy.set(true);this.error.set('');this.note.set(null);this.downloadName.set('');
     try{await job();}catch(e){this.error.set(e instanceof Error?e.message:'Please retry.');}
     finally{this.busy.set(false);}
   }
@@ -223,7 +223,7 @@ export class FoundationPanel {
         'No change. Try a palette, shuffle, or 3–8 objectives.':'No change. Try a palette, faster or slower movement, shuffle, or 3–8 objectives.');
       this.replaceRecipe(next);
       this.appliedPrompt.set(request);
-      this.note.set('Copper preview · '+brief(next)+' · '+catalog(next).map(a=>a.model).join(', '));
+      this.note.set({copper:true,text:'Copper preview · '+brief(next)+' · '+catalog(next).map(a=>a.model).join(', ')});
     });
   }
   save(){
@@ -243,7 +243,7 @@ export class FoundationPanel {
       this.startingRecipe=foundation;
       this.record.set(saved);this.saved.emit(saved);
       await this.inventory({project:saved.key,id:saved.rev,name,recipe:foundation,updated:Date.now()});
-      this.note.set('Game saved. Play here or download an editable copy for Godot.');
+      this.note.set({text:'Game saved. Play here or download an editable copy for Godot.'});
       this.canvas()?.nativeElement.focus({preventScroll:true});
     });
   }
