@@ -48,7 +48,7 @@ dialog.workspace-page{padding:24px clamp(18px,3vw,54px)}
 .workspace-page .trail h2{font-size:16px}
 .trail>gam-icon{color:var(--faint)}
 #feedback-title:focus{outline:none}
-.source-view{width:100%;height:clamp(250px,45vh,570px);background:radial-gradient(ellipse at center,#36404d,#171b20);border-radius:10px;overflow:hidden;margin:16px 0}
+.source-view{width:100%;height:var(--comparison-height,clamp(250px,45vh,570px));background:radial-gradient(ellipse at center,#36404d,#171b20);border-radius:10px;overflow:hidden;margin:16px 0}
 .transport{margin:12px 0}
 .transport select{max-width:100%}
 button[aria-pressed=true]{color:var(--copper);border-color:var(--copper)}
@@ -81,6 +81,9 @@ button.tab:hover,button.subtle:hover{color:var(--ink);background:var(--raised)}
 #queue-tools button:hover{background:var(--raised)}
 .flash{margin:0;padding:9px 22px;background:#32291f;color:var(--copper);border-bottom:1px solid var(--line)}
 .optimizations{overflow:auto;padding:0 24px 24px}
+@media(min-height:600px) and (min-width:821px){
+  .optimizations:has(pd-optimization-queue.comparing){flex:1;min-height:0;padding:0 24px}
+}
 .review-split{display:grid;grid-template-columns:clamp(296px,29%,480px) minmax(0,1fr);flex:1;min-height:0}
 .tickets{background:var(--base);display:flex;flex-direction:column;min-height:0;min-width:0;border-right:1px solid var(--line)}
 .list-head,.guide{padding:16px 20px;font-size:13px}

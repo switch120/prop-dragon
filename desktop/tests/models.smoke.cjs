@@ -567,6 +567,10 @@ async function exercise(browser,compact){
     });
     assert.equal(await search.inputValue(),'');
     assert.equal((await list.locator('.chosen b').textContent()).trim(),'Transmitter 19');
+    const title=page.locator('main .bar h1');
+    assert.equal((await title.textContent()).trim(),'Transmitter 19');
+    assert(await title.evaluate(el=>el.clientWidth>0&&el.scrollWidth<=el.clientWidth+1),'Model title clipped on return path');
+    await button('Back to Checks').waitFor();
     await shot('checks-selection');
     await button('Free fly').click();
     await canvas.press('Escape');

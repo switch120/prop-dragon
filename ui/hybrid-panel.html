@@ -16,9 +16,9 @@
         <button (click)="switchTab.emit(''+row[0])"><b>{{row[0]}}</b><span>{{row[1]}}</span><span>{{row[2]}}</span><span>{{row[3]}}</span></button>
       }
     </div>
-    <small>GLB bones, clips and timed markers · Game references · Studio plans, takes and links</small>
+    <small class="advanced-only">GLB bones, clips and timed markers · Game references · Studio plans, takes and links</small>
     @if(count()){<small>{{audible()}} of {{count()}} markers linked to recordings @if(stops()){ · {{stops()}} stop commands}</small>}
-    @if(m && m.boneNames.length>m.bones){<small>{{m.boneNames.length-m.bones}} named attachment nodes</small>}
+    @if(advanced() && m && m.boneNames.length>m.bones){<small>{{m.boneNames.length-m.bones}} named attachment nodes</small>}
     <details class="plan">
       <summary>Copper · {{advice().title}}</summary>
       <p>{{advice().reason}}</p>
@@ -47,7 +47,7 @@
         <small>Peak contact offset {{r.contactsMM|number:'1.1-2'}} mm · Reach {{r.reachMM|number:'1.1-2'}} mm · Imported evidence, verify the source.</small>
       }
     </details>
-    <details class="plan">
+    <details class="plan" [hidden]="!advanced()&&!target()">
       <summary>Scene test · {{checks().placements}} {{checks().placements===1?'placement':'placements'}}</summary>
       <p>{{checks().scene}}</p>
       @if(target();as scene){
@@ -67,13 +67,13 @@
       <div class="tools"><button [disabled]="pending()" (click)="openCandidate(paired)">Open candidate in editor</button></div>
     }
     <div class="tools">
-      <button [disabled]="!m" (click)="download(false)">Save plan JSON</button>
+      <button [hidden]="!advanced()" [disabled]="!m" (click)="download(false)">Save plan JSON</button>
       @if(edited()){<button (click)="download(true)">Save GLB with markers</button>}
     </div>
-    <small>The plan includes local file references. Audio stays external.</small>
+    <small [hidden]="!advanced()">The plan includes local file references. Audio stays external.</small>
   </section>
 }
-@if(m&&m.clips.length&&mode()!=='Textures'){
+@if(m&&m.clips.length&&mode()!=='Textures'&&(advanced()||mode()==='Animation'||mode()==='Sounds'||editing()||armed())){
   <section class="cues">
     <div class="heading">
       <h3>Clip cues</h3>

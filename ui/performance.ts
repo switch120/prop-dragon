@@ -41,7 +41,14 @@ export class PerformancePanel {
   game=input<GameInfo>();
   tips=computed(()=>this.game()?gameAdvice(this.game()!):[]);
   project=input.required<string>();assets=input.required<Asset[]>();
-  pending=computed(()=>this.assets().filter(a=>a.geometryPending).length);
+  // Unopened models can have zero findings. Use the whole catalog here.
+  pending=computed(()=>this.assets().filter(a=>a.geometryPending));
+  inspectNext(){
+    const asset=this.pending()[0];
+    if(!asset)return;
+    this.remember();this.view.focus='next-geometry';
+    this.inspect.emit({asset});
+  }
   storageKey=input.required<string>();
   inspect=output<{asset:Asset;question?:string}>();
   feedback=output<Finding>();queued=input<Feedback[]>([]);
@@ -63,7 +70,8 @@ export class PerformancePanel {
     const desk=this.element(),v=this.view;
     desk.scrollTop=v.guided()?v.guideTop:v.listTop;
     if(!v.focus)return;
-    const target=Array.from(desk.querySelectorAll<HTMLElement>('[data-finding]')).find(b=>b.dataset.finding===v.focus);
+    const target=Array.from(desk.querySelectorAll<HTMLElement>('[data-finding]')).find(b=>b.dataset.finding===v.focus)
+      ??(v.focus==='next-geometry'?desk.querySelector<HTMLElement>('.totals button'):null);
     v.focus='';
     if(target?.getClientRects().length){
       target.focus({preventScroll:true});

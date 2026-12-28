@@ -28,6 +28,7 @@ function fixture(browser=true){
     if(name==='@angular/core')return {signal,computed,untracked,input:query,output:noop,viewChild:query,
       Component:noop,HostListener:noop,afterRenderEffect:noop,effect:fn=>{effect=fn;}};
     if(name==='./foundation')return foundation;
+    if(name==='./game-kits')return {gameKits:[game]};
     if(name==='./trail-route')return route;
     if(name==='./pilot')return {account:()=>({memberId:'alice'})};
     return {};

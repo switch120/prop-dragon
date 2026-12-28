@@ -15,7 +15,7 @@ button:focus-visible,canvas:focus-visible{outline:2px solid var(--mint);outline-
 .land,.portrait,.feature:before{position:absolute;pointer-events:none}
 .land{inset:0;width:100%;height:100%;object-fit:cover;object-position:center 34%;z-index:-3}
 .feature:before{content:'';inset:0;background:linear-gradient(95deg,#1a273980,#0a182bf5 18%,#0d1d30d9 72%,#20253960);z-index:-2}
-.portrait{left:4px;width:136px;top:-12px;transform:scaleX(-1);z-index:-1}
+.portrait{left:4px;width:136px;top:-12px;object-fit:contain;z-index:-1}
 .title{display:grid;gap:4px;flex:none}
 small{font:600 11px/1.25 var(--mono);letter-spacing:1.1px;text-transform:uppercase;color:#ffd297}
 strong{font:600 clamp(20px,2vw,30px)/1.15 Georgia,serif}
@@ -38,7 +38,7 @@ canvas{display:block;width:100%;height:auto;aspect-ratio:16/9}
 p,footer{margin:0;padding:2px 14px 8px;color:#d1dbea;font-size:13px;line-height:1.4}
 footer{font-size:12px;color:#abbacf}
 .pad{display:none}
-.pad button{flex:auto;min-height:46px;touch-action:none;user-select:none;-webkit-touch-callout:none}
+.pad button{flex:auto;min-width:44px;min-height:46px;touch-action:none;user-select:none;-webkit-touch-callout:none}
 @media(max-width:1160px){
   .banner{padding-left:104px;gap:10px}.portrait{width:105px;top:-5px}
   .starter{padding:7px 12px;font-size:12px}
@@ -68,14 +68,19 @@ footer{font-size:12px;color:#abbacf}
   header,.report{padding:6px 8px;gap:4px;font-size:13px}header strong{font-size:16px}
 }
 @media(max-height:520px) and (orientation:landscape){
-  dialog{width:min(98vw,calc((100dvh - 111px)*16/9));min-width:min(98vw,390px)}
+  dialog{width:min(98vw,780px);min-width:0;overflow:hidden}
+  .view{background:#070f1c}
+  canvas{margin:auto;width:auto;max-width:100%;height:min(calc(97dvh - 154px),54vw)}
+  p,footer{display:none}
+  .report{min-height:38px;flex-wrap:nowrap}
+  .report b{flex:none}
   header{height:48px;padding:2px 8px}
   header strong{font-size:16px}
   .report{font-size:12px;line-height:1.25;gap:2px;padding:4px 9px}
-  .pad{display:flex;position:absolute;top:calc(min(98vw,max(390px,(100dvh - 111px)*16/9))*.5625 - 6px);left:0;right:0}
+  .pad{display:flex;padding:3px 10px 6px}
   .pad button{flex:none;min-width:44px;background:#16263ddd}
   .pad button:nth-child(3){margin-left:auto}
-  .pad:has(button:disabled){display:none}
+  .pad:has(button:disabled){visibility:hidden}
 }
 @media(max-width:370px){
   header{flex-wrap:wrap}header strong{flex-basis:100%}

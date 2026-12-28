@@ -5,7 +5,7 @@ import {Icon} from './icon';
 
 @Component({selector:'pd-feedback-model',imports:[Icon],styleUrl:'./feedback-panel.css',template:`
   @if(row();as item){<h2>{{item.name}} · Original</h2><small>{{item.path}}</small>}
-  <div class="source-view" #stage aria-label="Original model"></div>
+  <div class="source-view" #stage role="group" [attr.aria-label]="label()"></div>
   @if(viewer();as v){
     @let f=v.stats;
     <div class="lineup">
@@ -39,12 +39,13 @@ import {Icon} from './icon';
     }
     <small>Drag to orbit · Scroll to zoom</small>
   }@else if(error()){<p role="alert">Couldn’t open the 3D preview. Try opening the model again.</p>}
-  @else{<p role="status">Opening original…</p>}
+  @else{<p role="status">Opening {{label()}}…</p>}
   @if(row();as item){<div class="subject"><b>{{item.use||'Feedback'}}</b><p>{{item.note}}</p></div>}
 `})
 export class FeedbackModel{
   ready=output<void>();
   row=input<Feedback>();
+  label=input('Original model');
   url=input.required<string>();
   stage=viewChild.required<ElementRef<HTMLElement>>('stage');
   viewer=signal<Awaited<ReturnType<typeof renderAsset>>|null>(null);

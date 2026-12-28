@@ -182,6 +182,7 @@ async function run(){
       await page.getByLabel('Project name',{exact:true}).fill('Harbor');
       await button('Create project').click();
       await page.getByText('No supported assets yet').waitFor();
+      await button('Choose Godot folder').waitFor();
       await button('Project assets').waitFor();
       await button('Sources').waitFor();
       const project=page.getByLabel('Project',{exact:true});

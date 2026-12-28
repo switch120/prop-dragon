@@ -214,6 +214,14 @@ export class Community implements OnDestroy{
   gameChoice=this.shelf.game;
   totalGames=games.length;
   games=computed(()=>games.filter(game=>!this.filter()||game.recipe.mode===this.filter()));
+  openGames(){
+    if(this.saving())return;
+    this.changePage('Games');
+    this.filterGames(null);
+    const heading=this.heading()?.nativeElement;
+    heading?.focus({preventScroll:true});
+    heading?.scrollIntoView({block:'nearest'});
+  }
   filterGames(mode:Recipe['mode']|null){
     this.filter.set(mode);
     this.selectGame(this.games().find(item=>item===this.gameChoice())??this.games()[0],false);

@@ -49,6 +49,7 @@ export class FoundationPanel {
     const game=this.variants().find(g=>g.recipe.scenario===key);
     if(game)this.replaceRecipe({...game.recipe});
   }
+  starterCount=gameKits.length;
   modes=modes;types=keys(modes);themes=keys(palettes);palettes=palettes;
   pilot=signal<PrivateModel|undefined>(undefined);
   slots=computed(()=>catalog(this.recipe()));

@@ -28,7 +28,7 @@
     }@else{
       <small>References found in Godot. Scripted behavior requires the game.</small>
     }
-    <details [open]="!field()">
+    <details class="advanced-only" [open]="!field()">
       <summary>Game files · {{refs?.length}}</summary>
       @for(row of refs;track $index){
         <div class="reference">{{row.name}}<span class="source">{{row.source}}</span></div>
@@ -41,7 +41,7 @@
     <div class="title">Copper · Motion review</div>
     <b>{{advice().title}}</b>
     <p>{{advice().reason}}</p>
-    <details><summary>Integration checks</summary><p>{{advice().keep}}</p></details>
+    <details class="advanced-only"><summary>Integration checks</summary><p>{{advice().keep}}</p></details>
     <pd-motion-review #comparison [project]="project()" [assets]="assets()" [local]="local()" [model]="a" [viewer]="viewer()" (pauseEditor)="pause();pauseEditor.emit()" (discuss)="discuss.emit($event)"/>
     @if(advice().trial&&viewer()&&!comparison.installed()){
       <p>Save the timing illustration with sockets and event times. It omits hand and mechanism motion.</p>

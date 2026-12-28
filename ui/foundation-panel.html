@@ -19,17 +19,19 @@
     @let r=recipe();
     <div class="columns">
       <div>
-        <div class="stage">
-          <div class="playfield">
-          @for(scene of [r]; track scene){
-            <canvas #canvas width="960" height="540" tabindex="0" aria-label="Play game preview" aria-describedby="play-help" (click)="canvas.focus()"></canvas>
-          }
-          @if(r.mode==='shooter'){<b class="aim" [style.color]="status().includes('SHOOT')?'#7affaa':'white'">+</b>}
+        <div class="play-console">
+          <div class="stage">
+            <div class="playfield">
+            @for(scene of [r]; track scene){
+              <canvas #canvas width="960" height="540" tabindex="0" aria-label="Play game preview" aria-describedby="play-help" (click)="canvas.focus()"></canvas>
+            }
+            @if(r.mode==='shooter'){<b class="aim" [style.color]="status().includes('SHOOT')?'#7affaa':'white'">+</b>}
+            </div>
+            <span class="score">{{status()}}</span>
           </div>
-          <span class="score">{{status()}}</span>
+          @if(canvas();as target){<pd-game-controls [canvas]="target.nativeElement" [recipe]="r"/>}
+          <div class="help" id="play-help"><button class="mute" [attr.aria-pressed]="muted()" (click)="muted.set(!muted())"><gam-icon name="audio-lines"/>{{muted()?'Unmute':'Mute'}}</button><span class="keyboard-help"><strong class="focus-hint">Click the preview to play.</strong> {{instructions(r)}} R to reset.</span><span class="touch-help">Use the buttons to play. Tap Reset to restart.</span></div>
         </div>
-        @if(canvas();as target){<pd-game-controls [canvas]="target.nativeElement" [recipe]="r"/>}
-        <div class="help" id="play-help"><button class="mute" [attr.aria-pressed]="muted()" (click)="muted.set(!muted())"><gam-icon name="audio-lines"/>{{muted()?'Unmute':'Mute'}}</button><strong class="focus-hint">Click the preview to play.</strong> {{instructions(r)}} R to reset.</div>
         <div class="section"><h3>Foundation assets</h3><small>{{pilot()?'Private pilot + starters':'Shared starter catalog'}}</small></div>
         @for(slot of slots();track slot.role;let i=$index){
           <div class="slot">

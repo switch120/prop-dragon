@@ -37,23 +37,27 @@
               <div class="mission" aria-live="polite" aria-atomic="true">
                 @if(!playing()){<small>{{game.genre}} · {{game.recipe.scenario==='vault'?'Dungeon crawler':game.recipe.scenario==='tide'?'Scrolling brawler':game.recipe.scenario==='trail'?'Two caves':'Two stages'}}</small>}
                 <h3>{{game.title}}</h3>
-                <p id="game-goal">{{playing()?instructions(game.recipe):game.goal}}</p>
+                <p id="game-goal">@if(playing()){
+                  <span class="keyboard-help">{{instructions(game.recipe)}}</span><span class="touch-help">{{game.goal}}</span>
+                }@else{ {{game.goal}} <span class="touch-help">A larger screen and keyboard work best.</span>}</p>
               </div>
               <div class="actions">
                 <button #start class="start" aria-describedby="game-goal" (click)="playing()?stopGame():playing.set(true)"><gam-icon [name]="playing()?'square':'play'"/>{{playing()?'Stop':'Play'}}</button>
                 <button class="zip" (click)="playing.set(false);forkGame.emit(game)"><gam-icon name="copy"/>Fork this game</button>
-                <a class="zip" [pdGameFile]="game" #zip="gameFile" aria-label="Download Godot ZIP"><gam-icon name="download"/>{{zip.loading()?'Preparing…':'Download Godot ZIP'}}</a>
+                <a class="zip" [pdGameFile]="game" #zip="gameFile" aria-label="Download Godot ZIP"><gam-icon name="download"/><span class="zip-label">{{zip.loading()?'Preparing…':'Download Godot ZIP'}}</span><span class="zip-short">{{zip.loading()?'…':'ZIP'}}</span></a>
               </div>
             </section>
             @if(playing()){
-              <div class="player">
-                <div class="playfield"><canvas #stage width="960" height="540" tabindex="0" [attr.aria-label]="'Play '+game.title" (click)="stage.focus()"></canvas>
-                @if(game.recipe.mode==='shooter'){<b class="target" [class.locked]="score().includes('SHOOT')" aria-hidden="true">+</b>}
+              <div class="play-console">
+                <div class="player">
+                  <div class="playfield"><canvas #stage width="960" height="540" tabindex="0" [attr.aria-label]="'Play '+game.title" (click)="stage.focus()"></canvas>
+                  @if(game.recipe.mode==='shooter'){<b class="target" [class.locked]="score().includes('SHOOT')" aria-hidden="true">+</b>}
+                  </div>
+                  <span>{{score()}}</span>
+                  <button (click)="muted.set(!muted())">{{muted()?'Unmute':'Mute'}}</button>
                 </div>
-                <span>{{score()}}</span>
-                <button (click)="muted.set(!muted())">{{muted()?'Unmute':'Mute'}}</button>
+                <pd-game-controls [canvas]="stage" [recipe]="game.recipe"/>
               </div>
-              <pd-game-controls [canvas]="stage" [recipe]="game.recipe"/>
               <p class="play-help"><span>Click the game or use Tab to focus it · </span>R to reset · Esc to stop</p>
             }
             <p class="game-help">Fork a private copy to edit with Copper. The ZIP includes all art and sounds. Unzip it, import <b>project.godot</b> in Godot 4.8 and press F5.</p>

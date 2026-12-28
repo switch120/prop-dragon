@@ -1,6 +1,7 @@
 <div #anchor></div>
 @if(viewing();as view){
   @let p=view.pair;
+  <div class="comparison">
   <div class="lineup"><button (click)="back()">‹ Optimization reviews</button><h2>{{p.name}}</h2>
     <button class="close" (click)="back()">Esc ×</button></div>
   <p>{{set().game}} · {{p.file}} · {{p.caution}} · {{savings(p)}}% smaller</p>
@@ -8,18 +9,22 @@
    @for(side of ['a','b'];track side){
     <div><b>{{side==='a'?'A · Original':'B · Optimized copy'}}</b>
       <small>{{size(side==='a'?p.bytes:p.optimized)}} · {{(side==='a'?p.originalTriangles:p.triangles).toLocaleString()}} triangles</small>
-      <pd-feedback-model [url]="side==='a'?view.a:view.b" (ready)="loaded.set(loaded()+1)"/>
+      <pd-feedback-model [label]="side==='a'?'A · Original':'B · Optimized copy'" [url]="side==='a'?view.a:view.b" (ready)="loaded.set(loaded()+1)"/>
     </div>
    }
   </div>
   @if(p.packed){<p>A includes the original’s external textures. Size compares GLB files only.</p>}
   <p>Compare both versions at gameplay distance and up close. Check thin details, texture seams and moving parts. Keep the original until the smaller model passes in-game checks. This choice records a preference only.</p>
   <textarea #note aria-label="Optimization feedback" rows="2" maxlength="3000" [value]="choices()[p.digest]?.note||''" placeholder="Record issues or changes needed before replacing the original"></textarea>
+  </div>
+  <div class="decision">
+  <small class="reminder">A · Original {{size(p.bytes)}} &nbsp; / &nbsp; B · Optimized copy {{size(p.optimized)}}</small>
   <div class="lineup">
     <button [disabled]="loaded()!==2" [attr.aria-pressed]="status(p)==='Prefer A'" (click)="mark(p,'Prefer A',note.value)">Prefer A</button>
     <button [disabled]="loaded()!==2" [attr.aria-pressed]="status(p)==='Prefer B'" (click)="mark(p,'Prefer B',note.value)">Prefer B</button>
     <button (click)="mark(p,'Needs attention',note.value)">Keep flagged</button>
     <a [href]="view.b" [download]="p.file.split('/').pop()?.slice(0,-4)+'-optimized.glb'">Save B</a><span>{{status(p)}}</span>
+  </div>
   </div>
 }@else{
  @if(!native()||!set().items.length){

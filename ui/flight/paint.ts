@@ -6,7 +6,7 @@ import cornice from './cornice.webp';
 import relics from './relics.webp';
 import flight from './flight.webp';
 import silver from './sterling-flight.webp';
-import portrait from './portrait.webp';
+import portrait from './starter/portrait.webp';
 
 function imageUrl(bytes:Uint8Array){
   let text='';

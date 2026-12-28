@@ -18,6 +18,44 @@ async function verify(engine){
     await page.goto(url);
     await button(page,'Community').tap();
     await button(hub,'All 22').waitFor();
+    // No scroll after launch. A button under the workspace footer still has a
+    // bounding box and can pass an automated click that scrolls it into view.
+    const checkLayout=async(root,label)=>{
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+      const issues=await root.locator('.play-console canvas,.play-console .score,.player span,pd-game-controls button').evaluateAll(items=>{
+        const keys=items.filter(el=>el.tagName==='BUTTON');
+        const bad=items.filter(el=>{
+          const r=el.getBoundingClientRect();
+          const visible=(x,y)=>el.contains(document.elementFromPoint(x,y));
+          return r.left<0||r.top<0||r.right>innerWidth+1||r.bottom>innerHeight+1||
+            (el.tagName==='BUTTON'&&(r.width<44||r.height<44))||
+            !visible(r.x+r.width/2,r.y+2)||!visible(r.x+r.width/2,r.bottom-2);
+        });
+        return keys.length===6&&items.length===8?bad.map(el=>[el.tagName,el.innerText,el.getBoundingClientRect().toJSON()]):['Missing controls'];
+      });
+      await shot(label);
+      assert.deepEqual(issues,[],label);
+    };
+    const preview=page.locator('pd-foundation dialog[open]');
+    for(const [width,height] of [[320,568],[568,320],[844,390],[375,667],[390,844]]){
+      await page.setViewportSize({width,height});
+      await button(hub,'Maple Post').tap();
+      await button(hub,'Play').tap();
+      await score.filter({hasText:'2 mail'}).waitFor();
+      await checkLayout(hub,'play-'+width);
+      await button(pad,'Interact').tap();
+      await button(hub,'Fork this game').tap();
+      await preview.locator('.score').filter({hasText:'2 mail'}).waitFor();
+      await checkLayout(preview,'preview-'+width);
+      if(width>height){
+        assert.ok(await preview.locator('.mute').evaluate(el=>{
+          const r=el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.x+r.width/2,r.bottom-2));
+        }),'Mute fits compact preview');
+      }
+      await button(preview,'Close game preview').tap();
+      await preview.waitFor({state:'hidden'});
+    }
     await button(hub,'2.5D').tap();
     for(const [title,action,special] of [['Embervault','Fire','Burst'],['Tidebreak','Punch','Leap']]){
       await button(hub,title).tap();

@@ -30,7 +30,7 @@ python3 -I -B tests/rotation_test.py
 git diff --check
 ```
 
-## Copper’s First Flight
+## Sterling’s First Flight
 
 Run `node --test tests/first-flight.test.cjs` for the complete island route, checkpoint recovery and shield counter. Run `node --test tests/sterling.test.cjs` to verify the reusable ZIP inventory and Sterling rig. Check that the GLB downloaded separately matches the one in the ZIP. The Community walkthrough downloads Sterling, opens the showcase, checks keyboard and pointer fire, pauses, restarts and checks that the selection and focus survive closing. Confirm **All 22** still lists the reusable projects. Play as both dragons. Check the flight controls on a narrow touch screen and verify that the game pauses on window blur.
 

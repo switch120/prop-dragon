@@ -174,6 +174,11 @@ class Workspace implements OnDestroy {
   @ViewChild('newGroup') newGroup?:ElementRef<HTMLDialogElement>;
   private linkedFoldersInFlight=new Set<string>();
   tourOffer=signal(false);
+  private communityView=viewChild(Community);
+  browseGames(){
+    this.navigate('Community');
+    afterNextRender(()=>this.communityView()?.openGames(),{injector:this.injector});
+  }
   private checkedWelcome=false;
   syncAvailable=signal(false);
   updateBriefs(rows:ProjectBrief[]){
@@ -483,6 +488,11 @@ class Workspace implements OnDestroy {
   @ViewChild('gameFilesInput') gameInput?:ElementRef<HTMLInputElement>;
   private gameRoots=signal(new Map<string,LinkedGame>());
   activeGame=computed(()=>this.gameRoots().get(this.project()));
+  canLinkRoot=computed(()=>{
+    const group=this.group();
+    return this.desktop.browser&&group&&!['browser','workshop','creations'].includes(group.id)
+      &&this.project()==='cloud-'+group.id&&!this.activeGame();
+  });
   private trackGame(root:LinkedGame){
     this.gameRoots.update(roots=>new Map(roots).set(root.id,root));
   }
@@ -1144,6 +1154,16 @@ class Workspace implements OnDestroy {
   inProject=computed(()=>this.projectChat()||!this.selected());
   projectVisible=computed(()=>this.inProject()&&this.layout()!=='preview');
   details=signal(localStorage.getItem('details-hidden')!=='yes');
+  focusModelTools(){
+    if(!this.details())this.toggleDetails();
+    afterNextRender(()=>{
+      const panel=this.inspector.nativeElement;
+      panel.scrollTop=0;
+      const target=panel.querySelector<HTMLElement>('.category-picker select')
+        ??panel.querySelector<HTMLElement>('.model-tabs .on');
+      target?.focus();
+    },{injector:this.injector});
+  }
   toggleDetails(){
     this.details.update(v=>!v);
     localStorage.setItem('details-hidden',this.details()?'no':'yes');
@@ -1204,6 +1224,11 @@ class Workspace implements OnDestroy {
   performancePage=computed(()=>this.space()==='Project checks');
   separate=computed(()=>this.space()!=='Models');
   art=computed(()=>!this.separate()&&this.selected()?.kind==='model');
+  advanced=signal(localStorage.getItem('pd-model-advanced')==='yes');
+  toggleAdvanced(){
+    this.advanced.update(value=>!value);
+    try{localStorage.setItem('pd-model-advanced',this.advanced()?'yes':'no');}catch{/* Session only. */}
+  }
   mode=signal('Modeling');
   modes=['Modeling','Textures','Rigging','Animation','Sounds'];
   subjects=['Discuss','Optimize','Add animation','Add rigging','Add sound','Review'] as const;

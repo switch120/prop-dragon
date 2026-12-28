@@ -5,7 +5,6 @@
     <div>
       <h1>Project checks</h1>
       <p>{{assets().length}} {{assets().length===1?'asset':'assets'}} · Local rules suggest priorities. You can change them.</p>
-      @if(pending()){<small>Geometry pending for {{pending()}} {{pending()===1?'model':'models'}}. Open each in Models to check it.</small>}
     </div>
     <div class="actions">
       <button class="toggle" (click)="showReviewed()">{{v.done()?'Show open':'Show reviewed'}} · {{otherCount()}}</button>
@@ -16,6 +15,14 @@
       }
     </div>
   </div>
+  @if(pending().length){
+    <div class="coverage">
+      <div><b>Project geometry · {{pending().length}} {{pending().length===1?'model left':'models left'}}</b>
+        <small>Counts can change as you open models. Next opens one unchecked model from the whole project.</small>
+      </div>
+      <button class="toggle" data-finding="next-geometry" (click)="inspectNext()" [title]="name(pending()[0])">Inspect next model →</button>
+    </div>
+  }
   <div class="totals" role="group" aria-label="Filter by priority">
     <button [attr.aria-pressed]="!v.priority()" (click)="v.priority.set('')"><strong>{{current().length}}</strong><span>{{v.done()?'Reviewed':'Open'}}<span class="suffix"> findings</span></span></button>
     @for(t of totals();track t.priority){
@@ -26,13 +33,13 @@
     <label class="check-search"><gam-icon name="search"/><input type="search" aria-label="Search findings" [value]="v.query()" placeholder="Search assets or checks" (input)="v.query.set($any($event.target).value)"></label>
     <select aria-label="Checks category" (change)="v.category.set($any($event.target).value);v.tag.set('')">
       <option value="" [selected]="!v.category()">All categories</option>
-      @for(c of categories();track c.name){<option [value]="c.name" [selected]="v.category()===c.name">{{c.name}} · {{c.count}}</option>}
-      @if(v.category()&&!hasCategory()){<option [value]="v.category()" selected>{{v.category()}} · 0</option>}
+      @for(c of categories();track c.name){<option [value]="c.name" [selected]="v.category()===c.name">{{c.name}} · {{c.count}} {{c.count===1?'finding':'findings'}}</option>}
+      @if(v.category()&&!hasCategory()){<option [value]="v.category()" selected>{{v.category()}} · 0 findings</option>}
     </select>
     <select aria-label="Checks tag" (change)="v.tag.set($any($event.target).value)">
       <option value="" [selected]="!v.tag()">All tags</option>
-      @for(t of tags();track t.name){<option [value]="t.name" [selected]="v.tag()===t.name">{{t.name}} · {{t.count}}</option>}
-      @if(v.tag()&&!hasTag()){<option [value]="v.tag()" selected>{{v.tag()}} · 0</option>}
+      @for(t of tags();track t.name){<option [value]="t.name" [selected]="v.tag()===t.name">{{t.name}} · {{t.count}} {{t.count===1?'finding':'findings'}}</option>}
+      @if(v.tag()&&!hasTag()){<option [value]="v.tag()" selected>{{v.tag()}} · 0 findings</option>}
     </select>
     <select aria-label="Finding type" (change)="v.group.set($any($event.target).value)">
       <option value="" [selected]="!v.group()">All checks</option>
@@ -45,7 +52,7 @@
   </div>
   @if(saveFailed()){<p role="alert">Could not save your review on this device. It will be lost on reload.</p>}
   @if(!v.guided()){
-    <div class="caption"><span>{{visible().length}} {{v.done()?'reviewed':'open'}} · {{stops().length}} {{stops().length===1?'asset':'assets'}}</span>
+    <div class="caption"><span>{{visible().length}} {{v.done()?'reviewed':'open'}}{{filtered()?' in this view':''}} · {{stops().length}} {{stops().length===1?'asset':'assets'}}</span>
       <span>Reviewing a check leaves your files unchanged.</span>
     </div>
     @for(s of sections();track s.key){
@@ -140,6 +147,7 @@
       @if(project()==='workshop'){<h2 tabindex="-1">Choose a game to check</h2><p>Workshop samples are excluded.</p>}
       @else if(filtered()){<h2 tabindex="-1">No matching {{v.done()?'reviewed':'open'}} findings</h2><p>Try another category or clear the filters to see the full project.</p>}
       @else if(v.done()){<h2 tabindex="-1">No reviewed findings yet</h2><p>Mark an open check reviewed to keep it here.</p>}
+      @else if(pending().length){<h2 tabindex="-1">No findings so far</h2><p>Use Inspect next model to finish checking geometry.</p>}
       @else{<gam-icon name="circle-check"/><h2 tabindex="-1">No open asset checks</h2><p>New findings appear when the catalog changes.</p>}
     </div>
   }

@@ -6,7 +6,7 @@ import {digest} from './feedback-compare';
 type Choice='Needs attention'|'Prefer A'|'Prefer B';
 type RecordRow={choice:Choice;note:string};
 type Active={pair:Pair;a:string;b:string};
-@Component({selector:'pd-optimization-queue',imports:[FeedbackModel],templateUrl:'./optimization-queue.html',
+@Component({selector:'pd-optimization-queue',host:{'[class.comparing]':'!!viewing()'},imports:[FeedbackModel],templateUrl:'./optimization-queue.html',
  styleUrls:['./feedback-panel.css','./optimization-queue.css']})
 export class OptimizationQueue{
  base=input.required<string>();scope=input.required<string>();native=input(false);

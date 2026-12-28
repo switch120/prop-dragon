@@ -1,14 +1,14 @@
 <div class="feature">
   <img class="land" [src]="sky" alt="">
-  <button #trigger class="banner" aria-haspopup="dialog" aria-label="Play Copper’s First Flight" (click)="start(false)">
+  <button #trigger class="banner" aria-haspopup="dialog" aria-label="Play Sterling’s First Flight" (click)="start(true)">
     <img class="portrait" [src]="cover" alt="">
-    <span class="title"><small>Featured adventure</small><strong>Copper’s First Flight</strong></span>
+    <span class="title"><small>Meet Copper’s brother</small><strong>Sterling’s First Flight</strong></span>
     <span class="launch">Play <span aria-hidden="true">▶</span></span>
   </button>
   <div class="starter">
-    <pd-sterling/>
+    <pd-sterling [compact]="true"/>
     <div class="actions">
-      <button #silver aria-haspopup="dialog" aria-label="Play Sterling’s First Flight" (click)="start(true)">Play Sterling ▶</button>
+      <button #guest aria-haspopup="dialog" (click)="start(false)">Play as Copper</button>
       <a [pdGameFile]="'sterling'" #zip="gameFile" aria-label="Download Sterling’s First Flight Godot ZIP">
         {{zip.loading()?'Preparing…':'Godot ZIP ↓'}}
       </a>
@@ -17,7 +17,7 @@
 </div>
 <dialog #panel aria-labelledby="flight-title" (keydown)="key($event)" (keyup)="key($event)" (close)="close()">
   <header>
-    <strong id="flight-title">{{sterling()?'Sterling':'Copper'}}’s First Flight</strong>
+    <strong id="flight-title">Sterling’s First Flight@if(!sterling()){ · Copper}</strong>
     <button (click)="toggleSound()">{{muted()?'Unmute':'Mute'}}</button>
     @if(state()==='playing' || state()==='paused'){
       <button (click)="state()==='playing'?pause():resume()">{{state()==='playing'?'Pause':'Resume'}}</button>

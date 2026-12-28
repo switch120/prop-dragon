@@ -279,9 +279,9 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
     const firing=active&&pressed.has('Space');
     if(active)step(dt);
     last=now;pressed.clear();
-    const label=(done.size===r.count?'Complete · ':remaining<=0?'Time up · ':!active?'Click to play · ':'')+done.size+' / '+r.count+(shoot||rally?' · '+Math.max(0,Math.ceil(remaining))+'s':'')+guidance()+
-      (done.size===r.count&&act?' · E for next stage':'')+
-      (done.size===r.count||remaining<=0?' · R to restart':'');
+    const label=(done.size===r.count?'Complete · ':remaining<=0?'Time up · ':!active?(touch.matches?'Tap to play · ':'Click to play · '):'')+done.size+' / '+r.count+(shoot||rally?' · '+Math.max(0,Math.ceil(remaining))+'s':'')+guidance()+
+      (done.size===r.count&&act?(touch.matches?(over?' · Interact for next stage':' · Next stage'):' · E for next stage'):'')+
+      (done.size===r.count||remaining<=0?(touch.matches?' · Reset to restart':' · R to restart'):'');
     if(label!==status){report(label);status=label;}
     if(ctx){
       ctx.fillStyle=sky;ctx.fillRect(0,0,960,540);ctx.fillStyle=land;ctx.fillRect(0,486,960,54);

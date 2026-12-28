@@ -168,6 +168,7 @@
         </select>
     </div>
     <button class="register" title="New project" aria-label="New project" (click)="openNewProject(projectName,newGroup)"><gam-icon name="plus"/>New project</button>
+    <button class="skip-usage" (click)="browseGames()">Skip to Community games</button>
     @if(files();as fs){
       <button class="project-files-action" (click)="projectPanel?.show()" aria-label="Project assets" [title]="fs.problem()||'Manage project assets'">
         <gam-icon [name]="fs.cloud?'cloud':'hard-drive'"/>Assets <small>{{fs.status()}}</small>
@@ -359,6 +360,9 @@
           <ng-container [ngTemplateOutlet]="assetPreview" [ngTemplateOutletContext]="{$implicit:item,root:list}"/>
           <div class="asset-label"><button class="name row-choice" [attr.aria-pressed]="chosen" (click)="activateAsset(item)"><b>{{displayName(item)}} @if(item.review?.label&&item.name!==item.review?.label){ · {{item.name}}}</b>
             <small>@if(synced){<span class="queued">{{rowStatus(synced)}} · </span>}@if(queue.ids().has(item.id)){<span class="queued">Queued · </span>}{{reviewReason(item)||labels[item.kind]+' · '+size(item.bytes)}}</small></button>
+            @if(chosen&&art()){
+              <button class="skip-usage" (click)="focusModelTools()">Skip to model tools</button>
+            }
             <div class="chips">
               @if(item.kind==='model'&&!activeCategory()){
                 <button class="category-chip" [attr.aria-label]="'Filter by '+assetCategory(item)" (click)="chooseCategory(assetCategory(item))">{{assetCategory(item)}}</button>
@@ -391,7 +395,7 @@
       @if(fromFeedback()){<button class="feedback-link" title="Return to feedback queue (Esc)" (click)="returnToFeedback()"><gam-icon name="chevron-left"/>Feedback</button>}
       @if(fromChecks()){<button class="feedback-link" aria-label="Back to Checks" title="Back to Checks (Esc)" (click)="navigate('Project checks')"><gam-icon name="chevron-left"/>Checks</button>}
       @if(selected();as a){
-        <gam-icon [name]="icons[a.kind]"/><h1>{{displayName(a)}}</h1><span class="format">{{a.path.split('.').pop()}}</span>
+        <gam-icon [name]="icons[a.kind]"/><h1 [title]="displayName(a)">{{displayName(a)}}</h1><span class="format">{{a.path.split('.').pop()}}</span>
       }
       <div class="space"></div>
       @if(selected();as a){
@@ -466,6 +470,10 @@
           @else if(foundation();as game){
             <h2>{{game.name}}</h2>
             <button class="web-action primary" (click)="foundry.show(game.name,game)">Play &amp; edit</button>
+          }@else if(canLinkRoot()){
+            <h2>Open a local Godot folder</h2>
+            <p class="local-reconnect">Returning to this game? Choose the same folder containing project.godot to reconnect its assets. Studio scans it read-only.</p>
+            <button class="web-action primary" (click)="pickGame()"><gam-icon name="folder-plus"/> Choose Godot folder</button>
           }@else{<h2>{{art()?'No GLB models found':demo()?'Preparing the workshop':'Library empty'}}</h2>}
         </div>
       }
@@ -555,9 +563,17 @@
       }
     </div>
   </main>
-  <aside class="inspector scroll" #inspector>
+  <aside class="inspector scroll" #inspector [class.essentials]="art()&&!advanced()">
     @if(art()){
-      <div class="model-tabs">@for(m of modes;track m){<button [attr.aria-pressed]="mode()===m" [class.on]="mode()===m" (click)="mode.set(m);still.set(false);inspector.scrollTop=0">{{m==='Modeling'?'Model':m}}</button>}</div>
+      <div class="inspector-nav">
+        <div class="view-level">
+          <span>{{mode()==='Modeling'?'Model':mode()}} tools</span>
+          <button type="button" aria-label="Advanced" [attr.aria-pressed]="advanced()"
+            title="Show technical tools, source paths and measurements on all model tabs"
+            (click)="toggleAdvanced();inspector.scrollTop=0">Advanced <i aria-hidden="true"></i></button>
+        </div>
+        <div class="model-tabs">@for(m of modes;track m){<button [attr.aria-pressed]="mode()===m" [class.on]="mode()===m" (click)="mode.set(m);still.set(false);inspector.scrollTop=0">{{m==='Modeling'?'Model':m}}</button>}</div>
+      </div>
     }@else{<div class="inspect-title"><gam-icon name="list-filter"/><h2>Details</h2></div>}
     @if(selected();as a){
       @if(art()&&a.kind==='model'){
@@ -565,7 +581,41 @@
           <section class="quick"><button (click)="backToOriginal()">Back to original</button>
             <small>Local candidate · Game references belong to the original. Studio links are separate.</small></section>
         }
-        <pd-hybrid [model]="a" [viewer]="viewer()" [assets]="assets()" [project]="project()" [mode]="mode()"
+        @if(mode()==='Modeling'){
+          <section class="category-editor">
+            <label class="category-picker">Category
+              <select #categorySelect aria-label="Asset category" (change)="editCategory(a,categorySelect,createCategory)">
+                <option value="" [selected]="!categoryOverrides().has(a.id)">Suggested · {{a.categoryHint}}</option>
+                @for(name of modelCategories();track name){<option [value]="name" [selected]="categoryOverrides().get(a.id)===name">{{name}}</option>}
+                <option value="+">New category…</option>
+              </select>
+            </label>
+            @if(categoryOverrides().has(a.id)){<small>Your choice stays on this device across scans.</small>}
+            @else{<small>{{a.categoryByCopper?'Suggested by Copper':'From the catalog'}} · Change it here for Models and Checks.</small>}
+            <dialog #createCategory class="install" aria-labelledby="category-title">
+              <form (submit)="$event.preventDefault();addCategory(a,createCategory)">
+                <h2 id="category-title">New category</h2>
+                <p>Group {{displayName(a)}} in this project. You can use the same category for other models on this device.</p>
+                <input autofocus aria-label="Category name" maxlength="24" placeholder="e.g. Puzzle Pieces" [value]="newCategory()" (input)="newCategory.set($any($event.target).value)">
+                @if(newCategory()&&!categoryName(newCategory())){<small>Use 2–24 characters with letters, numbers, spaces or hyphens. Choose a distinct model category.</small>}
+                <div class="row">
+                  <button type="button" class="web-action" (click)="createCategory.close()">Cancel</button>
+                  <button class="web-action primary" [disabled]="!categoryName(newCategory())">Use category</button>
+                </div>
+              </form>
+            </dialog>
+          </section>
+          <section class="quick">
+            @if(portable()){<button (click)="saveLocalCopy()">Save model</button>}
+            @if(pilot.active&&!files()){<button (click)="openCloud()"><gam-icon name="cloud"/>{{project().startsWith('drive-')?'Import to Prop Dragon…':'Cloud folder'}}</button>}
+            <button (click)="ask('Discuss')"><gam-icon name="copper-chat"/> Ask Copper</button>
+            @if(desktop.browser){<button (click)="install.showModal()">Blender on Desktop ↗</button>}
+            @else if(!portable()&&!trying()){<button (click)="edit()">Blender review →</button>}
+            @if(viewer()&&advanced()){<button (click)="measure()" [disabled]="perf()==='Measuring…'">Benchmark</button>}
+            @if(perf()){<small>{{perf()}} · 60 frames or 3 seconds</small>}
+          </section>
+        }
+        <pd-hybrid [advanced]="advanced()" [model]="a" [viewer]="viewer()" [assets]="assets()" [project]="project()" [mode]="mode()"
           [local]="portable()?folder(project()).gameSounds:undefined" [clip]="clip()" [elapsed]="elapsed()" [playing]="playing()"
           (switchTab)="mode.set($event);still.set(false);inspector.scrollTop=0"
           (selectClip)="still.set(false);playback($event,false)" (seek)="still.set(false);seek($event)"
@@ -581,44 +631,8 @@
           @if(!a.id.startsWith('project:')){<button (click)="projectPanel?.review([a])">{{files()?.cloud?'Keep in cloud…':'Save to project…'}}</button>}
         </section>
       }
-      @if(a.kind==='model'&&mode()==='Modeling'){
-        <section class="category-editor">
-          <label class="category-picker">Category
-            <select #categorySelect aria-label="Asset category" (change)="editCategory(a,categorySelect,createCategory)">
-              <option value="" [selected]="!categoryOverrides().has(a.id)">Suggested · {{a.categoryHint}}</option>
-              @for(name of modelCategories();track name){<option [value]="name" [selected]="categoryOverrides().get(a.id)===name">{{name}}</option>}
-              <option value="+">New category…</option>
-            </select>
-          </label>
-          @if(categoryOverrides().has(a.id)){<small>Your choice stays on this device across scans.</small>}
-          @else{<small>{{a.categoryByCopper?'Suggested by Copper':'From the catalog'}} · Change it here for Models and Checks.</small>}
-          <dialog #createCategory class="install" aria-labelledby="category-title">
-            <form (submit)="$event.preventDefault();addCategory(a,createCategory)">
-              <h2 id="category-title">New category</h2>
-              <p>Group {{displayName(a)}} in this project. You can use the same category for other models on this device.</p>
-              <input autofocus aria-label="Category name" maxlength="24" placeholder="e.g. Puzzle Pieces" [value]="newCategory()" (input)="newCategory.set($any($event.target).value)">
-              @if(newCategory()&&!categoryName(newCategory())){<small>Use 2–24 characters with letters, numbers, spaces or hyphens. Choose a distinct model category.</small>}
-              <div class="row">
-                <button type="button" class="web-action" (click)="createCategory.close()">Cancel</button>
-                <button class="web-action primary" [disabled]="!categoryName(newCategory())">Use category</button>
-              </div>
-            </form>
-          </dialog>
-        </section>
-      }
-      @if(a.tags?.length){<section class="chips">@for(t of a.tags;track t){<button [class.on]="tagSet().includes(t)" (click)="tag(t)">{{t}}</button>}</section>}
+      @if(a.tags?.length&&(!art()||mode()==='Modeling')){<section class="chips">@for(t of a.tags;track t){<button [class.on]="tagSet().includes(t)" (click)="tag(t)">{{t}}</button>}</section>}
       @if(art() && a.kind==='model'){
-        @if(mode()==='Modeling'){
-          <section class="quick">
-            @if(portable()){<button (click)="saveLocalCopy()">Save model</button>}
-            @if(pilot.active&&!files()){<button (click)="openCloud()"><gam-icon name="cloud"/>{{project().startsWith('drive-')?'Import to Prop Dragon…':'Cloud folder'}}</button>}
-            <button (click)="ask('Discuss')"><gam-icon name="copper-chat"/> Ask Copper</button>
-            @if(desktop.browser){<button (click)="install.showModal()">Blender on Desktop ↗</button>}
-            @else if(!portable()&&!trying()){<button (click)="edit()">Blender review →</button>}
-            @if(viewer()){<button (click)="measure()" [disabled]="perf()==='Measuring…'">Benchmark</button>}
-            @if(perf()){<small>{{perf()}} · 60 frames or 3 seconds</small>}
-          </section>
-        }
         @if(mode()==='Animation'||mode()==='Rigging'){
           <pd-game-motion [project]="project()" [reportedClips]="hybrid()?.reportedClips()??0" [assets]="assets()" [local]="portable()?folder(project()).gameSounds:undefined"
             (pauseEditor)="rest()" [viewer]="viewer()" [model]="a" [mode]="mode()" (discuss)="ask('Optimize',$event)"/>
@@ -643,7 +657,7 @@
           }
         }
         @if(mode()==='Modeling'&&demo()&&!trying() && report().blender?.native_verified){
-          <section class="native">
+          <section class="native advanced-only">
             <a href="/api/projects/workshop/assets/rig/source" download="Beacon.blend"><gam-icon name="box"/>Download Beacon.blend</a>
             @if(still()||modelError()){<p>Blender renders show the reimported model. Switch to 3D to work with the preview.</p>}
           </section>
@@ -674,6 +688,7 @@
           <div class="quick">@for(child of dependencies();track child.id){<button [title]="child.path" (click)="inspect(child)"><gam-icon [name]="icons[child.kind]"/>{{child.name}} →</button>}@empty{<small>No directly linked assets in this catalog.</small>}</div>
         </section>
       }
+      @if(!art()||advanced()){
       <section>
         <h3>Source</h3>
         <div class="filepath"><span>{{demo()||portable()||trying()?a.path:'res://'+a.path}}</span>
@@ -707,6 +722,7 @@
         @if(a.shaders?.length){<section><h3>Shaders in matching scripts</h3><p>Runtime materials may differ from this preview.</p><div class="uselist">@for(path of a.shaders;track path){<div>{{path}}</div>}</div></section>}
         @if(a.runtime?.length){<section><h3>Possible runtime matches</h3><div class="uselist">@for(path of a.runtime;track path){<div>{{path}}</div>}</div></section>}
         @if(a.aliases.length){<section><h3>Identical files</h3><div class="uselist">@for(path of a.aliases;track path){<div>{{path}}</div>}</div></section>}
+      }
       }
       </div>
     }
@@ -782,7 +798,7 @@
       <div class="meet-copper">
         <span class="copper-avatar" aria-hidden="true"></span>
         <div><h2 id="new-title">Hi, I’m Copper.</h2>
-        <p>I can show you where to start a game, make a prop and find your work.</p>
+        <p>Play a Community game, make a private copy or start your own game with me.</p>
         <div class="row"><button type="button" autofocus class="web-action primary" (click)="newGroup.close();tour.start()">Take the tour</button>
           <button type="button" (click)="newGroup.close()">Skip tour</button></div></div>
       </div>
@@ -848,8 +864,9 @@
     }
     @let atLimit=bench.full()&&!newLocal();
     <div class="starts">
+      <button type="button" (click)="newGroup.close();browseGames()"><gam-icon name="users-round"/><span>Browse {{foundry.starterCount}} starter games<small>Play in Community · Fork a private copy</small></span></button>
       @if(!atLimit){
-        <button type="button" (click)="newGroup.close();foundry.show(projectName.value,undefined,undefined,undefined,newLocal()||!bench.connected())"><gam-icon name="mountain"/><span>Start a game<small>Five playable games · Editable Godot source</small></span></button>
+        <button type="button" (click)="newGroup.close();foundry.show(projectName.value,undefined,undefined,undefined,newLocal()||!bench.connected())"><gam-icon name="mountain"/><span>Start a game<small>{{foundry.types.length}} game types · Editable Godot source</small></span></button>
         <button type="button" (click)="newGroup.close();pickGame(true)"><gam-icon name="folder-plus"/><span>Connect a Godot project<small>Choose the folder with project.godot</small></span></button>
       }
       @if(webMember()){<button type="button" (click)="newGroup.close();starterPanel?.open()"><gam-icon name="box"/>Make a prop with Copper</button>}
