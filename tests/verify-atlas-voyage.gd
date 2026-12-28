@@ -43,6 +43,21 @@ func verify():
         if index == 0:
             # First run against the unmodified export including the opening.
             play(game,r.intro,0.016)
+            if game.game in ["corsair","prism"]:
+                # Finish the visible claim or turn without advancing the game.
+                var final = [game.score,game.elapsed,game.outcome,game.focus]
+                game.paused = true
+                game._process(0.4)
+                if not game.outcome or game.gesture_age != 0.0:
+                    push_error("Final gesture missing or advanced while paused in "+game.game)
+                    quit(1)
+                    return
+                game.paused = false
+                for frame in 24: game._process(1.0/60)
+                if game.gesture_age < 0.35 or final != [game.score,game.elapsed,game.outcome,game.focus]:
+                    push_error("Final gesture failed to settle independently in "+game.game)
+                    quit(1)
+                    return
             game.queue_redraw()
             await process_frame
         else:

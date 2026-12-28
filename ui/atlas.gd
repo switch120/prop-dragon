@@ -311,9 +311,12 @@ func jelly(p):
 
 func _process(delta):
     queue_redraw()
-    if paused or outcome != "": return
+    if paused: return
+    # The winning move still has to land after gameplay stops.
     if opening:
         gesture_age = 1.0 if reduced_motion else min(1.0,gesture_age+delta)
+    if outcome != "": return
+    if opening:
         opening_time = 0.0 if reduced_motion else opening_time+delta
     if game == "cinder":
         drive(min(delta,0.05),Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S))
