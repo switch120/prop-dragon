@@ -18,9 +18,9 @@ const table = add('Subscribers','DynamoDB::Table',{
     Projection:{ProjectionType:'KEYS_ONLY'}}]
 });
 Object.assign(Resources.Subscribers,{DeletionPolicy:'Retain',UpdateReplacePolicy:'Retain'});
-const origin = 'https://propdragon.aethercode.com';
+const origin = 'https://propdragon.app';
 const api = add('Api','ApiGatewayV2::Api',{Name:'prop-dragon-newsletter',ProtocolType:'HTTP',
-  CorsConfiguration:{AllowOrigins:[origin,'https://propdragon.app','https://www.aethercode.com'],AllowMethods:['POST'],AllowHeaders:['content-type'],MaxAge:600}});
+  CorsConfiguration:{AllowOrigins:[origin,'https://www.aethercode.com'],AllowMethods:['POST'],AllowHeaders:['content-type'],MaxAge:600}});
 add('Stage','ApiGatewayV2::Stage',{ApiId:api,StageName:'$default',AutoDeploy:true,
   DefaultRouteSettings:{ThrottlingRateLimit:3,ThrottlingBurstLimit:12}});
 const allow = (Action,Resource,Condition)=>({Effect:'Allow',Action,Resource,Condition});

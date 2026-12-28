@@ -12,9 +12,7 @@ export type GoogleFile={folder?:string;id:string;name:string;size:string;mimeTyp
 const size=3*1024*1024;
 // PKCE state and unsynced drafts are origin-bound. Never forward a callback
 // across domains or derive an OAuth return URL from an arbitrary viewer host.
-const pilot=workshop?.pilot;
-const trusted=['https://propdragon.app','https://propdragon.aethercode.com'];
-const config=pilot&&trusted.includes(location.origin)?{...pilot,origin:location.origin}:pilot;
+const config=workshop?.pilot;
 function base64(value:Uint8Array){
   let bytes='';
   for(let i=0;i<value.length;i+=8192)bytes+=String.fromCharCode(...value.subarray(i,i+8192));
@@ -97,7 +95,7 @@ export async function enter(){
     location.replace('https://propdragon.app/studio'+intent+panel);
     return false;
   }
-  if(!trusted.includes(location.origin)||location.origin!==config.origin)return false;
+  if(location.origin!=='https://propdragon.app'||location.origin!==config.origin)return false;
   const redirect_uri=config.origin+'/studio';
   const params=new URLSearchParams(location.search);
   const testSignup=location.hash==='#test-signup';

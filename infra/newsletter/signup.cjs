@@ -2,9 +2,8 @@
 const {randomBytes, createHmac} = require('node:crypto');
 const {S, N, address, digest, subscriber} = require('./store.cjs');
 const {confirmation} = require('../email/messages.cjs');
-const site = 'https://propdragon.aethercode.com';
 const home = 'https://propdragon.app';
-const origins = new Map([[home, 'homepage'], [site, 'homepage'], ['https://www.aethercode.com', 'access-request']]);
+const origins = new Map([[home, 'homepage'], ['https://www.aethercode.com', 'access-request']]);
 const random = () => randomBytes(32).toString('base64url');
 const reply = (statusCode, ok = false) => ({statusCode, headers:{'cache-control':'no-store',
   'content-type':'application/json'}, body:JSON.stringify({ok})});

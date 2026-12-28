@@ -20,10 +20,10 @@ const source=read('handler.cjs')
 const ref=Ref=>({Ref}),sub=value=>({'Fn::Sub':value}),att=(name,key='Arn')=>({'Fn::GetAtt':[name,key]});
 const resources={};
 function add(id,Type,Properties){resources[id]={Type:'AWS::'+Type,Properties};return ref(id);}
-const origin='https://propdragon.aethercode.com';
+const origin='https://propdragon.app';
 const issuer=sub('https://cognito-idp.us-east-1.amazonaws.com/${Pool}');
 const api=add('Api','ApiGatewayV2::Api',{ProtocolType:'HTTP',Name:'Prop Dragon starter',
-  CorsConfiguration:{AllowOrigins:[origin,'https://propdragon.app'],AllowHeaders:['content-type','authorization'],AllowMethods:['POST'],MaxAge:600}});
+  CorsConfiguration:{AllowOrigins:[origin],AllowHeaders:['content-type','authorization'],AllowMethods:['POST'],MaxAge:600}});
 const authorizer=add('Auth','ApiGatewayV2::Authorizer',{ApiId:api,Name:'WebStudio',AuthorizerType:'JWT',
   IdentitySource:['$request.header.Authorization'],JwtConfiguration:{Issuer:issuer,Audience:[ref('Client'),ref('DesktopClient')]}});
 add('Logs','Logs::LogGroup',{LogGroupName:'/aws/lambda/prop-dragon-starter',RetentionInDays:7});

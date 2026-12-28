@@ -8,7 +8,7 @@ Follow the [beta test plan](beta-journeys.md). The operator commands `beta_contr
 
 ## Owner invitations
 
-Open **Account → Beta invites** in [Web Studio](https://propdragon.aethercode.com/studio#beta-invites) or use the same shortcut on connected Mac and sign in to Web Studio as the owner. Opening the tool reads the admission status. Only the operator can resume admissions. While paused, existing members can return and new people cannot claim reservations.
+Open **Account → Beta invites** in [Web Studio](https://propdragon.app/studio#beta-invites) or use the same shortcut on connected Mac and sign in to Web Studio as the owner. Opening the tool reads the admission status. Only the operator can resume admissions. While paused, existing members can return and new people cannot claim reservations.
 
 1. After approval, check **Manage members** on Desktop for an existing account. A member who joined before the beta may have no reservation record.
 2. Enter one email address and select **Check address**. This lookup does not reserve anything. Check the exact spelling, including any plus tag. The service trims spaces and ignores case.
@@ -26,7 +26,7 @@ The tool never lists reservations. The server looks up a deterministic address h
 
 ## Live beta controls
 
-On December 26, 2026 UTC, the beta enabled the settings below after updating the [public retention notice](https://propdragon.aethercode.com/#privacy). The infrastructure templates still default to off. Preserve the deployed parameters, topic, role policies, resource identities and cost tags during future updates. The hosted AI ceiling is **$25 total** across members and experiments. This is a nonrenewing internal limit. It includes outstanding holds and is independent of the provider dashboard.
+On December 26, 2026 UTC, the beta enabled the settings below after updating the [public retention notice](https://propdragon.app/#privacy). The infrastructure templates still default to off. Preserve the deployed parameters, topic, role policies, resource identities and cost tags during future updates. The hosted AI ceiling is **$25 total** across members and experiments. This is a nonrenewing internal limit. It includes outstanding holds and is independent of the provider dashboard.
 
 | Stack | Parameter | Effect when enabled |
 | --- | --- | --- |

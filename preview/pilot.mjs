@@ -6,7 +6,7 @@ export function hosted(value,logo){
   if(!/^https:\/\/[a-z0-9]+\.execute-api\.us-east-1\.amazonaws\.com$/.test(api)||
     typeof domain!=='string'||(domain!=='https://login.propdragon.app'&&
       !/^https:\/\/[a-z0-9-]+\.auth\.us-east-1\.amazoncognito\.com$/.test(domain))||
-    !['https://propdragon.app','https://propdragon.aethercode.com'].includes(origin)||!/^[a-z0-9]+$/.test(client))throw Error('Invalid web configuration');
+    origin!=='https://propdragon.app'||!/^[a-z0-9]+$/.test(client))throw Error('Invalid web configuration');
   if(value.starter!==undefined&&!/^https:\/\/[a-z0-9]+\.execute-api\.us-east-1\.amazonaws\.com$/.test(value.starter))throw Error('Invalid starter API');
   const events=value.eventHost;
   if(events!==undefined&&!/^[a-z0-9]+\.appsync-api\.us-east-1\.amazonaws\.com$/.test(events))throw Error('Invalid event API');

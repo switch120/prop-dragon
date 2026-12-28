@@ -2,7 +2,7 @@
 // Fixed-provider plugin. No generic MCP proxy or renderer-supplied URL, prompt,
 // model, account ID, tool names or generation settings.
 const crypto=require('node:crypto');
-const origin='https://propdragon.aethercode.com';
+const origin='https://propdragon.app';
 const resource='https://mcp.meshy.ai/mcp',oauth='https://api.meshy.ai/openapi/oauth/';
 const client_id=origin+'/meshy-client.json',redirect_uri=origin+'/meshy.html';
 const random=()=>crypto.randomBytes(32).toString('base64url');
