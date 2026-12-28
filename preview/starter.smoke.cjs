@@ -483,7 +483,10 @@ async function run(){
     await button('Model catalog').click();
     const exchange=page.locator('pd-exchange');
     await exchange.getByText(/Foundation collection · 60 models/).waitFor();
-    assert.equal(await exchange.locator('article').count(),60);
+    // Sterling is a standalone Community card outside the Foundation grid.
+    assert.equal(await exchange.locator('.grid > article').count(),60);
+    assert.equal(await exchange.locator('article').count(),61);
+    await exchange.getByRole('button',{name:'Download Sterling GLB',exact:true}).waitFor();
     if(member.communityMode==='starters')for(const name of ['Share a model','Wildlife','Game assets','Create profile'])assert.equal(await button(name).count(),0);
     if(process.env.PD_REVIEW_FIXTURE){
       await button('Feedback queue').click();
