@@ -1,3 +1,4 @@
+import {maxPacket} from '../api/motion-data';
 import {Quaternion, Vector3} from 'three';
 
 export type GuidedTrack = {
@@ -13,7 +14,7 @@ function check(condition:unknown):asserts condition {
 
 // Share container validation and binary packing across both trial writers.
 export function readEmbedded(source:ArrayBuffer) {
-  check(source.byteLength>=28 && source.byteLength<=128*1024*1024);
+  check(source.byteLength>=28 && source.byteLength<=maxPacket);
   const input=new DataView(source);
   const u32=(offset:number)=>input.getUint32(offset,true);
   check(u32(0)===MAGIC && u32(4)===2 && u32(8)===source.byteLength && u32(16)===JSON_CHUNK);

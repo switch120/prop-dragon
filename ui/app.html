@@ -533,7 +533,7 @@
         </div>
       </div>
       @if(!separate()&&(drawerMounted()||layout()!=='preview')){
-        @if(portable()||trying()&&!inProject()){
+        @if(composer()==='browser'){
           @for(id of [inProject()?'project':key()+'/'+subject()+'/'+evidence()];track desktop.browser?id:project()+'/'+id){
             <pd-browser-copper [initialQuestion]="inProject()?'':evidence()" [cloudProject]="files()?.cloud?projectKey():''" [context]="inProject()?copperContext():modelContext()" [foundation]="foundation()?.foundation" [linked]="!inProject()&&selected()?.creation?key():''" [browser]="desktop.browser" [info]="inProject()?undefined:info()" [count]="models().length" [topic]="inProject()?'Project':subject()" (install)="install.showModal()"/>
           }

@@ -18,6 +18,13 @@ test('old briefs, new choices and custom destinations fit the existing project f
   assert.ok(valid('PC and iPad'));
 });
 
+test('Godot Linux/X11 is one platform in old briefs and local hints',()=>{
+  assert.deepEqual(parsePlatforms('Linux/X11, Quest Legacy'),{targets:['Linux'],other:'Quest Legacy',tbd:false});
+  assert.deepEqual(parsePlatforms('Windows/Linux/X11 and macOS').targets,['Windows','Linux','macOS']);
+  assert.deepEqual(suggestedTargets(releaseHint('README.md','Targets: Linux/X11 and Web')),['Web','Linux']);
+  assert.equal(parsePlatforms('Custom X11/Experimental').other,'Custom X11/Experimental');
+});
+
 test('explicit and undecided targets take precedence over local suggestions',()=>{
   const hints=releaseHint('AGENTS.md','**Target platforms:** iPad and Apple TV');
   assert.match(releaseContext('',hints).summary,/unconfirmed.*iPad, Apple TV/);

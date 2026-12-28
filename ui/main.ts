@@ -1,6 +1,7 @@
 import workshopPortrait from './workshop.webp';
 import {Companion,type Question} from './companion';
 import {base64} from './collection';
+import {modelSummary,composerFor} from './hybrid-data';
 import {HybridPanel} from './hybrid-panel';
 import type {MatchedPair} from './hybrid-library';
 import {GameMotion} from './game-motion';
@@ -339,18 +340,20 @@ class Workspace implements OnDestroy {
     const a=this.selected();
     if(!a||a.kind!=='model')return this.copperContext();
     const advice=this.hybrid()?.advice()??motionAdvice(a);
-    return [this.hybrid()?.summary(),advice.title,advice.reason,this.copperContext()].filter(Boolean).join(' ').slice(0,950);
+    return modelSummary(this.releaseSummary(),[this.hybrid()?.summary(),advice.title,advice.reason],this.projectDetails());
   });
   private projectBrief=computed(()=>this.briefs().find(b=>b.key===this.projectKey()));
   release=computed(()=>releaseContext(this.projectBrief()?.platform??'',this.game()?.releaseHints));
-  copperContext=computed(()=>{
+  private releaseSummary=computed(()=>this.projectBrief()||this.game()?this.release().summary:'');
+  copperContext=computed(()=>[this.releaseSummary(),this.projectDetails()].filter(Boolean).join(' | ').slice(0,950));
+  private projectDetails=computed(()=>{
     const project=this.projectBrief();
-    if(!project)return this.game()?this.release().summary:'';
+    if(!project)return '';
     const rows=[...this.files()?.rows().values()||[]].map(r=>r.entry);
     const focus=this.contextFocus()||this.projectRow(this.key())?.entry.id;
     const summary=rows.sort((a,b)=>Number(b.id===focus)-Number(a.id===focus)).slice(0,10)
       .map(a=>[a.name,a.tags.join(', '),a.collections?.join(', '),a.review,a.note,a.model?'for '+(this.files()?.rows().get(a.model)?.entry.name||'linked model'):'',a.uses+' references',a.facts?a.facts.triangles+' triangles':'',a.file?'available':'metadata only'].filter(Boolean).join(' · '));
-    return [this.release().summary,project.name,project.genre,project.description.slice(0,180),project.directions.slice(0,200),...summary].filter(Boolean).join(' | ').slice(0,950);
+    return [project.name,project.genre,project.description.slice(0,180),project.directions.slice(0,200),...summary].filter(Boolean).join(' | ').slice(0,950);
   });
   newLocal=signal(false);
   openNewProject(input:HTMLInputElement,dialog:HTMLDialogElement){
@@ -1154,8 +1157,7 @@ class Workspace implements OnDestroy {
     this.layout.set(mode);
     if(mode!=='preview')this.drawerMounted.set(true);
     if(mode!=='preview')requestAnimationFrame(()=>{
-      if(this.inProject())this.thread?.focusComposer();
-      else this.guide?.focusComposer();
+      this.activeComposer()?.focusComposer();
     });
   }
   openTool(kind:Tool,model='',start=''){
@@ -1332,6 +1334,10 @@ class Workspace implements OnDestroy {
   @ViewChild(Thread) thread?:Thread;
   @ViewChild(BrowserCopper) portableChat?:BrowserCopper;
   @ViewChild(CopperStudio) reviewChat?:CopperStudio;
+  composer=computed(()=>composerFor(this.portable(),this.trying(),this.inProject()));
+  private activeComposer(){
+    return this.composer()==='browser'?this.portableChat:this.composer()==='guide'?this.guide:this.thread;
+  }
   prepareQuestion(q:Question){
     if(this.project()!==q.project||q.asset&&q.asset!==this.selected()?.id)return q.done('The selection changed. Open Copper again.');
     // A review or portable composer is destroyed when its conversation changes.
@@ -1343,7 +1349,7 @@ class Workspace implements OnDestroy {
     if(q.asset)this.ask('Discuss');else this.openProjectChat();
     afterNextRender(()=>{
       if(this.project()!==q.project||q.asset&&q.asset!==this.selected()?.id)return q.done('The selection changed. Open Copper again.');
-      const chat=this.portable()?this.portableChat:q.asset?this.guide:this.thread;
+      const chat=this.activeComposer();
       if(!chat)return q.done('Wait for this project to finish opening, then try again.');
       const draft=chat instanceof BrowserCopper?chat.question:chat.text;
       if(draft().trim()&&q.text)return q.done('You have an unsent message here. Open chat to finish it first.');

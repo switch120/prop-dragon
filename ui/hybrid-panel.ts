@@ -233,7 +233,7 @@ export class HybridPanel{
       if(glb){
         const {readEmbedded}=await import('./perform-export');
         const {doc,pack}=readEmbedded(bytes);
-        const added=writeMarkers(doc,rows);
+        const added=writeMarkers(doc,rows,v.stats.clipDurations);
         blob=new Blob([pack([])],{type:'model/gltf-binary'});
         if(gen!==this.generation)return;
         this.message.set(added+' new markers. Sound routing stays in the plan.');

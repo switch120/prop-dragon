@@ -10,8 +10,27 @@ let THREE,Loader;
 before(async()=>{
   THREE=await import('three');
   ({GLTFLoader:Loader}=await import('three/addons/loaders/GLTFLoader.js'));
-  new Function('exports','require',js.outputText)(writer,name=>{assert.equal(name,'three');return THREE;});
+  new Function('exports','require',js.outputText)(writer,name=>{
+    if(name==='../api/motion-data')return require('../dist/api/motion-data');
+    assert.equal(name,'three');return THREE;
+  });
 });
+test('marker reader accepts the inspection size limit and rejects larger models',()=>{
+  const {maxPacket}=require('../dist/api/motion-data');
+  const {readEmbedded}=writer;
+  function model(size){
+    const data=new ArrayBuffer(size),header=new DataView(data);
+    const length=size-28-256;
+    const json=JSON.stringify({asset:{version:'2.0'},nodes:[],accessors:[],bufferViews:[],buffers:[{byteLength:length}]});
+    new Uint8Array(data,20,256).set(Buffer.from(json.padEnd(256)));
+    [0x46546c67,2,size,256,0x4e4f534a].forEach((v,i)=>header.setUint32(4*i,v,true));
+    header.setUint32(276,length,true);header.setUint32(280,0x004e4942,true);
+    return data;
+  }
+  assert.equal(readEmbedded(model(maxPacket)).binaryLength,maxPacket-284);
+  assert.throws(()=>readEmbedded(model(maxPacket+4)));
+});
+
 function fixture(edit=()=>{}) {
   const doc={
     asset:{version:'2.0'},scene:0,scenes:[{nodes:[0]}],nodes:[{name:'Shoulder',children:[1]},{name:'Elbow'}],

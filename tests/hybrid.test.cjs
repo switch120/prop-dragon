@@ -109,3 +109,37 @@ test('library matching verifies both files again after indexing and honors cance
   controller.abort();
   await assert.rejects(indexCandidates([candidate],report,controller.signal),{name:'AbortError'});
 });
+
+test('invalid or stop events cannot suppress playable marker exports',()=>{
+  for(const marker of [{time:'0.2'},{time:.2,cue:3},{time:.2,stop:true},{frame:'2'}]){
+    const original={name:'Heel',...marker};
+    const extras={fps:10,events:[original]};
+    const doc={animations:[{extras},{}]};
+    const {rows}=timeline([item]);
+    assert.equal(writeMarkers(doc,rows,[1,2]),1);
+    assert.equal(writeMarkers(doc,rows,[1,2]),0);
+    assert.deepEqual(extras.events[0],original);
+    assert.deepEqual(clipEvents(extras,1).filter(e=>!e.stop),[{name:'Heel',time:.2,cue:'Heel'}]);
+  }
+  const frames={fps:10,events:[{name:'Heel',frame:2}]};
+  assert.equal(writeMarkers({animations:[{extras:frames},{}]},timeline([item]).rows,[1,2]),0);
+});
+
+test('Copper keeps every release target before long model or roster evidence',()=>{
+  const {modelSummary}=mod.exports;
+  const targets='Release targets · Web, Steam, Desktop, Windows, macOS, Linux, iPad, iPhone, iOS, Android, Apple TV, Console';
+  const context=modelSummary(targets,['Model evidence '+'x'.repeat(940),'advice'],'Game');
+  assert.equal(context.length,950);
+  assert(context.startsWith(targets+' Model evidence'));
+  assert.equal(modelSummary('',[undefined,'note'],''),'note');
+});
+
+test('Desktop candidate questions use the mounted browser composer and project questions keep the thread',()=>{
+  const {composerFor}=mod.exports;
+  assert.equal(composerFor(false,true,false),'browser');
+  assert.equal(composerFor(false,true,true),'thread');
+  assert.equal(composerFor(false,false,false),'guide');
+  assert.equal(composerFor(false,false,true),'thread');
+  assert.equal(composerFor(true,false,true),'browser');
+  assert.equal(composerFor(true,true,false),'browser');
+});

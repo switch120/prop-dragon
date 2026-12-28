@@ -13,11 +13,15 @@ const aliases=new Map<string,Destination>([
 for(const target of destinations)aliases.set(target.toLowerCase(),target);
 const canonical=(s:string)=>aliases.get(s.trim().toLowerCase());
 
+// Resolve the Godot name before treating slashes as destination separators.
+// Unrecognized custom fields still retain the original spelling.
+const normalizeLinux=(text:string)=>text.replace(/\blinux\s*\/\s*x11\b/gi,'Linux');
+
 // Preserve custom destinations, including old free-text platform fields.
 export function parsePlatforms(value:string){
   const targets=new Set<Destination>(),other:string[]=[];
   for(const part of value.split(/,\s*/)){
-    const parts=part.split(/\s+(?:and|&)\s+|\s*\/\s*/i).map(canonical);
+    const parts=normalizeLinux(part).split(/\s+(?:and|&)\s+|\s*\/\s*/i).map(canonical);
     if(parts.every(t=>t!==undefined))parts.forEach(t=>targets.add(t));
     else if(part.trim())other.push(part.trim());
   }
@@ -34,7 +38,7 @@ function declaredTargets(text:string){
     const declaration=/\b(?:(?:platforms?|destinations?|targets?)\s*(?:[:=]| (?:is|are) )|(?:targeting|targets|(?:releas(?:e[sd]?|ing)|ship(?:s|ping|ped)?|launch(?:es|ing|ed)?) (?:on|for|to)|(?:game|built|designed) for) )\s*(?:the )?(.+)/i.exec(plain);
     if(!declaration)continue;
     const list=declaration[1].split(/[.;!?]/)[0];
-    for(const token of list.split(/\s*(?:,|&|\+|\/|\band\b|\bor\b)\s*/i)){
+    for(const token of normalizeLinux(list).split(/\s*(?:,|&|\+|\/|\band\b|\bor\b)\s*/i)){
       const target=canonical(token.replace(/\s+(?:only|first|release|build)$/i,''));
       if(target)found.add(target);
     }

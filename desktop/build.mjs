@@ -1,5 +1,6 @@
 import {packager} from '@electron/packager';
 import buildFoundation from './foundation-build.cjs';
+import localFiles from './local-files.cjs';
 import sharp from 'sharp';
 import {signingIdentity,signApp,signingMode} from './signing.mjs';
 import {execFileSync} from 'node:child_process';
@@ -24,10 +25,7 @@ try {
   const {devDependencies,...manifest} = info;
   await writeFile(join(client,'package.json'),JSON.stringify(manifest));
   await mkdir(join(client,'perch'));
-  for (const file of ['companion.cjs','perch/index.html','perch/perch.css','perch/perch.js','perch/preload.cjs',
-    'perch/idle.webp','perch/curious.webp','perch/rest.webp','perch/still.webp',
-    'index.html','style.css','desktop.js','preload.cjs','main.cjs','window-size.cjs','host.cjs','game-runner.cjs','native.cjs',
-    'dragon.svg','provider.cjs',...(localOnly?[]:['auth.cjs','live.cjs','browser-login.cjs','session-store.cjs','installation.cjs','identity.json'])])
+  for (const file of [...localFiles,...(localOnly?[]:['auth.cjs','live.cjs','browser-login.cjs','session-store.cjs','installation.cjs','identity.json'])])
     await copyFile(join(here,file),join(client,file));
   // Include only fixed production entry points. No local profile or development tree.
   const files=['gam','package.json','package-lock.json','scripts/lod-bridge.cjs','scripts/lod_host.py','scripts/rotate-key.py',

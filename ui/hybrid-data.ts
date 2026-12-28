@@ -1,9 +1,17 @@
+import {clipEvents} from '../api/clip-events';
 import type {MotionEvent} from '../api/motion-data';
 import type {VoiceRoute} from '../api/hybrid-review';
 import type {Asset} from './findings';
 import type {Sound} from './audio-tools';
 import type {StudioItem} from './studio-library';
 import {soundLinks} from './model-sounds.data';
+
+export function modelSummary(release:string,evidence:(string|undefined)[],project:string){
+  return [release,...evidence,project].filter(Boolean).join(' ').slice(0,950);
+}
+export function composerFor(portable:boolean,candidate:boolean,project:boolean){
+  return portable||candidate&&!project?'browser':project?'thread':'guide';
+}
 
 export type CuePoint={joint?:number;jointName?:string;index:number;clip:string;time:number;name:string;version:string};
 export type Scheduled=MotionEvent & {sound?:Sound;local?:StudioItem;ambiguous?:boolean};
@@ -69,7 +77,7 @@ export function atCrossing<T extends {time:number}>(events:T[],previous:number,n
 }
 
 // Add timing markers to a new GLB. Original events, unknown extras and binary data survive.
-export function writeMarkers(doc:{animations?:{extras?:Record<string,unknown>}[]},tracks:Scheduled[][]){
+export function writeMarkers(doc:{animations?:{extras?:Record<string,unknown>}[]},tracks:Scheduled[][],durations:number[]=[]){
   if(!Array.isArray(doc.animations)||doc.animations.length!==tracks.length)throw Error('Clip layout changed. Reopen the model.');
   let added=0;
   tracks.forEach((list,i)=>{
@@ -80,9 +88,13 @@ export function writeMarkers(doc:{animations?:{extras?:Record<string,unknown>}[]
     const extras=clip.extras??={};
     const events=extras['events']??=[];
     if(!Array.isArray(events))throw Error('Existing markers need manual review.');
+    const playable=clipEvents(extras,durations[i]??Number.MAX_SAFE_INTEGER).filter(p=>!p.stop);
     for(const e of pending){
-      const exists=events.some(p=>p?.name===e.name&&Math.abs((p.time??p.frame/Number(extras['fps']))-e.time)<1e-6);
-      if(!exists){events.push({name:e.name,time:e.time,cue:e.cue});added++;}
+      if(playable.some(p=>p.name===e.name&&Math.abs(p.time-e.time)<1e-6))continue;
+      const marker={name:e.name,time:e.time,cue:e.cue};
+      events.push(marker);
+      playable.push(marker);
+      added++;
     }
     if(events.length>1024)throw Error('Too many events on this clip.');
   });
