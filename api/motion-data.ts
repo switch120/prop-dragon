@@ -3,7 +3,7 @@
 export const maxPacket=160*1024*1024;
 export type MotionTrack={node:string;path:'translation'|'rotation'|'scale';values:number[];step?:boolean;times?:number[]};
 export type MotionEvent={name:string;time:number;label?:string;cue?:string;offset?:number;rate?:number;stop?:boolean};
-export type Take={name:string;times:number[];tracks:MotionTrack[];events:MotionEvent[]};
+export type Take={name:string;times:number[];tracks:MotionTrack[];events:MotionEvent[];godotLocal?:boolean};
 export type ImportRun={hz:number;optimizer:boolean;prune:boolean;samples:number;
   jointMM:number;propMM:number;angle:number;misses:number};
 export type RuntimePath={meanUS:number;p95US:number;failed:number;peakMM:number;cueDifferences:number;visibilityDifferences:number;
@@ -49,5 +49,5 @@ export function resourceTake(block:string,name:string):Take|undefined{
     }
     tracks.push({node,path,times,values,step:interp==='0'});
   }
-  return {name,times:[0,duration],events:[],tracks};
+  return {name,times:[0,duration],events:[],tracks,godotLocal:true};
 }

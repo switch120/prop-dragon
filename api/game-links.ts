@@ -7,7 +7,7 @@ export type GameLinks={
   animation:GameLink[];rig:GameLink[];sounds:GameSound[];field?:FieldPreview;takes?:Take[];
 };
 type Evidence={take?:Take;animation:string[];rig:string[];refs:string[];cues:string[]};
-type Section=Evidence & {node?:string;type:string;id:string};
+type Section=Evidence & {node?:string;type:string;id:string;instance?:string;libraries?:string[]};
 export type GameSource={sections:Section[];field?:ReturnType<typeof fieldSource>};
 type Model={path:string;aliases:string[];gameLinks?:GameLinks};
 
@@ -62,6 +62,14 @@ export function gameSource(path:string,text:string):GameSource{
       if(header.startsWith('[node')){
         const parent=attr(header,'parent');
         row.node=!parent?'':(parent==='.'?'':parent+'/')+name;
+        const instance=header.match(/\sinstance=ExtResource\(\s*"([^"]+)"\s*\)/)?.[1];
+        if(instance)row.instance='ext:'+instance;
+        // Only the default AnimationPlayer root (its parent) is supported.
+        // Neither general resource references nor a nearby GLB prove ownership.
+        if(type==='AnimationPlayer'&&parent&&!/^\s*root_node\s*=/m.test(block)){
+          row.libraries=Array.from(block.matchAll(/^\s*libraries\/[^\s=]*\s*=\s*(Ext|Sub)Resource\(\s*"([^"]+)"\s*\)/gm),
+            m=>m[1].toLowerCase()+':'+m[2]);
+        }
       }
       row.refs=names(block,/\b((?:Ext|Sub)Resource\(\s*"[^"]{1,100}"\s*\))/g)
         .map(s=>(s.startsWith('Ext')?'ext:':'sub:')+s.split('"')[1]);
@@ -100,10 +108,6 @@ export class GameIndex {
       const seen=visited.get(model)??new Set<Evidence>();
       if(seen.has(row))return;
       seen.add(row);visited.set(model,seen);
-      if(row.take){
-        const takes=links(model).takes??=[];
-        if(takes.length<64)takes.push(row.take);
-      }
       for(const kind of ['animation','rig'] as const)for(const name of row[kind])
         links(model)[kind].push({source:path,name});
       for(const ref of row.refs)if(sounds.has(ref))
@@ -122,6 +126,8 @@ export class GameIndex {
       }
       if(!path.endsWith('.tscn'))continue;
       const nodes=source.sections.filter(s=>s.node!==undefined);
+      const byNode=new Map(nodes.map(n=>[n.node!,n]));
+      const byId=new Map(source.sections.filter(s=>s.id).map(s=>[s.id,s]));
       const owners=new Map<string,Set<Model>>();
       const walk=(file:string,row:Section,visit:(p:string,s:Section)=>void,seen=new Set<Section>())=>{
         if(seen.has(row)||seen.size>=256)return;
@@ -155,6 +161,23 @@ export class GameIndex {
         }
       });
       for(const node of nodes){
+        // A wrapper's player can drive a sibling with the same name as a GLB
+        // child. Keep its evidence visible, but never offer it as a bake.
+        if(node.libraries?.length){
+          const parent=node.node!.split('/').slice(0,-1).join('/');
+          const instance=byNode.get(parent)?.instance;
+          const file=instance&&byId.get(instance);
+          const model=file&&file.type==='PackedScene'&&paths.get(file.refs[0]);
+          if(model)for(const ref of node.libraries){
+            const library=byId.get(ref);
+            if(library?.type!=='AnimationLibrary')continue;
+            walk(path,library,(_,row)=>{
+              if(!row.take||row.take.tracks.some(t=>t.node!=='.'&&byNode.has(parent?parent+'/'+t.node:t.node)))return;
+              const takes=links(model).takes??=[];
+              if(takes.length<64&&!takes.includes(row.take))takes.push(row.take);
+            });
+          }
+        }
         let scope=node.node!;
         while(scope&&!owners.has(scope))scope=scope.split('/').slice(0,-1).join('/');
         const group=owners.get(scope);

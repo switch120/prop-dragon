@@ -137,6 +137,8 @@ export function bakeMotion(rig:ArrayBuffer,actions:Take[],mount?:Capture['mount'
       const target=node==='.'&&roots.length===1?roots[0]:ids.get(node);
       check(target!==undefined&&alive.has(target)&&!nodes[target].matrix,
         'Cannot bind “'+node+'” to one transform on this rig. Review the node mapping.');
+      if(a.godotLocal)check(roots.length===1&&(node==='.'||nodes[roots[0]].children?.includes(target)),
+        'Cannot bind “'+node+'” to a direct child of this model. Review the scene in Godot.');
       const key=target+'/'+path;
       check(!seen.has(key),'Multiple tracks drive the same transform. Review this action in Godot.');
       seen.add(key);

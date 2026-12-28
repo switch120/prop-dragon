@@ -10,8 +10,8 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
 const mod={exports:{}};
 new Function('module','exports',buildSync({entryPoints:['ui/motion-bake.ts'],bundle:true,platform:'node',format:'cjs',write:false}).outputFiles[0].text)(mod,mod.exports);
 const {bakeMotion,unpackMotion}=mod.exports;
-function model(nodes=[{mesh:0,name:'Lid'}]){
-  const doc={asset:{version:'2.0'},scene:0,scenes:[{nodes:nodes.map((_,i)=>i)}],nodes,
+function model(nodes=[{name:'Cabinet',children:[1]},{mesh:0,name:'Lid'}],roots=[0]){
+  const doc={asset:{version:'2.0'},scene:0,scenes:[{nodes:roots}],nodes,
     meshes:[{primitives:[{attributes:{POSITION:0}}]}],buffers:[{byteLength:36}],
     bufferViews:[{buffer:0,byteLength:36}],accessors:[{bufferView:0,componentType:5126,type:'VEC3',count:3,min:[0,0,0],max:[1,1,0]}]};
   const json=Buffer.from(JSON.stringify(doc)),size=Math.ceil(json.length/4)*4,bin=Buffer.alloc(size+28+36);
@@ -59,6 +59,34 @@ libraries/ = SubResource("lib")`));
   mixer.update(1);assert.equal(lid.position.y,3);assert.equal(lid.scale.x,2);
   const more=bakeMotion(result.bytes,box.gameLinks.takes);
   assert.equal(more.takes[0].name,'Open · Copper 1');
+});
+test('only a player rooted at the actual model can offer resource tracks for comparison',()=>{
+  function takes(target,scene,player='.',props=''){
+    const index=new GameIndex();
+    index.sources.set('level.tscn',gameSource('level.tscn',[
+      '[gd_scene format=3]','[ext_resource type="PackedScene" path="res://box.glb" id="box"]',
+      block.replaceAll('Lid',target),'[sub_resource type="AnimationLibrary" id="lib"]',
+      '_data = {&"Open":SubResource("move")}',scene,
+      '[node name="Player" type="AnimationPlayer" parent="'+player+'"]',props,'libraries/ = SubResource("lib")'
+    ].join('\n')));
+    const box={path:'box.glb',aliases:[]};
+    index.connect([box],new Set());
+    assert.ok(box.gameLinks.animation.length);
+    return box.gameLinks.takes??[];
+  }
+  const room='[node name="World" type="Node3D"]\n[node name="Box" parent="." instance=ExtResource("box")]';
+  const sibling='\n[node name="Lid" type="Node3D" parent="."]';
+  for(const target of ['.','Lid']){
+    assert.deepEqual(takes(target,room+sibling),[]);
+    assert.deepEqual(takes(target,room,'Box','root_node = NodePath("../..")'),[]);
+    const direct=takes(target,room+sibling,'Box');
+    assert.equal(direct.length,1);
+    assert.equal(bakeMotion(model(),direct).takes[0].tracks[0].target,target==='.'?0:1);
+  }
+  assert.deepEqual(takes('Lid',room+'\n[node name="Lid" type="Node3D" parent="Box"]','Box'),[]);
+  const direct=takes('Lid',room,'Box');
+  assert.throws(()=>bakeMotion(model([{name:'Box',children:[1]},{name:'Other',children:[2]},{name:'Lid'}]),direct),/Cannot bind/);
+  assert.throws(()=>bakeMotion(model([{name:'Box'},{name:'Lid'}],[0,1]),direct),/Cannot bind/);
 });
 test('relative resource paths keep their target without rebinding a different branch by leaf name',()=>{
   assert.equal(resourceTake(block.replaceAll('Lid','./Lid'),'Open').tracks[0].node,'Lid');
