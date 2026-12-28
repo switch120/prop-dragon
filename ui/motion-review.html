@@ -1,4 +1,8 @@
 <div class="actions">
+  @if(paired();as pair){
+    <button class="generate" [disabled]="!viewer()" (click)="open(pair.file)">Compare matched GLB</button>
+    <small>{{pair.model.clips}} candidate {{pair.model.clips===1?'clip':'clips'}} · Local library</small>
+  }@else{
   @if(installed()||model().gameLinks?.takes?.length){
     <button class="generate" [disabled]="!viewer()" (click)="open()">Generate comparison</button>
     <small>{{installed()?'Saved Godot capture available. Check its revision against your game.':'Bake supported Godot transform keys into a separate GLB.'}}</small>
@@ -6,6 +10,7 @@
   <button [disabled]="!viewer()" (click)="pick.click()">Compare local file…</button>
   <input #pick type="file" hidden accept=".copper-motion,.glb" (change)="pick.files?.[0] && open(pick.files![0]);pick.value=''">
   <small>Choose a Copper capture or a candidate GLB. Nothing is installed.</small>
+  }
 </div>
 <dialog #review aria-label="Copper motion comparison" (cancel)="$event.preventDefault();close()">
   <header>
@@ -79,7 +84,8 @@
         @else{<strong>File comparison</strong> · Unmatched actions use the original rest pose.}
         <small>Source {{r.source.byteLength/1048576|number:'1.2-2'}} MiB · Candidate {{r.bytes.byteLength/1048576|number:'1.2-2'}} MiB
           @if(r.bake;as b){ · {{b.inputKeys|number}} → {{b.outputKeys|number}} keys · Audio stays external.}
-          @if(!r.checks?.runtime){No runtime benchmark.}</small>
+          @if(paired();as pair){ · Matched roster report · {{pair.report.samples}} changes · {{pair.report.revision.slice(0,12)}} }
+          @else if(!r.checks?.runtime){No runtime benchmark.}</small>
       </div>
       <button (click)="discussComparison()">Discuss comparison</button>
       @if(r.bake){<button class="generate" (click)="save()">Save GLB copy</button>}

@@ -7,7 +7,7 @@ export type Credit = {
 };
 export type Cue = {
   name:string;id:string;path:string;kind:string;version?:string;mtime:number;
-  bytes:number;uses:string[];wave?:WaveFormat;runtime?:string[];review?:{context?:string;reason?:string};tags?:string[];credit?:Credit;
+  bytes:number;uses:string[];cueKeys?:string[];wave?:WaveFormat;runtime?:string[];review?:{context?:string;reason?:string};tags?:string[];credit?:Credit;
 };
 export type Sound = {
   key:string; title:string; category:string; tags:string[]; duration?:number;

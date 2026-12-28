@@ -4,7 +4,7 @@ import {memberRequest} from './pilot';
 import {cleanCategory,scanCategories} from './asset-categories';
 export type Indexed={id:string;name:string;kind:string;version?:string;mtime:number};
 type Suggestion={description:string;genre:string;directions:string};
-type Context={genre?:string;categories?:string[];hints?:ReadonlyMap<string,string>};
+type Context={genre?:string;release?:string;categories?:string[];hints?:ReadonlyMap<string,string>};
 type Cache={stamp?:string;draft?:Suggestion;rows:Record<string,{version:string;tags:string[];category?:string}>};
 const empty=():Cache=>({rows:{}});
 const version=(row:Indexed)=>row.version??String(row.mtime);
@@ -74,7 +74,7 @@ export class GameOrganizer{
     const genre=this.context.genre||this.draft()?.genre;
     const local=(this.context.categories??[]).filter(c=>scanCategories.includes(c));
     const groups=list(new Set([...this.categories(),...local]),86);
-    const info=[this.title,genre&&'genre '+field(genre,38).replaceAll('·',' '),groups&&'groups '+groups,this.overview()].filter(Boolean).join(' · ');
+    const info=[this.title,genre&&'genre '+field(genre,38).replaceAll('·',' '),this.context.release,groups&&'groups '+groups,this.overview()].filter(Boolean).join(' · ');
     const actions=list(this.actions,400-info.length-' · inputs '.length);
     return field(info+(actions?' · inputs '+actions:''),400);
   }

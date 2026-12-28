@@ -36,6 +36,10 @@ The Models walkthrough exercises the Desktop toolbar, scope selection, check sug
 
 On a packaged Mac, float Copper, drag the name strip, switch to another app and press **⌥⌘K**. Check that only this deliberate action or a click returns focus to Studio. Paste a cropped error screenshot, check the extracted text and cancel before sending. Dock, disable and sign out separately to verify the window closes and the shortcut is released.
 
+## Hybrid editor
+
+After `npm run build:preview`, run `node preview/hybrid.smoke.cjs` with Playwright available. Set `PW_CHROMIUM` for an alternate executable. The test uses a temporary profile and a synthetic local Godot root. It blocks outside requests and checks playback, sound links, joint focus, both downloads, matched and unmatched reports, candidate isolation and narrow layouts. The unit tests in `tests/hybrid.test.cjs` cover stale links, ambiguous recordings, malformed events, route validation and changed GLBs. Game timing and visual fidelity require separate runtime evidence.
+
 ## Native integration
 
 On an Apple silicon Mac with a desktop session, Blender 5.2 and Godot 4.7 in Applications, package the app first. The integration test exercises the resulting bundle.
@@ -75,6 +79,7 @@ node preview/pilot.smoke.cjs
 node preview/starter.smoke.cjs
 MESHY_FIXTURE="$SAMPLES/rig.glb" node preview/starter.smoke.cjs
 node preview/workspace.smoke.cjs
+node preview/release-targets.smoke.cjs
 node preview/session.smoke.cjs
 node preview/assets.smoke.cjs
 node preview/picker.smoke.cjs

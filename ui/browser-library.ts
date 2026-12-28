@@ -1,4 +1,5 @@
 import {GameIndex,gameSource} from '../api/game-links';
+import {maxPacket} from '../api/motion-data';
 import type {Sound} from './audio-tools';
 import {supported,formats} from './asset-transfer';
 import type {Asset} from './findings';
@@ -65,11 +66,12 @@ export class BrowserLibrary {
   async linkGame({models,index,audio}:Awaited<ReturnType<typeof inspectGame>>){
     const first=await this.link(models,true);
     // Only the model inspector consumes these local File handles.
+    const keys=index.soundKeys();
     this.gameSounds=audio.map(file=>{
       const path=file.webkitRelativePath.split('/').slice(1).join('/'),id='file:'+path;
       const version=file.size+'-'+file.lastModified;
       return {file,key:id+':'+version,title:file.name,category:'Game',tags:[path],
-        cue:{id,name:file.name,version,kind:'sound',path,bytes:file.size,mtime:file.lastModified,uses:[]}};
+        cue:{id,name:file.name,version,kind:'sound',path,cueKeys:keys.get(path),bytes:file.size,mtime:file.lastModified,uses:[]}};
     });
     const rows=this.assets().map(asset=>({path:asset.id.slice(5),aliases:[],asset,gameLinks:asset.gameLinks}));
     index.connect(rows,new Set(this.gameSounds.map(s=>s.cue!.path)));
@@ -77,7 +79,9 @@ export class BrowserLibrary {
     return first;
   }
   async link(files:File[],game=false){
-    const assets=files.filter(f=>supported(f.name)&&f.size>0&&f.size<=(formats.limit(f.name)||2**21)&&
+    // Game roots retain lazy, read-only File handles. Use the motion viewer's
+    // limit here without expanding the limits for imports or project uploads.
+    const assets=files.filter(f=>supported(f.name)&&f.size>0&&f.size<=(game&&/\.glb$/i.test(f.name)?maxPacket:formats.limit(f.name)||2**21)&&
       f.webkitRelativePath&&!f.webkitRelativePath.split('/').some(part=>part.startsWith('.')));
     if(!game&&(!assets.length||assets.length>500))throw Error('Choose a folder with 1–500 supported assets.');
     const models=assets.filter(f=>formats.kind(f.name)==='model');
@@ -126,6 +130,7 @@ export class BrowserLibrary {
 }
 
 import {controls,gameDetails,type GameInfo} from '../api/game-details';
+import {releaseFile,releaseFileLimit,releaseHint} from '../api/release-targets';
 import type {Indexed} from './game-organizer';
 
 export async function inspectGame(files:File[]){
@@ -137,6 +142,11 @@ export async function inspectGame(files:File[]){
   const game:GameInfo={...gameDetails(await config.text(),config.webkitRelativePath.split('/')[0]),scripts:0,inputHelp:false,rawKeys:[]};
   const catalog:Indexed[]=[],index=new GameIndex(),audio:File[]=[];
   for(const f of safe){
+    if(releaseFile.test(path(f))&&f.size<=releaseFileLimit){
+      try{game.releaseHints.push(...releaseHint(path(f),await f.text()));}
+      catch{/* Optional project notes may disappear during a save. */}
+      continue;
+    }
     const ext=f.name.toLowerCase().split('.').pop()!;
     if(/^(?:combat_)?cues\.json$/.test(f.name)&&f.size<=2097152){
       try{
@@ -162,7 +172,7 @@ export async function inspectGame(files:File[]){
     }
     catalog.push({id:'file:'+path(f),name:f.name,kind:ext,mtime:f.lastModified,version:f.size+'-'+f.lastModified});
   }
-  return {game,catalog,index,audio,models:safe.filter(f=>/\.glb$/i.test(f.name)&&f.size<=maxBytes&&f.size>=20)};
+  return {game,catalog,index,audio,models:safe.filter(f=>/\.glb$/i.test(f.name)&&f.size<=maxPacket&&f.size>=20)};
 }
 export type Directory=FileSystemDirectoryHandle&{values():AsyncIterableIterator<Directory|FileSystemFileHandle>};
 export async function gameFiles(root:Directory){
@@ -174,8 +184,10 @@ export async function gameFiles(root:Directory){
     for(const e of entries){
       if(e.kind==='directory'){
         if(!/^(?:builds?|out|dist|node_modules|exports?|vendor|cache|tmp|backups?)$/i.test(e.name))await walk(e,prefix+e.name+'/');
-      }else if(/^(?:combat_)?cues\.json$/.test(e.name)||/\.(?:godot|glb|gd|tscn|tres|wav|ogg|mp3|png|jpg|webp|svg|cs|gdshader)$/i.test(e.name)){
-        const file=await e.getFile();
+      }else if(dir===root&&releaseFile.test(e.name)||/^(?:combat_)?cues\.json$/.test(e.name)||/\.(?:godot|glb|gd|tscn|tres|wav|ogg|mp3|png|jpg|webp|svg|cs|gdshader)$/i.test(e.name)){
+        let file;
+        try{file=await e.getFile();}
+        catch(error){if(releaseFile.test(e.name))continue;throw error;}
         Object.defineProperty(file,'webkitRelativePath',{value:prefix+file.name});
         files.push(file);
       }

@@ -23,15 +23,21 @@ export function linkRef(s:Sound){
   throw Error('Save this sound to the project first.');
 }
 
-export function linkExists(items:StudioItem[],modelId:string,s:Sound,notes:string,except?:string) {
+export type LinkContext={action:string;joint:string};
+export function linkContext(i:StudioInput):LinkContext{
+  const c=i.meta?.['context'] as Partial<LinkContext>|undefined;
+  return {action:typeof c?.action==='string'?c.action:'',joint:typeof c?.joint==='string'?c.joint:''};
+}
+export function linkExists(items:StudioItem[],modelId:string,s:Sound,notes:string,except?:string,context?:LinkContext) {
   return items.some(i=>i.kind==='sound'&&i.modelId===modelId&&i.id!==except&&
+    !i.meta?.['point']&&linkContext(i).action===(context?.action??'')&&linkContext(i).joint===(context?.joint??'')&&
     i.notes.trim().toLowerCase()===notes.trim().toLowerCase()&&
     (s.cue ? i.meta?.['cueId']===s.cue.id : !!s.savedId&&i.meta?.['soundId']===s.savedId));
 }
 
-export function soundLink(modelId:string,s:Sound,notes:string):StudioInput {
+export function soundLink(modelId:string,s:Sound,notes:string,context?:LinkContext):StudioInput {
   if(!modelId)throw Error('Choose a model first.');
-  return {kind:'sound',modelId,title:s.title,notes:notes.trim(),meta:linkRef(s)};
+  return {kind:'sound',modelId,title:s.title,notes:notes.trim(),meta:{...linkRef(s),...(context?.action||context?.joint?{context}:{})}};
 }
 
 export function soundLinks(items:StudioItem[],modelId:string,sounds:Sound[]){

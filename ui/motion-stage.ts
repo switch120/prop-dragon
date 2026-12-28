@@ -1,3 +1,4 @@
+import {clipEvents} from '../api/clip-events';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
@@ -82,7 +83,7 @@ export async function motionStage(canvas:HTMLCanvasElement,comparison:Comparison
     const choices:Choice[]=actions.map((clip,i)=>{
       const take=bake?.takes[i],prior=sourceActions[i];
       const duration=Math.max(clip?.duration??0,prior?.duration??0);
-      return {name:clip?.name||'Rest pose',duration,events:take?.events??[],
+      return {name:clip?.name||'Rest pose',duration,events:take?.events??clipEvents(gltf.parser.json.animations?.[i]?.extras,clip?.duration??0),
         times:take?Array.from(new Set([...take.times,...take.tracks.flatMap(t=>t.times)])).sort((x,y)=>x-y):[],
         reference:bake?(capture?'Godot capture':'Godot keys'):prior?'Original GLB':'Original rest pose'};
     });

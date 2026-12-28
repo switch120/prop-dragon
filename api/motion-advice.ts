@@ -1,9 +1,13 @@
 import type {GameLinks} from './game-links';
 
 type Evidence={gameLinks?:GameLinks;facts?:{clips:string[];bones:number}};
-export function motionAdvice({gameLinks:game,facts}:Evidence){
+export function motionAdvice({gameLinks:game,facts}:Evidence,candidateClips=0){
   const clips=facts?.clips.length??0;
   const field=game?.field;
+  if(candidateClips&&!clips&&!field&&!game?.takes?.length&&!game?.animation.length)
+    return {title:'Compare the reported motion',trial:false,
+      reason:'The scan found no fixed action. The matched roster report lists '+candidateClips+' candidate clip'+(candidateClips===1?'':'s')+'. Match the candidate GLB to inspect the motion and event timing.',
+      keep:'Check the action against a game capture. Keep interactive controls and sound dispatch in the game.'};
   if(game?.takes?.length)return {title:'Compare a GLB bake',trial:false,
     reason:'Found '+game.takes.length+' transform animation resource(s). Check the target nodes and compare the recorded keys with a new clip before moving playback.',
     keep:'Preserve the original rig and clips. Keep event routing, state and blending in Godot.'};
@@ -26,6 +30,24 @@ export function motionAdvice({gameLinks:game,facts}:Evidence){
 // Only derived advice and counts enter a conversation. No game paths or source.
 export function motionContext(a:Evidence){
   const advice=motionAdvice(a),g=a.gameLinks;
-  return {recommendation:advice.title,reason:advice.reason,keep:advice.keep,
+  return {hybrid:hybridPlan(a),recommendation:advice.title,reason:advice.reason,keep:advice.keep,
     motionReferences:g?.animation.length??0,rigReferences:g?.rig.length??0,soundEvents:g?.sounds.length??0};
+}
+
+// Shared presentation contract. Project-specific capture, training and scoring stay in Labs.
+export function hybridPlan(a:Evidence,studio={rig:0,animation:0,sound:0},markers=0,candidateClips=0){
+  const g=a.gameLinks,clips=a.facts?.clips.length??0,bones=a.facts?.bones??0;
+  const animated=clips||candidateClips||g?.animation.length||g?.takes?.length||studio.animation;
+  const audio=g?.sounds.length||studio.sound||markers;
+  const library=clips>1||candidateClips>0||!!g?.takes?.length||!!g?.animation.length||studio.animation>1;
+  const portable=animated?
+    (bones?'Keep skin weights and the existing skeleton. ':'Animate rigid parts on named pivots. ')+
+    (clips?'Reuse compatible clips. ':candidateClips?'Check the reported clips before recording new motion. ':'Capture repeatable movement before baking. ')+
+    (audio?'Keep cue times with the motion.':'Preserve sockets and rest transforms.'):
+    'Keep the current geometry'+(bones?' and rig':'')+'. Add clips only for repeatable actions.';
+  const runtime=animated?'Godot controls input, interruptions, blends and live reach. '+(audio?'Route markers to external sounds.':'Keep reactive poses live.'):
+    audio?'Have Godot trigger external sounds on gameplay events.':'Keep interactive behavior in Godot.';
+  const loading=library?'Share meshes, textures and LODs. For frequent switches, test preloading motion libraries against on-demand playback. Measure startup, memory, contacts and p95 frame time.':
+    'No evidence that a separate preloaded library would help.';
+  return {portable,runtime,loading,library,markers,studio};
 }

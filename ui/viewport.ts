@@ -1,3 +1,4 @@
+import {clipEvents} from '../api/clip-events';
 import {anchor,fieldBounds,fieldPose,rigidBounds,trialGlb,type Action} from './field-preview';
 import type {FieldPreview} from '../api/field-links';
 import * as THREE from 'three';
@@ -193,9 +194,11 @@ export async function renderAsset(host:HTMLElement, url:string, signal:AbortSign
     renderer.render(scene,camera);
     dirty = false;
   };
+  const listeners=new Set<()=>void>();
   renderer.setAnimationLoop(now => {
     if (!alive) return;
     const advanced = pane === host && animation.advance(Math.min(0.1,(now-last)/1000));
+    if(advanced)for(const listener of listeners)listener();
     if(flying&&pane===host&&keys.size){
       flyCamera(camera,keys,(now-last)/1000,move);
       dirty=true;
@@ -216,7 +219,7 @@ export async function renderAsset(host:HTMLElement, url:string, signal:AbortSign
     signal.removeEventListener('abort',dispose);
     renderer.setAnimationLoop(null);
     observer.disconnect();
-    animation.dispose();
+    listeners.clear();animation.dispose();
     rig.dispose();marker?.dispose();
     controls.dispose();
     grid.dispose();
@@ -227,6 +230,9 @@ export async function renderAsset(host:HTMLElement, url:string, signal:AbortSign
   signal.addEventListener('abort',dispose,{once:true});
   return {
     stats, angle, dispose,flight,textureError,
+    clipEvents:gltf.animations.map((clip,i)=>clipEvents(gltf.parser.json.animations?.[i]?.extras,clip.duration)),
+    warmClips:animation.warm,
+    onAdvance(fn:()=>void){listeners.add(fn);return ()=>listeners.delete(fn);},
     sourceBytes:()=>data.slice(0),
     frameField(f?:FieldPreview,action?:Action){
       if(!alive)return;

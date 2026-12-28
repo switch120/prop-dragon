@@ -3,7 +3,7 @@ import {comparison,readRun,runPage,metrics} from './game-runs';
 import {optimizationList,optimizationMedia} from './optimization';
 import type {Request,Response} from 'express';
 import {FeedbackSync} from './feedback-sync';
-import {Copper} from './copper';
+import {Copper,releaseSummary} from './copper';
 import {optimizeTarget} from './intent';
 import {mentions,notice,threadTurn,type Entry} from './threads';
 import {Controller,Req,Res,Header,StreamableFile,Query,Body,Param,Get,Post,NotFoundException,ConflictException,BadRequestException,OnModuleInit,OnApplicationShutdown} from '@nestjs/common';
@@ -199,7 +199,7 @@ export class LibraryController implements OnModuleInit,OnApplicationShutdown{
 
   @Post(':project/thread')
   async talk(@Param('project') project:string,@Body() body:unknown){
-    const input=z.object({context:projectContext,question:z.string().trim().min(1).max(1200),intent:z.enum(['ask','optimize']).optional(),version:z.string().max(100).optional(),target:z.string().max(100).optional()}).strict().safeParse(body);
+    const input=z.object({context:projectContext,release:releaseSummary,question:z.string().trim().min(1).max(1200),intent:z.enum(['ask','optimize']).optional(),version:z.string().max(100).optional(),target:z.string().max(100).optional()}).strict().safeParse(body);
     if(!input.success||sensitive.test(input.data.question))throw new BadRequestException('Use a short question without secrets.');
     const doc=this.project(project),{question,target}=input.data;
     const models=doc.assets.filter(a=>a.kind==='model'&&!sensitive.test(a.path));
@@ -209,7 +209,7 @@ export class LibraryController implements OnModuleInit,OnApplicationShutdown{
     if(input.data.intent!=='ask'&&model){
       if(input.data.version!==undefined&&input.data.version!==version(model))throw new ConflictException('Model changed. Refresh and check the source.');
       if(!await route('performance').provider.available())throw new ConflictException('The recommendation provider is offline. No job started.');
-      return this.copper.start({project,asset:model.id},{prompt:question,fromThread:true,optimization:true,slots:1,version:version(model)});
+      return this.copper.start({project,asset:model.id},{prompt:question,...(input.data.release?{release:input.data.release}:{}),fromThread:true,optimization:true,slots:1,version:version(model)});
     }
     if(input.data.intent==='optimize')throw new ConflictException('Select a single model and check the request.');
     return this.answer([project],async()=>{

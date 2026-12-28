@@ -58,3 +58,12 @@ test('Shared files suggest a relationship without fabricating a model attachment
   assert.deepEqual(sharedReferences(model,sounds,[soundLink('actor',cue,'')]),[]);
   assert.deepEqual(soundLinks([take],'actor',sounds),[]);
 });
+test('a project sound can have independent action, rig and timed links',()=>{
+  const context={action:'step',joint:'root'};
+  const link={...soundLink('actor',cue,'',context),id:'general'};
+  assert.deepEqual(link.meta.context,context);
+  assert.equal(linkExists([link],'actor',cue,'',undefined,context),true);
+  assert.equal(linkExists([link],'actor',cue,'',undefined,{...context,joint:'foot'}),false);
+  assert.equal(linkExists([link],'actor',cue,''),false);
+  assert.equal(linkExists([{...link,meta:{...link.meta,point:{}}}],'actor',cue,'',undefined,context),false);
+});

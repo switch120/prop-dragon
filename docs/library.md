@@ -13,9 +13,17 @@ Each model has one primary category. Choose a category in the library, then narr
 
 To move a model, use **Category** in its Model details. Choose a group or **New category…** to create one by assigning this model. Other models in the project can now use that group. Choose **Suggested** to follow the current suggestion again. Manual choices apply to Models, Checks and the project catalog on this device. They survive rescans, including new Copper suggestions for that model. They leave file paths, shared tags and game content unchanged.
 
+### Tell Copper where you plan to release
+
+In **Project settings → Release targets**, select every planned destination and choose **Save project details**. Use **Other** for a destination outside the list. You can pair a storefront like Steam with specific operating systems. Guidance about controls, download size and platform services leaves every combination available. These choices inform Copper’s project and asset conversations, model reviews and optimization advice. They leave the game’s export configuration unchanged.
+
+Leave the choices empty for automatic suggestions. Studio checks the linked game’s `project.godot` description and platform declarations, export presets and explicit statements in root README and AGENT or AGENTS files. For example, write **Release targets: iPad, Apple TV** in `README.md`. A generic iOS preset alone suggests iOS. Studio shows the evidence beside each suggestion. Copper treats these destinations as unconfirmed until you select and save them. Use **TBD** to skip inference altogether.
+
+The scan runs locally. The release hints contain recognized names and source labels. Copper receives the destinations without the file labels or document bodies. Saved choices follow the existing Local or Cloud project details. Clearing all choices and saving returns to automatic suggestions on the device with the linked game.
+
 ### Optional Copper suggestions
 
-For a connected Godot project, **Project settings → Copper organization** shows the cost of enabling automatic labels. Copper uses the game name, genre, engine settings, input actions, asset names, catalog counts, recurring model terms and suggested groups. It can propose different categories in different games. Personal category names, source code, paths and asset files stay out of these requests.
+For a connected Godot project, **Project settings → Copper organization** shows the cost of enabling automatic labels. Copper uses the game name, genre, recognized release targets, engine settings, input actions, asset names, catalog counts, recurring model terms and suggested groups. It can propose different categories in different games. Personal category names, custom target text, source code, paths and asset files stay out of these requests. Changing release targets alone costs no credits.
 
 New or changed items cost 1 Agent per batch of up to 24 while enabled. Large scans prioritize models. Existing labels are reused without a paid refresh. Pause automatic labels to stop future batches. Local grouping and manual changes work without Copper.
 

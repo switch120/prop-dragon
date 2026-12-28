@@ -1,3 +1,17 @@
+<ng-template #binding>
+  @if(actions().length){
+    <label>Action<select [value]="action()" (change)="action.set($any($event.target).value)">
+      <option value="">Any action</option>
+      @for(name of actions();track name){<option [value]="name" [selected]="name===action()">{{name}}</option>}
+    </select></label>
+  }
+  @if(targets().length){
+    <label>Rig or attachment<select [value]="joint()" (change)="joint.set($any($event.target).value)">
+      <option value="">Whole model</option>
+      @for(name of targets();track name){<option [value]="name" [selected]="name===joint()">{{name}}</option>}
+    </select></label>
+  }
+</ng-template>
 @if(game().length){
   <section>
     <div class="row"><h3>Game sounds</h3><span class="count">{{game().length}}</span></div>
@@ -31,13 +45,18 @@
       </div>
       @if(row.changed){<small class="alert">Project file changed since attachment.</small>}
       @if(editing()===row.link.id){
+        <ng-container [ngTemplateOutlet]="binding"/>
         <input aria-label="Edit sound context" maxlength="200" placeholder="When should it play?" list="cue-events" [value]="notes()"
           (input)="notes.set($any($event.target).value)" (keydown.enter)="update(row.link,row.sound)">
         <div class="row">
           <button class="primary" [disabled]="saving()" (click)="update(row.link,row.sound)">Save context</button>
           <button (click)="cancel()">Cancel</button>
         </div>
+      }@else if(row.link.meta?.['point']){
+        <span class="trigger">{{row.link.notes}}</span>
+        <small>Edit timed links in Clip cues.</small>
       }@else{
+        @if(describe(row.link);as context){<small>{{context}}</small>}
         <div class="row"><span class="trigger">{{row.link.notes||'General'}}</span>
           <button class="edit" (click)="edit(row.link)">Edit context</button></div>
       }
@@ -66,6 +85,7 @@
           }
         </select>
       </div>
+      <ng-container [ngTemplateOutlet]="binding"/>
       <label>Trigger or context
         <input maxlength="200" placeholder="e.g. Walk · left foot lands" list="cue-events" [value]="notes()"
           (input)="notes.set($any($event.target).value);status.set('')" (keydown.enter)="attach()">

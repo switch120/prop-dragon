@@ -2,6 +2,7 @@ import {GameIndex,gameSource,type GameLinks,type GameSource} from './game-links'
 import {modelReview,soundShortlist,type ReviewHint} from './review-metadata';
 import {waveFormat,type WaveFormat} from './wav';
 import {gameDetails,controls} from './game-details';
+import {releaseFile,releaseFileLimit,releaseHint} from './release-targets';
 import {meshFacts,runtimeMatches,type MeshFacts} from './discovery';
 import { createHash } from 'node:crypto';
 import { extractCredits, type Credit } from './credits';
@@ -20,6 +21,7 @@ export type Asset = {
   credit?: Credit;
   facts?:MeshFacts;
   gameLinks?:GameLinks;
+  cueKeys?:string[];
   runtime?:string[];
   review?:ReviewHint;
   wave?:WaveFormat;
@@ -112,6 +114,7 @@ async function each<T>(items: T[], run: (item: T) => Promise<void>) {
 
 async function inventory(root: string) {
   const files: Entry[] = [];
+  const notes:string[]=[];
   let dirs = [''];
   while (dirs.length) {
     const next: string[] = [];
@@ -125,6 +128,7 @@ async function inventory(root: string) {
       // those files eligible for exact duplicate detection outside the game.
       for (const e of entries) {
         if (e.name.startsWith('.') || sensitive.test(e.name) || /[\\\x00-\x1f]/.test(e.name)) continue;
+        if(!dir&&e.isFile()&&releaseFile.test(e.name))notes.push(e.name);
         const path = join(dir, e.name);
         if (e.isDirectory() && !skipFolder.test(e.name)) next.push(path);
         if (e.isFile() && /\.(?:glb|wav|ogg|mp3|tscn|tres|gd|png|jpg|webp|svg|cs|gdshader)$/i.test(e.name)) found.push(path);
@@ -137,7 +141,7 @@ async function inventory(root: string) {
     });
     dirs = next;
   }
-  return files.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  return {files:files.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0),notes:notes.sort()};
 }
 
 function analyze(source: string, path: string): Analysis {
@@ -204,7 +208,20 @@ export async function scan(root: string,creations=false) {
   if (!config) throw new Error('Invalid project.godot');
   const source = await inspect(join(root, config.path), config.stat, fd => fd.readFile('utf8'));
   if (!source) throw new Error('Project changed during scan');
-  const files = await inventory(root);
+  const {files,notes} = await inventory(root);
+  const settings=gameDetails(source,basename(root));
+  for(const name of notes){
+    try{
+      const entry=await knownFile(root,name,extname(name),releaseFileLimit);
+      if(!entry||entry.stat.nlink!==1)continue;
+      const hint=await inspect(join(root,name),entry.stat,async fd=>{
+        const buffer=Buffer.alloc(entry.stat.size);
+        if((await fd.read(buffer,0,buffer.length,0)).bytesRead===buffer.length)
+          return releaseHint(name,buffer.toString('utf8'));
+      });
+      if(hint)settings.releaseHints.push(...hint);
+    }catch{/* Optional project notes must not make the game unavailable. */}
+  }
   const credits = new Map<string,Credit>();
   const manifests = new Set<string>();
   for (const f of files) if (soundTypes.has(f.ext)) manifests.add(join(dirname(f.path),'manifest.json'));
@@ -358,6 +375,8 @@ export async function scan(root: string,creations=false) {
       ...(Object.keys(referenceVersions).length?{referenceVersions}:{}),
     });
   }
+  const keys=index.soundKeys();
+  for(const asset of assets)if(asset.kind==='sound'&&keys.has(asset.path))asset.cueKeys=keys.get(asset.path);
   index.connect(assets.filter(a=>a.kind==='model'),new Set(assets.filter(a=>a.kind==='sound').map(a=>a.path)));
   // Files may vanish during an ordinary save, but losing the mount itself
   // must never turn the last good inventory into a mass removal notice.
@@ -365,7 +384,7 @@ export async function scan(root: string,creations=false) {
   if (!finalConfig || stamp(finalConfig.stat)!==stamp(config.stat) || await realpath(root)!==root)
     throw new Error('Project changed during scan');
   const scripts=files.filter(f=>f.ext==='.gd'&&details.get(f.path)?.analysis);
-  const game={...gameDetails(source,basename(root)),scripts:scripts.length,
+  const game={...settings,scripts:scripts.length,
     inputHelp:scripts.some(f=>details.get(f.path)?.analysis?.help),
     rawKeys:scripts.filter(f=>details.get(f.path)?.analysis?.raw).slice(0,12).map(f=>f.path)};
   const catalog=files.map(f=>({id:assetId(f.path),

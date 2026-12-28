@@ -58,7 +58,7 @@
       <h3>Joint &amp; socket tracking</h3>
       <select aria-label="Track joint or socket" [value]="joint()" (change)="joint.set(+$any($event.target).value)">
         <option value="-1">Choose a joint or socket</option>
-        @for(name of m.boneNames;track $index){<option [value]="$index">{{name}}{{$index>=m.bones?' · node':''}}</option>}
+        @for(name of m.boneNames;track $index){<option [value]="$index" [selected]="$index===joint()">{{name}}{{$index>=m.bones?' · node':''}}</option>}
       </select>
       @if(joint()>=0 && m.clips.length){
         <button class="link-action" (click)="measure()"><gam-icon name="activity"/>Measure travel</button>

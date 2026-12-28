@@ -71,7 +71,7 @@
   @if(focus();as a){<small>Task for <b [title]="a.path">{{a.name}}</b> · Optimization can include a Godot benchmark and LOD recommendation. Approval required for downloads.</small>}
 
   @if(history();as h){
-    <small>@if(h.provider==='propdragon'){Prop Dragon AI · OpenAI receives your message, recent turns, relevant catalog details and any rendered review views.}@else{ {{h.provider==='codex'?'Codex':'OpenAI API'}} receives your message, recent turns and relevant catalog details. Visual review uses the OpenAI API.}</small>
+    <small>@if(h.provider==='propdragon'){Prop Dragon AI · OpenAI receives your message, recent turns, release targets, relevant catalog details and any rendered review views.}@else{ {{h.provider==='codex'?'Codex':'OpenAI API'}} receives your message, recent turns, release targets and relevant catalog details. Visual review uses the OpenAI API.}</small>
   }
   @if(history()&&!history()?.enabled){<small>Chat provider unavailable. Check provider settings.</small>}
   @if(error()){<small role="alert">{{error()}}</small>}

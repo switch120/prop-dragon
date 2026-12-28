@@ -79,9 +79,13 @@ test('project controller dispatches the exact asset once and honors Ask only, ve
   assert.deepEqual(jobs[0],{scope:{project:'project',asset:'a'},request:{prompt:'Optimize Breaker',version:'v2',slots:1,fromThread:true,optimization:true}});
   assert.equal((await send({intent:'ask'})).reply,'discussion');
   await assert.rejects(send({version:'v1'}),/changed/);
+  await send({release:'Release targets · iPad',context:'Private catalog notes'});
+  assert.equal(jobs[1].request.release,'Release targets · iPad');
+  assert.equal(jobs[1].request.context,undefined);
+  await assert.rejects(send({release:'x'.repeat(211)}));
   online=false;
   await assert.rejects(send({}),/offline/);
-  assert.equal(jobs.length,1);
+  assert.equal(jobs.length,2);
 });
 
 test('installation notifications link the review and separate installation from exports',()=>{

@@ -49,6 +49,7 @@ export class CopperStudio implements OnInit,OnDestroy {
     void this.post('/'+r.id+'/install',{digest,decision});
   }
   initial=input('');
+  release=input('');
   initialRun=input('');
   preview=signal<{src:string;title:string}|null>(null);
   magnification=signal(1);
@@ -144,7 +145,7 @@ export class CopperStudio implements OnInit,OnDestroy {
   }
   submit(){
     if((!this.text().trim()&&!this.optimize())||this.pending()||this.quote()?.blocked||!this.state()?.usage.configured)return;
-    void this.post('',{prompt:this.text().trim()||'Compare three lower-poly candidates against the original.',slots:this.optimize()?1:this.desired(),optimization:this.optimize(),version:this.current()});
+    void this.post('',{release:this.release()||undefined,prompt:this.text().trim()||'Compare three lower-poly candidates against the original.',slots:this.optimize()?1:this.desired(),optimization:this.optimize(),version:this.current()});
   }
   savings(n:number,base:number){return base>0?Math.round(1000*(1-n/base))/10:0;}
   image(run:Run,index?:number,heat=false){return this.base()+'/'+run.id+'/'+(index?'take-'+index:'original')+'/'+this.angle()+(heat?'-diff':'')+'.png';}
