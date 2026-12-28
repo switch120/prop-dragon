@@ -295,6 +295,29 @@ async function run(){
       await button('Connect Meshy').waitFor();
       await button('Close settings').click();
     }
+    // With no active game, the model card, untouched browser control and ZIP must agree.
+    await button('Community').click();
+    await button('Model catalog').click();
+    const searchModels=page.getByRole('searchbox',{name:'Search Community'});
+    await searchModels.fill('Rescue helicopter');
+    await button('Open Rescue helicopter').click();
+    const foundationSelect=page.locator('pd-exchange').getByRole('combobox',{name:'Godot foundation'});
+    for(const [mode,label] of [['shooter','Countdown shooter'],['rpg','Top-down RPG']]){
+      if(mode==='rpg')await foundationSelect.selectOption(mode);
+      assert.equal(await foundationSelect.inputValue(),mode);
+      assert.equal(await foundationSelect.locator('option:checked').innerText(),label);
+      const [file]=await Promise.all([page.waitForEvent('download'),button('Download Godot project').click()]);
+      assert.equal(file.suggestedFilename(),'Rescue-helicopter-'+mode+'.zip');
+      const files=require('three/examples/jsm/libs/fflate.module.js').unzipSync(readFileSync(await file.path()));
+      assert.equal(JSON.parse(Buffer.from(files['foundation.json'])).recipe.mode,mode);
+      assert.ok(Buffer.from(files['project.godot']).includes('config/description="'+label));
+    }
+    await button('Discover').click();
+    await searchModels.fill('Sentry');
+    await button('Download Sentry').waitFor();
+    await button('Open Umbra Station').click();
+    await page.getByText('Assets from Umbra Station',{exact:true}).waitFor();
+    await button('Models').click();
     await button('New project').click();
     await button(/Start a game/).click();
     const panel=page.locator('pd-foundation');

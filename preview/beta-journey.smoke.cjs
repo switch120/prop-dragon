@@ -9,6 +9,8 @@ const engine=process.env.PD_BROWSER||'chromium';
 assert(['chromium','firefox','webkit'].includes(engine));
 const {unzipSync}=require('three/examples/jsm/libs/fflate.module.js');
 const {sandbox}=require('./beta-sandbox.cjs');
+const startersOnly=process.env.PD_STARTERS_ONLY==='1';
+const communityMode=startersOnly?'starters':'catalog';
 const {sourceLink}=require('../desktop/host.cjs');
 const html=fs.readFileSync(process.env.PD_BETA_HTML||'dist/pilot/index.html','utf8');
 const {pilot}=JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]);
@@ -256,6 +258,7 @@ async function run(){
     assert.equal(first.marketingOptIn.BOOL,false);
     assert.equal(first.plan.S,'Community');
     const before=await account();
+    assert.equal(before.communityMode,communityMode);
     assert.deepEqual([before.usage.agent.remaining,before.usage.render.remaining],[60,50]);
     step('Create, export editable project, sign out and verify separation and persistence');
     await button(page,/Start a game/).click();
@@ -280,10 +283,19 @@ async function run(){
     const recipe=JSON.parse(Buffer.from(files['foundation.json'])).recipe;
     if(process.env.SHOTS)fs.writeFileSync(path.join(process.env.SHOTS,'sky-orchard.zip'),data);
     await button(page,'Close game preview').click();
-    const projects=async actor=>(await env.request(actor,{op:'workspace'})).json.projects;
+    const projects=async actor=>{
+      const workspace=await env.request(actor,{op:'workspace'});
+      assert.equal(workspace.status,200);
+      assert.equal(workspace.json.communityMode,communityMode);
+      return workspace.json.projects;
+    };
     const saved=await projects(maker);
     assert.equal(saved.length,1);
     assert.deepEqual(saved[0].foundation,recipe);
+    const browse=await env.request(maker,{op:'community',action:'browse',page:0});
+    assert.equal(browse.status,startersOnly?403:200);
+    if(startersOnly)assert.match(browse.json.error,/built-in starter collection only/);
+    console.log('Community mode',communityMode,'confirmed for account and workspace. Catalog browse returned',browse.status);
     await logout();
     await login(neighbor);
     await button(page,'Skip tour').click();

@@ -1,0 +1,118 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {unzipSync}=require('three/examples/jsm/libs/fflate.module.js');
+
+// Start in Community > Games. Both the Web and Electron suites supply a ZIP reader.
+module.exports=async function keyboard(page,download){
+  const hub=page.locator('pd-community');
+  const workspace=page.getByRole('navigation',{name:'Workspace'});
+  const panel=page.locator('pd-foundation dialog[open]');
+  const button=(area,name)=>area.getByRole('button',{name,exact:true});
+  const get=name=>button(hub,name);
+  // macOS WebKit navigates all controls with Option+Tab under its default keyboard settings.
+  const option=page.context().browser()?.browserType().name()==='webkit'&&process.platform==='darwin';
+  const press=key=>page.keyboard.press(option&&key.endsWith('Tab')?'Alt+'+key:key);
+  const selected=async(genre,title)=>{
+    await hub.getByRole('button',{name:genre,exact:true,pressed:true}).waitFor();
+    assert.equal(await hub.locator('.shelf button[aria-pressed=true]').getAttribute('aria-label'),title);
+    assert.equal(await hub.locator('.choice h3').textContent(),title);
+    await hub.getByText('Assets from '+title,{exact:true}).waitFor();
+  };
+  const playFocused=async()=>{
+    await hub.locator('.choice .start:focus').waitFor();
+    assert(await get('Play').evaluate(el=>{
+      const r=el.getBoundingClientRect(),s=el.closest('.scroll').getBoundingClientRect();
+      return r.top>=s.top&&r.bottom<=s.bottom;
+    }),'Play should be visible without scrolling');
+  };
+
+  // Reproduce the old-card click in a single task, regardless of frame timing.
+  await get('Adventure').click();
+  await get('Sunspoke Rally').waitFor();
+  await get('Shooter').evaluate(button=>{
+    const old=button.closest('.games').querySelector('.shelf button[aria-label="Sunspoke Rally"]');
+    button.click();
+    old.click();
+  });
+  await selected('Shooter','Umbra Station');
+  await get('Adventure').click();
+  await selected('Adventure','Sunspoke Rally');
+  await get('Shooter').focus();
+  for(const key of ['Enter','Tab','Tab','Tab','Tab','Tab','Enter'])await press(key);
+  await playFocused();
+  await selected('Shooter','Umbra Station');
+  await press('Enter');
+  const canvas=hub.locator('.player canvas:focus');
+  await canvas.waitFor();
+  const hint=hub.locator('.play-help span');
+  assert(await hint.isHidden());
+  await press('Tab');
+  assert(await hint.isVisible());
+  await press('Shift+Tab');
+  await canvas.waitFor();
+  await press('Escape');
+  await playFocused();
+  await selected('Shooter','Umbra Station');
+  for(const name of ['Fork this game','Download Godot ZIP']){
+    await press('Tab');
+    assert(await get(name).evaluate(el=>el===document.activeElement),name);
+  }
+  if(download){
+    const files=unzipSync(await download(get('Download Godot ZIP'),'Umbra Station.zip'));
+    const {recipe}=JSON.parse(new TextDecoder().decode(files['foundation.json']));
+    assert.equal(recipe.mode,'shooter');
+    assert.equal(recipe.scenario,'umbra');
+  }
+  await get('Play').click();
+  await canvas.waitFor();
+  await get('Stop').click();
+  await playFocused();
+  await get('Survival').click();
+  await get('Midnight Trench').click();
+  await playFocused();
+  await press('Tab');
+  await press('Enter');
+  assert.equal(await panel.getByPlaceholder('Name your game').inputValue(),'Midnight Trench remix');
+  // Activating a download must not strand keyboard users outside the open dialog.
+  const zip=button(panel,'Download Godot ZIP');
+  if(download){
+    await zip.focus();
+    await download({click:()=>press('Enter')},'Midnight_Trench_remix-Godot.zip');
+    await panel.getByText(/Download started/).waitFor();
+    assert(await zip.evaluate(el=>document.activeElement===el),'Keep focus on the editor ZIP button');
+  }
+  await press('Escape');
+  await panel.waitFor({state:'hidden'});
+  await selected('Survival','Midnight Trench');
+  await button(workspace,'Models').click();
+  await hub.waitFor({state:'detached'});
+  await button(workspace,'Community').click();
+  await selected('Survival','Midnight Trench');
+  // The full shelf is inserted again. Firefox can decode the covers after Play receives focus.
+  const back=get('Back to Model catalog');
+  assert.equal(await back.count(),0);
+  await get('Model catalog').click();
+  const search=hub.getByRole('searchbox',{name:'Search Community'});
+  await search.fill('Sentry');
+  await get('Open Umbra Station').click();
+  await selected('All 20','Umbra Station');
+  await hub.locator('.shelf img').evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
+  await playFocused();
+  await press('Tab');
+  await press('Tab');
+  assert(await get('Download Godot ZIP').evaluate(el=>el===document.activeElement));
+  // Umbra has four parts. The return control is next, before the sound group.
+  for(let i=0;i<5;i++)await press('Tab');
+  assert(await back.evaluate(el=>el===document.activeElement));
+  await press('Enter');
+  await get('Download Sentry').waitFor();
+  assert.equal(await search.inputValue(),'Sentry');
+  assert(await search.evaluate(el=>el===document.activeElement));
+  await get('Games').click();
+  await selected('All 20','Umbra Station');
+  assert.equal(await back.count(),0);
+  await get('All 20').click();
+  await get('Prismwake').click();
+  await playFocused();
+  console.log('Community filters, keyboard actions, stop focus and return to source passed');
+};

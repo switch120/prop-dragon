@@ -17,7 +17,8 @@ async function sandbox(origin,stripeTest,cycle='monthly'){
     credentials:{accessKeyId:'local',secretAccessKey:'local'}});
   const name='Beta'+randomUUID(),members=name+'-sandbox';
   const env={ISSUER:'fixture',OAUTH_CLIENT:'web',ORIGIN:origin,SIGN_IN:'yes',ENABLED:'yes',
-    MEMBERS:members,CATALOG:name,COMMUNITY_MODE:'catalog',BILLING:stripeTest?'test':'off'};
+    MEMBERS:members,CATALOG:name,COMMUNITY_MODE:process.env.PD_STARTERS_ONLY==='1'?'starters':'catalog',
+    BILLING:stripeTest?'test':'off'};
   const actors=['maker','neighbor','uninvited'].map(label=>({id:randomUUID(),email:label+'@example.test'}));
   const [maker,neighbor]=actors;
   const created=[];

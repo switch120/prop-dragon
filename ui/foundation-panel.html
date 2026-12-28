@@ -29,7 +29,7 @@
           <span class="score">{{status()}}</span>
         </div>
         @if(canvas();as target){<pd-game-controls [canvas]="target.nativeElement" [recipe]="r"/>}
-        <div class="help" id="play-help"><button class="mute" [attr.aria-pressed]="muted()" (click)="muted.set(!muted())"><gam-icon name="audio-lines"/>{{muted()?'Unmute':'Mute'}}</button><strong>Live preview</strong> {{instructions(r)}} R to reset.</div>
+        <div class="help" id="play-help"><button class="mute" [attr.aria-pressed]="muted()" (click)="muted.set(!muted())"><gam-icon name="audio-lines"/>{{muted()?'Unmute':'Mute'}}</button><strong class="focus-hint">Click the preview to play.</strong> {{instructions(r)}} R to reset.</div>
         <div class="section"><h3>Foundation assets</h3><small>{{pilot()?'Private pilot + starters':'Shared starter catalog'}}</small></div>
         @for(slot of slots();track slot.role;let i=$index){
           <div class="slot">
@@ -123,10 +123,10 @@
       }
       @if(pilot()){
         <p>Private preview only. Download a playable copy with your fitted model. Nothing is saved to your project or shared.</p>
-        <button class="primary" [disabled]="busy()" (click)="download()">Download Godot ZIP</button>
+        <button class="primary" [attr.aria-disabled]="busy()" (click)="download()">Download Godot ZIP</button>
       }@else{
       <p role="status">
-        @if(communityGame()&&!record()&&!local()&&bench().full()){Your cloud slots are full. You can still play, edit and download a ZIP.}
+        @if(cloudSlotsFull()){Your cloud slots are full. You can still play, edit and download a ZIP.}
         @else if(!record()){Preview only. Choose Save game to keep it {{local()?'on this device':'in your cloud projects'}}.}
         @else if(dirty()){Unsaved changes. A download won’t update your saved project.}
         @else{ {{local()?'Saved on this device.':'Saved to your cloud projects.'}} Downloads are separate copies.}
@@ -134,15 +134,22 @@
       @if(record()&&bench().desktop.api?.foundation){
         <button [disabled]="busy()||dirty()" (click)="createGame()" title="Save changes first. Creates a new folder and attaches it read-only.">Create local game</button>
       }
-      @if(record()||communityGame()){<button [disabled]="busy()" (click)="download()"><gam-icon name="download"/>Download Godot ZIP</button>}
-      <button class="primary" [disabled]="busy()||!dirty()||!name().trim()||(communityGame()&&!record()&&!local()&&bench().full())" (click)="save()">{{busy()?'Working…':!record()?'Save game':dirty()?'Save changes':'Saved'}}</button>}
+      @if(record()||communityGame()){<button [attr.aria-disabled]="busy()" (click)="download()"><gam-icon name="download"/>Download Godot ZIP</button>}
+      <button class="primary" [disabled]="busy()||!dirty()||!name().trim()||cloudSlotsFull()" (click)="save()">{{busy()?'Working…':!record()?'Save game':dirty()?'Save changes':'Saved'}}</button>}
     </div>
   }
 </dialog>
 <dialog #discard class="discard" aria-labelledby="discard-title" aria-describedby="discard-detail">
   <h2 id="discard-title">{{record()?'Discard changes?':'Discard this draft?'}}</h2>
-  <p id="discard-detail">{{name().trim()||'This preview'}} has unsaved changes.
-    {{record()?'Your last saved version will stay intact.':'Choose Keep editing, then Save game to keep your work.'}}</p>
+  <p id="discard-detail">
+    @if(unappliedPrompt()){Your Copper request hasn’t been applied. Saves and Godot ZIPs don’t include the text. Choose Keep editing to copy or apply it.}
+    @if(dirty()){
+      {{name().trim()||'This preview'}} has unsaved changes.
+      @if(record()){Your last saved version will stay intact.}
+      @else if(cloudSlotsFull()){Your cloud slots are full. Choose Keep editing, then Download Godot ZIP to keep a copy.}
+      @else{Choose Keep editing, {{name().trim()?'':'name your game, '}}then Save game to keep your work.}
+    }
+  </p>
   <div class="actions">
     <button autofocus class="primary" (click)="discard.close()">Keep editing</button>
     <button (click)="discard.close();sheet.close()">{{record()?'Discard changes':'Discard draft'}}</button>

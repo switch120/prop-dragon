@@ -60,9 +60,11 @@ export function scenarioTerrain(r:Recipe){
   const lattice=Float32Array.from({length:65536},rnd);
   function noise(x:number,z:number){
     const i=Math.floor(x),j=Math.floor(z),u=smooth(x-i),v=smooth(z-j);
-    const k=(i&255)+((j&255)<<8);
-    return ((1-u)*lattice[k]+u*lattice[(k+1)&65535])*(1-v)+
-      ((1-u)*lattice[(k+256)&65535]+u*lattice[(k+257)&65535])*v;
+    // Wrap each axis independently. Crossing x = 0 from column 255 must
+    // interpolate against column 0 of the same row, not the row below.
+    const left=i&255,right=(i+1)&255,top=(j&255)<<8,bottom=((j+1)&255)<<8;
+    return ((1-u)*lattice[top+left]+u*lattice[top+right])*(1-v)+
+      ((1-u)*lattice[bottom+left]+u*lattice[bottom+right])*v;
   }
   const tone=grade(r);
   // Integers below are sRGB swatches. Keep the inner loop allocation-free.

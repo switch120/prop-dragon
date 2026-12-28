@@ -120,26 +120,26 @@
   },
   {
     "filename": "fir.gz",
-    "source": "Broadcast Zed",
-    "file": "assets/station/fir.png",
-    "sha256": "c31f0d6869dd42c2c4917c39913668a7acf45dbec2c9357accd9265938185b94",
-    "derivative": "256 x 256 sRGB",
-    "rgb": "dba2e73b8f5720584b2e78bc63a52993766646f7b06edbc48fbdc6e6d7eb0fb2"
+    "source": "Prop Dragon",
+    "file": "scripts/heritage-surfaces.cjs",
+    "sha256": "e94fadd89af071702c831b7342a9954fee165a83624df579e8e0008764bb476f",
+    "format": "256 x 256 sRGB",
+    "rgb": "1230a816e6fa27d0c049adfb5d41ad32f29242e7ed18796f4d31edb28718e8d0"
   },
   {
     "filename": "plaster.gz",
-    "source": "Broadcast Zed",
-    "file": "assets/station/plaster.png",
-    "sha256": "c9a8bbbb96f2ad28ab19cae829552e3c1097a5210b1016cd8f910875c98be16d",
-    "derivative": "256 x 256 sRGB",
-    "rgb": "95da02b507b42f00c6d1146690e8784b7d0e0346356524f840e09b4318a12bb1"
+    "source": "Prop Dragon",
+    "file": "scripts/heritage-surfaces.cjs",
+    "sha256": "e94fadd89af071702c831b7342a9954fee165a83624df579e8e0008764bb476f",
+    "format": "256 x 256 sRGB",
+    "rgb": "c185772b056496a06fcd959bb60483c4a6962475917118aa401594ad2cdd6983"
   },
   {
     "filename": "slab.gz",
-    "source": "Broadcast Zed",
-    "file": "assets/station/slab.png",
-    "sha256": "54cb4da21908bca74658484040e0dc24ef6286d2539f59ed9d725c25ec2568c0",
-    "derivative": "256 x 256 sRGB",
-    "rgb": "242e2ecdb3ba9c34e3772a2c3cc15b2bb73cdad250717a73aacaad639d30452b"
+    "source": "Prop Dragon",
+    "file": "scripts/heritage-surfaces.cjs",
+    "sha256": "e94fadd89af071702c831b7342a9954fee165a83624df579e8e0008764bb476f",
+    "format": "256 x 256 sRGB",
+    "rgb": "5af30a432f7877403e86956e8afcb1a620b195c71173942192344b4592a51a18"
   }
 ]

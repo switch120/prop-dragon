@@ -106,6 +106,24 @@ The last column names relevant test sources in the repository. Short names refer
 | C31 | **Project checks**, then model **Benchmark** or simulated **Start optimization**. Compare angles, silhouette, material loss, timings and failures. Decline installation. A viewport result cannot establish in-game performance. Test installation separately in a scratch fixture. | tests/lod.test.cjs, tests/reduction.test.cjs, tests/model-preview.test.cjs |
 | C32 | **Play game → Stop game → Run history → Export JSON** with a trusted sample only. Test cancel and missing tools. Compare the same scene and frame cap. Verify launch errors are legible, report matches the correct run and no other process stops. | desktop/tests/game-runner.test.cjs, feedback |
 
+### Community retest on release candidates
+
+Run the same candidate with disposable identities on Web and Desktop. Use keyboard and pointer at 1050 × 710 and at a larger size. Record commit, Web and Desktop bundle hashes, client engine, profile state, actual controls and the exported files. Keep production projects and invitations out of this run. These tasks supplement the unaided missions.
+
+| Role | Task | Required observations |
+| --- | --- | --- |
+| New maker | Find Bramble Burrow, play, fork, change the palette and acorn count, then save and reopen. | The controls are clear once the game has focus. The original stays unchanged. The saved settings and extracted files belong to the new game. |
+| Creator with one occupied cloud slot | Fork Kindlefall and change four log bundles to three. Try Escape, Back, reload and closing the tab. Cancel each exit. | Keep editing retains the three-bundle preview. The dialog offers a route to a ZIP and avoids disabled save actions. Existing cloud data stays unchanged. An applied change and an unsent request each trigger warnings. No warning remains after clearing the text and undoing. No prompt text appears in the ZIP. |
+| Asset hunter | In Model catalog, find Sentry and Jellyfish. Open the source game and return to search. | File names, credit IDs and bytes agree across search, game detail and ZIP. After the covers decode, Play is on screen. Back to Model catalog restores search and focus. |
+| Keyboard-first developer | Change genre rapidly, play, stop and export. Repeat after editing a slider. | Shelf, title and ZIP agree even on rapid input. Escape and Stop return focus to Play. Tab reaches Fork, then ZIP. On macOS WebKit use Option+Tab when Tab skips buttons. A focus hint explains how to resume controls. Exporting a fork leaves focus on its ZIP button. |
+| Godot developer | Open each of the 60 starters in Model catalog without changing the dropdown. Then explicitly switch the Rescue helicopter foundation and reopen the model. | The selected label, file name, manifest mode and Godot description agree. Repeat with an existing illustrated project. Check ZIP integrity and import the first-party games offline in disposable folders. |
+| Returning Desktop maker | Download one part and its game. Make a local remix, leave Community and return, restart, sign out and switch identities. | The local copy opens with the new rules even at the cloud limit. Selection survives same-member workspace changes. No previous member’s edit text, search or private project appears. |
+
+Use `PD_STARTERS_ONLY=1` with `node preview/beta-journey.smoke.cjs --native` in the isolated beta fixture. Confirm account and workspace both report starters, hosted browse returns 403, and all 20 built-in games can play, fork and download. Omit the variable to exercise the catalog fixture separately. Keep billing off. Unpack every ZIP and validate every manifest asset and all 130 individual downloads against the corresponding files. Record simulated service checks separately from live configuration and signed release verification.
+
+For remix evaluation, freeze inputs and expected full recipes before requesting changes. Include negation, relative counts, word and numeric counts, scenario nouns, unsupported requests and multi-setting changes. Score the entire result, including untouched fields. Separate templated instructions from varied natural language. For guidance, verify the first suggested action is enabled **now** in the actual dialog. A correct destination that is blocked behind an open modal is a failed recovery.
+
+
 ## Export check and verdict
 
 For C01 and C03–C05 repeat across [the five original foundations](foundations.md), substituting each game's objective for gathering crystals. Verify movement and a pickup in adventure, E to gather in RPG, fire and timer expiry in shooter, a raised jump in platformer and E to build in simulation. Check restart, focus loss and mute. At phone width record whether a touch-only tester can actually play or can discover keyboard requirements.

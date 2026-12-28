@@ -342,7 +342,10 @@ export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
     (a.source.origin==='private-render'?'Private Copper render · fitted copy · no sharing rights granted':
       'Prop Dragon · '+(a.source.id??'Local scenery')))].join('\n'));
   files['README.txt']=text('Open project.godot in Godot '+stable+'. Press F5 to play. '+instructions(r)+
-    ' R to restart.\nReplace files under assets/ with the same format, size and pivot listed in foundation.json. Keep the node names. Changes made here stay local to this copy. No add-ons required.');
+    ' R to restart.\n'+(game?
+      'To replace a sprite, inspect its original PNG under assets/ for the pixel dimensions. Keep the same canvas size, transparency and centered pivot, including for scenery.png.':
+      'Replace files under assets/ with the same format, size and pivot listed in foundation.json.')+
+    ' Keep the node names. Changes made here stay local to this copy. No add-ons required.');
   return files;
 }
 export async function archive(r:Recipe,name:string,pilot?:PrivateModel){

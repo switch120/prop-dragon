@@ -1,5 +1,5 @@
 import {GameControls} from './game-controls';
-import {Component,afterNextRender,afterRenderEffect,ElementRef,viewChild,computed,inject,input,OnDestroy,output,signal} from '@angular/core';
+import {ChangeDetectorRef,Component,afterNextRender,afterRenderEffect,ElementRef,viewChild,computed,inject,Injectable,Injector,input,linkedSignal,OnDestroy,output,signal} from '@angular/core';
 import {Exchange} from './exchange';
 import {kitAssets,instructions,type Recipe} from './foundation';
 import {games,genres} from './community-games';
@@ -10,7 +10,7 @@ import {bodies,motions,motionPose,skeleton,type Joint} from './motion-library';
 import {StudioLibrary,type CreditDraft,type StudioKind} from './studio-library';
 import {bundle,type AssetResolver,type ComponentRef as Part} from './contribution';
 import {initial,starterAssets,palettes,keys,type Theme} from './foundation';
-import {memberRequest} from './pilot';
+import {account,memberRequest} from './pilot';
 import {openRender,renderEntries,cues,cueId,type Starter,type PrivateModel,type Cue} from './reuse';
 import {stock} from './stock.generated';
 import {getProp} from './reuse-match';
@@ -26,6 +26,16 @@ const examples:Example[]=[
   ...bodies.map((body):Example=>({kind:'rig',id:'template:'+body,title:body,detail:body==='Custom'?'Build a joint chain':skeleton(body).length+' joints',points:body==='Custom'?undefined:skeleton(body)})),
   {kind:'sound',id:'starters',title:'Sound presets',detail:'Edit a starter sound'}
 ];
+
+// Community unmounts on workspace changes. Keep just the bundled starter and
+// genre in this renderer, resetting both when the signed-in member changes.
+@Injectable({providedIn:'root'})
+class GameShelf {
+  private desktop=inject(Desktop);
+  readonly owner=computed(()=>account()?.memberId||this.desktop.member()?.id);
+  filter=linkedSignal<Recipe['mode']|null>(()=>{this.owner();return null;});
+  game=linkedSignal(()=>{this.owner();return games[0];});
+}
 
 @Component({selector:'pd-community',imports:[GameControls,Icon,Drawing,DatePipe,Exchange],templateUrl:'./community.html',styleUrl:'./community.css'})
 export class Community implements OnDestroy{
@@ -120,7 +130,8 @@ export class Community implements OnDestroy{
     try{this.download((await import('./starter-preview')).soundFile(key),cueId(key)+'.wav');}
     catch{this.message.set('Could not open that sound. Please retry.');}
   }
-  changePage(page:typeof this.pages[number]){
+  changePage(page:typeof this.pages[number],catalogSearch=''){
+    this.catalogSearch.set(catalogSearch);
     this.scroller().nativeElement.scrollTop=0;
     this.playing.set(false);this.page.set(page);this.message.set('');this.confirm.set('');
     if(page==='My renders')void this.load();
@@ -184,33 +195,49 @@ export class Community implements OnDestroy{
   toTop(){this.scroller().nativeElement.scrollTop=0;}
   genres=genres;
   modes=keys(genres);
-  filter=signal<Recipe['mode']|null>(null);
+  private shelf=inject(GameShelf);
+  catalogSearch=linkedSignal(()=>{this.shelf.owner();return '';});
+  private changes=inject(ChangeDetectorRef);
+  private injector=inject(Injector);
+  filter=this.shelf.filter;
+  gameChoice=this.shelf.game;
   totalGames=games.length;
   games=computed(()=>games.filter(game=>!this.filter()||game.recipe.mode===this.filter()));
   filterGames(mode:Recipe['mode']|null){
     this.filter.set(mode);
     this.selectGame(this.games().find(item=>item===this.gameChoice())??this.games()[0],false);
+    // A queued Tab / Enter must navigate the new shelf, even before the next frame.
+    this.changes.detectChanges();
   }
-  stopGame(){
+  stopGame(event?:Event){
+    if(!this.playing())return;
+    event?.preventDefault();
+    event?.stopPropagation();
     this.playing.set(false);
-    this.toTop();
-    this.heading()?.nativeElement.focus({preventScroll:true});
+    this.focusPlay();
   }
-  gameChoice=signal(games[0]);
   instructions=instructions;
   playing=signal(false);
   muted=signal(false);
   score=signal('');
   private controls=viewChild<ElementRef<HTMLElement>>('controls');
+  private start=viewChild<ElementRef<HTMLButtonElement>>('start');
   private stage=viewChild<ElementRef<HTMLCanvasElement>>('stage');
+  private focusPlay(){
+    this.controls()?.nativeElement.scrollIntoView({block:'nearest'});
+    this.start()?.nativeElement.focus({preventScroll:true});
+  }
+  openGame(game:typeof games[number],query:string){
+    this.filter.set(null);
+    this.changePage('Games',query);
+    this.selectGame(game);
+  }
   selectGame(game:typeof games[number],reveal=true){
+    if(!this.games().includes(game))return;
     this.playing.set(false);this.gameChoice.set(game);
-    if(reveal)requestAnimationFrame(()=>{
-      if(this.gameChoice()!==game||this.playing())return;
-      const controls=this.controls()?.nativeElement;
-      controls?.scrollIntoView({block:'nearest'});
-      controls?.querySelector('button')?.focus({preventScroll:true});
-    });
+    if(reveal)afterNextRender(()=>{
+      if(this.gameChoice()===game&&!this.playing())this.focusPlay();
+    },{injector:this.injector});
   }
   forkGame=output<{title:string;recipe:Recipe}>();
   gameParts=computed(()=>{

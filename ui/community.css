@@ -75,7 +75,8 @@ summary{cursor:pointer;color:var(--copper);margin-top:10px;font-size:13px}
 .prop span{padding:12px}
 
 .shelf,.parts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,1.5vw,20px)}
-.shelf button{display:grid;text-align:left;padding:0;overflow:hidden;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink)}
+/* Reserve the full cover width before decoding, so rows cannot push focused controls out of view. */
+.shelf button{display:grid;grid-template-columns:minmax(0,1fr);text-align:left;padding:0;overflow:hidden;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink)}
 .shelf button:hover{border-color:var(--muted)}
 .shelf button[aria-pressed=true]{border-color:var(--copper);box-shadow:0 0 0 1px var(--copper);background:#372922}
 .shelf img{width:100%;aspect-ratio:16/9;object-fit:cover}
@@ -90,6 +91,7 @@ summary{cursor:pointer;color:var(--copper);margin-top:10px;font-size:13px}
 .actions .zip:hover{border-color:var(--copper)}
 .games .game-help{font-size:13px;margin:12px 0 22px;max-width:none;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:22px}
 .games summary{margin:18px 0 12px;font-size:14px;cursor:pointer}
+.games>.use{margin-top:12px;padding:8px}
 .games .prop small{text-transform:capitalize}
 @media(max-width:720px){
   .parts{grid-template-columns:minmax(0,1fr)}
@@ -101,10 +103,12 @@ summary{cursor:pointer;color:var(--copper);margin-top:10px;font-size:13px}
 }
 
 .actions .start{background:var(--copper);color:#201711}
+.actions .start:focus-visible{outline:2px solid #201711;outline-offset:-4px}
 .actions .start:hover{filter:brightness(1.12)}
 .player{position:relative;width:min(100%,960px,max(300px,calc(177.78dvh - 600px)));margin:16px auto 0}
 .player canvas{display:block;aspect-ratio:16/9;width:100%;height:auto;border-radius:12px;background:#13161b}
 .player canvas:focus{outline:2px solid var(--copper)}
+.player:has(canvas:focus)~.play-help span{display:none}
 .player span,.player button{position:absolute;top:12px;background:#0d111be6;color:white;padding:7px 12px;border-radius:7px}
 .player span{pointer-events:none;left:12px;font:12px var(--mono)}
 .player button{right:12px}
@@ -128,7 +132,7 @@ summary{cursor:pointer;color:var(--copper);margin-top:10px;font-size:13px}
   .shelf strong{margin-bottom:8px}
   .choice{margin-top:12px}
 }
-.player .target{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:white;text-shadow:0 1px 3px #000;font:26px var(--mono);pointer-events:none}
+.player .target{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:white;font:700 26px/1 var(--mono);pointer-events:none;-webkit-text-stroke:4px #081329;paint-order:stroke fill}
 .player .target.locked{color:#7affaa}
 @media(max-width:960px){
   .shelf{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px}
