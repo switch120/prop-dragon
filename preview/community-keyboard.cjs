@@ -57,8 +57,29 @@ module.exports=async function keyboard(page,download){
     await press('Tab');
     assert(await get(name).evaluate(el=>el===document.activeElement),name);
   }
+  // Chromium may silently block a second detached synthetic download. Require
+  // the actual control to expose a prepared file and a native retry link.
+  async function direct(label,name,viaKeyboard=false){
+    const control=get(label);
+    await control.scrollIntoViewIfNeeded();
+    await control.and(hub.locator('a[href^="blob:"][download]')).waitFor();
+    assert.equal(await control.getAttribute('download'),name);
+    const bytes=await download(viaKeyboard?{click:()=>press('Enter')}:control,name);
+    const retry=hub.getByRole('link',{name,exact:true});
+    await retry.waitFor();
+    assert.equal(await retry.getAttribute('href'),await control.getAttribute('href'));
+    assert.equal(await retry.getAttribute('download'),name);
+    return bytes;
+  }
   if(download){
-    const files=unzipSync(await download(get('Download Godot ZIP'),'Umbra Station.zip'));
+    const files=unzipSync(await direct('Download Godot ZIP','Umbra Station.zip'));
+    const prop=await direct('Download Satellite','pd-v2-dusk-satellite.glb');
+    assert.deepEqual(prop,Buffer.from(files['assets/scenery.glb']));
+    const name='pd-v2-dusk-satellite.glb';
+    const retry=hub.getByRole('link',{name,exact:true});
+    assert.deepEqual(await download(retry,name),prop);
+    await get('Dismiss download message').click();
+    await retry.waitFor({state:'detached'});
     const {recipe}=JSON.parse(new TextDecoder().decode(files['foundation.json']));
     assert.equal(recipe.mode,'shooter');
     assert.equal(recipe.scenario,'umbra');
@@ -94,6 +115,7 @@ module.exports=async function keyboard(page,download){
   await get('Model catalog').click();
   const search=hub.getByRole('searchbox',{name:'Search Community'});
   await search.fill('Sentry');
+  const sentry=download&&await direct('Download Sentry','pd-v2-dusk-sentry.glb');
   await get('Open Umbra Station').click();
   await selected('All 20','Umbra Station');
   await hub.locator('.shelf img').evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
@@ -101,6 +123,11 @@ module.exports=async function keyboard(page,download){
   await press('Tab');
   await press('Tab');
   assert(await get('Download Godot ZIP').evaluate(el=>el===document.activeElement));
+  if(sentry){
+    const files=unzipSync(await direct('Download Godot ZIP','Umbra Station.zip',true));
+    assert.deepEqual(sentry,Buffer.from(files['assets/objective.glb']));
+    assert(await get('Download Godot ZIP').evaluate(el=>el===document.activeElement));
+  }
   // Umbra has four parts. The return control is next, before the sound group.
   for(let i=0;i<5;i++)await press('Tab');
   assert(await back.evaluate(el=>el===document.activeElement));

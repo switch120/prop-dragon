@@ -1,7 +1,13 @@
 import {zipSync} from 'three/examples/jsm/libs/fflate.module.js';
+import trailController from './trail.gd';
+import {trailState} from './trail-route';
+import {trailScene} from './trail-scene';
+import {nightCue} from './atlas-parts';
+import {trailTexture} from './trail-world';
 import {board} from './atlas';
 import atlasCode from './atlas.gd';
-import {atlas,featured,sceneryPart,extent,wayfinding,instructions,catalog,keys,layout,modes,palettes,valid,type Recipe} from './foundation';
+import nightCode from './atlas-night.gd';
+import {kitAssets,atlas,featured,sceneryPart,extent,wayfinding,instructions,catalog,keys,layout,modes,palettes,valid,type Recipe} from './foundation';
 import {scenarioColors} from './scenario-world';
 import {effects,terrain,png,backdrop} from './foundation-world';
 import {starterFile,parts,landscape} from './foundation-art';
@@ -307,15 +313,31 @@ export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
   }:slot);
   const stock=new Map(slots.map(s=>[s.path,s.id]));
   const game=atlas(r);
+  const bonus=r.v===3&&game?(game==='batter'?'jam':'shelter'):undefined;
   if(game){
     const prop=sceneryPart(r)!;
     stock.set(prop.path,prop.id);
     stock.set('textures/backdrop.jpg','pd-v2-'+game+'-backdrop');
+    if(bonus){
+      const item=kitAssets(r).find(slot=>slot.path==='assets/bonus.svg')!;
+      stock.set(item.path,item.id);
+      stock.set('sounds/'+bonus+'.wav',item.id+'-sound');
+    }
   }else if(r.mode==='platform')files['textures/horizon.svg']=text(backdrop(r));
   else{
     const prop=sceneryPart(r);
     if(prop){files[prop.path]=await starterFile(r,prop.path);stock.set(prop.path,prop.id);}
-    files['textures/terrain.png']=png(terrain(r));
+    if(r.scenario==='trail'){
+      for(const slot of kitAssets(r))if(slot.role==='scenery'){
+        files[slot.path]=await starterFile(r,slot.path);
+        stock.set(slot.path,slot.id);
+        if(slot.path==='assets/relay.glb'){
+          files['sounds/relay.wav']=nightCue('relay');
+          stock.set('sounds/relay.wav',slot.id+'-sound');
+        }
+      }
+    }
+    files['textures/terrain.png']=png(r.scenario==='trail'?trailTexture(r):terrain(r));
     files['assets/landscape.glb']=await landscape(r);
   }
   for(const cue of keys(cues)){
@@ -332,7 +354,15 @@ export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
   files['project.godot']=text(settings(r,name));
   if(game){
     files['Main.tscn']=text('[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://controller.gd" id="1"]\n\n[node name="Main" type="Node2D"]\nscript = ExtResource("1")\n');
-    files['controller.gd']=text(atlasCode.replace('__BOARD__',JSON.stringify(board(r))));
+    const {after,...intro}=board(r);
+    const base=text(atlasCode.replace('__BOARD__',JSON.stringify(intro)));
+    if(after&&bonus){
+      files['base.gd']=base;
+      files['controller.gd']=text(nightCode.replace('__AFTER__',JSON.stringify(after)).replace('__CUE__',bonus));
+    }else files['controller.gd']=base;
+  }else if(r.scenario==='trail'){
+    files['Main.tscn']=text(trailScene(r));
+    files['controller.gd']=text(trailController.replace('__TRAIL__',JSON.stringify(trailState(r))));
   }else{
     files['Main.tscn']=text(scene(r));
     files['controller.gd']=text(controller(r));
@@ -342,7 +372,11 @@ export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
     (a.source.origin==='private-render'?'Private Copper render · fitted copy · no sharing rights granted':
       'Prop Dragon · '+(a.source.id??'Local scenery')))].join('\n'));
   files['README.txt']=text('Open project.godot in Godot '+stable+'. Press F5 to play. '+instructions(r)+
-    ' R to restart.\n'+(game?
+    ' R to restart.\n'+(r.scenario==='trail'?'Copy assets/relay.glb and sounds/relay.wav to reuse the lantern and its latch.\n':'')+(bonus?
+      (bonus==='jam'?
+        'At night, numbers count turns until impact. Shooting and volleys cost one turn. Aim freely. Three hits fill a jar. Spend it on one hit per lane with E or freeze one lane for two turns with U.':
+        'At night, survive the first blizzard and deliver wood to the fire. Both gold circles restore warmth. Take the extra log to a blue site and press E to build one shelter.')+
+      ' Press E after a night run to try again.\nCopy assets/bonus.svg and sounds/'+bonus+'.wav to reuse them. Keep a 256 × 256 transparent artboard and a centered pivot.\n':'')+(game?
       'To replace a sprite, inspect its original PNG under assets/ for the pixel dimensions. Keep the same canvas size, transparency and centered pivot, including for scenery.png.':
       'Replace files under assets/ with the same format, size and pivot listed in foundation.json.')+
     ' Keep the node names. Changes made here stay local to this copy. No add-ons required.');

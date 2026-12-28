@@ -38,7 +38,7 @@ export class GameControls {
     if(g==='cinder')keys.push(move[0],['KeyS','Brake'],move[3]);
     else if(g==='prism'||g==='corsair'){
       keys.push(['KeyA','Prev'],['KeyD','Next'],['Space',g==='prism'?'Rotate':'Claim']);
-    }else if(g==='batter')keys.push(move[1],move[2],['Space','Fire'],['KeyE','Volley']);
+    }else if(g==='batter')keys.push(move[1],move[2],['Space','Fire'],['KeyE',this.recipe().v===3?'Volley / Next':'Volley']);
     else if(mode==='platform')keys.push(move[0],move[3],['Space',g==='clock'?'Low jump':'Jump']);
     else{
       keys.push(...move);
@@ -48,6 +48,11 @@ export class GameControls {
       }
       if(g==='lotus')keys.push(['Space','Leap']);
       if(mode==='sim'||mode==='rpg')keys.push(['KeyE','Interact']);
+    }
+    if(this.recipe().v===3){
+      if(g==='batter')keys.push(['KeyU','Jam']);
+      if(g==='kindle')keys.push(['KeyE','Build / Next']);
+      if(g==='trail')keys.push(['KeyE','Interact']);
     }
     if(mode==='puzzle')keys.push(['KeyU','Undo']);
     keys.push(['KeyR','Reset']);

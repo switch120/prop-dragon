@@ -21,12 +21,12 @@ import batter from './games/batter.webp';
 import kindle from './games/kindle.webp';
 import cinder from './games/cinder.webp';
 import trench from './games/trench.webp';
-const covers={prism,burrow,corsair,batter,kindle,trench,cinder,rally,lotus,umbra,clock,harbor,airmail,post,spirit,swarm,reactor,adventure:trail,platform:chase,sim:outpost};
+const covers={trail,prism,burrow,corsair,batter,kindle,trench,cinder,rally,lotus,umbra,clock,harbor,airmail,post,spirit,swarm,reactor,adventure:trail,platform:chase,sim:outpost};
 export const genres={adventure:'Adventure',platform:'Platformer',rpg:'RPG',shooter:'Shooter',sim:'Simulation',puzzle:'Puzzle',strategy:'Strategy',survival:'Survival'};
 export const games=gameKits.map(({title,recipe})=>{
   const key=recipe.scenario??recipe.mode;
   if(key==='shooter'||key==='rpg'||key==='puzzle'||key==='strategy'||key==='survival')throw Error('Missing game cover');
   let binary='';
   for(const byte of covers[key])binary+=String.fromCharCode(byte);
-  return {title,recipe,genre:genres[recipe.mode],cover:'data:image/webp;base64,'+btoa(binary)};
+  return {title,recipe,genre:key==='trail'?'Open world':genres[recipe.mode],cover:'data:image/webp;base64,'+btoa(binary)};
 });

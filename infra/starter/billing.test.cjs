@@ -23,6 +23,24 @@ test('billing defaults off and clients specify only a valid plan and cadence',()
   assert.equal(billing.valid(status,catalog),true);
   assert.equal(billing.valid({...status,action:'manage'},catalog),true);
 });
+test('workspace billing mode never reads Stripe config or grants checkout access',async()=>{
+  const profile=(role,owner=false)=>({owner,check:{ConditionCheck:{ExpressionAttributeValues:{':role':{S:role}}}}});
+  const actor={id:'test-only',email:'test@example.test'};
+  for(const [enabled,member,expected] of [
+    [false,profile('member'),'off'],[true,profile('global-admin',true),'off'],
+    [true,profile('global-admin'),'off'],[true,profile('member'),'test']
+  ]){
+    let loads=0;
+    const service=billing.service({enabled,load:async()=>{loads++;return {testMembers:[]};},
+      respond:(_,data)=>data,fail:code=>code});
+    assert.equal(service.mode(member),expected);
+    assert.equal(loads,0);
+    // The workspace can report Sandbox, but Web still rejects an unlisted account.
+    assert.equal((await service.run(status,actor,member)).enabled,false);
+    assert.equal(await service.run(choose,actor,member),403);
+    assert.equal(loads,expected==='test'?2:0);
+  }
+});
 test('only raw signed, fresh sandbox notifications are accepted',()=>{
   const data={type:'invoice.paid',livemode:false};
   const e=signed(data);
@@ -126,6 +144,7 @@ test('signed checkout, retry, renewal, past due and cancellation through compile
   assert.equal((await request(choose)).code,403);
   assert.equal((await request(status)).email,undefined);
   await db.send(new sdk.PutItemCommand({TableName:env.MEMBERS,Item:member}));
+  assert.equal((await request({op:'workspace'})).billingMode,'test');
   assert.equal((await request(status)).enabled,true);
   assert.equal((await request(status)).email,claims.email);
   cfg.testMembers=[];

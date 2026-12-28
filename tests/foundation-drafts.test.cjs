@@ -130,3 +130,20 @@ test('only successfully applied requests stop warning about their text, even aft
   panel.prompt.set('3 log bundles');
   expectGuard(true);
 });
+
+test('local progress follows a saved Lantern fork across renames and is not shared with another fork',async()=>{
+  const {panel}=fixture();
+  panel.bench().saveBrief=async(key,rev,data)=>({...data,key,rev:'saved'});
+  const trail={title:'Lantern Trail',recipe:{...foundation.initial,v:3,scenario:'trail'}};
+  panel.close();panel.forkGame(trail);
+  const key=panel.playKey();
+  assert.match(key,/^pd-[0-9a-f-]{36}$/);
+  panel.name.set('Old Ferry');
+  panel.save();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(panel.record().key,key);
+  const saved=panel.record();
+  panel.close();panel.forkGame(trail);
+  assert.notEqual(panel.playKey(),key);
+  panel.close();panel.show('Renamed Ferry',saved);
+  assert.equal(panel.playKey(),key);
+});

@@ -26,7 +26,11 @@ function permits(page,boot,studio,online,action,arg,authenticated) {
         [v.key,v.digest].every(h=>typeof h==='string'&&/^[a-f0-9]{64}$/.test(h)));
   }
   if(action==='foundation')return online&&!!arg&&Object.keys(arg).length===2&&typeof arg.name==='string'&&
-    !!arg.name.trim()&&arg.name.length<=80&&(arg.recipe?.v===1||arg.recipe?.v===2)&&JSON.stringify(arg).length<1024;
+    !!arg.name.trim()&&arg.name.length<=80&&(arg.recipe?.v===1||arg.recipe?.v===2||
+      arg.recipe?.v===3&&(
+        arg.recipe.scenario==='trail'&&arg.recipe.mode==='adventure'||
+        arg.recipe.scenario==='batter'&&arg.recipe.mode==='strategy'||
+        arg.recipe.scenario==='kindle'&&arg.recipe.mode==='survival'))&&JSON.stringify(arg).length<1024;
   if(action==='workspace')return online&&!!arg&&['library','creation','history','rollback','revise','getPieces','projectChat','projectSync','putPieces','editFolder','editFiles','workspace','saveCreator','saveProject','organize','tune','kits','concept','reference','generateArt','gallery','artwork','approveArt','deleteProject','meshy','community','reportBug'].includes(arg.op)&&JSON.stringify(arg).length<=(arg.op==='community'?410000:['putPieces','projectSync'].includes(arg.op)?2900000:arg.op==='generateArt'?(arg.type==='judge'?385000:195000):arg.op==='revise'?24000:12000);
   if(action==='cloud')return online&&arg&&typeof arg==='object'&&
     ['list','create','begin','write','read','remove','driveStart','driveFinish','driveGet','driveClose'].includes(arg.op)

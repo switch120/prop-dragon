@@ -37,6 +37,7 @@ export class FoundationPanel {
   downloadName=signal('');
   instructions=instructions;
   objectives=computed(()=>{
+    if(this.recipe().scenario==='trail')return 'Sites including three repairs';
     const key=atlas(this.recipe());
     return key?{prism:'Mirrors',burrow:'Acorns',batter:'Waves',corsair:'Winning score',cinder:'Miles',kindle:'Log bundles',trench:'Pearls'}[key]:'Objectives';
   });
@@ -52,6 +53,9 @@ export class FoundationPanel {
   dirty=computed(()=>JSON.stringify(this.record()?.foundation)!==JSON.stringify(this.recipe()));
   private startingRecipe=initial;
   private startingName='';
+  // The playing canvas stays mounted across first save and rename. Reserve
+  // the project key when a draft opens, before the first local checkpoint.
+  private readonly playKey=signal('');
   communityGame=signal(false);
   cloudSlotsFull=computed(()=>this.communityGame()&&!this.record()&&!this.local()&&this.bench().full());
   prompt=signal('');
@@ -148,6 +152,7 @@ export class FoundationPanel {
     afterRenderEffect(cleanup=>{
       const canvas=this.canvas()?.nativeElement,r=this.recipe(),pilot=this.pilot();
       if(!canvas)return;
+      const profile=r.scenario==='trail'&&!pilot?JSON.stringify([this.owner(),this.playKey()]):undefined;
       let disposed=false,stop:(()=>void)|undefined;
       cleanup(()=>{disposed=true;stop?.();});
       untracked(()=>void import('./foundation-play').then(async({play,loadWorld})=>{
@@ -157,7 +162,7 @@ export class FoundationPanel {
         try{
           const world=await loadWorld(r,!!fit);
           if(disposed){world?.release();fit?.release();return;}
-          const end=play(canvas,r,s=>this.status.set(s),()=>this.muted(),fit?.group,world);
+          const end=play(canvas,r,s=>this.status.set(s),()=>this.muted(),fit?.group,world,profile);
           stop=()=>{end();fit?.release();};
         }catch(e){fit?.release();throw e;}
       }).catch(()=>{if(!disposed)this.error.set('Preview unavailable. Try downloading the Godot project.');}));
@@ -178,6 +183,7 @@ export class FoundationPanel {
     this.startingName='';this.communityGame.set(false);this.local.set(local);
     this.pilot.set(pilot);this.releaseFiles();this.library.set(false);
     this.error.set('');this.note.set('');this.prompt.set('');this.appliedPrompt.set('');this.previous.set(null);
+    this.playKey.set(row?.key??'pd-'+crypto.randomUUID());
     this.record.set(row);this.name.set(name);this.status.set('');
     const r=preview??row?.foundation??{...initial,seed:1+Math.floor(Math.random()*99999)};
     if(!valid(r)){this.error.set('This recipe needs a newer version of Studio.');}
@@ -198,7 +204,7 @@ export class FoundationPanel {
     const {scenario,...other}=this.recipe();
     if(mode===other.mode)return;
     const game=illustrated(mode)&&gameKits.find(g=>g.recipe.mode===mode);
-    this.replaceRecipe(game?{...game.recipe}:{...other,mode,fits:0});
+    this.replaceRecipe(game?{...game.recipe}:{...other,v:other.v===3?2:other.v,mode,fits:0});
   }
   swap(i:number){this.update({fits:this.recipe().fits^(1<<i)});}
   alternate(i:number){const r=this.recipe();return catalog({...r,fits:r.fits^(1<<i)})[i].model;}
@@ -233,7 +239,7 @@ export class FoundationPanel {
         if(row.directions!==oldDirections)data.directions=row.directions;
         if(row.description!==brief(row.foundation))data.description=row.description;
       }
-      const saved=await this.bench().saveBrief(row?.key??'pd-'+crypto.randomUUID(),row?.rev??'',data,this.local());
+      const saved=await this.bench().saveBrief(row?.key??this.playKey(),row?.rev??'',data,this.local());
       this.startingRecipe=foundation;
       this.record.set(saved);this.saved.emit(saved);
       await this.inventory({project:saved.key,id:saved.rev,name,recipe:foundation,updated:Date.now()});

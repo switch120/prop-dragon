@@ -7,12 +7,14 @@
   @if(desktop()){<a class="web" [href]="'https://propdragon.app/studio#plans'+(cycle()==='annual'?'-annual':'')" target="_blank" rel="noopener">Open plans in Web Studio ↗</a>}
   <button (click)="toggle()" [attr.aria-expanded]="show()">{{show()?'Hide plans':'Plans & upgrades'}}</button>
 </div>
-@if(show()||syncMessage()){
+@if(desktop()||show()||syncMessage()){
   <p role="status">
     @if(busy()){Checking membership and payment status…}
     @else if(message()){ {{message()}} }
-    @else if(desktop()){ {{syncMessage()||'Use the same account in Web Studio. Your plan updates automatically when you return.'}} }
-    @else if(!status().enabled){Preview prices only. Paid upgrades are paused for this account. Your current plan stays active.}
+    @else if(desktop()?billingMode()==='off':!status().enabled){Preview prices only. Paid upgrades are paused for this account. Your current plan stays active.}
+    @else if(desktop()&&syncMessage()){ {{syncMessage()}} }
+    @else if(desktop()&&billingMode()==='test'){Sandbox only. Web Studio checks test access for your account. Your plan updates automatically when you return.}
+    @else if(desktop()){Upgrade availability is unknown. Check Web Studio with the same account.}
     @else if(status().pending){Payment pending. Resolve it under Manage billing before upgrading.}
     @else if(status().ending){Use Manage billing to resume your subscription before upgrading.}
     @else if(status().subscribed){Test mode · Review the prorated amount at Stripe. Cancel in Manage billing.}

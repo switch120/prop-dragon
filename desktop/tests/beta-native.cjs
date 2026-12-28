@@ -20,7 +20,7 @@ async function until(read,description,ms=20000){
   console.error('Native timeout waiting for',description);
   throw Error('Timeout waiting for '+description);
 }
-function nativePilot({env,browser,shot,friction,title}){
+function nativePilot({env,browser,shot,friction,title,stripeTest}){
   const root=fs.mkdtempSync('/private/tmp/pd-beta-');
   const dir=path.join(root,'desktop'),profile=path.join(root,'profile');
   const [maker,neighbor,outsider]=env.actors;
@@ -304,6 +304,8 @@ function nativePilot({env,browser,shot,friction,title}){
     await button(page,'New project').click();
     const limit=page.getByRole('region',{name:'Cloud project limit'});
     await limit.getByText('Creator includes 10 cloud projects.').waitFor();
+    const availability=stripeTest?/Sandbox only/:/Paid upgrades are paused/;
+    await limit.getByText(availability).waitFor();
     await shot(page,'native-project-limit');
     await button(limit,'View plans').click();
     await button(page,'Hide plans').waitFor();
@@ -348,8 +350,10 @@ function nativePilot({env,browser,shot,friction,title}){
     await button(page.getByRole('navigation',{name:'Workspace'}),'Usage').click();
     const address=page.locator('pd-membership').getByText(maker.email,{exact:true});
     assert.equal(await address.count(),0);
+    await page.locator('pd-membership').getByRole('status').filter({hasText:availability}).waitFor();
     await button(page,'Plans & upgrades').click();
     await address.waitFor();
+    await page.locator('pd-membership').getByRole('status').filter({hasText:availability}).waitFor();
     const link=page.getByRole('link',{name:/Open plans in Web Studio/});
     await link.waitFor();
     assert(await link.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}));

@@ -1,9 +1,9 @@
 :host{display:block;min-width:0}
 nav,.actions,.filters,.profile,.tick,.find{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 nav{margin-bottom:20px}
-button,select,.find,input,textarea{padding:9px 13px;border-radius:9px;background:var(--raised);font-weight:540;border:1px solid var(--line);font-size:13px;min-width:0}
+button,.game-download,select,.find,input,textarea{padding:9px 13px;border-radius:9px;background:var(--raised);font-weight:540;border:1px solid var(--line);font-size:13px;min-width:0}
 button{white-space:normal}
-button:hover{background:#343a42;border-color:#5b6067}
+button:hover,.game-download:hover{background:#343a42;border-color:#5b6067}
 button:disabled{opacity:.55;cursor:default}
 button[aria-pressed=true]{color:var(--copper);background:#3c2c22;border-color:#68422a}
 nav button:not(.primary):not([aria-pressed=true]):not(:hover){background:none;border-color:transparent}
@@ -75,3 +75,7 @@ hr{margin:25px 0;border:0;border-top:1px solid var(--line)}
 .wild-feature small{color:#d9e7f4;display:flex;align-items:center;gap:6px}
 .wild-feature:hover{border-color:var(--copper)}
 @media(max-width:1030px){.spotlight{grid-template-columns:1fr}.wild-feature{padding:13px 18px}.wild-feature img{height:98%;width:32%;left:auto;right:0}}
+
+.game-download{display:inline-flex;align-items:center;gap:7px;color:var(--ink);text-decoration:none;cursor:pointer}
+.game-download[aria-disabled=true]{opacity:.7;cursor:progress}
+.game-download:focus-visible{outline:2px solid var(--copper);outline-offset:-2px}

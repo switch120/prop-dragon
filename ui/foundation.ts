@@ -35,6 +35,7 @@ export const illustratedScenarios={
 } as const;
 export const scenarios={
   ...illustratedScenarios,
+  trail:['adventure','Scout','Pine','Crystal'],
   rally:['adventure','Sunrunner','Temple','Scarab'],
   lotus:['rpg','Frog','Lotus','Tadpole'],
   umbra:['shooter','Prospector','Repeater','Sentry'],
@@ -49,19 +50,20 @@ export const scenarios={
 export type Scenario=keyof typeof scenarios;
 export const originalThemes:Record<Scenario,Theme>={
   prism:'desert',burrow:'forest',batter:'dusk',corsair:'desert',kindle:'snow',cinder:'desert',trench:'dusk',
-  rally:'desert',lotus:'dusk',umbra:'dusk',airmail:'snow',harbor:'snow',post:'desert',spirit:'dusk',swarm:'forest',reactor:'dusk',clock:'forest'
+  trail:'dusk',rally:'desert',lotus:'dusk',umbra:'dusk',airmail:'snow',harbor:'snow',post:'desert',spirit:'dusk',swarm:'forest',reactor:'dusk',clock:'forest'
 };
-export type Recipe={v:1|2;scenario?:Scenario;pixel?:boolean;mode:Mode;theme:Theme;speed:number;count:number;seconds:number;seed:number;fits:number};
+export type Recipe={v:1|2|3;scenario?:Scenario;pixel?:boolean;mode:Mode;theme:Theme;speed:number;count:number;seconds:number;seed:number;fits:number};
 export const initial:Recipe={v:2,mode:'adventure',theme:'forest',speed:5,count:5,seconds:45,seed:1,fits:0};
 export const keys=<T extends object>(o:T)=>Object.keys(o) as (keyof T)[];
 export const illustrated=(mode:Mode)=>mode==='puzzle'||mode==='strategy'||mode==='survival';
 export function atlas(r:Recipe){
   return typeof r.scenario==='string'&&Object.hasOwn(illustratedScenarios,r.scenario)?r.scenario as keyof typeof illustratedScenarios:undefined;
 }
-export const valid=(r:Recipe)=>!!r&&(r.v===1||r.v===2)&&Object.keys(r).length===8+Number(r.pixel!==undefined)+Number(r.scenario!==undefined)&&
+export const valid=(r:Recipe)=>!!r&&(r.v===1||r.v===2||r.v===3)&&
+  (r.v===3?r.scenario==='trail'||r.scenario==='batter'||r.scenario==='kindle':r.scenario!=='trail')&&Object.keys(r).length===8+Number(r.pixel!==undefined)+Number(r.scenario!==undefined)&&
   (!illustrated(r.mode)||!!atlas(r)&&r.fits===0)&&
   (r.pixel===undefined||typeof r.pixel==='boolean')&&
-  (r.scenario===undefined||r.v===2&&typeof r.scenario==='string'&&Object.hasOwn(scenarios,r.scenario)&&scenarios[r.scenario][0]===r.mode)&&typeof r.mode==='string'&&typeof r.theme==='string'&&Object.hasOwn(modes,r.mode)&&Object.hasOwn(palettes,r.theme)&&
+  (r.scenario===undefined||r.v!==1&&typeof r.scenario==='string'&&Object.hasOwn(scenarios,r.scenario)&&scenarios[r.scenario][0]===r.mode)&&typeof r.mode==='string'&&typeof r.theme==='string'&&Object.hasOwn(modes,r.mode)&&Object.hasOwn(palettes,r.theme)&&
   [[r.speed,3,9],[r.count,3,8],[r.seconds,15,120],[r.seed,1,99999],[r.fits,0,7]].every(([n,a,b])=>Number.isInteger(n)&&n>=a&&n<=b);
 export function featured(r:Recipe){
   const s=r.scenario;
@@ -80,11 +82,21 @@ export function sceneryPart(recipe:Recipe){
 }
 export function kitAssets(recipe:Recipe){
   const extra=sceneryPart(recipe);
-  return [...catalog(recipe).map(slot=>({...slot,recipe})),...extra?[extra]:[]];
+  const slots=[...catalog(recipe).map(slot=>({...slot,recipe})),...extra?[extra]:[]];
+  if(recipe.v===3){
+    const prop=(model:string,id:string,path:string,fit:string)=>slots.push({model,id,path,fit,recipe,fitted:false,role:'scenery'});
+    if(recipe.scenario==='trail'){
+      prop('Lantern relay','pd-v3-trail-relay','assets/relay.glb','3.5 m · ground pivot');
+      prop('Ferry','pd-v3-trail-ferry','assets/ferry.glb','Waterline pivot');
+    }else if(recipe.scenario==='batter')prop('Jam jar','pd-v3-batter-jam','assets/bonus.svg','256 × 256 · centered');
+    else prop('Lean-to','pd-v3-kindle-shelter','assets/bonus.svg','256 × 256 · centered');
+  }
+  return slots;
 }
 export const fitted=(r:Recipe,i:number)=>!!(r.fits&(1<<i));
 export function extent(r:Recipe){
-  return r.v===2?
+  if(r.scenario==='trail')return {land:124,edge:52,width:1920,overhead:76,focusScale:1};
+  return r.v!==1?
     {land:76,edge:26,width:1920,overhead:38,focusScale:2.25}:
     {land:38,edge:13,width:960,overhead:31,focusScale:1};
 }
@@ -95,6 +107,11 @@ export function wayfinding(r:Recipe){
     marker:r.scenario!=='airmail'&&r.v===2&&r.mode!=='platform'&&r.mode!=='shooter',beacon:over?1.67:1.58};
 }
 export function instructions(r:Recipe){
+  if(r.v===3){
+    if(r.scenario==='trail')return 'Open world · Explore two caves by lantern light. WASD to move, ← → to turn, Space to jump, E to interact. Repair two sites and return to the dock. R resets this local run.';
+    if(r.scenario==='batter')return 'Choose lanes with ↑ ↓. Space fires and E spends a volley. Win, then press E for the siege. U lays a jam trap.';
+    if(r.scenario==='kindle')return 'Bring wood to the fire with WASD or arrows. Win, then press E for a night storm. E spends one log at a marked shelter site.';
+  }
   switch(r.scenario){
     case 'prism':return 'Guide the light to the pink gem. Click a mirror or select with arrows and turn with Space. U to undo.';
     case 'burrow':return 'Push every acorn into a pot. Move with arrows or WASD. U to undo.';
@@ -119,6 +136,7 @@ export function instructions(r:Recipe){
   return original.replace('crystal','relic').replace('star','gem').replace('pad','dock');
 }
 export function layout(r:Recipe){
+  if(r.scenario==='trail')return {pads:trailSites(r).map(s=>[s.x,s.z]),decor:[[21,-43,1.5],[-42,-23,1.8]]};
   let n=r.seed;
   const rnd=()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296);
   if(r.v===2){
@@ -182,7 +200,7 @@ export function catalog(r:Recipe){
     const names=flat?[['Runner','Fox'],['Stone','Moss'],['Star','Gem']]:
       [['Scout','Rover'],['Pine','Tower'],r.mode==='sim'?['Pad','Dock']:r.mode==='shooter'?['Target','Drone']:['Crystal','Relic']];
     const model:string=r.scenario&&!alt?scenarios[r.scenario][i+1]:names[i][+alt];
-    return {role,model,id:'pd-v'+r.v+'-'+r.theme+'-'+model.toLowerCase(),path:'assets/'+role+(flat?'.svg':'.glb'),
+    return {role,model,id:'pd-v'+(r.v===3?2:r.v)+'-'+r.theme+'-'+model.toLowerCase(),path:'assets/'+role+(flat?'.svg':'.glb'),
       fitted:alt,fit:featured(r)&&!alt?'Game scale · base pivot':flat?['36 × 44','108 × 20','32 × 32'][i]+' px · centered':
         ['1.8 m · base pivot','3 m · base pivot','1 m · base pivot'][i]};
   });
@@ -191,7 +209,7 @@ export function catalog(r:Recipe){
 export function starterAssets(theme:Theme,version:Recipe['v']=initial.v){
   const unique=new Map<string,ReturnType<typeof catalog>[number]&{recipe:Recipe}>();
   for(const mode of keys(classicModes))for(const fits of [0,7]){
-    const recipe={...initial,v:version,mode,theme,fits};
+    const recipe:Recipe={...initial,v:version===3?2:version,mode,theme,fits};
     for(const slot of catalog(recipe))unique.set(slot.id,{...slot,recipe});
   }
   return [...unique.values()];
@@ -231,3 +249,19 @@ export function localEdit(r:Recipe,words:string){
 }
 export const turnBased=(r:Recipe)=>r.mode==='strategy'||r.mode==='puzzle';
 export const brief=(r:Recipe)=>[...(r.pixel?['8-bit']:[]),palettes[r.theme][0],...(turnBased(r)?[]:[r.speed+' speed']),r.count+' objectives',...(r.mode==='shooter'||r.scenario==='rally'?[r.seconds+' seconds']:[]),'layout '+r.seed].join(' · ');
+
+// World units are metres. First three are independent ferry repairs. Others
+// are optional finds so changing count never locks anyone out of an ending.
+export function trailSites(r:Recipe){
+  const k=((r.seed-2)%7+7)%7-3;
+  return [
+    {name:'Ridge beacon',x:-38,z:-12+k},
+    {name:'Marsh coupling',x:40,z:7+k},
+    {name:'Mill crank',x:17+k,z:-42},
+    {name:'Crystal grotto',x:1,z:6},
+    {name:'Echo vault',x:-1,z:-8},
+    {name:'Pine watch',x:-29+k,z:25},
+    {name:'North cairn',x:-22,z:-39+k},
+    {name:'Reed fen',x:42,z:-29+k}
+  ].slice(0,r.count);
+}

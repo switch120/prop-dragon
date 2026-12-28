@@ -229,7 +229,7 @@ test('every type has at least two private-fork compatible Community kits with bo
       for(const bad of [{...r,fits:1},{...r,scenario:undefined}]){
         assert(!valid(bad)&&!validRecipe(bad));
       }
-    }else for(const slot of catalog(r))assert(body.instructions.includes(slot.model+'/'));
+    }else for(const slot of catalog(r))assert(body.instructions.includes(slot.model+'/')||slot.fitted&&body.instructions.includes('/'+slot.model));
     const {mode,v,scenario,...settings}=r;
     assert.equal(tuned({recipe:r},JSON.stringify({...settings,speed:6})).recipe.scenario,scenario);
     const files=unzipSync(await archive(r,title));
@@ -283,7 +283,7 @@ test('every type has at least two private-fork compatible Community kits with bo
     t.after(()=>fs.rmSync(root,{force:true,recursive:true}));
     for(const dir of ['assets','textures','sounds'])fs.mkdirSync(join(root,dir));
     for(const [file,bytes] of Object.entries(files))fs.writeFileSync(join(root,file),bytes);
-    fs.copyFileSync(join(__dirname,'play-foundation.gd'),join(root,'complete.gd'));
+    fs.copyFileSync(join(__dirname,scenario==='trail'?'verify-trail.gd':'play-foundation.gd'),join(root,'complete.gd'));
     for(const args of [['--import'],['--fixed-fps','60','--script','complete.gd']]){
       const p=spawnSync(process.env.FOUNDATION_GODOT,['--headless','--path',root,...args],{timeout:45000,encoding:'utf8'});
       const log=p.stdout+' '+p.stderr;

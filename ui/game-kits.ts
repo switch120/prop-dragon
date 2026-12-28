@@ -5,7 +5,7 @@ function classic(title:string,mode:Recipe['mode'],theme:Recipe['theme'],fits:num
   return {title,recipe};
 }
 function mission(title:string,scenario:Scenario,seed:number,count:number,speed:number,seconds=45){
-  const recipe:Recipe={v:2,mode:scenarios[scenario][0],theme:originalThemes[scenario],speed,count,seconds,seed,fits:0,scenario};
+  const recipe:Recipe={v:['trail','batter','kindle'].includes(scenario)?3:2,mode:scenarios[scenario][0],theme:originalThemes[scenario],speed,count,seconds,seed,fits:scenario==='trail'?7:0,scenario};
   return {title,recipe};
 }
 
@@ -21,7 +21,7 @@ export const gameKits=[
   mission('Sunspoke Rally','rally',2,5,5),
   mission('Lilylight','lotus',97,3,7),
   mission('Umbra Station','umbra',55,5,8,80),
-  classic('Lantern Trail','adventure','dusk',7),
+  mission('Lantern Trail','trail',2,5,5),
   mission('Clockwork Canopy','clock',51,7,6),
   mission('Midnight Strays','spirit',97,3,7),
   mission('Petal Patrol','swarm',82,6,7,90),

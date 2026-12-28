@@ -1,3 +1,4 @@
+import {playTrail} from './trail-play';
 import {scenarioColors} from './scenario-world';
 import {backdrop,terrain,sky as makeSky,scenery,effects} from './foundation-world';
 import * as T from 'three';
@@ -8,7 +9,8 @@ import {loadWorld,model,sprite,dispose} from './foundation-art';
 
 // The live preview interprets the same bounded scene plan as the Godot exporter.
 // It never evaluates source files, including scripts in an attached project.
-export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>void,muted:()=>boolean,customPilot?:T.Group,world?:Awaited<ReturnType<typeof loadWorld>>){
+export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>void,muted:()=>boolean,customPilot?:T.Group,world?:Awaited<ReturnType<typeof loadWorld>>,profile?:string){
+  if(r.scenario==='trail')return playTrail(canvas,r,report,muted,customPilot,profile);
   if(atlas(r))return playAtlas(canvas,r,report,muted);
   const flat=r.mode==='platform',sim=r.mode==='sim',shoot=r.mode==='shooter',over=sim||r.mode==='rpg';
   const {land:span,edge,width,overhead}=extent(r),guide=wayfinding(r);

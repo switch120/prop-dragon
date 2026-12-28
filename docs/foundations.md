@@ -22,6 +22,26 @@ A foundation gives a creator a running project with reusable assets. The first v
 | Strategy | Claim a skyport or defend a lane. Choose with the arrows and act with Space. |
 | Survival | Walk over wood or pearls and bring them home. Refill before the next trip. In Cinder Mile steer through blockades and pick up fuel. |
 
+### Foundations 3.0 pilot
+
+Start with **Community → Games**. Play an example directly or choose **Fork this game** for a private, editable recipe. The three pilots retain their existing genres and use generator 3. Earlier saved games remain playable under their original rules. A new client, Desktop handoff and Starter validator must all support the version before saving a pilot in a hosted workspace.
+
+| Starter | First success | Further play |
+| --- | --- | --- |
+| Lantern Trail | Ride out from the dock using WASD, turn with the arrow keys and press E at a site. Light the ridge beacon, recover the coupling at low tide or turn the mill crank. Complete any two and press E back at the dock. | Finish the third repair for the night ferry. The middle road connects Crystal Grotto and Echo Vault. Cave relics are optional. |
+| Batter Brigade | Defend the castle. Select a lane with ↑ or ↓, fire with Space and use E for a volley. | After the win press E to face a midnight siege. Watch the deadlines and use U to trap a lane in jam. |
+| Kindlefall | Return firewood to camp with WASD or the arrow keys. | Press E after winning. In the storm, carry a log to a marked site and press E to spend it on a shelter, or return it to camp. |
+
+Lantern Trail covers 104 × 104 m. The site setting includes all three repairs and up to five optional finds. Changing the seed varies the region while preserving the route around the caves. Completed repairs and relics survive closing and reopening the same local game. Play resumes at the dock. Progress is local to the browser or Desktop profile, project and recipe. The Community example, separate forks and exported Godot project have separate checkpoints. A saved recipe can travel between clients without carrying progress. R resets the run. The preview follows reduced motion preferences. In the Godot export press M to toggle reduced motion.
+
+### Pilot regression pass
+
+1. Open the Community example, collect the first relic, exit and reopen. Verify the count. Start a private fork at zero, save it, then collect a relic. Close, reload, reopen the saved project and check one find. Start a second fork and check zero. Use a local test profile for this exercise.
+2. In the cave, turn near a wall and jump. Check both chambers, a clear exit and the nearest visible marker. Try high and low tide. Verify the powered mill, two-repair launch, third repair, resume and reset. Test both reduced and full motion.
+3. Win the two illustrated openings by keyboard, continue with E and finish both night rounds. Test the jam trap and a shelter. Try again without a shelter. R should return to the opening.
+4. Download the first part and then the ZIP, then repeat in reverse order. Check the recovery link. Compare all file contents and manifest hashes across the browser and Desktop. Import into fresh directories. Use the installed project engine version for release sign-off.
+5. Run `node --test tests/trail.test.cjs tests/atlas-night.test.cjs tests/foundations.test.cjs tests/beta-check-export.test.cjs` on the built checkout. For engine runs set `FOUNDATION_GODOT` to a headless launcher with an isolated user data directory. The Trail test refuses to reset a pre-existing checkpoint.
+
 ### Illustrated starters
 
 Pick **Puzzle**, **Strategy** or **Survival** under **Game type** and choose a game in **Starter**. Changing starter loads its default settings. Use **Undo last change** to go back. A fork starts with the selected game and remains private.
@@ -76,7 +96,7 @@ In **Project settings**, choose **Delete project…**, type its saved name and c
 
 **Saved game kits** lists saved recipe changes. Open a kit to try it in the current preview. Choose **Save changes** to keep that version in the current project. A preview by itself creates no cloud record.
 
-**Browse all saved assets** lists individual downloads and previews for images and sounds. A 3D kit contains four GLBs, one terrain PNG and three WAVs. A 2D kit contains four SVGs and three WAVs. Each export records paths, byte counts and SHA-256 digests in `foundation.json`. Studio stores asset bytes by account and digest in local IndexedDB. A connected account synchronizes the recipe history so another device can rebuild those assets. Keep a ZIP for an exact archived copy, especially before clearing browser data.
+**Browse all saved assets** lists individual downloads and previews for images and sounds. A classic 3D kit contains four GLBs, one terrain PNG and three WAVs. A classic platformer kit contains four SVGs and three WAVs. Illustrated games and the three version 3 pilots include different parts. Use the export manifest for the exact inventory. Each export records paths, byte counts and SHA-256 digests in `foundation.json`. Studio stores asset bytes by account and digest in local IndexedDB. A connected account synchronizes the recipe history so another device can rebuild those assets. Keep a ZIP for an exact archived copy, especially before clearing browser data.
 
 Each recipe specifies a player, a landmark or ledge, and an objective. **Unfitted** means the original placeholder is in use. **Fit** swaps it for a compatible starter across the scene. **Restore** brings back the original. Fitting here does not validate an arbitrary replacement mesh, retarget a rig or install a member's file. For custom art, export from Studio and replace the corresponding file in the extracted project. Match the slot path, size and pivot in `foundation.json`. The 2D recipe uses SVG textures. Its artwork is available in the panel and catalog, outside the GLB viewer.
 
@@ -84,7 +104,7 @@ Each recipe specifies a player, a landmark or ledge, and an objective. **Unfitte
 
 ## Bigger levels and original art
 
-New recipes use generator 2. Its 3D play area is 52 × 52 metres, up from 26 × 26. The platformer follows the character through a 1,920-pixel landscape. In 3D the score points toward the nearest remaining objective. Look for the floating diamond and ground ring when exploring, gathering or building. In the shooter, turn until the target is under the crosshair. Each shuffled layout draws its paths from the same objective positions used by the controls.
+Classic new recipes use generator 2. Its 3D play area is 52 × 52 metres, up from 26 × 26. The platformer follows the character through a 1,920-pixel landscape. In 3D the score points toward the nearest remaining objective. Look for the floating diamond and ground ring when exploring, gathering or building. In the shooter, turn until the target is under the crosshair. Each shuffled layout draws its paths from the same objective positions used by the controls.
 
 Saved generator 1 games keep their original level, artwork and asset IDs. Opening a kit, changing a theme, fitting a part and saving keep that kit's generator. To use the new art, start a new game. The ZIP manifest still uses `pd-foundation/1` as its file format. Inspect `generator` and `recipe.v` to identify the art generation.
 

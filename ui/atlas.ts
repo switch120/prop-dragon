@@ -1,4 +1,5 @@
 import {atlas,originalThemes,palettes,type Recipe} from './foundation';
+import {nightBoard,beginNight,nightAction,nightTravel} from './atlas-night';
 
 // Bake the same finite board into the Godot download and the Studio player.
 // Coordinates are grid cells for puzzles, logical pixels for free movement.
@@ -85,7 +86,8 @@ export function board(r:Recipe){
     }
   }
   const color=r.theme===originalThemes[game]?'':palettes[r.theme][3];
-  return {game,n,speed:r.speed,start,home,pieces,targets,obstacles,color,pixel:!!r.pixel};
+  const after=r.v===3&&(game==='batter'||game==='kindle')?nightBoard(game,n,roll,color):undefined;
+  return {game,n,speed:r.speed,start,home,pieces,targets,obstacles,color,pixel:!!r.pixel,...(after?{after}:{})};
 }
 export type Level=ReturnType<typeof board>;
 export const at=(a:number[][],x:number,y:number)=>a.findIndex(p=>p[0]===x&&p[1]===y);
@@ -116,12 +118,13 @@ export function rivalMove(b:Level){
   return candidates.sort((a,z)=>b.pieces[z][2]-b.pieces[a][2]||a%4-z%4||a-z)[0];
 }
 
-export type Cue='jump'|'pickup'|'pulse';
+export type Cue='jump'|'pickup'|'pulse'|'bonus';
 export class Round {
   x:number;y:number;
   focus=0;score=0;turn=0;life=3;charge=0;pirates=0;
   reserve=100;bag=0;elapsed=0;immune=0;active=false;face=1;
   outcome='';note='';flash=0;shot=-1;
+  night=false;jammed=-1;frozen=0;hut=-1;
   history:{pieces:number[][];x:number;y:number;focus:number;score:number}[]=[];
   constructor(public b:Level,public cue:(c:Cue)=>void=()=>{}){
     [this.x,this.y]=b.start;
@@ -130,12 +133,18 @@ export class Round {
     if(b.game==='batter')this.focus=b.pieces[0][0];
   }
   get done(){return !!this.outcome;}
+  get next(){return this.done&&this.b.after&&(this.night||this.score===this.b.n)?
+    'E  '+(this.night?'Replay night':this.b.game==='batter'?'Defend at midnight':'Face the blizzard'):'';}
   get moving(){return this.b.game==='cinder'||this.b.game==='kindle'||this.b.game==='trench';}
   finish(win:boolean,message:string){
     this.outcome=message;this.cue(win?'pickup':'pulse');
   }
   action(dx:number,dy:number,button=''){
-    if(this.done)return;
+    if(this.done){
+      if(button==='KeyE'&&this.next)beginNight(this);
+      return;
+    }
+    if(this.night){nightAction(this,dx||dy,button);return;}
     if(this.b.game==='cinder'){
       if(dx||button==='Space'||button==='KeyE'){
         this.active=true;this.focus=Math.min(2,Math.max(0,this.focus+dx));
@@ -237,6 +246,7 @@ export class Round {
     this.flash=Math.max(0,this.flash-dt);
     if(!this.moving||this.done)return;
     if(this.b.game==='cinder'){this.drive(dt,dy>0);return;}
+    if(this.night){nightTravel(this,dt,dx,dy);return;}
     if(dx||dy)this.active=true;
     if(!this.active)return;
     const b=this.b,ice=b.game==='kindle',v=(85+b.speed*19)*dt/(Math.hypot(dx,dy)||1);

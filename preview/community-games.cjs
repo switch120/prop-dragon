@@ -18,6 +18,16 @@ module.exports=async function games(page,download=async(button,name)=>{
   assert.equal(await get('Games').getAttribute('aria-pressed'),'true');
   assert.equal(await hub.locator('.shelf button').count(),20);
   await require('./community-keyboard.cjs')(page,download);
+  // Real download pairs above run at full speed. The 150-file inventory below
+  // can fire a click every 33 ms and trigger Chromium's burst protection.
+  const save=download;
+  let next=0;
+  download=async(control,name)=>{
+    const delay=next-Date.now();
+    if(delay>0)await page.waitForTimeout(delay);
+    next=Date.now()+150;
+    return save(control,name);
+  };
   for(const genre of ['Adventure','RPG','Platformer','Shooter','Simulation','Puzzle','Strategy','Survival']){
     await get(genre).click();
     await hub.locator('.shelf.pair,.shelf.trio').waitFor();
@@ -36,7 +46,7 @@ module.exports=async function games(page,download=async(button,name)=>{
     ['Sunspoke Rally','adventure','desert',0,['Sunrunner','Temple','Scarab'],'rally'],
     ['Lilylight','rpg','dusk',0,['Frog','Lotus','Tadpole'],'lotus',97,3,7],
     ['Umbra Station','shooter','dusk',0,['Prospector','Repeater','Sentry'],'umbra',55,5,8,80],
-    ['Lantern Trail','adventure','dusk',7,['Rover','Tower','Relic']],
+    ['Lantern Trail','adventure','dusk',7,['Rover','Tower','Relic'],'trail',2,5,5],
     ['Star Chase','platform','snow',1,['Fox','Stone','Star']],
     ['Copper Outpost','sim','desert',6,['Scout','Tower','Dock']],
     ['Clockwork Canopy','platform','forest',0,['Finch','Spring','Gear'],'clock',51,7,6],
@@ -53,24 +63,44 @@ module.exports=async function games(page,download=async(button,name)=>{
     const zip=await download(get('Download Godot ZIP'),title+'.zip');
     const files=unzipSync(zip);
     const manifest=JSON.parse(new TextDecoder().decode(files['foundation.json']));
-    assert.deepEqual(manifest.recipe,{v:2,mode,theme,speed,count,seconds,seed,fits,...(scenario?{scenario}:{})});
+    assert.deepEqual(manifest.recipe,{v:['trail','batter','kindle'].includes(scenario)?3:2,mode,theme,speed,count,seconds,seed,fits,...(scenario?{scenario}:{})});
     assert.deepEqual(manifest.slots.map(s=>s.model),models);
     const fourth={cinder:'Barricade',prism:'Owl',burrow:'Toadstools',batter:'Berry bat',corsair:'Compass',kindle:'Evergreens',trench:'Jellyfish'}[scenario];
     if(fourth){
       const png=await download(get('Download '+fourth),'pd-v2-'+scenario+'-scenery.png');
       assert.deepEqual(png,Buffer.from(files['assets/scenery.png']));
-      await hub.locator('.games button.prop img').nth(3).waitFor();
+      await hub.locator('.games .prop img').nth(3).waitFor();
     }
     const prop={rally:'Mesa',lotus:'Irises',umbra:'Satellite'}[scenario];
     if(prop){
       const data=await download(get('Download '+prop),'pd-v2-'+theme+'-'+prop.toLowerCase()+'.glb');
       assert.deepEqual(data,Buffer.from(files['assets/scenery.glb']));
     }
+    if(manifest.recipe.v===3){
+      const extra=scenario==='trail'?[['Lantern relay','relay.glb'],['Ferry','ferry.glb']]:
+        [[scenario==='batter'?'Jam jar':'Lean-to','bonus.svg']];
+      for(const [name,file] of extra){
+        const part=manifest.assets.find(a=>a.path==='assets/'+file);
+        assert.equal(part.source.origin,'prop-dragon');
+        assert.deepEqual(await download(get('Download '+name),part.source.id+file.slice(-4)),Buffer.from(files[part.path]));
+      }
+    }
     for(const slot of manifest.slots){
       const bytes=await download(get('Download '+slot.model),slot.id+slot.path.slice(-4));
       assert.deepEqual(bytes,Buffer.from(files[slot.path]));
     }
     await hub.locator('.games summary').click();
+    const bonus={trail:['relay','Relay latch'],batter:['jam','Jam bubbles'],kindle:['shelter','Shelter gust']}[scenario];
+    assert.equal(await hub.locator('.games summary').textContent(),'Sound effects · '+(bonus?4:3)+' WAV files');
+    if(bonus){
+      const [key,label]=bonus;
+      const sound=manifest.assets.find(a=>a.path==='sounds/'+key+'.wav');
+      assert.equal(sound.source.origin,'prop-dragon');
+      assert.equal(sound.source.id,'pd-v3-'+scenario+'-'+key+'-sound');
+      const control=get('Download '+label);
+      assert.deepEqual(await download(control,sound.source.id+'.wav'),Buffer.from(files[sound.path]));
+      assert.equal(await hub.getByLabel('Preview '+label).getAttribute('src'),await control.getAttribute('href'));
+    }
     for(const cue of ['Pickup','Jump','Pulse']){
       const key=cue.toLowerCase();
       const bytes=await download(get('Download '+cue),'pd-v1-sound-'+key+'.wav');
@@ -154,6 +184,6 @@ module.exports=async function games(page,download=async(button,name)=>{
     await button(panel,'Close game preview').click();
     await panel.waitFor({state:'hidden'});
     assert.equal(await get(title).getAttribute('aria-pressed'),'true');
-    console.log('Community',title,'preview, ZIP and',prop||fourth?7:6,'matching parts');
+    console.log('Community',title,'preview, ZIP and',await hub.locator('.games .parts [download]').count(),'matching parts');
   }
 };

@@ -121,11 +121,14 @@ function service({catalog,stripe,read,transaction,table,key,respond,fail,enabled
       ExpressionAttributeValues:{':grant':S(JSON.stringify(grant||null)),':new':S(plan),':active':S('active'),':member':S('member'),':prior':S(row.plan||'Community')}
     }}]);
   }
+  // Informational only. No config, Stripe or subscription reads for workspace
+  // requests. Web must still check the test allowlist and subscription state.
+  const mode=member=>enabled&&!member.owner&&member.check.ConditionCheck.ExpressionAttributeValues[':role'].S==='member'?'test':'off';
   async function run(r,actor,member){
     // Only the authenticated member's own status view identifies the billing account.
     const status=data=>ok({...data,email:actor.email});
     const closed=()=>r.action==='status'?status({enabled:false}):fail(403,'Checkout closed.');
-    if(!enabled||member.owner||member.check.ConditionCheck.ExpressionAttributeValues[':role'].S!=='member')return closed();
+    if(mode(member)==='off')return closed();
     const cfg=await load(),id=actor.id;
     if(!allowed(cfg,id))return closed();
     let row=await state(id);
@@ -198,6 +201,6 @@ function service({catalog,stripe,read,transaction,table,key,respond,fail,enabled
     await sync(id,row,await subscription(stripe.client(cfg.secret),customer,cfg,catalog));
     return ok({});
   }
-  return {run,webhook};
+  return {run,webhook,mode};
 }
 module.exports={activeOffer,valid,verify,checkPrice,subscription,link,service};

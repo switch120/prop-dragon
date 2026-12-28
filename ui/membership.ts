@@ -1,6 +1,6 @@
 import {DatePipe} from '@angular/common';
 import {Component,computed,DestroyRef,inject,input,signal} from '@angular/core';
-import {plans,price,promotion,projectCount, type Cycle, type Plan} from '../shared/membership';
+import {plans,price,promotion,projectCount, type BillingMode, type Cycle, type Plan} from '../shared/membership';
 import {account,billingIntent,memberRequest,refreshAccount} from './pilot';
 import {confirmationDelays} from './plan-refresh';
 
@@ -10,6 +10,7 @@ type Status={enabled:boolean;email?:string;subscribed?:boolean;cycle?:Cycle;plan
 export class Membership {
   current=input.required<string>();
   desktop=input.required<boolean>();
+  billingMode=input<BillingMode>();
   desktopEmail=input<string>();
   syncMessage=input('');
   email=computed(()=>this.desktop()?this.desktopEmail():this.status().email);

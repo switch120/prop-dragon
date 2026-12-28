@@ -1,3 +1,4 @@
+import {GameFile} from './game-download';
 import {FieldLibrary,matchesField} from './field-library';
 import {Component,computed,input,output,signal,OnDestroy,afterNextRender,ElementRef,viewChild} from '@angular/core';
 import {Wildlife,wildlifeMatches,type Downloads} from './wildlife';
@@ -27,14 +28,13 @@ function image(p:Post){
  for(let i=0;i<b.length/3;i++)pixels.data.set([b[3*i],b[3*i+1],b[3*i+2],255],i*4);
  ctx.putImageData(pixels,0,0);return canvas.toDataURL();
 }
-@Component({selector:'pd-exchange',imports:[Icon,Wildlife,FieldLibrary],templateUrl:'./exchange.html',styleUrl:'./exchange.css'})
+@Component({selector:'pd-exchange',imports:[GameFile,Icon,Wildlife,FieldLibrary],templateUrl:'./exchange.html',styleUrl:'./exchange.css'})
 export class Exchange implements OnDestroy{
  sharing=input(false);online=input(false);project=input('');recipe=input<Recipe>();openCopy=output<File>();
  top=output<void>();
  initialSearch=input('');
  private search=viewChild<ElementRef<HTMLInputElement>>('search');
  openGame=output<GameAsset['game']>();
- downloadPart=output<GameAsset['part']>();
  wildlifeImage=wildlifePictures['grove-azure-kingfisher'];
  wildlifeSearch='';
  matchesWildlife=computed(()=>this.query().trim()?wildlifeMatches(this.query()).length:0);

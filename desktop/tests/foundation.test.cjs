@@ -18,6 +18,15 @@ test('native Foundation handoff generates trusted files in a fresh location only
   const current={name:'Canyon',recipe:{...request.recipe,v:2,mode:'sim',fits:6}};
   assert.ok(allowed(current));
   assert.ok(!allowed({...current,recipe:{...current.recipe,v:3}}));
+  for(const [scenario,mode] of [['trail','adventure'],['batter','strategy'],['kindle','survival']]){
+    const pilot={name:scenario,recipe:{...request.recipe,v:3,mode,scenario}};
+    assert.ok(!allowed({...pilot,recipe:{...pilot.recipe,mode:'sim'}}));
+    assert.ok(allowed(pilot));
+    const target=await createGame(dir,pilot);
+    const manifest=JSON.parse(await fs.readFile(join(target,'foundation.json')));
+    assert.deepEqual(manifest.recipe,pilot.recipe);
+    assert.ok(manifest.assets.some(a=>a.path===(scenario==='trail'?'assets/relay.glb':'assets/bonus.svg')));
+  }
   assert.ok(!allowed({...request,path:'/tmp/arbitrary'}));
   await assert.rejects(createGame(dir,{...request,recipe:{...request.recipe,code:'unsafe'}}));
   const root=await createGame(dir,request);

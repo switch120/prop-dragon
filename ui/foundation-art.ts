@@ -2,6 +2,7 @@ import {scenarioModel} from './scenario-models';
 import {scenarioSprite} from './scenario-sprites';
 import {sculpt} from './foundation-sculpt';
 import {illustration} from './foundation-sprites';
+import {moduleModel,trailLandscape} from './trail-world';
 import {scenery} from './foundation-world';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import * as T from 'three';
@@ -12,7 +13,7 @@ import {atlas,featured,kitAssets,catalog,palettes,type Recipe} from './foundatio
 import type {PrivateModel} from './reuse';
 
 export function model(r:Recipe,name:string){
-  if(r.v===2)return (r.scenario&&scenarioModel(r,name))??sculpt(r,name);
+  if(r.v!==1)return (r.scenario&&r.scenario!=='trail'?scenarioModel(r,name):undefined)??sculpt(r,name);
   const [, ,ground,dark,gold,accent,light]=palettes[r.theme];
   const root=new T.Group();root.name=name;
   function part(shape:T.BufferGeometry,color:string,x:number,y:number,z:number){
@@ -122,7 +123,7 @@ export function dispose(root:T.Object3D){
 export async function landscape(r:Recipe){
   const key=featured(r);
   if(key)return curatedFile(r,key,'landscape');
-  const group=scenery(r);
+  const group=r.scenario==='trail'?trailLandscape(r):scenery(r);
   try{return new Uint8Array(await new GLTFExporter().parseAsync(group,{binary:true}) as ArrayBuffer);}
   finally{dispose(group);}
 }
@@ -131,7 +132,7 @@ export async function landscape(r:Recipe){
 const cache=new Map<string,Promise<Uint8Array>>();
 async function encodeStarter(r:Recipe,name:string){
   if(r.mode==='platform')return new TextEncoder().encode(sprite(r,name));
-  const group=model(r,name);
+  const group=r.scenario==='trail'&&(name==='Ferry'||name==='Lantern relay')?moduleModel(name==='Ferry'):model(r,name);
   try{return new Uint8Array(await new GLTFExporter().parseAsync(group,{binary:true}) as ArrayBuffer);}
   finally{dispose(group);}
 }

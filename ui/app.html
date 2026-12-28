@@ -133,7 +133,7 @@
   <pd-project-assets [store]="fs" [title]="projectTitle()" [project]="project()" [assets]="assets()" [portable]="portable()"
     [resolve]="resolveAsset" (opened)="openProjectFile($event)" (ask)="askAbout($event)"/>
 }
-<pd-settings #settings (replay)="tour.start()" (aiMetrics)="metrics?.open()">
+<pd-settings #settings [billingMode]="bench.billingMode()" (replay)="tour.start()" (aiMetrics)="metrics?.open()">
   <details class="workshop-checks">
     <summary>Workshop sample checks</summary>
     @if(report();as r){
@@ -784,7 +784,12 @@
       }@else if(bench.full()){
         <section class="project-limit" aria-label="Cloud project limit">
           <strong>{{bench.limit()===1?'Your cloud project slot is in use.':'All '+bench.limit()+' cloud project slots are in use.'}}</strong>
-          <small>Preview plans for free. Live payments are paused. @if(desktop.browser){On Desktop you can start a local game without using a cloud slot.}</small>
+          <small>
+            @if(bench.billingMode()==='off'){Paid upgrades are paused. You can still compare plans.}
+            @else if(bench.billingMode()==='test'){Sandbox only. Web Studio checks test access for your account.}
+            @else{Upgrade availability is unknown. You can still compare plans.}
+            @if(desktop.browser){&ngsp;On Desktop you can start a local game without using a cloud slot.}
+          </small>
           @if(cloudGroups().length===1){
             @if(onlyCloudGame();as game){
               <button type="button" class="web-action existing" (click)="newGroup.close();chooseGroup(cloudGroups()[0].id);foundry.show(game.name,game)">

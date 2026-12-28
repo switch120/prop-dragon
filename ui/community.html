@@ -14,14 +14,14 @@
       <section class="games" (keydown.escape)="stopGame($event)">
         <div class="game-title"><h2 #gamesHeading tabindex="-1">Game foundations</h2><small>Free to play and reuse · 0 credits</small></div>
         <div class="genres" role="group" aria-label="Filter games">
-          <button [disabled]="exporting()" [attr.aria-pressed]="!filter()" (click)="filterGames(null)">All {{totalGames}}</button>
+          <button [attr.aria-pressed]="!filter()" (click)="filterGames(null)">All {{totalGames}}</button>
           @for(mode of modes;track mode){
-            <button [disabled]="exporting()" [attr.aria-pressed]="filter()===mode" (click)="filterGames(mode)">{{genres[mode]}}</button>
+            <button [attr.aria-pressed]="filter()===mode" (click)="filterGames(mode)">{{genres[mode]}}</button>
           }
         </div>
         <div class="shelf" [class.pair]="games().length===2" [class.trio]="games().length===3">
           @for(item of games();track item.title){
-            <button [attr.aria-pressed]="item===game" [disabled]="exporting()" [attr.aria-label]="item.title" (click)="selectGame(item)">
+            <button [attr.aria-pressed]="item===game" [attr.aria-label]="item.title" (click)="selectGame(item)">
               <img [src]="item.cover" alt="">
               <span>{{item.genre}}</span>
               <strong>{{item.title}}</strong>
@@ -32,8 +32,8 @@
           <div><h3>{{game.title}}</h3><p>{{instructions(game.recipe)}}</p></div>
           <div class="actions">
             <button #start class="start" (click)="playing()?stopGame():playing.set(true)"><gam-icon [name]="playing()?'square':'play'"/>{{playing()?'Stop':'Play'}}</button>
-            <button class="zip" [disabled]="exporting()" (click)="playing.set(false);forkGame.emit(game)"><gam-icon name="copy"/>Fork this game</button>
-            <button class="zip" (click)="downloadGame()" [disabled]="exporting()"><gam-icon name="download"/>{{exporting()?'Preparing…':'Download Godot ZIP'}}</button>
+            <button class="zip" (click)="playing.set(false);forkGame.emit(game)"><gam-icon name="copy"/>Fork this game</button>
+            <a class="zip" [pdGameFile]="game" #zip="gameFile" aria-label="Download Godot ZIP"><gam-icon name="download"/>{{zip.loading()?'Preparing…':'Download Godot ZIP'}}</a>
           </div>
         </section>
         @if(playing()){
@@ -47,29 +47,29 @@
           <pd-game-controls [canvas]="stage" [recipe]="game.recipe"/>
           <p class="play-help"><span>Click the game or use Tab to focus it · </span>R to reset · Esc to stop</p>
         }
-        <p class="game-help">Fork to change a private copy with Copper. For Godot 4.8, unzip the download, import <b>project.godot</b> and press F5.</p>
+        <p class="game-help">Fork to change a private copy with Copper. The ZIP includes all game assets and sounds. Unzip it, import <b>project.godot</b> in Godot 4.8 and press F5.</p>
         <h3>Assets from {{game.title}}</h3>
         <div class="parts">
           @for(part of gameParts();track part.id){
-            <button class="card prop" [attr.aria-label]="'Download '+part.model" (click)="downloadStarter(part)">
+            <a class="card prop" [attr.aria-label]="'Download '+part.model" [pdGameFile]="part">
               @if(pictures()[part.id];as image){<img [src]="image" alt="">}@else{<gam-icon name="box"/>}
               <span><small>{{part.role}} · {{part.path.slice(-3).toUpperCase()}}</small><b>{{part.model}}</b><small>{{part.fit}}</small></span>
               <gam-icon name="download"/>
-            </button>
+            </a>
           }
         </div>
         @if(catalogSearch()){
           <button class="use" (click)="changePage('Model catalog',catalogSearch())"><gam-icon name="chevron-left"/>Back to Model catalog</button>
         }
         <details>
-          <summary>Sound effects · 3 WAV files</summary>
+          <summary>Sound effects · {{gameSounds().length}} WAV files</summary>
           <div class="parts">
-            @for(key of cueKeys;track key){
+            @for(sound of gameSounds();track sound.label){
               <div class="tile sound">
-                <button class="card" [attr.aria-label]="'Download '+cues[key]" (click)="downloadCue(key)">
-                  <span><b>{{cues[key]}}</b></span><gam-icon name="download"/>
-                </button>
-                @if(soundUrls()[key];as url){<audio controls preload="none" [src]="url" [attr.aria-label]="'Preview '+cues[key]"></audio>}
+                <a class="card" [attr.aria-label]="'Download '+sound.label" [pdGameFile]="sound.file" #clip="gameFile">
+                  <span><b>{{sound.label}}</b></span><gam-icon name="download"/>
+                </a>
+                @if(clip.file();as file){<audio controls preload="none" [src]="file.url" [attr.aria-label]="'Preview '+sound.label"></audio>}
               </div>
             }
           </div>
@@ -78,7 +78,7 @@
     }@else if(page()==='Model catalog'){
       @for(mode of [communityMode()];track mode){
       <pd-exchange #exchange [sharing]="mode==='full'" [online]="hosted()" [project]="name()" [recipe]="recipe()" (top)="toTop()" (openCopy)="openCopy.emit($event)"
-        [initialSearch]="catalogSearch()" (openGame)="openGame($event,exchange.query())" (downloadPart)="downloadStarter($event)"/>
+        [initialSearch]="catalogSearch()" (openGame)="openGame($event,exchange.query())"/>
       }
     }@else if(page()==='Library'){
       <h2>Prop Dragon starters</h2>
@@ -92,11 +92,11 @@
         <h3>Copper props <small>· Ready to download</small></h3>
         <div class="cards">
           @for(item of props();track item.id){
-            <button class="card prop" [attr.aria-label]="'Download '+item.title" (click)="getProp(item)">
+            <a class="card prop" [attr.aria-label]="'Download '+item.title" [pdGameFile]="item">
               @if(pictures()[item.id];as image){<img [src]="image" alt="">}@else{<gam-icon name="box"/>}
               <span><small>GLB · 0 credits</small><b>{{item.title}}</b></span>
               <gam-icon name="download"/>
-            </button>
+            </a>
           }
         </div>
       }
@@ -109,13 +109,13 @@
           <div class="cards">
             @for(part of starterParts();track part.id){
               <div class="tile">
-                <button class="card" [attr.aria-label]="'Download '+part.model" (click)="downloadStarter(part)">
+                <a class="card" [attr.aria-label]="'Download '+part.model" [pdGameFile]="part">
                   <div class="art">
                     @if(pictures()[part.id];as image){<img [src]="image" alt="">}@else{<gam-icon name="box"/>}
                   </div>
                   <span><small>{{part.role}} · {{part.path.slice(-3)}}</small><b>{{part.model}}</b>{{part.fit}}</span>
                   <gam-icon name="download"/>
-                </button>
+                </a>
                 <button class="use" [attr.aria-label]="'Try '+part.model+' in foundation'" (click)="fit.emit(part)"><gam-icon name="mountain"/>Try in foundation</button>
               </div>
             }
@@ -128,10 +128,10 @@
           <div class="cards">
             @for(key of sounds();track key){
               <div class="tile sound">
-                <button class="card" [attr.aria-label]="'Download '+cues[key]" (click)="downloadCue(key)">
+                <a class="card" [attr.aria-label]="'Download '+cues[key]" [pdGameFile]="key" #clip="gameFile">
                   <span><small>Sound · WAV</small><b>{{cues[key]}}</b></span><gam-icon name="download"/>
-                </button>
-                @if(soundUrls()[key];as url){<audio controls preload="none" [src]="url" [attr.aria-label]="'Preview '+cues[key]"></audio>}
+                </a>
+                @if(clip.file();as file){<audio controls preload="none" [src]="file.url" [attr.aria-label]="'Preview '+cues[key]"></audio>}
               </div>
             }
           </div>
@@ -250,3 +250,12 @@
     }
   </div>
 </div>
+
+@if(downloads.notice();as note){
+  <div class="download-note">
+    <span role="status">{{note.message}} @if(note.file;as file){
+      <a [href]="file.url" [attr.download]="file.name">{{file.name}}</a>
+    }</span>
+    <button aria-label="Dismiss download message" (click)="downloads.notice.set(null)"><gam-icon name="x"/></button>
+  </div>
+}

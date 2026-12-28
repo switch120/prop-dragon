@@ -11,6 +11,7 @@ const themes=['forest','dusk','desert','snow'];
 const tunable={fits:[0,7],speed:[3,9],count:[3,8],seconds:[15,120],seed:[1,99999]};
 const illustrated=mode=>['puzzle','strategy','survival'].includes(mode);
 const scenarios={
+  trail:['adventure','Scout','Pine','Crystal'],
   prism:['puzzle','Sunspire','Mirror','Sunstone','Owl'],
   burrow:['puzzle','Badger','Flowerpot','Acorn','Toadstools'],
   batter:['strategy','Jam cannon','Cake castle','Cookie','Berry bat'],
@@ -26,9 +27,10 @@ const scenarios={
  swarm:['shooter','Ranger','Blossom','Beetle'],reactor:['shooter','Bot','Reactor','Core'],clock:['platform','Finch','Spring','Gear']
 };
 function validRecipe(f){
- return (f?.v===1||f?.v===2)&&Object.keys(f).length===8+Number(f.pixel!==undefined)+Number(f.scenario!==undefined)&&
+ return (f?.v===1||f?.v===2||f?.v===3)&&
+   (f.v===3?f.scenario==='trail'||f.scenario==='batter'||f.scenario==='kindle':f.scenario!=='trail')&&Object.keys(f).length===8+Number(f.pixel!==undefined)+Number(f.scenario!==undefined)&&
    (f.pixel===undefined||typeof f.pixel==='boolean')&&
-   (f.scenario===undefined||f.v===2&&typeof f.scenario==='string'&&Object.hasOwn(scenarios,f.scenario)&&scenarios[f.scenario][0]===f.mode)&&
+   (f.scenario===undefined||f.v!==1&&typeof f.scenario==='string'&&Object.hasOwn(scenarios,f.scenario)&&scenarios[f.scenario][0]===f.mode)&&
    (illustrated(f.mode)?!!f.scenario&&f.fits===0:['adventure','rpg','shooter','platform','sim'].includes(f.mode))&&themes.includes(f.theme)&&
    Object.entries(tunable).every(([k,[min,max]])=>Number.isInteger(f[k])&&f[k]>=min&&f[k]<=max);
 }
