@@ -44,6 +44,7 @@ Run `node --test tests/atlas.test.cjs` to exercise puzzle and strategy layouts, 
 2. Show each pair in both orders without naming the revision. Ask what to interact with, what changed and which version the player would keep. Record ties and identical frames separately. Check the silhouette at thumbnail size, then materials and moving edges at play size. Separate model judgments from human observations.
 3. Check the inactive and active states of the prop in Studio and the Godot export. For example, check that Batter Brigade marks only the first target in the selected lane and clears its marker for an empty lane. Approach both boardwalk entrances from each side in Lantern Trail and check for camera obstruction.
 4. In Community, try each game, fork it and download the kit. Compare the seven illustrated detail downloads with `assets/detail.svg` in their own ZIPs. Open older kits and verify the new slots are absent from version 2. Compare extracted files and manifest hashes across browser engines and Electron. Record the engine version and whether the run used an installed release or a local build.
+5. Record the opening, six early movement samples and the game card at shelf size. For an additional static screenshot on software WebGL, exercise inputs first, move focus to **Fork this game** without activating it and wait for **Click to play**. Label that screenshot as paused. Check timing separately with focus on the game.
 
 ## Coordinator
 
