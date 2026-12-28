@@ -692,7 +692,12 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal(start.code,200);
   assert.ok(require('../../desktop/host.cjs').sourceLink(start.url));
   assert.equal((await call(plugin('finish',{state:start.state}))).code,409);
-  const callback={routeKey:'POST /meshy-return',headers:{origin:'https://propdragon.aethercode.com'},body:JSON.stringify({state:start.state,code:'test'})};
+  const callback={routeKey:'POST /meshy-return',headers:{origin:'https://propdragon.app'},body:JSON.stringify({state:start.state,code:'test'})};
+  const metadata=require('../../preview/meshy-client.json');
+  const query=new URL(start.url).searchParams;
+  assert.equal(query.get('client_id'),metadata.client_id);
+  assert.deepEqual([query.get('redirect_uri')],metadata.redirect_uris);
+  assert.equal((await out.handler({...callback,headers:{origin:'https://propdragon.aethercode.com'}})).statusCode,400);
   assert.equal((await out.handler(callback)).statusCode,200);
   assert.equal((await out.handler(callback)).statusCode,409);
   assert.equal((await call(plugin('finish',{state:start.state}),second)).connected,true);

@@ -121,15 +121,13 @@ function host(root, home, tmp) {
 function sourceLink(href){
   if(typeof href==='string'&&href.startsWith('https://www.meshy.ai/oauth/authorize?')&&href.length<1200){
     const url=new URL(href),params=url.searchParams;
-    const expected={client_id:'https://propdragon.aethercode.com/meshy-client.json',
-      redirect_uri:'https://propdragon.aethercode.com/meshy.html',resource:'https://mcp.meshy.ai/mcp',
+    const expected={client_id:'https://propdragon.app/meshy-client.json',
+      redirect_uri:'https://propdragon.app/meshy.html',resource:'https://mcp.meshy.ai/mcp',
       response_type:'code',code_challenge_method:'S256'};
     return !url.hash&&params.size===7&&Object.entries(expected).every(([k,v])=>params.get(k)===v)&&
       ['state','code_challenge'].every(k=>/^[\w-]{43}$/.test(params.get(k)||''));
   }
-  for(const site of ['https://propdragon.app','https://propdragon.aethercode.com']){
-    if(['plans','plans-annual','cloud-metrics','beta-invites'].some(panel=>href===site+'/studio#'+panel))return true;
-  }
+  if(['plans','plans-annual','cloud-metrics','beta-invites'].some(panel=>href==='https://propdragon.app/studio#'+panel))return true;
   if(['https://docs.openverse.org/terms_of_service','https://freesound.org/help/tos_web/'].includes(href))return true;
   const match=/^https:\/\/freesound\.org\/people\/([^/?#]+)\/sounds\/[1-9][0-9]{0,9}\/$/.exec(href);
   if(!match)return false;

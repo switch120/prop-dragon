@@ -193,4 +193,4 @@ async function run(origin){
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 }
-run('https://propdragon.app').then(()=>run('https://propdragon.aethercode.com')).catch(e=>{console.error(e);process.exitCode=1;});
+run('https://propdragon.app').catch(e=>{console.error(e);process.exitCode=1;});

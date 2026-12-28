@@ -3,7 +3,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {createHmac, randomUUID} = require('node:crypto');
 const template = require('./template.cjs');
-const site = 'https://propdragon.aethercode.com', access = 'https://www.aethercode.com';
+const site = 'https://propdragon.app', access = 'https://www.aethercode.com';
 const email = 'maker+beta@example.test';
 const config = {token:'synthetic',listId:72};
 const secret = 'c'.repeat(32);
@@ -17,7 +17,7 @@ test('isolated deployment is closed by default and keeps credentials out of the 
   assert.equal(r.Worker.Properties.ReservedConcurrentExecutions,1);
   assert.doesNotMatch(JSON.stringify(r.SignupRole),/ssm:|Members|Scan/);
   assert.doesNotMatch(JSON.stringify(r.EventsRole),/ses:|Members/);
-  assert.deepEqual(r.Api.Properties.CorsConfiguration.AllowOrigins,[site,'https://propdragon.app',access]);
+  assert.deepEqual(r.Api.Properties.CorsConfiguration.AllowOrigins,[site,access]);
   assert.doesNotMatch(JSON.stringify(template),/\/aethercode\/support/);
   for (const id of ['Signup','Events','Worker']) {
     assert.deepEqual(r[id].Properties.Code.ZipFile['Fn::FindInMap'],['Bundles','Newsletter','Code']);

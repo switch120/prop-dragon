@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const template=require('./template.cjs')(),code=template.Resources.Backend.Properties.Code.ZipFile;
-const OWNER=crypto.randomUUID(),ORIGIN='https://pilot.test',ISSUER='test';
+const OWNER=crypto.randomUUID(),ORIGIN='https://propdragon.app',ISSUER='test';
 function fixture(role='global-admin',status='active'){
  const state=new Map(),files=new Map();
  class Command{constructor(input){this.input=input}}
@@ -134,11 +134,12 @@ test('deployed Lambda source accepts each Studio kind and preserves file content
  }
 });
 
-test('both Studio hosts use the same client, only the registered Drive origin accepts grants',async()=>{
+test('only the canonical Studio host can receive sign-in and Drive grants',async()=>{
  const old='https://propdragon.aethercode.com',site='https://propdragon.app';
  const {Api,Browser,Edge}=template.Resources;
- assert.deepEqual(Edge.Properties.DistributionConfig.Aliases,['propdragon.aethercode.com','propdragon.app','www.propdragon.app']);
- const allowed=[old,site];
+ assert.deepEqual(Edge.Properties.DistributionConfig.Aliases,['propdragon.app','www.propdragon.app']);
+ const allowed=[site];
+ assert.equal(template.Resources.Backend.Properties.Environment.Variables.ORIGIN,site);
  for(const api of [Api,require('../starter/template.cjs').Resources.Api]){
    assert.deepEqual(api.Properties.CorsConfiguration.AllowOrigins,allowed);
  }
@@ -147,9 +148,9 @@ test('both Studio hosts use the same client, only the registered Drive origin ac
  }
  const call=fixture();
  assert.equal((await call({op:'list'},{},'POST /sync',site)).status,200);
- for(const other of [null,'https://www.propdragon.app',site+'.test','http://propdragon.app']){
+ for(const other of [old,null,'https://www.propdragon.app',site+'.test','http://propdragon.app']){
    assert.equal((await call({op:'list'},{},'POST /sync',other)).status,403);
  }
  assert.equal((await call({op:'list'},{aud:'desktop'},'POST /sync',site)).status,403);
- assert.equal((await call({state:'x',code:'y'},{},'POST /callback',site)).status,403);
+ assert.equal((await call({state:'x',code:'y'},{},'POST /callback',old)).status,403);
 });

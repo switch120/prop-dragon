@@ -6,8 +6,8 @@ function template(){
  const ref=Ref=>({Ref}),get=(id,att='Arn')=>({'Fn::GetAtt':[id,att]}),sub=value=>({'Fn::Sub':value});
  const res=(id,Type,Properties,retain=false)=>{R[id]={Type,Properties,...retain?{DeletionPolicy:'Retain',UpdateReplacePolicy:'Retain'}:{}};return ref(id);};
  // ORIGIN remains the registered Google Drive return site.
- const host='propdragon.aethercode.com',origin='https://'+host;
- const origins=[origin,'https://propdragon.app'];
+ const origin='https://propdragon.app';
+ const origins=[origin];
  const returns=origins.flatMap(site=>[site+'/',site+'/studio']);
  for(const name of ['UserPoolId','ClientId','ProofTable','MembersTable','DesktopKeys','Owner','Certificate'])
    Parameters[name]={Type:'String',NoEcho:name==='Owner'};
@@ -34,7 +34,7 @@ function template(){
    ReferrerPolicy:{ReferrerPolicy:'no-referrer',Override:true},StrictTransportSecurity:{AccessControlMaxAgeSec:31536000,Override:true}},
    CustomHeadersConfig:{Items:[{Header:'X-Permitted-Cross-Domain-Policies',Value:'none',Override:true}]}}});
  const edge=res('Edge','AWS::CloudFront::Distribution',{DistributionConfig:{
-   Enabled:true,Aliases:[host,'propdragon.app','www.propdragon.app'],DefaultRootObject:'index.html',PriceClass:'PriceClass_100',HttpVersion:'http2',IPV6Enabled:true,
+   Enabled:true,Aliases:['propdragon.app','www.propdragon.app'],DefaultRootObject:'index.html',PriceClass:'PriceClass_100',HttpVersion:'http2',IPV6Enabled:true,
    ViewerCertificate:{AcmCertificateArn:ref('Certificate'),SslSupportMethod:'sni-only',MinimumProtocolVersion:'TLSv1.2_2021'},
    Origins:[{Id:'site',DomainName:get('Site','RegionalDomainName'),OriginAccessControlId:oac,S3OriginConfig:{OriginAccessIdentity:''}}],
    DefaultCacheBehavior:{TargetOriginId:'site',ViewerProtocolPolicy:'redirect-to-https',Compress:true,AllowedMethods:['GET','HEAD'],

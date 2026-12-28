@@ -14,7 +14,6 @@ from access import FUNCTIONS, KEYS
 from backend import changes, parse, require, settings, update_request, validate
 
 ORIGIN = "https://propdragon.app"
-LEGACY = "https://propdragon.aethercode.com"
 BUILD = Path("dist/hosted")
 CACHE = "max-age=0,s-maxage=60,must-revalidate"
 STABLE = ("CREATE_COMPLETE", "UPDATE_COMPLETE", "UPDATE_ROLLBACK_COMPLETE")
@@ -72,8 +71,11 @@ def web_files():
                                        rb"/Users/|sourceMappingURL=|client_secret\s*[:=]", data),
                 "Unexpected content in " + file)
         payload[key] = data
-    require(json.loads(payload["meshy-client.json"])["redirect_uris"] == [LEGACY + "/meshy.html"],
-            "Unexpected Meshy redirect")
+    metadata = json.loads(payload["meshy-client.json"])
+    require(metadata["client_id"] == ORIGIN + "/meshy-client.json" and
+            metadata["client_uri"] == ORIGIN + "/studio" and
+            metadata["redirect_uris"] == [ORIGIN + "/meshy.html"],
+            "Unexpected Meshy client or redirect")
     return payload
 
 
@@ -107,8 +109,7 @@ def backup(key, body):
 
 
 def check_public(config, members, bucket, files):
-    for origin in (LEGACY, ORIGIN):
-        check_pages(origin, files)
+    check_pages(ORIGIN, files)
     check_access(config, members, bucket)
 
 

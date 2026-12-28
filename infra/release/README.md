@@ -30,4 +30,4 @@ Store Check output in repository secret HOSTED_CHECK_ROLE. Store Publish output 
 
 Run `python3 -B -m unittest discover -s infra/release` after npm ci. The fixtures run without credentials. The hosted workflow additionally runs the normal Linux verification suite, the selected builds and live read-only checks.
 
-For the one-time hostname and browser configuration transition, follow the [domain runbook](domain.md). The routine release checks the five public objects on both Studio origins and keeps the registered Meshy callback on the legacy host.
+For the one-time hostname and browser configuration transition, follow the [domain runbook](domain.md). The routine release checks the five public objects on propdragon.app and requires the registered Meshy callback there.

@@ -10,7 +10,7 @@ new Function('module','exports',output)(mod,mod.exports);
 const {packStudio,unpackStudio}=mod.exports;
 const hash=b=>createHash('sha256').update(b).digest('base64url');
 async function run(){
-  const origin='https://propdragon.aethercode.com',html=readFileSync('dist/pilot/index.html','utf8');
+  const origin='https://propdragon.app',html=readFileSync('dist/pilot/index.html','utf8');
   const {pilot}=JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]);
   const browser=await chromium.launch({executablePath:process.env.PW_CHROMIUM||undefined,args:['--enable-unsafe-swiftshader']});
   const page=await browser.newPage({viewport:{width:1340,height:850}});

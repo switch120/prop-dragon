@@ -50,7 +50,7 @@ A [Godot Web export](https://docs.godotengine.org/en/stable/tutorials/export/exp
 
 ## Connected pilot
 
-[Web Studio](https://propdragon.aethercode.com/studio) adds [Copper Cloud](../infra/starter/README.md) to the standalone browser preview. Sign in with Google to make a prop, ask a question or choose email updates. See [Local and Cloud projects](cloud-folders.md) for shared private assets and read-only Drive imports. The previous storage pilot stays owner-only.
+[Web Studio](https://propdragon.app/studio) adds [Copper Cloud](../infra/starter/README.md) to the standalone browser preview. Sign in with Google to make a prop, ask a question or choose email updates. See [Local and Cloud projects](cloud-folders.md) for shared private assets and read-only Drive imports. The previous storage pilot stays owner-only.
 
 The connected Desktop membership, privacy and usage endpoints require both a verified user and [operator-enrolled installation](../infra/members/README.md). Installation credentials are separate from login and survive sign-out. Keep the private profile and its Keychain protected. A copied endpoint, public OAuth ID, app version or source build alone cannot supply the signing key. The member service, privacy service and usage service reject absent, stale, modified or replayed signed requests. The underlying Google and Cognito public login endpoints still exist. A login token alone grants no access to these application services.
 
