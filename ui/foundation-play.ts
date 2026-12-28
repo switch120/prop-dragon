@@ -1,6 +1,6 @@
-import {drawPilot,firstHorizon} from './first-platform';
+import {drawPilot,firstHorizon,starGlint} from './first-platform';
 import {firstPlay} from './first-play';
-import {opening,expansion} from './foundation';
+import {opening,expansion,openingHeading} from './foundation';
 import {actionStage} from './action-stage';
 import {overheadStage} from './overhead-stage';
 import {platformStage} from './platform-stage';
@@ -22,10 +22,10 @@ import {loadWorld,model,sprite,dispose} from './foundation-art';
 export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>void,muted:()=>boolean,customPilot?:T.Group,world?:Awaited<ReturnType<typeof loadWorld>>,progress?:TrailProgress){
   if(r.scenario==='trail')return playTrail(canvas,r,report,muted,customPilot,progress);
   if(atlas(r))return playAtlas(canvas,r,report,muted);
-  const recipe=r,act=expansion(r);
+  const recipe=r,act=expansion(r),spawnYaw=openingHeading(r);
   r=opening(recipe);
   const flat=r.mode==='platform',sim=r.mode==='sim',shoot=r.mode==='shooter',over=sim||r.mode==='rpg';
-  const {land:span,edge,width,overhead}=extent(r),guide=wayfinding(r);
+  const {land:span,edge,width,overhead}=extent(r),guide=wayfinding(recipe,!!customPilot);
   const {pads,decor}=layout(r),names=catalog(r).map(x=>x.model);
   const [,sky,land]=palettes[r.theme];
   const rally=r.scenario==='rally',lotus=r.scenario==='lotus',umbra=r.scenario==='umbra';
@@ -76,11 +76,11 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
     sun.shadow.normalBias=.025;
     sun.shadow.bias=-.0003;
     scene.add(new T.HemisphereLight(0xffffff,0xbfafbb,1.8),sun);
-    const map=terrain(r),texture=new T.DataTexture(map.data,map.size,map.size);
+    const map=terrain(recipe),texture=new T.DataTexture(map.data,map.size,map.size);
     texture.colorSpace=T.SRGBColorSpace;texture.flipY=true;texture.needsUpdate=true;
     if(!r.pixel){texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearMipmapLinearFilter;texture.generateMipmaps=true;}
     const ground=new T.Mesh(new T.BoxGeometry(span,.5,span),new T.MeshStandardMaterial({map:texture,roughness:1}));
-    scene.add(world?.stage??scenery(r));
+    scene.add(world?.stage??scenery(recipe));
     ground.receiveShadow=true;ground.position.y=-.25;scene.add(ground);
     const templates=new Map<number,T.Group>();
     const add=(i:number,x:number,z:number,s=1)=>{
@@ -123,7 +123,8 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
     first?.clear();facing=1;stride=0;
     yaw=dy=0;z=post||rescue?6:0;x=flat?40:0;y=flat?464:0;grounded=true;remaining=r.seconds;done.clear();
     letters=2;follower=-1;leap=notice=0;
-    if(lotus)pilot.rotation.y=0;
+    if(spawnYaw!==undefined)pilot.rotation.y=spawnYaw;
+    else if(lotus)pilot.rotation.y=0;
     goals.forEach((g,i)=>{
       if(lotus)for(const child of g.children)if(child.name==='Guide')child.visible=true;
       g.visible=!ordered||i===0;
@@ -213,7 +214,8 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
       if(done.has(i)||ordered&&i!==done.size)continue;
       if(rally&&!done.size&&i!==0)continue;
       const px=home?0:bugs?goals[i].position.x:baseX,pz=home?0:baseZ;
-      const d=Math.hypot(px-x,pz-z);
+      // Avoid a one-ulp bias between tied integer offsets at spawn.
+      const d=spawnYaw===undefined?Math.hypot(px-x,pz-z):Math.sqrt((px-x)**2+(pz-z)**2);
       if(shoot&&(px-x)*Math.sin(yaw)+(pz-z)*Math.cos(yaw)<0&&Math.abs((px-x)*Math.cos(yaw)-(pz-z)*Math.sin(yaw))<.62)aimed=Math.min(aimed,d);
       if(d<distance){distance=d;heading=Math.atan2(px-x,z-pz)+yaw;nearest=i;}
     }
@@ -229,7 +231,7 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
     if(umbra&&distance<=range)return miss+' · Aim '+(Math.sin(heading)<0?'left':'right')+' · '+Math.ceil(distance)+' m';
     if(over&&!home&&distance<2.2){
       if(harbor||post)return ' · '+(touch.matches?'Interact':'E')+(harbor?' to build a beacon':' to deliver');
-      return ' · Press E';
+      return touch.matches?' · Interact':' · Press E';
     }
     const direction=['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(heading*4/Math.PI)%8+8)%8];
     const hint=home?(post?'Refill at post office':lotus?'Walk to lotus':'Lead home'):
@@ -284,7 +286,12 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
       const drawSprite=(i:number,a:number,b:number)=>{if(sprites[i].naturalWidth)ctx.drawImage(sprites[i],a,b);};
       ctx.save();ctx.translate(-clamp(x-400,0,width-960),0);
       drawSprite(3,0,0);
-      pads.forEach(([px,py],i)=>{drawSprite(1,px-54,py);if(!done.has(i))drawSprite(2,px-16,py-68);});
+      pads.forEach(([px,py],i)=>{
+        drawSprite(1,px-54,py);
+        if(done.has(i))return;
+        if(act==='star'&&i===0)starGlint(ctx,px,py-52);
+        drawSprite(2,px-16,py-68);
+      });
       if(act&&names[0]!=='Runner'){
         const direction=axis('KeyD','KeyA');
         if(direction)facing=direction;

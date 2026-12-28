@@ -24,6 +24,8 @@ var feather_angle := 0.0
 
 func _ready():
     $Horizon.z_index = -1
+    # The Runner has no animated plume to refresh the parent drawing.
+    if not CLOCK: $Goal0.visibility_changed.connect(queue_redraw)
 
 func animate_opening(dt: float):
     if PLUME.is_empty(): return
@@ -165,6 +167,10 @@ func orb(p: Vector2,high: bool):
 
 func _draw():
     if not second:
+        if not CLOCK and $Goal0.visible:
+            var center: Vector2 = $Goal0.position
+            for i in range(10,0,-1):
+                draw_circle(center,i*4,Color("#ffdf741a"))
         draw_plume()
         return
     draw_texture(BACKDROP,Vector2.ZERO)

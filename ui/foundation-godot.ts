@@ -6,7 +6,7 @@ import trailController from './trail.gd';
 import {trailState} from './trail-route';
 import {trailScene} from './trail-scene';
 import {nightCue,bonusId} from './atlas-parts';
-import {opening,expansion,type Expansion} from './foundation';
+import {opening,expansion,openingHeading,type Expansion} from './foundation';
 import {stageCue} from './stage-effects';
 import {actionLegs,actionKit} from './action-plan';
 import {overheadPlan,overheadBackdrop} from './overhead-plan';
@@ -55,9 +55,10 @@ environment/defaults/default_clear_color=${color(palettes[r.theme][1])}
 [input]
 ${Object.entries(controls).map(([action,key])=>action+'={\n"deadzone": 0.5,\n"events": [Object(InputEventKey,"physical_keycode":'+key+')]\n}').join('\n')}`;
 }
-function scene(r:Recipe,act?:Expansion){
+function scene(recipe:Recipe,act:Expansion|undefined,customPilot:boolean){
+  const r=opening(recipe),heading=openingHeading(recipe);
   const flat=r.mode==='platform',dim=flat?'2D':'3D';
-  const {land}=extent(r),guide=wayfinding(r);
+  const {land}=extent(r),guide=wayfinding(recipe,customPilot);
   const over=r.mode==='sim'||r.mode==='rpg';
   const {pads,decor}=layout(r);
   const [horizon,zenith]=scenarioColors(r);
@@ -155,7 +156,7 @@ mesh = SubResource("Land")
 fov = 58.0
 ${decor.map(([x,z,s],i)=>at('landmark','Prop'+i,x,z,s)).join('\n')}`}
 ${pads.map(([x,y],i)=>at('objective','Goal'+i,x,flat?y-52:y,guide.goal)+(ordered&&i?'\nvisible = false':'')+marker(i)).join('\n')}
-${at('pilot','Pilot',flat?40:0,flat?464:r.scenario==='post'||r.scenario==='spirit'||r.scenario==='lotus'?6:0,guide.pilot)}
+${at('pilot','Pilot',flat?40:0,flat?464:r.scenario==='post'||r.scenario==='spirit'||r.scenario==='lotus'?6:0,guide.pilot)}${heading===undefined?'':'\nrotation = Vector3(0, '+heading+', 0)'}
 ${act?`
 [node name="bonus_sound" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("bonusSound")
@@ -176,7 +177,7 @@ theme_override_font_sizes/font_size = 26
 text = "+"`:''}
 `;
 }
-function controller(r:Recipe){
+function controller(r:Recipe,markDelivery:boolean){
   const flat=r.mode==='platform',sim=r.mode==='sim',shooter=r.mode==='shooter',over=r.mode==='rpg'||sim;
   const {edge,width,overhead}=extent(r);
   const guide=r.v===2&&!flat;
@@ -215,7 +216,7 @@ function controller(r:Recipe){
     if Input.is_action_just_pressed("interact") and friend == null: notice = 1.25`:'';
   const compass=guide?`
     var cue := ""
-    var nearest := INF${umbra?'\n    var aim_right := false':''}${range?'\n    var aimed := INF':''}
+    var nearest := INF${markDelivery?'\n    var address := -1':''}${umbra?'\n    var aim_right := false':''}${range?'\n    var aimed := INF':''}
     for i in TOTAL:
         var point: Node3D = get_node("Goal%d" % i)
         if not point.visible: continue${rally?'\n        if score == 0 and i != 0: continue':''}
@@ -224,9 +225,11 @@ function controller(r:Recipe){
         ${range?`var sight := offset.rotated(Vector3.UP, -yaw)
         if sight.z < 0 and absf(sight.x) < 0.62: aimed = minf(aimed, distance)
         `:''}if distance < nearest:
-            nearest = distance${umbra?'\n            aim_right = sight.x >= 0':''}
+            nearest = distance${markDelivery?'\n            address = i':''}${umbra?'\n            aim_right = sight.x >= 0':''}
             var direction := roundi((atan2(offset.x, -offset.z) + yaw) * 4.0 / PI)
-            cue = "  %s %dm" % [["↑","↗","→","↘","↓","↙","←","↖"][posmod(direction, 8)], ceili(distance)]${lotus?`
+            cue = "  %s %dm" % [["↑","↗","→","↘","↓","↙","←","↖"][posmod(direction, 8)], ceili(distance)]${markDelivery?`
+    for i in TOTAL:
+        get_node("Goal%d/Ring" % i).visible = letters > 0 and i == address`:''}${lotus?`
     if friend == null:
         if nearest < 2.2: cue = "  Press E"
         elif notice > 0: cue = "  Move closer" + cue
@@ -373,7 +376,7 @@ export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
         }
       }
     }
-    files['textures/terrain.png']=png(r.scenario==='trail'?trailTexture(r):terrain(baseRecipe));
+    files['textures/terrain.png']=png(r.scenario==='trail'?trailTexture(r):terrain(r));
     files['assets/landscape.glb']=await landscape(r);
   }
   for(const cue of keys(cues)){
@@ -400,8 +403,8 @@ export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
     files['Main.tscn']=text(trailScene(r));
     files['controller.gd']=text(trailController.replace('__TRAIL__',JSON.stringify(trailState(r)))+firstSceneCode(r));
   }else{
-    files['Main.tscn']=text(scene(baseRecipe,act));
-    const intro=text(controller(baseRecipe));
+    files['Main.tscn']=text(scene(r,act,!!pilot));
+    const intro=text(controller(baseRecipe,act==='post'));
     if(act){
       files['base.gd']=intro;
       if(overhead)files['controller.gd']=text(overheadCode.replace('__OVERHEAD__',JSON.stringify(overheadPlan(r)))+firstSceneCode(r));

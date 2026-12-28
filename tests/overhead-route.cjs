@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict');
 const {buildSync}=require('esbuild');
 const m={};
-const result=buildSync({stdin:{contents:"export {layout,opening,valid} from './ui/foundation'; export {gameKits} from './ui/game-kits'; export * from './ui/overhead-plan'; export * from './ui/overhead-round';export {generate} from './ui/foundation-godot'",resolveDir:process.cwd()},target:'node22',platform:'node',loader:{'.gd':'text','.gz':'binary','.wav':'binary'},bundle:true,write:false,format:'cjs'});
+const result=buildSync({stdin:{contents:"export {layout,opening,openingHeading,wayfinding,valid} from './ui/foundation'; export {gameKits} from './ui/game-kits'; export * from './ui/overhead-plan'; export * from './ui/overhead-round';export {generate} from './ui/foundation-godot'",resolveDir:process.cwd()},target:'node22',platform:'node',loader:{'.gd':'text','.gz':'binary','.wav':'binary'},bundle:true,write:false,format:'cjs'});
 const Reader=class{readAsArrayBuffer(blob){blob.arrayBuffer().then(data=>{this.result=data;this.onloadend()});}};
 new Function('module','FileReader',result.outputFiles[0].text)(m,Reader);
 const {OverheadRound,overheadPlan,gameKits}=m.exports;

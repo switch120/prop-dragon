@@ -1,24 +1,41 @@
 // The stock subjects stay detachable. These effects belong to the level and
 // use the same local coordinates in the canvas and Godot's opening controller.
 export function firstHorizon(sky:string,clock:boolean,pads:number[][]){
-  const lights=clock?'#ffdf82':'#a6efff';
   let paint='<defs><radialGradient id="sunburst"><stop stop-color="#fffedf" stop-opacity=".82"/><stop offset="1" stop-color="#fffedf" stop-opacity="0"/></radialGradient></defs>';
-  // Clear the silhouette at the left edge and carry the eye to the first ledge.
-  paint+='<ellipse cx="49" cy="444" rx="94" ry="42" fill="url(#sunburst)"/>';
-  for(const [x,y] of pads){
-    paint+='<g transform="translate('+x+' '+y+')">'+
-      '<circle cy="-52" r="48" fill="url(#sunburst)"/>'+
-      '<path d="M-19 -84l2 6 6 2-6 2-2 6-2-6-6-2 6-2Z M24 -48l1 4 5 2-5 1-1 5-2-5-4-1 4-2Z" fill="#fffef2"/>'+
-      (clock?
+  if(!clock){
+    // Cool air across the foothills separates the fox and gold pickups from
+    // their surroundings. Keep the sky open above the entire jump arc.
+    paint+=`<defs>
+      <linearGradient id="blue-hour" x2="0" y2="1">
+        <stop stop-color="#112c6d" stop-opacity=".66"/>
+        <stop offset=".25" stop-color="#fd9194" stop-opacity=".18"/>
+        <stop offset=".48" stop-color="#8e7eac" stop-opacity=".18"/>
+        <stop offset=".76" stop-color="#213b78" stop-opacity=".45"/>
+        <stop offset="1" stop-color="#85ddef" stop-opacity=".12"/>
+      </linearGradient>
+    </defs>
+    <rect width="1920" height="486" fill="url(#blue-hour)"/>
+    <ellipse cx="695" cy="120" rx="174" ry="155" fill="url(#sunburst)" opacity=".55"/>`;
+    // Only the upper lip of the ledge can be landed on. Short, pale
+    // facets underneath don't suggest a spike hazard or a second landing.
+    for(const [x,y] of pads){
+      paint+=`<g transform="translate(${x} ${y})">
+        <path fill="#314e7d" d="M-46 12L-33 24 -7 26 4 33 28 23 39 23 46 13Z"/>
+        <path fill="#6598cc" d="M-37 16L-28 22 -11 22 4 30 19 20 30 21 41 15Z"/>
+        <path fill="#b2edff" d="M-26 15L-17 21 -11 15 4 28 4 14 26 20 30 14Z"/>
+      </g>`;
+    }
+  }else{
+    paint+='<ellipse cx="49" cy="444" rx="94" ry="42" fill="url(#sunburst)"/>';
+    for(const [x,y] of pads){
+      paint+='<g transform="translate('+x+' '+y+')">'+
+        '<circle cy="-52" r="48" fill="url(#sunburst)"/>'+
+        '<path d="M-19 -84l2 6 6 2-6 2-2 6-2-6-6-2 6-2Z M24 -48l1 4 5 2-5 1-1 5-2-5-4-1 4-2Z" fill="#fffef2"/>'+
         '<path d="M-40 11Q-33 32 -17 30L0 43 17 30Q33 32 40 11Z" fill="#583949"/>'+
         '<path d="M-35 13Q-28 30 -15 26L0 39 15 26Q28 30 35 13Z" fill="#be6a32"/>'+
-        '<path d="M-24 18H24L0 34Z" fill="#3b6960"/><circle cy="24" r="6" fill="#ffe094"/><circle cy="24" r="3" fill="#713539"/>':
-        '<path fill="#294976" d="M-48 12L-38 40 -30 25 -19 46 -9 31 9 57 16 29 24 35 31 25 40 39 45 14Z"/>'+
-        '<path fill="#6094ca" d="M-43 15L-38 35 -33 17 -19 39 -18 18 8 50 9 15 23 30 29 17 39 34 42 16Z"/>'+
-        '<path fill="'+lights+'" d="M-24 18L-19 37 -19 16 -7 21 7 39 0 15 16 21 16 16 35 24 33 15Z"/>')+
-      '</g>';
-  }
-  if(clock){
+        '<path d="M-24 18H24L0 34Z" fill="#3b6960"/><circle cy="24" r="6" fill="#ffe094"/><circle cy="24" r="3" fill="#713539"/>'+
+        '</g>';
+    }
     // Strings of lights cast small pools of light on the greenhouse glass.
     sky=sky.replace('opacity=".74"','opacity=".59"');
     for(let j=0;j<4;j++){
@@ -31,19 +48,17 @@ export function firstHorizon(sky:string,clock:boolean,pads:number[][]){
       }
       paint+='</g>';
     }
-  }else{
-    // Frame the mountains with a high cable and an enamel ski gondola.
-    for(let i=0;i<2;i++){
-      paint+='<g transform="translate('+960*i+' 0)"><path d="M0 25Q480 133 960 25" fill="none" stroke="#273860" stroke-width="3"/>'+
-        '<g transform="translate(295 71)"><path stroke="#182743" stroke-width="5" d="M-17 -2L18 2M0 0V20"/>'+
-        '<path fill="#17284d" d="M-27 14H26L31 51 20 63H-20L-31 52Z"/>'+
-        '<path fill="#de4434" d="M-25 18H24L27 49 17 59H-18L-27 49Z"/>'+
-        '<path fill="#27395d" d="M-21 21H20L23 43H-24Z"/>'+
-        '<path fill="#92cde5" d="M-18 24H-4V39H-21Z M0 24H17L19 39H0Z"/>'+
-        '<path fill="#fffedf" d="M-17 24H-8L-21 36Z M1 24H10L1 33Z M-25 47H26V50H-25Z M-27 17Q-18 9 1 13 Q21 10 28 17Z"/></g></g>';
-    }
   }
   return sky.replace('</svg>',paint+'</svg>');
+}
+
+// Keep the first pickup highlight with the live object, never baked into the sky.
+export function starGlint(ctx:CanvasRenderingContext2D,x:number,y:number){
+  ctx.save();
+  const light=ctx.createRadialGradient(x,y,4,x,y,40);
+  light.addColorStop(0,'#ffdf74aa');light.addColorStop(1,'#ffebaa00');
+  ctx.fillStyle=light;ctx.fillRect(x-40,y-40,80,80);
+  ctx.restore();
 }
 
 export function plume(finch:boolean){

@@ -147,10 +147,25 @@ export function extent(r:Recipe){
     {land:38,edge:13,width:960,overhead:31,focusScale:1};
 }
 // Markers belong to the level. A downloaded Community prop stays clean.
-export function wayfinding(r:Recipe){
-  r=opening(r);
+// Face the first suggested stop. Use the same spawn and strict distance
+// comparison as guidance so seeded forks and equidistant stops agree.
+export function openingHeading(r:Recipe){
+  const game=expansion(r);
+  if(game!=='post'&&game!=='lotus'&&game!=='outpost')return;
+  const z=game==='outpost'?0:6;
+  let best=Infinity,angle=0;
+  for(const [x,y] of layout(r).pads){
+    const d=x*x+(y-z)**2;
+    if(d<best){best=d;angle=Math.atan2(-x,z-y);}
+  }
+  return angle;
+}
+export function wayfinding(recipe:Recipe,customPilot=false){
+  const r=opening(recipe),game=expansion(recipe);
   const over=r.mode==='sim'||r.mode==='rpg';
-  return {pilot:over?extent(r).focusScale:1,goal:featured(r)&&!over&&!fitted(r,2)?1:r.scenario&&r.mode==='shooter'?1.85:r.scenario==='airmail'&&!fitted(r,2)?9:over?extent(r).focusScale:r.v===2&&r.mode==='adventure'?1.38:1,
+  const scale=over?extent(r).focusScale:1;
+  const portrait=customPilot?1:game==='outpost'?1.24:game==='post'?1.13:1;
+  return {pilot:scale*portrait,goal:featured(r)&&!over&&!fitted(r,2)?1:r.scenario&&r.mode==='shooter'?1.85:r.scenario==='airmail'&&!fitted(r,2)?9:over?extent(r).focusScale:r.v===2&&r.mode==='adventure'?1.38:1,
     marker:r.scenario!=='airmail'&&r.v===2&&r.mode!=='platform'&&r.mode!=='shooter',beacon:over?1.67:1.58};
 }
 // Estimate a route visiting every center in layout order with two seconds

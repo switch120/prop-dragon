@@ -26,13 +26,12 @@ export function firstKit(r:Recipe){
   const over=r.mode==='rpg'||r.mode==='sim';
   if(over){
     const lotus=game==='lotus',boat=game==='harbor',wisp=game==='spirit';
-    const water=boat||lotus||wisp;
     // A porcelain compass rose under the player separates their silhouette
     // from the chart. Don't reuse the circular gold objective marker.
     const scale=boat?2.6:2;
-    const paint=water?'#92fff3':game==='post'?'#ffefac':'#8dffff';
+    const paint='#92fff3';
     add('driver','bead',0,.057,0,scale*1.62,.1,scale*1.62,'#151831',0,0,0,.38);
-    for(const s of sides){
+    if(boat||wisp)for(const s of sides){
       add('driver','jewel',s*scale*.88,.13,0,.68,.16,.45,ink);
       add('driver','jewel',s*scale*.88,.19,0,.48,.14,.26,paint);
       add('driver','box',s*scale*.64,.12,-scale*.55,.85,.09,.12,paint,0,-s*.78);
@@ -48,50 +47,20 @@ export function firstKit(r:Recipe){
       }
       for(let i=0;i<7;i++)for(const s of sides)
         add('set','bead',s*(2.4+i*.27),.07,-3-i*1.8,.34,.09,.74,'#b2fff9',0,s*.14,0,.68);
-    }else if(lotus||wisp){
-      if(lotus){
-        ring('wake',0,.06,1.9,1.42,.058,'#aafcf2',.84);
-        ring('wake',0,.08,3.1,.92,.054,'#aafcf2',.56);
-      }else{
-        for(let i=0;i<8;i++)add('wake','jewel',(i%2?1:-1)*(.34+.11*i),1.2-i*.1,.81+.52*i,.52-i*.04,.9-i*.08,.44-i*.035,i%3?aqua:'#ffb4ff');
-      }
-      // Water lanterns at the shrine or pearl-tipped petals round the lotus.
-      for(const s of sides)for(let i=0;i<(wisp?4:2);i++){
-        // The flower clusters leave the dotted trails to the tadpoles visible.
-        const x=s*(wisp?4.45+1.16*i:13.48+i*1.4);
-        const z=wisp?-2.6+i*1.81:(s>0?-1:1)*(1.8+i*1.4);
-        if(wisp){
-          add('set','box',x,.15,z,.95,.23,.95,ink,0,.68);
-          add('set','bead',x,.66,z,.72,.99,.72,i%2?'#ff94bb':'#ffd28a');
-          for(const y of [.23,1.11])add('set','box',x,y,z,.59,.13,.59,brass,0,.68);
-        }else{
-          add('set','bead',x,.11,z,1.18,.16,1.62,'23665b',0,s*.82);
-          for(const a of [-1,0,1])add('set','bead',x+.21*a,.39,z,.32,.68,.32,'#ffa9d3',-.85*a);
-          add('set','bead',x,.69,z,.28,.23,.28,fire);
-        }
+    }else if(lotus){
+      ring('driver',0,.078,0,2.21,.052,'#8af0ed',.55);
+      ring('wake',0,.06,1.9,1.42,.058,'#aafcf2',.84);
+      ring('wake',0,.08,3.1,.92,.054,'#aafcf2',.56);
+    }else if(wisp){
+      for(let i=0;i<8;i++)add('wake','jewel',(i%2?1:-1)*(.34+.11*i),1.2-i*.1,.81+.52*i,.52-i*.04,.9-i*.08,.44-i*.035,i%3?aqua:'#ffb4ff');
+      for(const s of sides)for(let i=0;i<4;i++){
+        const x=s*(4.45+1.16*i),z=-2.6+i*1.81;
+        add('set','box',x,.15,z,.95,.23,.95,ink,0,.68);
+        add('set','bead',x,.66,z,.72,.99,.72,i%2?'#ff94bb':'#ffd28a');
+        for(const y of [.23,1.11])add('set','box',x,y,z,.59,.13,.59,brass,0,.68);
       }
     }else{
       spray('#ffc977',.63,3,.16,.5,.55);
-      if(game==='post'){
-        // Leave the roads out of the sorting house clear on both sides.
-        for(const s of sides){
-          const x=s*3.04;
-          add('set','box',x,.54,-7.4,1.94,.23,.16,'f8d8a3');
-          for(const t of [-1,0,1]){
-            const a=x+t*.83;
-            add('set','box',a,.51,-7.4,.25,.96,.28,'d69965');
-            add('set','jewel',a,1.08,-7.4,.45,.41,.46,milk);
-            add('set','bead',a,.45,-6.8,.98,.84,1,'496442');
-            add('set','bead',a,.94,-6.8,.4,.35,.4,t?'#f67543':'#ffcf4b');
-          }
-        }
-      }else{
-        // Keep the dirt paths and pads clear. Copper trim tracks the builder.
-        for(const s of sides){
-          add('driver','box',s*1.35,.145,1.02,.69,.08,.16,brass,0,s*.76);
-          add('driver','box',s*1.35,.19,1.02,.45,.08,.1,aqua,0,s*.76);
-        }
-      }
     }
   }else if(game==='rally'||game==='trail'){
     const trail=game==='trail',z=trail?30:-5.9;

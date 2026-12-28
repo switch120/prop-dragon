@@ -221,7 +221,7 @@ function landmark(batch:Paint,pump:boolean,x:number,z:number){
   }
 }
 
-export function valleyScenery(r:Recipe){
+export function valleyScenery(r:Recipe,outpost=false){
   const {rock,leaf,bloom}=biomes[r.theme],rand=random(r.seed+330);
   const desert=r.theme==='desert',snow=r.theme==='snow',dusk=r.theme==='dusk';
   const overhead=r.mode==='sim'||r.mode==='rpg',range=desert&&r.mode==='shooter';
@@ -371,7 +371,8 @@ export function valleyScenery(r:Recipe){
   const {pads}=layout(r);
   const clearOfGoals=(x:number,z:number,margin:number)=>
     pads.every(([px,pz])=>(x-px)**2+(z-pz)**2>margin*margin);
-  const open=(x:number,z:number)=>tracks[cell(z)*256+cell(x)]<.18&&clearOfGoals(x,z,2.7);
+  const open=(x:number,z:number)=>
+    (!outpost||Math.hypot(x,z)>7)&&tracks[cell(z)*256+cell(x)]<.18&&clearOfGoals(x,z,2.7);
   const chips:Band[]=[[-.1,.94,rock[1]],[.62,1,rock[2]],[1,.53,rock[3]]];
   const clusters:number[][]=range?[[-2.7,-3.6],[2.5,-5.2]]:[];
   for(let i=0;i<118;i++){
@@ -395,7 +396,7 @@ export function valleyScenery(r:Recipe){
   }
   // Naturalistic clumps built from bent ribbons with darker roots. Keep
   // silhouette and highlights even at the low pixel-art resolution.
-  for(let i=0;i<(overhead?670:990);i++){
+  for(let i=0;i<(outpost?292:overhead?670:990);i++){
     const [cx,cz]=clusters[i%clusters.length]??[0,0],d=rand()*1.6+.4;
     const x=i%5?cx+Math.sin(i*2.4)*d:(rand()*2-1)*17;
     const z=i%5?cz+Math.cos(i*2.4)*d:(rand()*2-1)*17;

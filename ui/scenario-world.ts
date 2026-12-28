@@ -53,7 +53,7 @@ function roads(r:Recipe,size:number){
   return field;
 }
 
-export function scenarioTerrain(r:Recipe){
+export function scenarioTerrain(r:Recipe,firstAct=false){
   const size=r.pixel?256:768,data=new Uint8Array(size*size*4);
   const rnd=random(r.seed+231),s=r.scenario;
   const paths=s==='post'?roads(r,size):null;
@@ -99,8 +99,9 @@ export function scenarioTerrain(r:Recipe){
     }else if(paths){
       const path=paths[k]+.15*(f-.5);
       const brick=Math.min(Math.abs((z+38)%.59-.3),Math.abs((x+76+Math.floor((z+38)/.59)*.49)%1-.5));
-      const texture=(a-.5)*34+(f-.5)*20+grain*12;
-      if(path>.29)paint(k,0xb67049,0xffd592,path,texture*.6-(brick<.055?13:0));
+      const texture=((a-.5)*34+(f-.5)*20+grain*12)*(firstAct ? .68:1);
+      if(path>.29)paint(k,0xb67049,firstAct?0xffdf98:0xffd592,path,texture*.6-(brick<.055?13:0));
+      else if(firstAct)paint(k,0x835731,0xe7ab48,.78*a+.36*b,texture-(path>.1?21:0)-smooth((edge-16)*.08)*24);
       else paint(k,0x967135,0xf0b743,.78*a+.36*b,texture-(path>.1?21:0));
     }else if(s==='swarm'){
       // Speckles of pollen catch the light in soft, cool beds of moss.
@@ -290,7 +291,7 @@ function harbor(r:Recipe,body:Batch,lights:Batch,rnd:()=>number){
 
 }
 
-function village(r:Recipe,body:Batch,lights:Batch,rnd:()=>number){
+function village(r:Recipe,body:Batch,lights:Batch,rnd:()=>number,clearing:boolean){
   const bark=0x6c3d36,flame=[0xd84327,0xff962e,0xb43722,0x9da338];
   function maple(x:number,z:number,w:number){
     body.lathe(x,0,z,[[0,.26*w,bark],[1.78*w,.1*w,0x926439]],6);
@@ -316,6 +317,21 @@ function village(r:Recipe,body:Batch,lights:Batch,rnd:()=>number){
     body.box(x+1.45,4.73,z-.75,.95,.24,.94,0x623633);
   }
   for(const sign of [-1,1]){
+    // Leave a gap in the foreground canopy and a clear view down the lane.
+    // Only the sorting house has a vermilion roof in this district.
+    if(clearing){
+      for(const z of [-15,1,17]){
+        cottage(29.75*sign,z+sign*2,0x363b5b);
+        maple(28.7*sign,z+sign*2+5,1.6+rnd()*.6);
+        maple(31.4*sign,z+sign*2+8,1.34+rnd()*.5);
+      }
+      for(let i=0;i<6;i++){
+        const x=sign*(11+3.6*i);
+        maple(x,29+rnd()*2,1.44+rnd()*1.2);
+        maple(x+sign*2,-29-rnd()*2,1.55+rnd());
+      }
+      continue;
+    }
     for(let i=0;i<5;i++){
       const z=-19+i*9;
       cottage(29.6*sign,z,i%2?0x8d3028:0x363b5b);
@@ -499,14 +515,14 @@ function reactor(body:Batch,lights:Batch){
   }
 }
 
-export function scenarioScenery(r:Recipe):T.Group{
+export function scenarioScenery(r:Recipe,clearing=false):T.Group{
   const tone=grade(r),group=new T.Group(),rnd=random(r.seed+1281);
   const body=new Batch(tone),sky=new Batch(tone),lights=new Batch(tone);
   group.name='Scenery '+r.scenario;
   switch(r.scenario){
     case 'airmail':cloudways(body,sky,lights,rnd);break;
     case 'harbor':harbor(r,body,lights,rnd);break;
-    case 'post':village(r,body,lights,rnd);break;
+    case 'post':village(r,body,lights,rnd,clearing);break;
     case 'spirit':marsh(r,body,lights,rnd);break;
     case 'swarm':garden(body,lights,rnd);break;
     case 'reactor':reactor(body,lights);break;
