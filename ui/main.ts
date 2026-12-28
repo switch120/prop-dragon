@@ -387,6 +387,23 @@ class Workspace implements OnDestroy {
       const row=this.briefs().find(p=>p.key===this.sharedKey(g.id));
       return {id:g.id,name:g.name,cloud:this.cloudGroup(g.id)||!!(!row&&g.remote),game:row?.foundation?row:undefined};
     }));
+  private recentKey=computed(()=>'pd.last-game.'+this.feedbackOwner());
+  private recentGame=linkedSignal(()=>{
+    const key=this.recentKey();
+    try{return localStorage.getItem(key);}catch{return null;}
+  });
+  rememberGame(key:string){
+    this.recentGame.set(key);
+    try{localStorage.setItem(this.recentKey(),key);}catch{/* This visit only. */}
+  }
+  continueGame=computed(()=>{
+    if(!this.preferences.restore()||!['cloud-browser','workshop'].includes(this.project()))return;
+    // Resolve the opaque key against this member's current list. Never restore a
+    // cached name, recipe or folder. A sole game also works after an upgrade.
+    const games=this.savedProjects().flatMap(({id,game})=>
+      game?.foundation&&validFoundation(game.foundation)?[{id,game}]:[]);
+    return games.find(p=>p.game.key===this.recentGame())??(games.length===1?games[0]:undefined);
+  });
   projectSections=computed(()=>{
     const query=this.projectSearch().trim().toLowerCase();
     const matches=this.savedProjects().filter(p=>p.name.toLowerCase().includes(query));
@@ -475,6 +492,7 @@ class Workspace implements OnDestroy {
     this.navigate('Models');this.switchProject(folder);
   }
   foundationSaved(row:ProjectBrief){
+    this.rememberGame(row.key);
     this.collapsed.set(false);
     if(this.group()?.id!==row.key){
       this.navigate('Models');this.chooseGroup(row.key);

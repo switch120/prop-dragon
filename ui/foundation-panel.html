@@ -23,7 +23,7 @@
         <div class="play-console">
           <div class="stage">
             <div class="playfield">
-            @for(scene of [r]; track scene){
+            @for(current of [scene()]; track current){
               <canvas #canvas width="960" height="540" tabindex="0" aria-label="Play game preview" aria-describedby="play-help" (click)="canvas.focus()"></canvas>
             }
             @if(r.mode==='shooter'){<b class="aim" [style.color]="status().includes('SHOOT')?'#7affaa':'white'">+</b>}
@@ -84,6 +84,7 @@
           @if(note();as message){<p class="change" role="status" [class.copper-by]="message.copper">{{message.text}}</p>}
           @if(previous()){<button class="undo" (click)="replaceRecipe(previous()!);previous.set(null)">Undo last change</button>}
         }
+        <p class="restart-hint">Switching between Modern and 8-bit keeps your progress. Other game settings restart the preview.</p>
         <label>Game type<select [value]="r.mode" (change)="changeMode($any($event.target).value)">
           @for(k of types;track k){@if(!pilot()||(!illustrated(k)&&k!=='shooter'&&k!=='platform')){<option [value]="k" [selected]="r.mode===k">{{modes[k][0]}}</option>}}
         </select></label>

@@ -95,6 +95,13 @@ async function run(){
       if(mode==='shooter'){
         await page.keyboard.press('Space');
         await score.filter({hasText:'1 / 5'}).waitFor();
+        const original=await game.elementHandle();
+        for(const [style,width] of [['8-bit style',320],['Undo last change',960]]){
+          await button(style).click();
+          await page.waitForFunction(w=>document.querySelector('pd-foundation canvas')?.width===w,width);
+          assert(await original.evaluate(el=>el.isConnected),'A style change replaced the running game');
+          assert.match(await score.innerText(),/1 \/ 5/);
+        }
       }
       if(process.env.SHOTS)await panel.screenshot({path:process.env.SHOTS+'/'+mode+'.png'});
     }
@@ -130,6 +137,13 @@ async function run(){
     await button('Close game preview').click();
     await page.getByRole('heading',{name:'pilot.glb'}).waitFor();
     await page.reload();
+    const resume=button('Continue Cloud Pavilion');
+    await resume.waitFor();
+    await resume.focus();
+    await page.keyboard.press('Enter');
+    await button('Restore Target').waitFor();
+    await button('Close game preview').click();
+    await resume.waitFor({state:'hidden'});
     await page.getByLabel('Project',{exact:true}).selectOption({label:'Cloud Pavilion'});
     await button('Play & edit game').click();
     await button('Restore Target').waitFor();

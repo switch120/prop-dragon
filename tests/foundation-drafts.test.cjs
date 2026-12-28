@@ -36,7 +36,7 @@ function fixture(browser=true){
   const panel=new mod.FoundationPanel();
   const bench={desktop:{browser,api:browser?undefined:{}},full,connected:()=>true};
   panel.bench=()=>bench;
-  panel.names=()=>[];panel.saved={emit:noop};panel.canvas=noop;panel.inventory=noop;
+  panel.names=()=>[];panel.saved={emit:noop};panel.opened={emit:noop};panel.canvas=noop;panel.inventory=noop;
   panel.dialog=()=>({nativeElement:{showModal:noop,close:()=>panel.close()}});
   panel.forkGame(game);
   function expectGuard(active){
@@ -51,6 +51,24 @@ function fixture(browser=true){
   }
   return {panel,expectGuard,full,route,storage};
 }
+
+test('the same scene survives style changes but a layout edit starts a new game',()=>{
+  const {panel,expectGuard}=fixture();
+  const scene=panel.scene();
+  panel.update({pixel:true});
+  assert.equal(panel.scene(),scene);
+  assert.equal(panel.recipe().pixel,true);
+  panel.replaceRecipe(panel.previous());
+  assert.equal(panel.scene(),scene);
+  panel.update({pixel:true});
+  expectGuard(true);
+  panel.update({pixel:false});
+  expectGuard(false);
+  panel.update({pixel:false});
+  assert.equal(panel.previous().pixel,true);
+  panel.update({seed:scene.seed+1});
+  assert.notEqual(panel.scene(),scene);
+});
 
 test('Web only warns on exit for edited drafts, including name and prompt changes',()=>{
   const {panel,expectGuard}=fixture();
@@ -154,8 +172,11 @@ test('local progress follows a saved Lantern fork across renames and is not shar
   const saved=panel.record();
   panel.close();panel.forkGame(trail);
   assert.notEqual(panel.playKey(),key);
+  const opened=[];
+  panel.opened={emit:key=>opened.push(key)};
   panel.close();panel.show('Renamed Ferry',saved);
   assert.equal(panel.playKey(),key);
+  assert.deepEqual(opened,[key]);
 });
 
 test('closing a Lantern draft discards unsaved progress and saving transfers just the current layout',async()=>{

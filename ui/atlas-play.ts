@@ -14,7 +14,7 @@ const openingTint:Partial<Record<Round['b']['game'],string>>={
 };
 const laneY=(i:number)=>207+102*i;
 
-export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>void,muted:()=>boolean){
+export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>void,muted:()=>boolean,pixel=()=>!!r.pixel){
   const ctx=canvas.getContext('2d')!;
   const files=artFiles(r),urls:string[]=[],keys=new Set<string>();
   const sounds=new Map<Cue,HTMLAudioElement>();
@@ -78,7 +78,7 @@ export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>v
   },options);
   canvas.width=960;canvas.height=540;
   const low=document.createElement('canvas');low.width=320;low.height=180;
-  const lowCtx=r.pixel?low.getContext('2d'):null;
+  const lowCtx=low.getContext('2d');
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   const compact=matchMedia('(max-width:820px),(pointer:coarse)');
   const tick=(t:number)=>{
@@ -105,7 +105,7 @@ export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>v
       }
       if(last!==text){report(text);last=text;}
       render(ctx,images,state,clock,focused,motion,reduce.matches);
-      if(lowCtx){lowCtx.drawImage(canvas,0,0,320,180);ctx.imageSmoothingEnabled=false;ctx.drawImage(low,0,0,960,540);ctx.imageSmoothingEnabled=true;}
+      if(pixel()&&lowCtx){lowCtx.drawImage(canvas,0,0,320,180);ctx.imageSmoothingEnabled=false;ctx.drawImage(low,0,0,960,540);ctx.imageSmoothingEnabled=true;}
     }
     frame=requestAnimationFrame(tick);
   };

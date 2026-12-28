@@ -20,10 +20,10 @@ import {loadWorld,model,sprite,dispose} from './foundation-art';
 
 // The live preview interprets the same bounded scene plan as the Godot exporter.
 // It never evaluates source files, including scripts in an attached project.
-export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>void,muted:()=>boolean,customPilot?:T.Group,world?:Awaited<ReturnType<typeof loadWorld>>,progress?:TrailProgress){
-  if(r.scenario==='trail')return playTrail(canvas,r,report,muted,customPilot,progress);
-  if(r.mode==='depth')return playDepth(canvas,r,report,muted);
-  if(atlas(r))return playAtlas(canvas,r,report,muted);
+export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>void,muted:()=>boolean,customPilot?:T.Group,world?:Awaited<ReturnType<typeof loadWorld>>,progress?:TrailProgress,pixel=()=>!!r.pixel){
+  if(r.scenario==='trail')return playTrail(canvas,r,report,muted,customPilot,progress,pixel);
+  if(r.mode==='depth')return playDepth(canvas,r,report,muted,pixel);
+  if(atlas(r))return playAtlas(canvas,r,report,muted,pixel);
   const recipe=r,act=expansion(r),spawnYaw=openingHeading(r);
   r=opening(recipe);
   const flat=r.mode==='platform',sim=r.mode==='sim',shoot=r.mode==='shooter',over=sim||r.mode==='rpg';
@@ -40,7 +40,7 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
   const scene=new T.Scene();
   const camera=over?new T.OrthographicCamera(-overhead*8/9,overhead*8/9,overhead/2,-overhead/2,.1,150):new T.PerspectiveCamera(58,16/9,.05,120);
   const ctx=flat?canvas.getContext('2d'):null;
-  const renderer=flat?null:new T.WebGLRenderer({canvas,antialias:!r.pixel});
+  const renderer=flat?null:new T.WebGLRenderer({canvas,antialias:true});
   const sounds=new Map<string,HTMLAudioElement>();
   function sound(cue:keyof typeof effects|'bonus'){
     if(muted())return;
@@ -51,11 +51,21 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
     }
     clip.currentTime=0;void clip.play().catch(()=>{});
   }
-  if(r.pixel){
-    canvas.style.imageRendering='pixelated';
-    if(renderer)renderer.setSize(320,180,false);
-    if(ctx){canvas.width=320;canvas.height=180;ctx.scale(1/3,1/3);ctx.imageSmoothingEnabled=false;}
+  let retro=pixel();
+  function resize(){
+    canvas.style.imageRendering=retro?'pixelated':'';
+    const scale=retro?1/3:1;
+    if(renderer)renderer.setSize(960*scale,540*scale,false);
+    if(ctx){canvas.width=960*scale;canvas.height=540*scale;ctx.scale(scale,scale);ctx.imageSmoothingEnabled=!retro;}
   }
+  resize();
+  function groundMap(){
+    const map=terrain({...recipe,pixel:retro}),texture=new T.DataTexture(map.data,map.size,map.size);
+    texture.colorSpace=T.SRGBColorSpace;texture.flipY=true;texture.needsUpdate=true;
+    if(!retro){texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearMipmapLinearFilter;texture.generateMipmaps=true;}
+    return texture;
+  }
+  let groundMaterial:T.MeshStandardMaterial|undefined;
   const sprites:HTMLImageElement[]=[],goals:T.Group[]=[],buildings:T.Group[]=[];
   let pilot:T.Group;
   let first:ReturnType<typeof firstPlay>|undefined;
@@ -78,10 +88,8 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
     sun.shadow.normalBias=.025;
     sun.shadow.bias=-.0003;
     scene.add(new T.HemisphereLight(0xffffff,0xbfafbb,1.8),sun);
-    const map=terrain(recipe),texture=new T.DataTexture(map.data,map.size,map.size);
-    texture.colorSpace=T.SRGBColorSpace;texture.flipY=true;texture.needsUpdate=true;
-    if(!r.pixel){texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearMipmapLinearFilter;texture.generateMipmaps=true;}
-    const ground=new T.Mesh(new T.BoxGeometry(span,.5,span),new T.MeshStandardMaterial({map:texture,roughness:1}));
+    groundMaterial=new T.MeshStandardMaterial({map:groundMap(),roughness:1});
+    const ground=new T.Mesh(new T.BoxGeometry(span,.5,span),groundMaterial);
     scene.add(world?.stage??scenery(recipe));
     ground.receiveShadow=true;ground.position.y=-.25;scene.add(ground);
     const templates=new Map<number,T.Group>();
@@ -257,6 +265,14 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
   }
   let painted=false,wasActive=false;
   function draw(now:number){
+    const style=pixel();
+    if(style!==retro){
+      retro=style;resize();painted=false;
+      if(groundMaterial){
+        groundMaterial.map?.dispose();
+        groundMaterial.map=groundMap();
+      }
+    }
     const active=document.activeElement===canvas&&!document.hidden&&document.hasFocus();
     if(!active&&!wasActive&&painted){
       last=now;frame=requestAnimationFrame(draw);return;

@@ -19,7 +19,7 @@ async function run(){
   const member={memberId:randomUUID(),plan:'Community',folders:false,hasModel:false,
     usage:{agent:{remaining:60},bonus:{remaining:0},render:{remaining:50},monthlyReset:'2027-01-01'}};
   const cursor=Date.now()+'#'+randomUUID(),requests=[],errors=[];
-  let offline=false,failMore=true,expired=false,project;
+  let offline=false,failMore=true,expired=false,project,extra=[];
   const browser=await require('playwright')[engine].launch(engine==='chromium'?{
     executablePath:process.env.PW_CHROMIUM,args:['--enable-unsafe-swiftshader']}:{});
   try{
@@ -40,7 +40,7 @@ async function run(){
       if(url.href===pilot.starter+'/starter'&&req.headers().authorization==='Bearer test'){
         const r=req.postDataJSON();
         if(['account','join'].includes(r.op))return send(member);
-        if(r.op==='workspace')return send({workspace:true,projects:project?[project]:[]});
+        if(r.op==='workspace')return send({workspace:true,projects:project?[...extra,project]:[]});
         if(r.op==='saveProject'&&!project){
           project={...r.data,key:r.key,rev:randomUUID()};
           return send({workspace:true,projects:[project]});
@@ -149,6 +149,38 @@ async function run(){
     await alert.waitFor();
     assert.match(await alert.innerText(),/sign in again/i);
     assert.equal(await retry.count(),0);
+    expired=false;
+    // The saved game is deliberately second. The shortcut follows the member's
+    // choice, not the order of a new workspace response.
+    extra=[{...project,key:'pd-'+randomUUID(),name:'Other game',rev:randomUUID()}];
+    async function revisit(){
+      await page.goto(studio);
+      await button('Continue with email').click();
+      await page.getByRole('option',{name:title,exact:true}).waitFor({state:'attached'});
+    }
+    await revisit();
+    const shortcut=button('Continue '+title);
+    await shortcut.waitFor();
+    for(const [width,height] of [[1280,800],[390,844],[320,568]]){
+      await page.setViewportSize({width,height});
+      await shortcut.scrollIntoViewIfNeeded();
+      const box=await shortcut.boundingBox();
+      assert(box.x>=0&&box.x+box.width<=width+1&&box.y>=0&&box.y+box.height<=height);
+      await shot('continue-'+width);
+    }
+    await shortcut.click();
+    await button('Restore Runner').waitFor();
+    assert.equal(await panel.locator('h2').innerText(),title);
+    await button('Close game preview').click();
+    await shortcut.waitFor({state:'hidden'});
+    // Even when the account has access to the same two games, a new member
+    // in the same browser must not inherit the previous member's choice.
+    member.memberId=randomUUID();
+    await revisit();
+    assert.equal(await page.locator('.continue-game').count(),0);
+    extra=[];
+    await revisit();
+    await shortcut.waitFor();
     assert.deepEqual(errors,[]);
     console.log('PASS',engine,browser.version(),'saved assets match ZIP, automatic reconnect, paginated retry and kit reopen');
   }finally{await browser.close();}

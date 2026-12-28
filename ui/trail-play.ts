@@ -7,10 +7,10 @@ import {nightCue} from './atlas-parts';
 import {TrailRun,blocked,cameraReach,elevation,type TrailProgress} from './trail-route';
 import {moduleModel,roseSetting,trailLandscape} from './trail-world';
 
-export function playTrail(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>void,muted:()=>boolean,custom?:T.Group,progress?:TrailProgress){
-  const run=new TrailRun(r),scene=new T.Scene();
+export function playTrail(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>void,muted:()=>boolean,custom?:T.Group,progress?:TrailProgress,pixel=()=>!!r.pixel){
+  const run=new TrailRun({...r}),scene=new T.Scene();
   progress?.restore(run);
-  const renderer=new T.WebGLRenderer({canvas,antialias:!r.pixel});
+  const renderer=new T.WebGLRenderer({canvas,antialias:true});
   if(r.pixel){canvas.style.imageRendering='pixelated';renderer.setSize(320,180,false);}
   const camera=new T.PerspectiveCamera(58,16/9,.05,162);
   const sky=new T.Color({forest:'#264f68',snow:'#436689',desert:'#704066',dusk:'#182d56'}[r.theme]);
@@ -97,10 +97,17 @@ export function playTrail(canvas:HTMLCanvasElement,r:Recipe,report:(label:string
   let frame=0,status='',last=performance.now(),activeLast=true;
   const target=new T.Vector3();
   function draw(now:number){
+    const retro=pixel(),changed=retro!==!!run.recipe.pixel;
+    if(changed){
+      canvas.style.imageRendering=retro?'pixelated':'';
+      renderer.setSize(retro?320:960,retro?180:540,false);
+      run.recipe.pixel=retro;
+      progress?.checkpoint(run);
+    }
     const active=document.activeElement===canvas&&!document.hidden&&document.hasFocus();
     const dt=active&&activeLast?Math.min(.05,(now-last)/1000):0;
     last=now;
-    if(!active&&!activeLast){frame=requestAnimationFrame(draw);return;}
+    if(!active&&!activeLast&&!changed){frame=requestAnimationFrame(draw);return;}
     activeLast=active;
     if(active){
       if(pressed.has('KeyR')){run.reset();first.clear();progress?.checkpoint(run);}

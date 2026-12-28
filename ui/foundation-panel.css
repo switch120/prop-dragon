@@ -21,6 +21,7 @@ canvas:focus{outline:2px solid var(--mint);outline-offset:-2px}
 .aim{left:50%;top:50%;transform:translate(-50%,-50%);font:700 26px/1 var(--mono);-webkit-text-stroke:4px #081329;paint-order:stroke fill}
 .help,p,.section span{font-size:13px;color:#afb8c3}
 .help{padding:10px 0}
+.restart-hint{margin:0 0 12px;line-height:1.4}
 .play-console:has(canvas:focus)>.help .focus-hint{display:none}
 .help strong,.message,.slot .fitted{color:var(--mint)}
 .section{margin:14px 0 8px}

@@ -6,7 +6,7 @@ import {Run,depthPlan,type Point,type Foe} from './game';
 const gold='#ffdf82',sea='#63fff2',ink='#101629';
 type Images=Record<string,HTMLImageElement>;
 
-export function playDepth(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>void,muted:()=>boolean){
+export function playDepth(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>void,muted:()=>boolean,pixel=()=>!!r.pixel){
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   const plan=depthPlan(r),ctx=canvas.getContext('2d')!;
   const images:Images={},sounds=new Map<string,HTMLAudioElement>(),urls:string[]=[];
@@ -52,7 +52,7 @@ export function playDepth(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>v
           lag-=1/60;taps.clear();
         }
       }
-      draw(ctx,run,images,reduce.matches?0:run.clock,buffer);
+      draw(ctx,run,images,reduce.matches?0:run.clock,buffer,pixel());
       const status=(canvas!==document.activeElement&&!run.over?'Click to play · ':'')+run.label;
       if(label!==status)report(label=status);
     }
@@ -69,7 +69,7 @@ export function playDepth(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>v
   };
 }
 
-function draw(c:CanvasRenderingContext2D,g:Run,images:Images,t:number,buffer:HTMLCanvasElement){
+function draw(c:CanvasRenderingContext2D,g:Run,images:Images,t:number,buffer:HTMLCanvasElement,pixel:boolean){
   const v=g.vault,h=g.hero;
   const x=(p:Point)=>p.x-g.scroll,y=(p:Point)=>v?124+.79*p.z:315+.416*p.z;
   const scale=(p:Point)=>.76+p.z*.00094;
@@ -155,7 +155,7 @@ function draw(c:CanvasRenderingContext2D,g:Run,images:Images,t:number,buffer:HTM
     const size=p.size*(1-p.life/.3);
     c.globalAlpha=p.life/.3;oval(x(p),y(p)-10,size,size*(v?.79:.416),p.color,6);c.globalAlpha=1;
   }
-  if(g.plan.pixel){
+  if(pixel){
     buffer.getContext('2d')!.drawImage(c.canvas,0,0,320,180);
     c.save();c.imageSmoothingEnabled=false;c.drawImage(buffer,0,0,960,540);c.restore();
   }

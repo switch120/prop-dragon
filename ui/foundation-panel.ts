@@ -10,11 +10,22 @@ import type {ProjectBrief,Workbench} from './workbench';
 import {downloadFile,remember,history,getAsset,kitTitle,type Kit} from './foundation-vault';
 import {account,memberRequest} from './pilot';
 
+// Style can change on the live canvas. Only a change to the world or rules
+// requires new simulation state and event handlers.
+function sameScene(a:Recipe,b:Recipe){
+  return a.mode===b.mode&&a.v===b.v&&a.scenario===b.scenario&&a.theme===b.theme&&
+    a.seed===b.seed&&a.speed===b.speed&&a.seconds===b.seconds&&a.fits===b.fits&&a.count===b.count;
+}
+function sameRecipe(a:Recipe|undefined,b:Recipe){
+  return !!a&&sameScene(a,b)&&!!a.pixel===!!b.pixel;
+}
+
 @Component({selector:'pd-foundation',imports:[GameControls,Icon,NgTemplateOutlet],templateUrl:'./foundation-panel.html',styleUrl:'./foundation-panel.css'})
 export class FoundationPanel {
   bench=input.required<Workbench>();
   local=signal(false);
   names=input.required<string[]>();
+  opened=output<string>();
   saved=output<ProjectBrief>();
   created=output<{project:ProjectBrief;folder:string}>();
   createGame(){
@@ -33,6 +44,7 @@ export class FoundationPanel {
   canvas=viewChild<ElementRef<HTMLCanvasElement>>('canvas');
   open=signal(false);
   recipe=signal<Recipe>(initial);
+  scene=computed(()=>this.recipe(),{equal:sameScene});
   record=signal<ProjectBrief|undefined>(undefined);
   name=signal('');
   downloadName=signal('');
@@ -58,7 +70,7 @@ export class FoundationPanel {
   modes=modes;types=keys(modes);themes=keys(palettes);palettes=palettes;
   pilot=signal<PrivateModel|undefined>(undefined);
   slots=computed(()=>catalog(this.recipe()));
-  dirty=computed(()=>JSON.stringify(this.record()?.foundation)!==JSON.stringify(this.recipe()));
+  dirty=computed(()=>!sameRecipe(this.record()?.foundation,this.recipe()));
   private startingRecipe=initial;
   private startingName='';
   // The playing canvas stays mounted across first save and rename. Reserve
@@ -81,7 +93,7 @@ export class FoundationPanel {
     if(!this.open()||this.pilot())return false;
     if(this.unappliedPrompt())return true;
     // A fresh random layout or an untouched Community preview isn't a user edit.
-    return this.dirty()&&(JSON.stringify(this.startingRecipe)!==JSON.stringify(this.recipe())||
+    return this.dirty()&&(!sameRecipe(this.startingRecipe,this.recipe())||
       !this.record()&&this.name().trim()!==this.startingName);
   });
   forkGame(game:{title:string;recipe:Recipe}){
@@ -163,7 +175,7 @@ export class FoundationPanel {
       cleanup(()=>window.removeEventListener('beforeunload',warn));
     });
     afterRenderEffect(cleanup=>{
-      const canvas=this.canvas()?.nativeElement,r=this.recipe(),pilot=this.pilot();
+      const canvas=this.canvas()?.nativeElement,r=this.scene(),pilot=this.pilot();
       if(!canvas)return;
       const progress=r.scenario==='trail'&&!pilot?this.trail():undefined;
       let disposed=false,stop:(()=>void)|undefined;
@@ -175,7 +187,7 @@ export class FoundationPanel {
         try{
           const world=await loadWorld(r,!!fit);
           if(disposed){world?.release();fit?.release();return;}
-          const end=play(canvas,r,s=>this.status.set(s),()=>this.muted(),fit?.group,world,progress);
+          const end=play(canvas,r,s=>this.status.set(s),()=>this.muted(),fit?.group,world,progress,()=>!!this.recipe().pixel);
           stop=()=>{end();fit?.release();};
         }catch(e){fit?.release();throw e;}
       }).catch(()=>{if(!disposed)this.error.set('Preview unavailable. Try downloading the Godot project.');}));
@@ -202,10 +214,14 @@ export class FoundationPanel {
     if(!valid(r)){this.error.set('This recipe needs a newer version of Studio.');}
     else{this.startingRecipe=r;this.recipe.set(r);this.open.set(true);}
     this.dialog().nativeElement.showModal();
-    if(row&&!preview&&valid(r))void this.run(()=>this.inventory({project:row.key,id:row.rev,recipe:r,name:row.name,updated:Date.now()}));
+    if(row&&!preview&&valid(r)){
+      this.opened.emit(row.key);
+      void this.run(()=>this.inventory({project:row.key,id:row.rev,recipe:r,name:row.name,updated:Date.now()}));
+    }
   }
   update(change:Partial<Recipe>){
-    this.replaceRecipe({...this.recipe(),...change});
+    const next={...this.recipe(),...change};
+    if(!sameRecipe(this.recipe(),next))this.replaceRecipe(next);
   }
   // A saved kit or undo snapshot can omit pixel. Applying it as a patch
   // would keep the style from whichever recipe happened to be open.

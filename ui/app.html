@@ -28,7 +28,7 @@
 @if(webMember()?.usage?.owner||!desktop.browser){<gam-metrics/>}
 @if(webMember()?.usage?.owner){<pd-invitations/>}
 
-<pd-foundation #foundry [bench]="bench" [names]="groupNames()" (saved)="foundationSaved($event)" (created)="attachFoundation($event)"/>
+<pd-foundation #foundry [bench]="bench" [names]="groupNames()" (opened)="rememberGame($event)" (saved)="foundationSaved($event)" (created)="attachFoundation($event)"/>
 <input #gameFilesInput type="file" webkitdirectory multiple hidden (change)="importRoot(gameFilesInput)">
 @let switchingBlocked=bench.busy()||(frame.page()==='Concepts'&&bench.gallery().busy());
 <div class="workspace" [class.browser]="desktop.browser" [attr.data-edition]="desktop.edition" [class.compact]="preferences.compact()" [class.focused]="full()">
@@ -391,6 +391,12 @@
     </div>
   </aside>
   <main [class.split]="layout()==='split'" [class.chat-only]="layout()==='chat'">
+    @if(!full()&&!fromChecks()&&!fromFeedback()&&continueGame();as recent){
+      <button class="continue-game" [disabled]="switchingBlocked" [title]="'Continue '+recent.game.name"
+        (click)="chooseGroup(recent.id);foundry.show(recent.game.name,recent.game)">
+        <gam-icon name="play"/>Continue <strong>{{recent.game.name}}</strong><gam-icon name="chevron-right"/>
+      </button>
+    }
     <div class="bar">
       @if(fromFeedback()){<button class="feedback-link" title="Return to feedback queue (Esc)" (click)="returnToFeedback()"><gam-icon name="chevron-left"/>Feedback</button>}
       @if(fromChecks()){<button class="feedback-link" aria-label="Back to Checks" title="Back to Checks (Esc)" (click)="navigate('Project checks')"><gam-icon name="chevron-left"/>Checks</button>}
