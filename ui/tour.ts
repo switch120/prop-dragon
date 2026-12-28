@@ -1,7 +1,8 @@
 import {Component, ElementRef, HostListener, signal, viewChild} from '@angular/core';
 
 const stops=[
-  ['New project','Start with a playable game','Choose Start a game, change the scenery and try it. Choose Save game to keep it. You can also connect a game folder or start blank.'],
+  ['New project','Start with a playable game','Browse starter games, start a game from scratch or connect your Godot folder. Use Save game to keep your changes.'],
+  ['Community','Play a starter game','Open Games and choose a title. Select Play to try it for free. Choose Fork this game for a private copy you can change with Copper.'],
   ['Copper Cloud','Make a prop together','Describe an object you need, like a brass lantern for a foggy dock. Check the credit cost before you make it.'],
   ['Concept art','Try out a look','Describe the mood or sketch an idea. Use a concept as a reference before building the model.'],
   ['Models','Inspect your assets','Choose a model to see it up close. Rotate the view and check the details before bringing it into your game.'],
@@ -46,6 +47,11 @@ const stops=[
   button:first-child{margin-right:auto}
   button:disabled{opacity:.4}
   .go{padding:10px 16px;background:#ffb07a;color:#26180f;border-radius:9px;font-weight:650}
+  @media(max-height:490px){
+    section{padding:12px 16px;max-height:calc(100dvh - 28px);overflow:auto}
+    h2{margin:7px 0 4px;font-size:18px}
+    p{margin-bottom:8px;line-height:1.4}
+  }
   `})
 export class Tour {
   modal=viewChild.required<ElementRef<HTMLDialogElement>>('modal');
@@ -63,6 +69,7 @@ export class Tour {
     this.steps.set(stops.filter(([label])=>this.target(label)?.getClientRects().length));
     if(!this.steps().length)return;
     this.index.set(0);
+    this.modal().nativeElement.returnValue='';
     this.modal().nativeElement.showModal();
     this.position();
   }
@@ -71,7 +78,8 @@ export class Tour {
     this.reset();
     // The welcome and replay buttons disappeared when the tour opened.
     if(this.keyboard&&!document.querySelector('dialog:modal')){
-      document.querySelector<HTMLElement>('.workspace .skip-usage, .workspace .destination')?.focus();
+      const next=this.modal().nativeElement.returnValue==='finished'?this.target('New project'):null;
+      (next??document.querySelector<HTMLElement>('.workspace .skip-usage, .workspace .destination'))?.focus();
     }
   }
   onKey(event:KeyboardEvent){
@@ -86,7 +94,7 @@ export class Tour {
     }
   }
   move(delta:number){
-    if(this.index()+delta>=this.steps().length)return this.modal().nativeElement.close();
+    if(this.index()+delta>=this.steps().length)return this.modal().nativeElement.close('finished');
     this.index.update(n=>Math.max(0,n+delta));
     this.position();
   }

@@ -41,7 +41,7 @@ async function run(){
     const {glb,wav}=sample();
     await page.addInitScript(({avatar,audio})=>{
       const bytes=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
-      const files={'project.godot':'[application]\nconfig/name="Studio example"','actor.glb':bytes(avatar),
+      const files={'project.godot':'[application]\nconfig/name="Studio example"','actor.glb':bytes(avatar),'other.glb':bytes(avatar),'third.glb':bytes(avatar),
         'level.tscn':'[gd_scene format=3]\n[ext_resource type="PackedScene" path="res://actor.glb" id="1_actor"]\n[node name="Room" type="Node3D"]\n[node name="Actor" parent="." instance=ExtResource("1_actor")]',
         'bell.wav':bytes(audio),'cues.json':'{"cues":[{"id":"bell","file":"bell.wav"}]}',
         'actor.gd':'const ACTOR=preload("res://actor.glb")\nfunc pose():\n  player.play("Wave")\n  sk.find_bone("Chest")\n  sound("bell")'};
@@ -56,6 +56,12 @@ async function run(){
     await panel.getByText('Motion & sound').waitFor();
     await click('Add Godot root');
     await click('Close panel');
+    const advanced=button('Advanced');
+    assert.equal(await advanced.getAttribute('aria-pressed'),'false');
+    assert(!await button('Save plan JSON').isVisible());
+    await advanced.click();
+    await button('Save plan JSON').waitFor();
+    assert.equal(await advanced.getAttribute('aria-pressed'),'true');
     await panel.getByText('bell.wav',{exact:true}).waitFor();
     await shot('overview');
     await click('Preload clips');
@@ -142,6 +148,16 @@ async function run(){
     await panel.getByLabel('Cue animation').selectOption('1');
     await click('Sounds');await page.locator('pd-model-sounds button[title="Detach from model"]').click();
     await panel.getByText('Chime',{exact:true}).waitFor({state:'hidden'});
+    await click('Project checks');
+    await page.locator('gam-performance .coverage').filter({hasText:'2 models left'}).waitFor();
+    await click('Inspect next model →');
+    await page.locator('main .bar h1').filter({hasText:/other/i}).waitFor();
+    await button('Play animation').waitFor();
+    await click('Back to Checks');
+    await page.locator('gam-performance .coverage button:focus').waitFor();
+    await click('Measure all remaining');
+    await page.getByText('Measured 1 of 1 models.').waitFor();
+    assert.equal(await page.locator('gam-performance .coverage').count(),0);
     assert.deepEqual(errors,[]);
     console.log('Hybrid editor passed. Local scan, warm-up, timed playback, marker editing, joint focus, GLB and JSON export, evidence binding and detach.');
   }catch(e){await shot('error');console.error(errors,(await page.locator('body').innerText()).slice(-800));throw e;}

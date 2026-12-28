@@ -2,6 +2,8 @@
 .desk{padding:clamp(16px,2.2vw,34px) clamp(18px,3.6vw,65px) 54px;overflow-anchor:none;scrollbar-gutter:stable}
 .content{max-width:1340px;margin:auto}
 .top,.check-line,.actions,.caption,.totals,.issues,.modes,.eyebrow{display:flex;align-items:center;gap:10px}
+.coverage{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:14px;padding:10px 14px;background:var(--raised);border-left:3px solid var(--copper);border-radius:5px}
+.coverage .toggle{color:var(--copper)}
 .top,.caption,.subject{justify-content:space-between}
 h1{font-size:26px;letter-spacing:-.85px;line-height:1.2}
 p,small,.caption,.position,.intro,.priority,.metrics,summary span{color:var(--muted)}
@@ -154,3 +156,7 @@ li::marker,.record gam-icon{color:var(--copper)}
   .choices button,.progress button{padding:9px 6px;font-size:12px}
   .progress .primary{flex:1 0 100%}
 }
+.pair-dialog{width:min(1120px,96vw);max-height:94dvh;padding:0 16px;border:1px solid var(--line);border-radius:14px;color:var(--ink);background:var(--surface)}
+.pair-dialog:has(.comparing){height:92dvh}
+.pair-dialog::backdrop{background:#06090dd9}
+.coverage .actions{flex-wrap:wrap}

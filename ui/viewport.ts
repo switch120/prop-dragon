@@ -11,7 +11,7 @@ import { animatedGlb, type GuidedTrack } from './perform-export';
 export type { ModelInfo } from './model-preview';
 export type { Review } from './model-review';
 
-export async function renderAsset(host:HTMLElement, url:string, signal:AbortSignal) {
+async function loadScene(url:string,signal:AbortSignal){
   const manager = new THREE.LoadingManager();
   manager.setURLModifier(resource => {
     if (resource.startsWith('blob:') || resource.startsWith('data:')) return resource;
@@ -38,6 +38,20 @@ export async function renderAsset(host:HTMLElement, url:string, signal:AbortSign
     gltf=await retry.parseAsync(data,'');
     model=inspectModel(gltf.scene,gltf.animations);
   }
+  if(signal.aborted){model.dispose();signal.throwIfAborted();}
+  return {model,gltf,data,textureError};
+}
+
+// Folder checks share the viewer's facts and resource policy, without creating a WebGL context.
+export async function measureAsset(url:string,signal:AbortSignal){
+  const {model}=await loadScene(url,signal);
+  try{
+    if(!model.stats.meshes||model.bounds.isEmpty())throw Error('Empty model');
+    return model.stats;
+  }finally{model.dispose();}
+}
+export async function renderAsset(host:HTMLElement, url:string, signal:AbortSignal) {
+  const {model,gltf,data,textureError}=await loadScene(url,signal);
   const {stats, parts, bounds} = model;
   // Fade the studio grid with distance without tinting the asset.
   parts.forEach(m=>{if ('fog' in m) m.fog=false;});
@@ -99,6 +113,7 @@ export async function renderAsset(host:HTMLElement, url:string, signal:AbortSign
   scene.add(rig.overlay);
   let dirty = true, alive = true;
   let pane = host;
+  let following=false;
   let autoFrame = true, currentView = 'perspective';
   controls.addEventListener('start',()=>autoFrame=false);
   let actionBounds:THREE.Box3|undefined;
@@ -230,6 +245,18 @@ export async function renderAsset(host:HTMLElement, url:string, signal:AbortSign
   signal.addEventListener('abort',dispose,{once:true});
   return {
     stats, angle, dispose,flight,textureError,
+    imageSizes:()=>[...new Set(parts.flatMap(part=>Object.values(part).flatMap(t=>
+      t instanceof THREE.Texture&&t.image?.width?[t.image.width+' × '+t.image.height]:[])))].slice(0,6),
+    linkView(peer:{applyView:(eye:THREE.Vector3,target:THREE.Vector3)=>void}){
+      const update=()=>{if(!following)peer.applyView(camera.position,controls.target);};
+      controls.addEventListener('change',update);
+      return ()=>controls.removeEventListener('change',update);
+    },
+    applyView(eye:THREE.Vector3,target:THREE.Vector3){
+      following=true;autoFrame=false;
+      try{camera.position.copy(eye);controls.target.copy(target);controls.update();dirty=true;}
+      finally{following=false;}
+    },
     clipEvents:gltf.animations.map((clip,i)=>clipEvents(gltf.parser.json.animations?.[i]?.extras,clip.duration)),
     warmClips:animation.warm,
     onAdvance(fn:()=>void){listeners.add(fn);return ()=>listeners.delete(fn);},

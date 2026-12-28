@@ -1,4 +1,4 @@
-import {Component} from '@angular/core';
+import {Component,input} from '@angular/core';
 import {base64} from '../collection';
 import {GameFile} from '../game-download';
 import portrait from './starter/portrait.webp';
@@ -6,7 +6,7 @@ import portrait from './starter/portrait.webp';
 @Component({
   selector:'pd-sterling',imports:[GameFile],
   template:`
-    <img [src]="image" alt="" width="72" height="72">
+    @if(!compact()){<img [src]="image" alt="" width="72" height="72">}
     <div><strong>Sterling</strong> · Reusable dragon
       <small>Rigged · 3 animations · 0 credits</small>
       <a [pdGameFile]="'sterling-model'" #model="gameFile" aria-label="Download Sterling GLB">{{model.loading()?'Preparing…':'Download GLB ↓'}}</a>
@@ -19,5 +19,6 @@ import portrait from './starter/portrait.webp';
     @media(max-width:600px){img{width:44px;height:56px}:host{gap:4px}a{padding:12px 0}}`
 })
 export class Sterling{
+  compact=input(false);
   image='data:image/webp;base64,'+base64(portrait);
 }

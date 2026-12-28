@@ -7,13 +7,14 @@ const {unzipSync}=require('three/examples/jsm/libs/fflate.module.js');
 // focus to the launcher and leave the user's selected Foundation untouched.
 module.exports=async function flight(page,download){
   const hub=page.locator('pd-community');
-  const start=hub.getByRole('button',{name:'Play Copper’s First Flight',exact:true});
-  const panel=hub.getByRole('dialog',{name:'Copper’s First Flight'});
+  const start=hub.getByRole('button',{name:'Play Sterling’s First Flight',exact:true});
+  const panel=hub.getByRole('dialog',{name:'Sterling’s First Flight',exact:true});
   const press=name=>panel.getByRole('button',{name,exact:true}).click();
   const capture=async name=>{
     if(process.env.SHOTS)await page.screenshot({path:path.join(process.env.SHOTS,'first-flight-'+name+'.png')});
   };
   await start.waitFor();
+  assert(await start.evaluate(el=>el.classList.contains('banner')));
   const selected=hub.locator('.shelf [aria-pressed=true]');
   const initial=await selected.getAttribute('aria-label');
   await capture('games');
@@ -53,16 +54,16 @@ module.exports=async function flight(page,download){
   await panel.waitFor({state:'hidden'});
   await hub.locator('pd-first-flight button.banner:focus').waitFor();
   assert.equal(await selected.getAttribute('aria-label'),initial);
-  const silver=hub.getByRole('button',{name:'Play Sterling’s First Flight',exact:true});
-  await silver.click();
-  const alternate=hub.getByRole('dialog',{name:'Sterling’s First Flight'});
+  const guest=hub.getByRole('button',{name:'Play as Copper',exact:true});
+  await guest.click();
+  const alternate=hub.getByRole('dialog',{name:'Sterling’s First Flight · Copper'});
   await alternate.locator('canvas:focus').waitFor();
   await page.keyboard.press('KeyF');
   await alternate.getByText(/Flames 1\/3/).waitFor();
-  await capture('sterling');
+  await capture('copper-guest');
   await page.keyboard.press('Escape');
   await alternate.waitFor({state:'hidden'});
-  assert(await silver.evaluate(el=>document.activeElement===el));
+  assert(await guest.evaluate(el=>document.activeElement===el));
   assert.equal(await selected.getAttribute('aria-label'),initial);
   console.log('PASS First Flight play, breath, pause, mute, restart, second fire, exit and focus');
 };

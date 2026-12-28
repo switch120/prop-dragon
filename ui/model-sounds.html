@@ -20,9 +20,9 @@
       <div class="row clip">
         @if(row.sound;as sound){<gam-wave [sound]="sound" [stopOnExit]="true"/>}
         <div class="name"><b>{{row.link.name}}</b>
-          <small [title]="row.link.path">{{row.link.path}}</small>
+          <small class="advanced-only" [title]="row.link.path">{{row.link.path}}</small>
           @if(!row.link.cue&&row.link.source.endsWith('.gd')){<small>Same script · verify in game</small>}
-          <details><summary>{{row.link.cue||'Source'}}</summary><small>{{row.link.source}}</small></details>
+          <details class="advanced-only"><summary>{{row.link.cue||'Source'}}</summary><small>{{row.link.source}}</small></details>
           @if(!row.sound){<small>Recording unavailable</small>}
         </div>
       </div>
@@ -104,7 +104,7 @@
       @for(match of shared();track match.sound.key){
         <div class="row clip"><gam-wave [sound]="match.sound"/>
           <button class="name" (click)="search.set('');key.set(match.sound.key);status.set('Selected '+match.sound.title+' above.')">
-            <b>{{match.sound.title}}</b><small [title]="match.refs.join(', ')">{{match.refs.join(', ')}}</small>
+            <b>{{match.sound.title}}</b><small class="advanced-only" [title]="match.refs.join(', ')">{{match.refs.join(', ')}}</small>
           </button>
         </div>
       }

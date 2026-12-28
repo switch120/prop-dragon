@@ -15,6 +15,7 @@ import {CuePlayer} from './cue-player';
 
 @Component({selector:'pd-hybrid',imports:[DecimalPipe,MotionReview,Playtest],templateUrl:'./hybrid-panel.html',styleUrl:'./hybrid-panel.css'})
 export class HybridPanel{
+  advanced=input(false);
   model=input.required<Asset>();
   project=input.required<string>();
   viewer=input.required<Viewer|null>();

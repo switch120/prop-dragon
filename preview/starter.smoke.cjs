@@ -176,9 +176,17 @@ async function run(){
     if(process.env.PD_TOUR_CHECK){
       const tour=page.locator('pd-tour dialog[open]');
       await button('Take the tour').waitFor();
+      await page.setViewportSize({width:568,height:320});
+      assert.ok(await page.getByRole('button',{name:/^Browse \d+ starter games/}).evaluate(el=>{
+        const box=el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(box.x+box.width/2,box.bottom-2));
+      }),'Browse games visible on first visit in compact landscape');
+      await page.setViewportSize({width:1400,height:920});
       assert.ok(await button('Take the tour').evaluate(el=>el===document.activeElement));
       await page.keyboard.press('Enter');
       await tour.getByText('Start with a playable game').waitFor();
+      await page.keyboard.press('Enter');
+      await tour.getByText('Play a starter game').waitFor();
       await page.keyboard.press('Enter');
       await tour.getByText('Make a prop together').waitFor();
       await page.keyboard.press('Tab');
@@ -194,15 +202,15 @@ async function run(){
       await page.keyboard.press('Escape');
       await tour.waitFor({state:'hidden'});
       await page.waitForSelector('.skip-usage:focus');
-      const labels=['New project','Copper Cloud','Concept art','Models','My Creations','Usage','Account menu'];
-      for(const [width,height] of [[320,650],[390,844],[1400,920]]){
+      const labels=['New project','Community','Copper Cloud','Concept art','Models','My Creations','Usage','Account menu'];
+      for(const [width,height] of [[320,650],[390,844],[844,390],[1400,920]]){
         await page.setViewportSize({width,height});
         await button('Account menu').click();
         await page.getByRole('button',{name:/^App settings/}).click();
         await button('Replay tour').click();
         await tour.waitFor();
         for(const [i,label] of labels.entries()){
-          await tour.getByText((i+1)+' / 7').waitFor();
+          await tour.getByText((i+1)+' / '+labels.length).waitFor();
           await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
           const card=await tour.locator('section').boundingBox();
           const ring=await tour.locator('.ring').boundingBox();
@@ -210,15 +218,41 @@ async function run(){
           assert.ok(card.x>=0&&card.y>=0&&card.x+card.width<=width&&card.y+card.height<=height,label+' at '+width);
           assert.ok(Math.abs(ring.x-target.x+4)<1&&Math.abs(ring.y-target.y+4)<1,label);
           if(i===1)await page.screenshot({path:process.env.PD_TOUR_CHECK+(width===1400?'/tour.png':'/tour-'+width+'.png')});
-          await button(i===6?'Finish':'Next →').click();
+          if(i===labels.length-1)await button('Finish').press('Enter');
+          else await button('Next →').click();
         }
         await tour.waitFor({state:'hidden'});
+        await page.waitForSelector('.workspace button[aria-label="New project"]:focus');
       }
       await page.reload();
       await button('Continue with Google').click();
       await button('New project').click();
       assert.equal(await button('Take the tour').count(),0);
       assert.ok(await page.getByRole('textbox',{name:'Project name'}).evaluate(el=>el===document.activeElement));
+      const starters=page.getByRole('button',{name:/^Browse \d+ starter games/});
+      const startGame=page.getByRole('button',{name:/^Start a game/});
+      const starterCount=Number((await starters.innerText()).match(/\d+/)[0]);
+      const modeCount=Number((await startGame.innerText()).match(/(\d+) game types/)[1]);
+      await startGame.press('Enter');
+      const preview=page.locator('pd-foundation dialog[open]');
+      await preview.waitFor();
+      const gameType=preview.getByLabel('Game type');
+      await gameType.waitFor();
+      assert.equal(await gameType.locator('option').count(),modeCount);
+      await page.keyboard.press('Escape');
+      await preview.waitFor({state:'hidden'});
+      await page.keyboard.press('Tab');
+      assert.ok(await button('Skip to Community games').evaluate(el=>el===document.activeElement));
+      await page.keyboard.press('Enter');
+      const games=page.locator('pd-community .game-title h2:focus');
+      await games.waitFor();
+      assert.equal(await page.locator('pd-community .shelf button').count(),starterCount);
+      await button('Model catalog').click();
+      await button('New project').click();
+      await starters.click();
+      await games.waitFor();
+      assert.equal(await page.locator('pd-community .shelf button').count(),starterCount);
+      await button('New project').click();
       await button('Explore Studio').click();
       assert.deepEqual(errors,[]);
       console.log('Copper tour, skip, keyboard, replay, bounds, completion and return visit passed.');
@@ -494,7 +528,19 @@ async function run(){
       const queue=page.locator('pd-optimization-queue');
       await queue.locator('input[type=file]').setInputFiles(process.env.PD_REVIEW_FIXTURE);
       await queue.getByRole('button',{name:'Compare A/B'}).first().click();
+      await page.setViewportSize({width:1050,height:710});
+      await queue.getByLabel('Optimization feedback').fill('Compare at gameplay distance');
+      await queue.locator('.decision .reminder').filter({hasText:/Original.*MB.*Optimized copy.*MB/}).waitFor();
+      await queue.locator('.decision a').waitFor({timeout:30000});
+      const decision=queue.locator('.decision');
+      assert(await decision.evaluate(el=>{
+        const box=el.getBoundingClientRect(),scroll=el.previousElementSibling.getBoundingClientRect();
+        const last=el.querySelector('a').getBoundingClientRect();
+        return scroll.bottom<=box.top+1&&box.bottom<=innerHeight&&el.contains(
+          document.elementFromPoint(last.left+last.width/2,last.top+last.height/2));
+      }),'Both previews and the decision row need separate space');
       await queue.getByRole('button',{name:'Prefer B'}).click({timeout:30000});
+      await page.setViewportSize({width:1400,height:920});
       await queue.getByText(/Saved on this device/).waitFor();
       await queue.getByRole('button',{name:'Keep flagged'}).click();
       await page.keyboard.press('Escape');

@@ -40,7 +40,7 @@ export function motionAdvice({gameLinks:game,facts}:Evidence,candidateClips=0){
   if(game?.animation.length)return {title:'Review the motion first',trial:false,
     reason:'Game references alone do not establish a fixed path. Keep reactive poses in Godot. Test repeatable motion as a GLB clip on '+(facts?.bones?'the existing skeleton.':'a rigid pivot before adding bones.'),
     keep:'Compare the same action at game speed, including interruptions and sound cues. Measure frame time and file size separately.'};
-  return {title:facts?.bones?'Keep the existing rig':'Keep this model as is',trial:false,
+  return {title:facts?.bones?'Keep the existing rig':'No rig needed for now',trial:false,
     reason:'No repeatable motion was identified in the available files. Adding a rig now would add complexity.',
     keep:'For a new action, animate rigid parts with node tracks. Reserve skinning for surfaces that bend.'};
 }

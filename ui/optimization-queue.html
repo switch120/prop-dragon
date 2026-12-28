@@ -1,28 +1,54 @@
 <div #anchor></div>
 @if(viewing();as view){
   @let p=view.pair;
-  <div class="lineup"><button (click)="back()">‹ Optimization reviews</button><h2>{{p.name}}</h2>
-    <button class="close" (click)="back()">Esc ×</button></div>
-  <p>{{set().game}} · {{p.file}} · {{p.caution}} · {{savings(p)}}% smaller</p>
+  <div class="comparison">
+  <div class="lineup"><button (click)="back()">{{direct()?'‹ Choose copy':'‹ Optimization reviews'}}</button><h2>{{p.name}}</h2>
+    <button [attr.aria-pressed]="linked()" aria-label="Link views" (click)="linked.set(!linked())">{{linked()?'Views linked':'Link views'}}</button>
+    <button class="close" (click)="direct()?dismiss.emit():back()">Esc ×</button></div>
+  <p>{{direct()?'Local comparison':set().game}} · {{p.file}} · {{p.caution}} · {{savings(p)>0?savings(p)+'% smaller':savings(p)<0?-savings(p)+'% larger':'similar size'}}</p>
   <div class="pair">
    @for(side of ['a','b'];track side){
     <div><b>{{side==='a'?'A · Original':'B · Optimized copy'}}</b>
-      <small>{{size(side==='a'?p.bytes:p.optimized)}} · {{(side==='a'?p.originalTriangles:p.triangles).toLocaleString()}} triangles</small>
-      <pd-feedback-model [url]="side==='a'?view.a:view.b" (ready)="loaded.set(loaded()+1)"/>
+      <small>{{size(side==='a'?p.bytes:p.optimized)}} @if(!direct()){· {{(side==='a'?p.originalTriangles:p.triangles).toLocaleString()}} triangles}</small>
+      <pd-feedback-model [dimensions]="true" [label]="side==='a'?'A · Original':'B · Optimized copy'" [url]="side==='a'?view.a:view.b" (ready)="loaded.set(loaded()+1)"/>
     </div>
    }
   </div>
   @if(p.packed){<p>A includes the original’s external textures. Size compares GLB files only.</p>}
-  <p>Compare both versions at gameplay distance and up close. Check thin details, texture seams and moving parts. Keep the original until the smaller model passes in-game checks. This choice records a preference only.</p>
+  <p>Check seams, thin details and movement up close and at gameplay distance. Test the same route in-game before replacing anything. Preferences leave game files unchanged.</p>
+  <details class="timing"><summary>Record an in-game test</summary>
+    <label>Route and device<input #route maxlength="90"></label>
+    <label>Original (ms/frame)<input #original type="number" min="0.01" step="any"></label>
+    <label>Copy (ms/frame)<input #copy type="number" min="0.01" step="any"></label>
+    <button (click)="addTiming(note,route,original,copy)">Add to note</button>
+    <small>Use the same camera path, settings and frame cap. Choose a preference below to save this note.</small>
+  </details>
   <textarea #note aria-label="Optimization feedback" rows="2" maxlength="3000" [value]="choices()[p.digest]?.note||''" placeholder="Record issues or changes needed before replacing the original"></textarea>
+  </div>
+  <div class="decision">
+  @if(message()){<small role="status">{{message()}}</small>}
+  <small class="reminder">A · Original {{size(p.bytes)}} &nbsp; / &nbsp; B · Optimized copy {{size(p.optimized)}}</small>
   <div class="lineup">
     <button [disabled]="loaded()!==2" [attr.aria-pressed]="status(p)==='Prefer A'" (click)="mark(p,'Prefer A',note.value)">Prefer A</button>
     <button [disabled]="loaded()!==2" [attr.aria-pressed]="status(p)==='Prefer B'" (click)="mark(p,'Prefer B',note.value)">Prefer B</button>
     <button (click)="mark(p,'Needs attention',note.value)">Keep flagged</button>
-    <a [href]="view.b" [download]="p.file.split('/').pop()?.slice(0,-4)+'-optimized.glb'">Save B</a><span>{{status(p)}}</span>
+    @if(loaded()===2){<a [href]="view.b" [download]="p.file.split('/').pop()?.slice(0,-4)+'-optimized.glb'">Save B</a>}<span>{{status(p)}}</span>
+  </div>
   </div>
 }@else{
- @if(!native()||!set().items.length){
+ @if(direct();as asset){
+   <div class="lineup"><h2>Compare a copy · {{asset.name}}</h2><button class="close" (click)="dismiss.emit()">Close</button></div>
+   <p>Keep the original on the left. Choose a second GLB with embedded textures, up to 160 MiB per file. Files stay on this device.</p>
+   @if(native()&&asset.bytes<=67108864){
+     <p>For a static single mesh up to 64 MiB, try a local reduction targeting 40% of the triangles. Textures stay at their original resolution. No credits required.</p>
+   }
+   <div class="lineup">
+     @if(native()&&asset.bytes<=67108864){<button class="primary" [disabled]="busy()" (click)="startDirect()">Create smaller copy</button>}
+     <input type="file" #candidate hidden accept=".glb" (change)="candidate.files?.[0]&&startDirect(candidate.files![0]);candidate.value=''">
+     <button [disabled]="busy()" (click)="candidate.click()">Choose GLB copy</button>
+   </div>
+   <p>Save B to keep the copy. To reopen a decision, return to this finding and select the same copy. For prepared review folders use Feedback → Optimizations.</p>
+ }@else if(!native()||!set().items.length){
    <input #directory type="file" webkitdirectory multiple hidden (change)="choose(directory)">
    <button (click)="directory.click()" [disabled]="busy()">Open optimization folder</button>
    <small>Review Desktop pairs here privately. Files stay on this device.</small>
@@ -48,4 +74,4 @@
   </section>
  }
 }
-@if(message()||busy()){<p role="status">{{busy()?'Verifying both files…':message()}}</p>}
+@if(!viewing()&&(message()||busy())){<p role="status">{{busy()?'Preparing comparison…':message()}}</p>}

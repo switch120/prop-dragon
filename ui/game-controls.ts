@@ -25,6 +25,10 @@ import {type Recipe} from './foundation';
         touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
       button:active{background:var(--copper);color:#17130e}
       small{display:block;font:13px/1.4 system-ui;color:var(--muted);margin-top:6px}
+    }
+    @media(max-height:540px) and (min-width:550px){
+      button{font-size:14px;padding:5px;min-height:44px}
+      small{display:none}
     }`
 })
 export class GameControls {

@@ -29,8 +29,8 @@ export class Showcase implements OnDestroy{
   ] as const;
   readonly panel=viewChild.required<ElementRef<HTMLDialogElement>>('panel');
   readonly stage=viewChild.required<ElementRef<HTMLCanvasElement>>('stage');
-  readonly sterling=signal(false);
-  readonly silver=viewChild.required<ElementRef<HTMLButtonElement>>('silver');
+  readonly sterling=signal(true);
+  readonly guest=viewChild.required<ElementRef<HTMLButtonElement>>('guest');
   readonly trigger=viewChild.required<ElementRef<HTMLButtonElement>>('trigger');
   readonly state=signal<'closed'|'loading'|'playing'|'paused'|'won'|'failed'>('closed');
   readonly muted=signal(false);
@@ -167,7 +167,7 @@ export class Showcase implements OnDestroy{
   }
   close(){
     this.stop();
-    (this.sterling()?this.silver():this.trigger()).nativeElement.focus({preventScroll:true});
+    (this.sterling()?this.trigger():this.guest()).nativeElement.focus({preventScroll:true});
   }
   private stop(){
     cancelAnimationFrame(this.frame);this.release();this.silence();this.painter=undefined;this.state.set('closed');

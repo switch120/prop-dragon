@@ -3,7 +3,7 @@
   <pd-revisions [modelId]="source().id" [hidden]="mode()!=='Modeling'" [ref]="c" [viewer]="viewer()"/>
 }
 @if(mode()==='Modeling'){
-  <section>
+  <section class="advanced-only">
     <h3>Surface &amp; scale</h3>
     <dl>
       <dt>Meshes with UVs</dt><dd>{{m.uvMeshes}} / {{m.meshes}}</dd>
@@ -36,7 +36,7 @@
   <section>
     @if(mode()==='Rigging'){
       <h3>Embedded skeleton</h3>
-      <dl><dt>Bones</dt><dd>{{m.bones}}</dd><dt>Skinned meshes</dt><dd>{{m.skinned}} / {{m.meshes}}</dd></dl>
+      <dl class="advanced-only"><dt>Bones</dt><dd>{{m.bones}}</dd><dt>Skinned meshes</dt><dd>{{m.skinned}} / {{m.meshes}}</dd></dl>
         <div class="art-actions">
           @if(m.boneNames.length){
           <button [attr.aria-pressed]="skeleton()" (click)="skeleton.set(!skeleton());mesh.set(true)"><gam-icon name="waypoints"/>Skeleton</button>
@@ -48,7 +48,7 @@
       <h3>Clip inspector</h3>
       @if(m.clips.length){
         <b class="wrap">{{clipLabel()}}</b>
-        <dl class="clip-info"><dt>Duration</dt><dd>{{m.clipDurations[clip()]|number:'1.2-3'}} s</dd><dt>Embedded clips</dt><dd>{{m.clips.length}}</dd></dl>
+        <dl class="clip-info advanced-only"><dt>Duration</dt><dd>{{m.clipDurations[clip()]|number:'1.2-3'}} s</dd><dt>Embedded clips</dt><dd>{{m.clips.length}}</dd></dl>
       }@else{<p>This model has no embedded animation clips.</p>}
     }
     @if(m.clips.length){<button class="link-action" (click)="rest.emit()"><gam-icon name="rotate-ccw"/>Rest pose</button>}
@@ -61,7 +61,7 @@
         @for(name of m.boneNames;track $index){<option [value]="$index" [selected]="$index===joint()">{{name}}{{$index>=m.bones?' · node':''}}</option>}
       </select>
       @if(joint()>=0 && m.clips.length){
-        <button class="link-action" (click)="measure()"><gam-icon name="activity"/>Measure travel</button>
+        <button class="link-action advanced-only" (click)="measure()"><gam-icon name="activity"/>Measure travel</button>
         @if(motion();as result){
           <dl class="clip-info"><dt>Path length</dt><dd>{{result.distance|number:'1.0-4'}}</dd><dt>Start to end</dt><dd>{{result.displacement|number:'1.0-4'}}</dd></dl>
           <p>{{result.samples}} poses across {{clipLabel()}} in source units. Travel is approximate.</p>
@@ -70,7 +70,7 @@
     </section>
   }@else if(mode()==='Rigging'){<section><p>The GLB has no embedded bones or attachment nodes.</p></section>}
 }
-<section>
+<section class="advanced-only">
   <h3>Compare stills · {{shots().length}} / 3</h3>
   @if(shots().length){
     <div class="strip">
@@ -108,7 +108,7 @@
       @for(issue of r.findings;track $index){
         <div [class]="'issue '+issue.level"><b>{{issue.title}}</b><p>{{issue.detail}}</p></div>
       }@empty{<p class="passed">No issues found in the data checked.</p>}
-      <details open><summary>What was checked</summary>
+      <details class="advanced-only" open><summary>What was checked</summary>
         @for(check of r.checks;track check.name){<p><b>{{check.name}}</b> · {{check.detail}}</p>}
       </details>
     </div>
