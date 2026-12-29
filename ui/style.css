@@ -166,7 +166,10 @@ small,.mono,.lib-base,footer {color:var(--muted);font-size:12px}
 .lib-base gam-icon svg {width:14px;height:14px}
 .shell>main {container-type:inline-size;display:flex;flex-direction:column;position:relative;min-width:0;min-height:0}
 .continue-game {flex:none;justify-content:flex-start;gap:9px;min-height:46px;padding:8px 16px;color:var(--copper);background:#392b23;border-bottom:1px solid #704e38;font-size:14px}
-.continue-game strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.continue-game span {display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.continue-game strong {color:var(--ink)}
+.continue-game small {display:block;color:#e5d2c4;font-size:12px;font-weight:500;white-space:normal}
+.continue-game gam-icon:first-child {padding:8px;color:#281b16;background:var(--copper);border-radius:50%}
 .continue-game gam-icon:last-child {margin-left:auto}
 .continue-game:hover:enabled {background:#493429}
 .continue-game:focus-visible {outline-offset:-3px}

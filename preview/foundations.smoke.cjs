@@ -106,9 +106,9 @@ async function run(){
       if(process.env.SHOTS)await panel.screenshot({path:process.env.SHOTS+'/'+mode+'.png'});
     }
     await panel.locator('textarea').fill('Snow, 7 targets, faster and 35 seconds');
-    await button('Local commands').click();
+    await button('Try locally · free').click();
     await page.getByText(/Copper preview · Frost peak · 6 speed · 7 objectives · 35 seconds/).waitFor();
-    await button('Fit Drone').click();
+    await button('Drone').click();
     await button('Save changes').click();
     await button('Saved').waitFor();
     const download=page.waitForEvent('download');
@@ -141,12 +141,12 @@ async function run(){
     await resume.waitFor();
     await resume.focus();
     await page.keyboard.press('Enter');
-    await button('Restore Target').waitFor();
+    await page.getByRole('button',{name:'Drone',exact:true,pressed:true}).waitFor();
     await button('Close game preview').click();
     await resume.waitFor({state:'hidden'});
     await page.getByLabel('Project',{exact:true}).selectOption({label:'Cloud Pavilion'});
     await button('Play & edit game').click();
-    await button('Restore Target').waitFor();
+    await page.getByRole('button',{name:'Drone',exact:true,pressed:true}).waitFor();
     await page.setViewportSize({width:390,height:844});
     assert(await panel.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
     if(process.env.SHOTS)await panel.screenshot({path:process.env.SHOTS+'/small.png'});
@@ -168,11 +168,11 @@ async function run(){
     if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/community.png'});
     await button('Try Drone in foundation').click();
     await panel.getByText('Cloud Pavilion',{exact:true}).waitFor();
-    await button('Restore Target').waitFor();
+    await page.getByRole('button',{name:'Drone',exact:true,pressed:true}).waitFor();
     await button('Close game preview').click();
     await button('Try Fox in foundation').click();
     assert.equal(await panel.locator('select').inputValue(),'platform');
-    await button('Restore Runner').waitFor();
+    await page.getByRole('button',{name:'Fox',exact:true,pressed:true}).waitFor();
     await button('Close game preview').click();
     await community.getByRole('button',{name:'Sound',exact:true}).click();
     await community.locator('audio').first().evaluate(a=>a.play());

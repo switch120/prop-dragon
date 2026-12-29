@@ -358,8 +358,8 @@ async function run(){
     const panel=page.locator('pd-foundation');
     await panel.locator('input[placeholder="Name your game"]').fill('Team adventure');
     await panel.locator('textarea').fill('A rover in the desert');
-    await button('Copper AI · 2 Agent').click();
-    await button('Restore Scout').waitFor();
+    await button('Copper AI · 2 Agent credits').click();
+    await page.getByRole('button',{name:'Rover',exact:true,pressed:true}).waitFor();
     assert.equal(projects.length,0);
     await button('Save game').click();
     await button('Download Godot ZIP').waitFor();

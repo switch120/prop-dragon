@@ -590,7 +590,7 @@ async function exercise(browser,compact){
     await page.keyboard.press('Escape');
     await project.selectOption({label:'Team adventure'});
     await button('Play & edit game').click();
-    await button('Restore Scout').waitFor();
+    await page.getByRole('button',{name:'Rover',exact:true,pressed:true}).waitFor();
     const downloading=page.waitForEvent('download');
     await button('Download Godot ZIP').click();
     const file=await downloading;

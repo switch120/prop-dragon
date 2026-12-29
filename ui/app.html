@@ -174,7 +174,11 @@
         <gam-icon [name]="fs.cloud?'cloud':'hard-drive'"/>Assets <small>{{fs.status()}}</small>
       </button>
     }@else{
-    <div class="tag"><gam-icon name="lock-keyhole"/>{{webMember()?.plan || (pilot.hosted?'Private pilot':desktop.browser?'Local to this tab':'Read-only')}}</div>}
+    <div class="tag">
+      @if(webMember()?.plan;as plan){<gam-icon name="user-round"/>{{plan}} plan}
+      @else{<gam-icon name="lock-keyhole"/>{{pilot.hosted?'Private pilot':desktop.browser?'Local to this tab':'Read-only'}}
+      }
+    </div>}
     <div class="space"></div>
     @if(desktop.api){
       @if(canPlay()||desktop.playing()){
@@ -392,9 +396,11 @@
   </aside>
   <main [class.split]="layout()==='split'" [class.chat-only]="layout()==='chat'">
     @if(!full()&&!fromChecks()&&!fromFeedback()&&continueGame();as recent){
-      <button class="continue-game" [disabled]="switchingBlocked" [title]="'Continue '+recent.game.name"
+      <button class="continue-game" aria-describedby="continue-detail" [disabled]="switchingBlocked" [title]="'Continue '+recent.game.name"
         (click)="chooseGroup(recent.id);foundry.show(recent.game.name,recent.game)">
-        <gam-icon name="play"/>Continue <strong>{{recent.game.name}}</strong><gam-icon name="chevron-right"/>
+        <gam-icon name="play"/><span>Continue <strong>{{recent.game.name}}</strong>
+          <small aria-hidden="true" id="continue-detail">{{!bench.connected()||recent.game.local?'On this device':'Cloud project'}} · {{recent.game.foundation?.scenario==='trail'?'Checkpoints on this device':'Saved design · New playtest'}}</small>
+        </span><gam-icon name="chevron-right"/>
       </button>
     }
     <div class="bar">
@@ -742,7 +748,7 @@
         @else if(listening.duration){ {{listening.elapsed|number:'1.2-2'}} / {{listening.duration|number:'1.2-2'}} s }
         @else { Loading… }
       </div>
-    }@else{<gam-icon name="database"/>{{portable()?(files()?.cloud?'Cloud project · '+files()?.status():files()?'Local project':'Preview only'):offline()?'Disconnected':stale()?'Scan failed':!doc()?.revision?'Scanning':'Local index up to date'}}}
+    }@else{<gam-icon name="database"/>{{portable()?(files()?.cloud?'Cloud project · '+files()?.status():files()?'Local project':continueGame()?'Workshop preview':'Preview only'):offline()?'Disconnected':stale()?'Scan failed':!doc()?.revision?'Scanning':'Local index up to date'}}}
     <span class="space"></span>@if(doc()?.version){Godot {{doc()?.version}} <i></i>}{{demo()?'Sample project':portable()&&files()?projectTitle():doc()?.renderer}}
   </footer>
 </div>
@@ -870,7 +876,7 @@
     }
     @let atLimit=bench.full()&&!newLocal();
     <div class="starts">
-      <button type="button" (click)="newGroup.close();browseGames()"><gam-icon name="users-round"/><span>Browse {{foundry.starterCount}} starter games<small>Play in Community · Fork a private copy</small></span></button>
+      <button type="button" (click)="newGroup.close();browseGames()"><gam-icon name="users-round"/><span>Browse {{foundry.starterCount}} starter games<small>Play in Community · Make a private copy</small></span></button>
       @if(!atLimit){
         <button type="button" (click)="newGroup.close();foundry.show(projectName.value,undefined,undefined,undefined,newLocal()||!bench.connected())"><gam-icon name="mountain"/><span>Start a game<small>{{foundry.types.length}} game types · Editable Godot source</small></span></button>
         <button type="button" (click)="newGroup.close();pickGame(true)"><gam-icon name="folder-plus"/><span>Connect a Godot project<small>Choose the folder with project.godot</small></span></button>

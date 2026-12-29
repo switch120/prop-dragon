@@ -242,3 +242,53 @@ test('a failed fork save keeps progress in memory and cannot disturb an existing
   new route.TrailProgress('alice',undefined,recipe).restore(example);
   assert.deepEqual(example.checkpoint(),{flags:6,crossed:true,tide:2});
 });
+
+test('asset comparisons are reversible, independent and keep the same choice stable',()=>{
+  const {panel,expectGuard}=fixture();
+  panel.show('');
+  const before=panel.scene();
+  assert.deepEqual(panel.choices().map(row=>row.map(a=>a.model)),[['Scout','Rover'],['Pine','Tower'],['Crystal','Relic']]);
+  panel.selectAsset(0,false);
+  assert.equal(panel.scene(),before);
+  assert.equal(panel.previous(),null);
+  expectGuard(false);
+  panel.selectAsset(0,true);
+  assert.notEqual(panel.scene(),before);
+  assert.equal(panel.previous(),before);
+  expectGuard(true);
+  panel.selectAsset(1,true);
+  panel.selectAsset(0,false);
+  assert.deepEqual(panel.slots().map(a=>a.model),['Scout','Tower','Crystal']);
+  panel.selectAsset(1,false);
+  expectGuard(false);
+  panel.tips.set(true);
+  panel.forkGame(game);
+  assert.equal(panel.tips(),false);
+  assert(panel.choices().every(options=>options.length===1));
+  panel.selectAsset(0,true);
+  assert.equal(panel.recipe().fits,0);
+  panel.show('Private',undefined,undefined,{spec:{title:'My pilot'}});
+  panel.selectAsset(0,true);
+  assert.equal(panel.recipe().fits,0);
+  panel.selectAsset(2,true);
+  assert.equal(panel.recipe().fits,4);
+});
+
+test('failed saves retain the chosen assets and warn before closing until a retry succeeds',async()=>{
+  const {panel,expectGuard}=fixture();
+  panel.show('Try again');
+  panel.selectAsset(0,true);
+  panel.bench().saveBrief=async()=>{throw Error('Saving interrupted')};
+  panel.save();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(panel.error(),'Saving interrupted');
+  assert.equal(panel.record(),undefined);
+  assert.equal(panel.slots()[0].model,'Rover');
+  expectGuard(true);
+  panel.bench().saveBrief=async(key,rev,data)=>({...data,key,rev:'saved'});
+  panel.save();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(panel.record().foundation.fits,1);
+  assert.equal(panel.error(),'');
+  expectGuard(false);
+});

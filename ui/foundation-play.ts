@@ -243,11 +243,15 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
       if(harbor||post)return ' · '+(touch.matches?'Interact':'E')+(harbor?' to build a beacon':' to deliver');
       return touch.matches?' · Interact':' · Press E';
     }
-    const direction=['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(heading*4/Math.PI)%8+8)%8];
+    const bearing=(Math.round(heading*4/Math.PI)%8+8)%8;
+    const direction=['↑','↗','→','↘','↓','↙','←','↖'][bearing];
     const hint=home?(post?'Refill at post office':lotus?'Walk to lotus':'Lead home'):
       post?letters+' mail · Nearest':harbor&&!done.size?(touch.matches?'Interact to build':'WASD · E to build'):
       lotus?(notice?'Move closer':leap?'Charging':'Leap ready'):shoot&&distance<=range?'In range':'';
-    return miss+(hint?' · '+hint:'')+' · '+direction+' '+Math.ceil(distance)+' m';
+    // The next pickup can be completely behind the third-person camera.
+    const turn=r.mode==='adventure'&&!r.scenario&&done.size>0&&bearing>=2&&bearing<=6
+      ?(bearing<=4?' · Turn right':' · Turn left'):'';
+    return miss+(hint?' · '+hint:'')+turn+' · '+direction+' '+Math.ceil(distance)+' m';
   }
   let stage:Stage|undefined,prop:T.Group|undefined;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');

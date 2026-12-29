@@ -1,3 +1,4 @@
+import {estimate} from './credit-estimate';
 import {GameControls} from './game-controls';
 import {TrailProgress} from './trail-route';
 import {Component,HostListener,ElementRef,computed,effect,signal,viewChild,input,output,afterRenderEffect,untracked} from '@angular/core';
@@ -70,6 +71,24 @@ export class FoundationPanel {
   modes=modes;types=keys(modes);themes=keys(palettes);palettes=palettes;
   pilot=signal<PrivateModel|undefined>(undefined);
   slots=computed(()=>catalog(this.recipe()));
+  // Keep both controls in the same order and retain focus when a choice changes.
+  choices=computed(()=>{
+    const r=this.recipe(),base=catalog({...r,fits:0});
+    if(illustrated(r.mode))return base.map(slot=>[slot]);
+    const other=catalog({...r,fits:7});
+    return base.map((slot,i)=>[slot,other[i]]);
+  });
+  pictures=signal<Record<string,string>>({});
+  private pictureSet=computed(()=>this.open()&&!this.library()?this.recipe():undefined,{
+    equal:(a,b)=>a===b||!!a&&!!b&&a.mode===b.mode&&a.v===b.v&&a.scenario===b.scenario&&a.theme===b.theme
+  });
+  tips=signal(false);
+  private tipBox=viewChild<ElementRef<HTMLElement>>('tipBox');
+  agentCost=computed(()=>{
+    const desktop=this.bench().desktop;
+    const usage=account()?.usage??(desktop.usageError()?null:desktop.usage());
+    return estimate(usage,{agent:2,render:0});
+  });
   dirty=computed(()=>!sameRecipe(this.record()?.foundation,this.recipe()));
   private startingRecipe=initial;
   private startingName='';
@@ -166,6 +185,18 @@ export class FoundationPanel {
   }
   constructor(){
     effect(cleanup=>{
+      const r=this.pictureSet();
+      this.pictures.set({});
+      if(!r)return;
+      let cancelled=false;
+      cleanup(()=>{cancelled=true;});
+      void import('./starter-preview').then(async({comparisonImages})=>{
+        if(cancelled)return;
+        const images=await comparisonImages(r);
+        if(!cancelled)this.pictures.set(images);
+      }).catch(()=>{/* Text choices still work if the GPU cannot draw previews. */});
+    });
+    effect(cleanup=>{
       if(!this.unsaved()||!this.bench().desktop.browser)return;
       const warn=(event:BeforeUnloadEvent)=>{
         event.preventDefault();
@@ -173,6 +204,9 @@ export class FoundationPanel {
       };
       window.addEventListener('beforeunload',warn);
       cleanup(()=>window.removeEventListener('beforeunload',warn));
+    });
+    afterRenderEffect(()=>{
+      if(this.tips())this.tipBox()?.nativeElement.scrollIntoView({block:'nearest'});
     });
     afterRenderEffect(cleanup=>{
       const canvas=this.canvas()?.nativeElement,r=this.scene(),pilot=this.pilot();
@@ -205,6 +239,7 @@ export class FoundationPanel {
     this.show('Private pilot',undefined,compatible?{...base}:{...initial},model);
   }
   show(name:string,row?:ProjectBrief,preview?:Recipe,pilot?:PrivateModel,local=!this.bench().connected()||!!row?.local){
+    this.tips.set(false);
     this.startingName='';this.communityGame.set(false);this.local.set(local);
     this.pilot.set(pilot);this.releaseFiles();this.library.set(false);
     this.error.set('');this.note.set(null);this.prompt.set('');this.appliedPrompt.set('');this.previous.set(null);
@@ -235,7 +270,11 @@ export class FoundationPanel {
     const game=illustrated(mode)&&gameKits.find(g=>g.recipe.mode===mode);
     this.replaceRecipe(game?{...game.recipe}:{...other,v:other.v===3?2:other.v,mode,fits:0});
   }
-  swap(i:number){this.update({fits:this.recipe().fits^(1<<i)});}
+  selectAsset(i:number,fitted:boolean){
+    if(this.busy()||illustrated(this.recipe().mode)||(i===0&&this.pilot()))return;
+    const mask=1<<i;
+    this.update({fits:fitted?this.recipe().fits|mask:this.recipe().fits&~mask});
+  }
   alternate(i:number){const r=this.recipe();return catalog({...r,fits:r.fits^(1<<i)})[i].model;}
   private async run(job:()=>Promise<void>){
     if(this.busy())return;

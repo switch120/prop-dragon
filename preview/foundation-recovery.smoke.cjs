@@ -75,9 +75,58 @@ async function run(){
     await page.goto(studio);
     await button('Continue with email').click();
     await button(/Start a game/).click();
+    const choice=(name,pressed)=>panel.getByRole('button',{name,exact:true,pressed});
+    const tips=button('Copper tips · Free');
+    await panel.getByText(/Name your game to save/).waitFor();
+    assert(await button('Save game').isDisabled());
+    // The text controls also work if the engine cannot render WebGL.
+    if(engine==='chromium')await panel.locator('.option img').first().waitFor();
+    assert.equal(await panel.locator('.option').count(),6);
+    assert.match(await panel.locator('#tune-cost').innerText(),/58 Agent/);
+    await shot('choices');
+    await tips.click();
+    await panel.getByText(/Try Scout and Rover/).waitFor();
+    await shot('tips');
+    await tips.click();
+    await panel.locator('#asset-tips').waitFor({state:'hidden'});
     await panel.getByPlaceholder('Name your game').fill(title);
+    // Releasing canvas focus used to move the button between mouse-down and mouse-up.
+    const canvas=panel.locator('canvas');
+    const rover=button('Rover');
+    await rover.evaluate(el=>el.scrollIntoView({block:'center'}));
+    await shot('compare');
+    await canvas.evaluate(el=>el.focus({preventScroll:true}));
+    await panel.locator('canvas:focus').waitFor();
+    const before=await rover.boundingBox();
+    assert(await rover.evaluate(el=>{
+      const box=el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+    }),'Rover must be unobstructed');
+    await page.mouse.click(before.x+before.width/2,before.y+before.height/2);
+    await choice('Rover',true).waitFor();
+    for(const width of [320,390]){
+      await page.setViewportSize({width,height:800});
+      await rover.evaluate(el=>el.scrollIntoView({block:'center'}));
+      assert(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      await shot('rover-'+width);
+    }
+    await page.setViewportSize({width:1050,height:710});
+    await choice('Scout',false).focus();
+    await page.keyboard.press('Enter');
+    await choice('Scout',true).waitFor();
+    await panel.locator('textarea').fill('Use Rover');
+    await button('Try locally · free').click();
+    await choice('Rover',true).waitFor();
+    await button('Undo last change').click();
+    await choice('Scout',true).waitFor();
+    await panel.locator('textarea').fill('');
+    assert.equal(member.usage.agent.remaining,60);
+    assert.deepEqual(errors,[]);
+    assert.equal(project,undefined);
     await panel.locator('select').selectOption('platform');
-    await button('Fit Fox').click();
+    await button('Fox').click();
+    await panel.locator('.option img').first().waitFor();
+    await choice('Fox',true).waitFor();
     await button('Save game').click();
     await button('Saved').waitFor();
     const alert=panel.getByRole('alert');
@@ -161,6 +210,7 @@ async function run(){
     await revisit();
     const shortcut=button('Continue '+title);
     await shortcut.waitFor();
+    assert.match(await shortcut.innerText(),/Saved design · New playtest/);
     for(const [width,height] of [[1280,800],[390,844],[320,568]]){
       await page.setViewportSize({width,height});
       await shortcut.scrollIntoViewIfNeeded();
@@ -169,7 +219,7 @@ async function run(){
       await shot('continue-'+width);
     }
     await shortcut.click();
-    await button('Restore Runner').waitFor();
+    await page.getByRole('button',{name:'Fox',exact:true,pressed:true}).waitFor();
     assert.equal(await panel.locator('h2').innerText(),title);
     await button('Close game preview').click();
     await shortcut.waitFor({state:'hidden'});
@@ -179,8 +229,19 @@ async function run(){
     await revisit();
     assert.equal(await page.locator('.continue-game').count(),0);
     extra=[];
+    member.usage.agent.remaining=0;
     await revisit();
     await shortcut.waitFor();
+    await page.setViewportSize({width:1280,height:800});
+    await shortcut.click();
+    await button('Saved').waitFor();
+    await choice('Fox',true).waitFor();
+    await panel.locator('textarea').fill('Use Runner');
+    assert(await button('Copper AI · 2 Agent credits').isDisabled());
+    assert.match(await panel.locator('#tune-cost').innerText(),/Need 2 Agent more/);
+    await button('Try locally · free').click();
+    await choice('Runner',true).waitFor();
+    assert.equal(project.foundation.fits,1,'Free edits must remain previews until saved');
     assert.deepEqual(errors,[]);
     console.log('PASS',engine,browser.version(),'saved assets match ZIP, automatic reconnect, paginated retry and kit reopen');
   }finally{await browser.close();}
