@@ -11,6 +11,8 @@ import {account,memberRequest,liveConnected} from './pilot';
 import type {GameInfo} from '../api/game-details';
 import {destinations,parsePlatforms,releaseWarnings,suggestedTargets,type Destination} from '../api/release-targets';
 import {cloudFile} from './revisions';
+import {distinguishingFolders,relativeResource} from './resource-paths';
+import type {Asset} from './findings';
 import {GameOrganizer} from './game-organizer';
 
 type Creation={key:string;title:string;kind:string};
@@ -93,7 +95,19 @@ export class Workbench {
   items=signal<Creation[]>([]);cursor='';query=signal('');
   projects=signal<ProjectBrief[]>([]);
   filtered=computed(()=>this.items().filter(i=>i.title.toLowerCase().includes(this.query().toLowerCase().trim())));
-  results=computed(()=>this.organizer().entries().filter(a=>[a.name,a.kind,this.categories().get(a.id),...this.organizer().labels(a)].join(' ').toLowerCase().includes(this.query().toLowerCase().trim())));
+  catalogAssets=input<ReadonlyMap<string,Asset>>(new Map());
+  openAsset=output<string>();
+  catalogFolders=computed(()=>distinguishingFolders(this.organizer().entries().map(a=>this.catalogAssets().get(a.id)??a)));
+  results=computed(()=>{
+    const query=this.query().toLowerCase().trim();
+    return this.organizer().entries().filter(a=>{
+      if(!query)return true;
+      const asset=this.catalogAssets().get(a.id),path=relativeResource(asset??a);
+      if(query.startsWith('res://'))return path.toLowerCase().startsWith(query.slice(6));
+      return [a.name,a.kind,path,...asset?.sceneUses?.flatMap(p=>[p.scene,p.node])??[],
+        this.categories().get(a.id),...this.organizer().labels(a)].join(' ').toLowerCase().includes(query);
+    });
+  });
   form:Brief={name:'',genre:'',description:'',directions:'',platform:''};
   destinations=destinations;
   suggestions=computed(()=>suggestedTargets(this.game()?.releaseHints));

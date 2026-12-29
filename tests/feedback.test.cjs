@@ -89,3 +89,27 @@ test('waveforms preserve stereo peaks and model silence without NaN',()=>{
   assert.equal(r.lanes[1].rms,'Silent');
   assert.doesNotMatch(compareWaves(silent,silent).lanes[1].path,/NaN|Infinity/);
 });
+
+test('duplicate names keep the shortest unique folder and browser paths copy relative to project.godot',()=>{
+  const {distinguishingFolders,relativeResource}=ui('resource-paths');
+  const file=path=>({id:'file:'+path,path:'HarborShift/'+path,name:path.split('/').at(-1)});
+  const assets=['districts/east/beacon.glb','districts/west/beacon.glb','shared/crate.glb',
+    'night/east/beacon.glb','beacon.glb'].map(file);
+  const labels=distinguishingFolders(assets);
+  assert.deepEqual(assets.map(a=>labels.get(a.id)),['districts/east','west',undefined,'night/east','res://']);
+  assert.equal(relativeResource(assets[0]),'districts/east/beacon.glb');
+  assert.equal(relativeResource({id:'project:abc',name:'upload.glb',path:'upload.glb'}),'');
+  assert.equal(relativeResource({id:'native',name:'a.glb',path:'res://level/a.glb'}),'level/a.glb');
+});
+
+test('lookup supports pasted resource paths, direct scenes and nested node paths independently of alias labels',()=>{
+  const make=side=>({id:'file:districts/'+side+'/beacon.glb',path:'HarborShift/districts/'+side+'/beacon.glb',
+    name:'beacon.glb',aliases:[],uses:[],sceneUses:side==='east'?
+      [{scene:'scenes/Pier.tscn',node:'Beacon',depth:0},{scene:'scenes/Harbor.tscn',node:'Pier/Beacon',depth:1}]:[]});
+  const east=make('east'),west=make('west');
+  for(const q of ['res://districts/east/beacon.glb','pier','pier.tscn','pier/beacon','scenes/harbor.tscn']){
+    assert.ok(matches(east,q),q);
+    assert.ok(!matches(west,q),q);
+  }
+  assert.ok(matches(west,'beacon.glb'));
+});

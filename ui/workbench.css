@@ -69,3 +69,6 @@ details input{margin:10px 0}
 .creation-grid>div{padding:12px;border:1px solid var(--line);background:var(--base);border-radius:12px}
 .creation-grid .first{grid-column:1/-1;display:grid;justify-items:center;gap:14px;text-align:center;padding:clamp(32px,12vh,150px) 18px}
 .first>gam-icon{color:var(--copper)}
+.file bdi{color:var(--mint);font-size:12px;margin-left:6px}
+.file .catalog-model{color:var(--ink);flex:1;justify-content:space-between;text-align:left;padding:6px 8px;min-height:36px;background:var(--raised);border-radius:6px;overflow-wrap:anywhere;min-width:0}
+.file .catalog-model:hover{color:var(--copper)}

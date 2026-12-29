@@ -47,7 +47,9 @@ export class FeedbackPanel {
   label(row:Feedback){
     if(row.state==='removed')return 'Removed';
     if(this.installed(row))return 'Applied';
-    if(this.status(row))return 'Out of date';
+    const status=this.status(row);
+    if(status==='Folder disconnected'||status==='Source unavailable')return status;
+    if(status)return status==='Refresh project first'?'Check project':'Out of date';
     if(row.state==='draft')return 'Draft';
     const p=this.previews()[row.id];
     return !p?'Queued':p.decision==='pending'?'To review':p.decision==='approved'?'Approved':'Rejected';
@@ -66,6 +68,11 @@ export class FeedbackPanel {
   title=input.required<string>();
   assets=input.required<Asset[]>();
   unavailable=input(false);
+  folderMissing=input(false);
+  reconnect=output<void>();
+  disconnected(row:Feedback){
+    return this.folderMissing()&&row.asset.startsWith('file:')&&!this.asset(row);
+  }
   visit=output<Asset>();
   sheet=viewChild.required<ElementRef<HTMLDialogElement>>('sheet');
   private store=linkedSignal(()=>load(this.scope()));
@@ -81,7 +88,7 @@ export class FeedbackPanel {
   index=computed(()=>new Map(this.assets().map(a=>[a.id,a])));
   ready=computed(()=>this.unavailable()?[]:packet(this.project(),this.title(),this.review(),this.assets()).items);
   asset(row:Feedback){return this.index().get(row.asset);}
-  status(row:Feedback){return this.unavailable()?'Refresh project first':conflict(row,this.asset(row));}
+  status(row:Feedback){return this.disconnected(row)?'Folder disconnected':this.unavailable()?'Refresh project first':conflict(row,this.asset(row));}
 
   inspectChanges=output<void>();
   opening=output<void>();

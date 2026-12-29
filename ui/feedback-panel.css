@@ -131,3 +131,5 @@ button.ticket:focus-visible{outline-offset:-3px}
 }
 .selected-title h3,.empty h3{font:680 24px/1.25 'DM Sans Variable',sans-serif;text-transform:none;color:var(--ink)}
 .inspector-body{margin:0;padding:0}
+.reconnect-note{border:1px solid var(--line);background:var(--raised);border-radius:8px;padding:12px;margin:8px 0}
+.reconnect-note p{margin:0 0 8px;color:var(--ink)}

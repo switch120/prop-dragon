@@ -15,6 +15,7 @@ import {ProjectChanges} from './project-changes';
 import {BugReport} from './bug-report';
 import {FeedbackModel} from './feedback-model';
 import {FeedbackPanel} from './feedback-panel';
+import {distinguishingFolders,relativeResource} from './resource-paths';
 import {displayName,matches,reviewKey,reason} from './feedback';
 import {CreationSync} from './model-sync';
 import {cloudFile} from './revisions';
@@ -181,11 +182,40 @@ class Workspace implements OnDestroy {
     this.navigate('Community');
     afterNextRender(()=>this.communityView()?.openGames(),{injector:this.injector});
   }
+  // A browser restart loses the directory grant. Remember only the member's
+  // project ID and resolve it against their current workspace before opening.
+  private rootKey=computed(()=>'pd.last-root.'+this.feedbackOwner());
+  private lastRoot=linkedSignal(()=>{
+    const key=this.rootKey();
+    try{return localStorage.getItem(key);}catch{return null;}
+  });
+  private rememberRoot(key:string|null){
+    if(!this.desktop.browser)return;
+    this.lastRoot.set(key);
+    try{
+      if(key)localStorage.setItem(this.rootKey(),key);
+      else localStorage.removeItem(this.rootKey());
+    }catch{/* Storage is optional. */}
+  }
+  private checkedRoot=false;
   private checkedWelcome=false;
   syncAvailable=signal(false);
   updateBriefs(rows:ProjectBrief[]){
     this.syncAvailable.set(this.bench?.syncAvailable()??false);
     this.briefs.set(rows);this.resumeUploads();
+    if(this.desktop.browser&&!this.checkedRoot&&this.bench?.projectListState()==='ready'){
+      this.checkedRoot=true;
+      const key=this.lastRoot(),owner=this.feedbackOwner();
+      if(key&&!rows.some(r=>r.key===key&&!r.foundation))this.rememberRoot(null);
+      if(key&&this.lastRoot()===key&&this.preferences.restore()&&!ownerPanel&&!billingIntent&&!updatesOnly){
+        afterNextRender(()=>{
+          if(this.feedbackOwner()!==owner||this.epoch||this.project()!=='cloud-browser'||this.frame.page()||
+            document.querySelector('dialog[open]')||!this.preferences.restore()||this.lastRoot()!==key)return;
+          const project=this.savedProjects().find(p=>this.sharedKey(p.id)===key&&!p.game);
+          if(project&&this.briefs().some(r=>r.key===key&&!r.foundation))this.chooseGroup(project.id);
+        },{injector:this.injector});
+      }
+    }
     if(this.checkedWelcome)return;
     this.checkedWelcome=true;
     // Folderless Desktop projects are stored in the active member's Workbench.
@@ -395,6 +425,7 @@ class Workspace implements OnDestroy {
     try{return localStorage.getItem(key);}catch{return null;}
   });
   rememberGame(key:string){
+    this.rememberRoot(null);
     this.recentGame.set(key);
     try{localStorage.setItem(this.recentKey(),key);}catch{/* This visit only. */}
   }
@@ -480,6 +511,7 @@ class Workspace implements OnDestroy {
   cleanProjects(keys:string[]){
     const active=keys.includes(this.projectKey());
     const rev=this.briefs().find(p=>keys.includes(p.key))?.rev;
+    if(keys.includes(this.lastRoot()??''))this.rememberRoot(null);
     const ids=keys.map(key=>'cloud-'+key);
     const removed=this.groups().filter(g=>keys.includes(this.sharedKey(g.id)));
     this.tree.remove([...keys,...removed.map(g=>g.id)]);
@@ -531,6 +563,7 @@ class Workspace implements OnDestroy {
     return this.desktop.browser&&group&&!['browser','workshop','creations'].includes(group.id)
       &&this.project()==='cloud-'+group.id&&!this.activeGame();
   });
+  disconnectedRoot=computed(()=>this.canLinkRoot()&&!this.foundation()&&this.lastRoot()===this.projectKey());
   private trackGame(root:LinkedGame){
     this.gameRoots.update(roots=>new Map(roots).set(root.id,root));
   }
@@ -548,6 +581,8 @@ class Workspace implements OnDestroy {
     const reuse=!newProject&&group&&!['browser','workshop','creations'].includes(group.id);
     const key=reuse?group.id:(await this.bench!.blank(game.name,undefined,!this.bench!.connected())).key;
     const id='cloud-'+key;
+    const returning=reuse&&!prior&&!rescan&&(this.disconnectedRoot()||this.frame.page()==='Feedback');
+    const fromNote=returning&&this.frame.page()==='Feedback';
     const old=this.folders.get(id);
     if(old)folder.retainImports(old);
     const assets=folder.assets(),selected=assets.find(m=>m.id===this.key()),current=this.doc()?.assets.find(m=>m.id===this.key());
@@ -559,9 +594,15 @@ class Workspace implements OnDestroy {
       old?.dispose();
       return;
     }
-    this.switchProject(id,true,selected||first);
+    if(!rescan)this.rememberRoot(key);
+    let last:string|null=null;
+    if(returning&&this.preferences.restore()){
+      try{last=localStorage.getItem('selection:'+id);}catch{/* Storage is optional. */}
+    }
+    const previous=last?assets.find(a=>a.id===last):undefined;
+    this.switchProject(id,true,fromNote?undefined:previous||selected||first);
     old?.dispose();
-    if(!rescan)afterNextRender(()=>this.bench?.show('Project settings'),{injector:this.injector});
+    if(!rescan&&!returning)afterNextRender(()=>this.bench?.show('Project settings'),{injector:this.injector});
   }
   private importingNewGame=false;
   async pickGame(newProject=false){
@@ -1078,6 +1119,11 @@ class Workspace implements OnDestroy {
     const group=this.groups().find(g=>g.id===id);
     if(!group)return;
     const mount=this.mountsFor(group.folders);
+    if(this.desktop.browser){
+      const root=this.gameRoots().has('cloud-'+id);
+      if(root)this.rememberRoot(this.sharedKey(id));
+      else if(this.lastRoot()!==this.sharedKey(id))this.rememberRoot(null);
+    }
     this.localOpen.set(!this.desktop.browser);this.cloudOpen.set(this.desktop.browser||!mount);
     const wasAssets=this.frame.page()==='Assets';
     if(wasAssets||this.frame.page()==='Usage')this.frame.leave();
@@ -1509,6 +1555,8 @@ class Workspace implements OnDestroy {
   stale=signal(false);
   offline=signal(false);
   copied=signal(false);
+  pathMessage=signal('');
+  private copiedTimer?:number;
   loading=signal(false);
   modelError=signal(false);
   wire=signal(false);
@@ -1555,6 +1603,16 @@ class Workspace implements OnDestroy {
   });
   private organizedAsset(a:Asset){
     return classify(a,this.categoryOverrides().get(a.id),this.organizer.category(a),this.scan().groups.get(a.id),this.mapped()[a.id]);
+  }
+  resourcePath(a:Asset){
+    if(this.trying()||this.demo()||(this.portable()&&!a.id.startsWith('file:')))return '';
+    return relativeResource(a);
+  }
+  assetFolders=computed(()=>distinguishingFolders(this.collection().filter(a=>!!this.resourcePath(a))));
+  catalogAssets=computed(()=>new Map(this.assets().map(a=>[a.id,a])));
+  openCatalogAsset(id:string){
+    const asset=this.catalogAssets().get(id);
+    if(asset){this.inspect(asset);this.details.set(true);}
   }
   catalogCategories=computed(()=>new Map(this.assets().filter(a=>a.kind==='model').map(a=>[a.id,assetCategory(a)])));
   private categoryScope=computed(()=>categoryKey(this.feedbackOwner(),this.project()));
@@ -2033,8 +2091,14 @@ class Workspace implements OnDestroy {
   rate(scale:number){this.speed.set(scale);this.viewer()?.speed(scale);}
   rest(){this.playing.set(false);this.posed.set(false);this.viewer()?.rest();this.elapsed.set(0);}
   async copy(file:string){
-    try{await navigator.clipboard.writeText('res://'+file);this.copied.set(true);setTimeout(()=>this.copied.set(false),1400);}
-    catch{this.copied.set(false);}
+    clearTimeout(this.copiedTimer);
+    try{
+      await navigator.clipboard.writeText('res://'+file);
+      this.copied.set(true);this.pathMessage.set('Path copied');
+    }catch{
+      this.copied.set(false);this.pathMessage.set('Select the path to copy it manually.');
+    }
+    this.copiedTimer=window.setTimeout(()=>{this.copied.set(false);this.pathMessage.set('');},2200);
   }
 }
 enter().then(ok=>ok?bootstrapApplication(Workspace):undefined).catch(error=>console.error(error));

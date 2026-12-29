@@ -76,6 +76,7 @@
         @if(game();as g){
           <p>Godot {{g.version}} · {{g.renderer||'Default renderer'}} · {{g.scripts}} {{g.scripts===1?'script':'scripts'}} · {{g.actions.length}} {{g.actions.length===1?'action':'actions'}}</p>
           <p>{{syncMode()}} · Read-only</p>
+          @if(desktop.browser){<p>Project details sync. The folder and your feedback stay on this device. Only files you choose to save to Cloud are copied.</p>}
         }@else{<p>Choose the root folder containing <code>project.godot</code>. Game files stay on your device.</p>}
       </div>
       @if(desktop.browser||desktop.api){<button [disabled]="busy()" (click)="sheet.close();add.emit()"><gam-icon name="folder-plus"/>{{game()&&desktop.browser?'Refresh folder':'Add Godot root'}}</button>}
@@ -94,9 +95,16 @@
         </div>
       }
       <details><summary>Catalog · {{ai.entries().length}} items</summary>
-        <input type="search" placeholder="Find by name, category or tag" aria-label="Search project catalog" [value]="query()" (input)="query.set($any($event.target).value)">
+        <input type="search" placeholder="Find by name, path, scene or tag" aria-label="Search project catalog" [value]="query()" (input)="query.set($any($event.target).value)">
         @for(a of results().slice(0,100);track a.id){
-          <div class="file"><span>{{a.name}}</span><small>{{a.kind}}@if(categories().get(a.id);as group){ · {{group}}}@if(ai.labels(a).length){ · {{ai.labels(a).join(' · ')}}}</small></div>
+          <div class="file">
+            @let folder=catalogFolders().get(a.id);
+            @if(catalogAssets().get(a.id)?.kind==='model'){
+              <button class="catalog-model" [disabled]="busy()" (click)="openAsset.emit(a.id)">
+                <span>{{a.name}} @if(folder){<bdi>{{folder}}</bdi>}</span><gam-icon name="chevron-right"/>
+              </button>
+            }@else{<span>{{a.name}} @if(folder){<bdi>{{folder}}</bdi>}</span>}
+            <small>{{a.kind}}@if(categories().get(a.id);as group){ · {{group}}}@if(ai.labels(a).length){ · {{ai.labels(a).join(' · ')}}}</small></div>
         }
         @if(results().length>100){<p>Showing the first 100 matches. Narrow your search to see more.</p>}
       </details>

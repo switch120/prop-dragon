@@ -22,7 +22,11 @@ export function reason(a:Asset){
   return a.review?.reason||(!a.uses.length&&a.runtime?.length?'Check runtime use':'');
 }
 export function matches(a:Asset,query:string){
-  return !query||[a.name,a.path,a.review?.label,a.review?.context,...a.aliases,...a.uses,
+  if(query.startsWith('res://')){
+    const path=a.id.startsWith('file:')?a.id.slice(5):a.path;
+    return path.toLowerCase().replace(/^res:\/\//,'').startsWith(query.slice(6));
+  }
+  return !query||[...a.sceneUses?.flatMap(p=>[p.scene,p.node])??[],a.name,a.path,a.review?.label,a.review?.context,...a.aliases,...a.uses,
     ...a.gameLinks?.animation.flatMap(r=>[r.name,r.source])??[],...a.gameLinks?.rig.flatMap(r=>[r.name,r.source])??[],
     ...a.gameLinks?.sounds.flatMap(r=>[r.name,r.cue,r.path])??[],
     ...a.tags??[],...a.facts?.clips??[],...a.runtime??[],...a.indirect??[],...a.shaders??[]]

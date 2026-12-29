@@ -133,8 +133,14 @@
               }@else{
                 <div class="lineup note-title"><b>Review note</b><button class="subtle" (click)="editNote(row)" [disabled]="busy()"><gam-icon name="pen-line"/>Edit note</button></div>
                 @if(row.capture.finding){<small>Project checks · {{row.capture.finding}}</small>}
+                @if(!native()){<small class="scope-note">Saved on this device · No feedback sent</small>}
                 <p class="review-note">{{row.note||'Add a note to describe the change.'}}</p>
-                @if(status(row)&&!installed(row)){<p role="alert">{{status(row)}}. Review the current asset before applying.</p>}
+                @if(disconnected(row)){
+                  <div class="reconnect-note">
+                    <p>Your note is on this device. Reconnect the project folder to check this file.</p>
+                    <button class="primary" [disabled]="busy()" (click)="reconnect.emit()">Reconnect Godot folder</button>
+                  </div>
+                }@else if(status(row)&&!installed(row)){<p role="alert">{{status(row)}}. Review the current asset before applying.</p>}
                 @if(preview){
                   @if(installable()){
                     <small class="scope-note">
@@ -185,6 +191,7 @@
       }
     </div>
     @if(status(row)){<p role="alert">{{status(row)}}. Reopen the current asset to review it again.</p>}
+    @if(!native()){<p class="scope-note">Drafts and queued notes stay in this browser. Queue feedback saves a reminder here without sending it.</p>}
     <label>Where or when?<input maxlength="200" placeholder="e.g. First-person throw" [value]="row.use" (input)="edit(row,{use:$any($event.target).value})"></label>
     <label>What should change or stay the same?
       <textarea autofocus rows="4" maxlength="3000" [value]="row.note" placeholder="Describe the adjustment and how to check it…" (input)="edit(row,{note:$any($event.target).value})"></textarea>
