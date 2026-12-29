@@ -155,7 +155,7 @@
           <textarea #draft maxlength="400" [rows]="communityGame()?4:2" [value]="prompt()" (input)="editPrompt($any($event.target).value)" [placeholder]="advice().example"></textarea>
         </label>
         <div class="actions">
-          <button [disabled]="prompt().trim().length<3" (click)="ask(false)">Try locally · free</button>
+          <button [disabled]="prompt().trim().length<3" aria-describedby="local-tune" (click)="ask(false)">Try locally · free</button>
           @if(bench().connected()){<button [disabled]="prompt().trim().length<3||agentCost().short" aria-describedby="tune-cost" (click)="ask(true)">Copper AI · 2 Agent credits</button>}
         </div>
         @if(note();as message){
@@ -177,8 +177,9 @@
           }
         }
         @if(bench().connected()){
-          <p id="tune-cost">Copper AI sends your request and settings to OpenAI. {{agentCost().text}}</p>
+          <p id="tune-cost">Copper AI sends your words and game settings to OpenAI. No artwork or filenames are attached. Names you type are included. {{agentCost().text}}</p>
         }
+        <p id="local-tune">Try locally uses this device only. You can undo a change.</p>
         <p>Try {{advice().options}}@if(!artwork){ or “use {{advice().other}}”}.</p>
         </ng-template>
         @if(communityGame()&&!record()){
@@ -287,6 +288,7 @@
       @if(bench().connected()){<button [disabled]="busy()" (click)="refreshSources()">Load cloud library</button>}
       @if(recipe().swaps?.[slots()[target()].role]){<button [disabled]="busy()" (click)="restore(target())">Restore original</button>}
     </div>
+    @if(bench().connected()){<p class="piece-help">Load cloud library checks your account for saved assets. It won’t send your request or upload this picture.</p>}
     <p class="piece-help">PNG, JPEG, WebP{{compatible(recipe(),target(),true)?' or self-contained GLB':''}} · Originals stay intact. Save the game to keep the swap.</p>
     @if(hint()||busy()){<p class="piece-status" role="status">{{busy()?'Preparing pieces…':hint()}}</p>}
     <label>My library <input type="search" placeholder="Find artwork or models" [value]="query()" (input)="query.set($any($event.target).value)"></label>
@@ -294,7 +296,7 @@
       @for(s of matches();track s){
         <button [disabled]="busy()||!compatible(recipe(),target(),s.model)" (click)="chooseSource(s)">
           @if(s.preview){<img [src]="s.preview" alt="">}@else{<gam-icon name="box"/>}
-          <b>{{s.name}}</b><span>{{s.origin}} · {{s.model?'3D model':'Picture'}}</span>
+          <b>{{s.name}}</b><span>{{s.origin}} · @if(s.remote){Download · }{{s.model?'3D model':'Picture'}}</span>
           @if(!compatible(recipe(),target(),s.model)){<span>Choose a 3D game</span>}
         </button>
       }@empty{<p>Choose a file above or check another project in your cloud library.</p>}

@@ -65,6 +65,7 @@ export class FoundationPanel {
       for(const item of items){
         const found=all.find(s=>item.hash?s.hash===item.hash:s.name===item.name&&s.origin===item.origin&&s.model===item.model);
         if(!found)all.push(item);
+        else if(found.remote&&!item.remote)all[all.indexOf(found)]=item;
         else if(!found.preview&&item.preview)found.preview=item.preview;
       }
       return all;
@@ -172,18 +173,16 @@ export class FoundationPanel {
   }
   private async copperPiece(request:string,r:Recipe){
     await this.fetchSources();
-    let match=matchPiece(r,request,this.sources());
+    // Even cached cloud metadata can point to a file that requires a download.
+    // Only a separate, explicit picker action may request remote content.
+    const match=matchPiece(r,request,this.sources());
     if(!match)return false;
-    if(!match.choice&&this.bench().connected()&&/\b(my|library|image|drawing|asset|picture|model|uploaded|created)\b/i.test(request)){
-      await this.onlineSources();
-      match=matchPiece(r,request,this.sources())??match;
-    }
     const {choice,index,partial}=match;
     if(!choice&&!/\b(my|picture|drawing|image|library|asset|model|sprite|uploaded)\b/i.test(request))return false;
-    if(!choice||index<0||!compatible(r,index,choice.model)){
+    if(!choice||choice.remote||index<0||!compatible(r,index,choice.model)){
       this.target.set(index<0?r.mode==='shooter'?2:0:index);
       this.query.set(choice?.name??'');
-      this.hint.set(!choice?'Choose the exact picture or model you mean.':index<0?'Choose the part to replace, then select your piece.':'Choose a picture for a 2D game or a visible part in a 3D game.');
+      this.hint.set(!choice?'No unique match on this device. Choose a file or a library item.':choice.remote?'This item needs a download. Choose it to load a copy.':index<0?'Choose the part to replace, then select your piece.':'Choose a picture for a 2D game or a visible part in a 3D game.');
       this.picker()?.nativeElement.showModal();
       return true;
     }

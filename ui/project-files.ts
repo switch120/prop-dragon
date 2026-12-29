@@ -182,6 +182,23 @@ export class ProjectFiles{
       await this.write([{...current,paused:!current.paused,token:crypto.randomUUID()}]);this.schedule();
     });
   }
+  // The device artwork shelf is separate from every project, including local
+  // projects. A stale confirmation cannot delete a replacement from another tab.
+  static readonly artworkShelf='@foundation-library';
+  static async removeArtwork(owner:string,id:string,token:string){
+    const tx=(await db()).transaction('assets','readwrite'),store=tx.objectStore('assets');
+    const key=[owner,ProjectFiles.artworkShelf,id];
+    await new Promise<void>((ok,no)=>{
+      tx.oncomplete=()=>ok();
+      tx.onabort=()=>no(Error('This copy changed or could not be removed. Reopen the library and try again.'));
+      const check=store.get(key);
+      check.onsuccess=()=>{
+        const row:Cached|undefined=check.result;
+        if(!row||!token||row.token!==token||row.entry.id!==id||row.entry.kind!=='image'||row.pending){tx.abort();return;}
+        store.delete(key);
+      };
+    });
+  }
   static async remove(owner:string,keys:string[]){
     if(!keys.length)return;
     const tx=(await db()).transaction('assets','readwrite'),store=tx.objectStore('assets');

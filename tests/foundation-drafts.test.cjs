@@ -426,3 +426,39 @@ test('opening the viewer with the inspector shares one read and keeps the welcom
   assert.equal(reads,3);
   assert.equal(downloads,3);
 });
+
+test('local Copper never searches cloud storage or downloads a remote library match',async()=>{
+  const {panel}=fixture();
+  const request='Use my Lantern Moth as the goal';
+  let opened=0,reads=0,downloads=0;
+  panel.picker=()=>({nativeElement:{showModal:()=>opened++}});
+  panel.loaded=true;
+  panel.onlineSources=async()=>{reads++;};
+  const remote={name:'Lantern-Moth',model:false,origin:'My Creations',remote:true,load:async()=>{downloads++;}};
+  assert.equal(await panel.copperPiece(request,foundation.initial),true);
+  assert.equal(opened,1);
+  assert.match(panel.hint(),/on this device/);
+  panel.sources.set([remote]);
+  assert.equal(await panel.copperPiece(request,foundation.initial),true);
+  assert.equal(opened,2);
+  assert.match(panel.hint(),/download/);
+  assert.equal(panel.target(),2);
+  assert.equal(reads,0);
+  assert.equal(downloads,0);
+});
+
+test('a local copy wins over the same remote digest without losing partial-change review',async()=>{
+  const {panel}=fixture();
+  panel.loaded=true;
+  const hash='a'.repeat(64);
+  const art={name:'Lantern-Moth',model:false,origin:'Cloud',hash,remote:true,load:async()=>assert.fail('unexpected download')};
+  const file={name:'Lantern-Moth.png'};
+  panel.sources.set([art]);
+  panel.addSources([{...art,origin:'On this device',remote:false,load:async()=>file}]);
+  assert.equal(panel.sources().length,1);
+  const applied=[];
+  panel.applyFile=async(...args)=>{applied.push(args);};
+  const request='Use my Lantern-Moth drawing as a glowing player.';
+  assert.equal(await panel.copperPiece(request,foundation.initial),true);
+  assert.deepEqual(applied,[[file,0,request,true]]);
+});

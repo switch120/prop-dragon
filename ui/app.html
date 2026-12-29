@@ -29,6 +29,7 @@
 @if(webMember()?.usage?.owner){<pd-invitations/>}
 
 <pd-foundation #foundry [activeFiles]="files()" [localPieces]="gameSources()" [bench]="bench" [names]="groupNames()" (opened)="rememberGame($event)" (saved)="foundationSaved($event)" (created)="attachFoundation($event)"/>
+<pd-device-art #deviceArt [owner]="feedbackOwner()" (use)="foundry.useDrawing($event)" (download)="downloadFile($event)"/>
 <input #gameFilesInput type="file" webkitdirectory multiple hidden (change)="importRoot(gameFilesInput)">
 @let switchingBlocked=bench.busy()||(frame.page()==='Concepts'&&bench.gallery().busy());
 <div class="workspace" [class.browser]="desktop.browser" [attr.data-edition]="desktop.edition" [class.compact]="preferences.compact()" [class.focused]="full()">
@@ -146,7 +147,7 @@
   <header>
     <div class="brand">Prop Dragon</div><span class="line"></span>
     @if(desktop.browser){
-      <button class="web-action" (click)="importer.click()" title="Open artwork, a trusted model, sound, animation or rig"><gam-icon name="folder"/>Open asset</button>
+      <button class="web-action" (click)="importer.click()" title="Preview pictures on this device without uploading. Open a trusted model, sound, animation or rig."><gam-icon name="folder"/>Open asset</button>
       <input #importer type="file" [accept]="accept" hidden (change)="importAsset(importer)">
     }
     <div class="switch">
@@ -342,6 +343,14 @@
       }
       <div class="row"><h2>Asset library</h2><span class="count">{{visible().length}}</span><span class="space"></span>
         <button aria-label="Collapse library" title="Collapse library" (click)="collapse()"><gam-icon name="chevron-left"/></button></div>
+      @if(deviceArt.items().length||deviceArt.error()){
+        <button class="device-entry" aria-haspopup="dialog" (click)="deviceArt.show()">
+          @if(deviceArt.items()[0]?.entry?.preview;as preview){<img [src]="preview" alt="">}
+          @else{<gam-icon name="hard-drive"/>}
+          <span><b>On this device · Artwork</b><small>{{deviceArt.items()[0]?.file?.name||'Reopen artwork library'}}</small></span>
+          <span class="count">{{deviceArt.items().length}}</span><gam-icon name="chevron-right"/>
+        </button>
+      }
       @if(webMember()){
         <button class="make-model" (click)="starterPanel?.open()"><gam-icon name="plus"/>Make a model</button>
       }
@@ -935,7 +944,7 @@
       <button type="button" (click)="newGroup.close();browseGames()"><gam-icon name="users-round"/><span>Browse {{foundry.starterCount}} starter games<small>{{atLimit?'Play in Community · Download a Godot ZIP':'Play in Community · Make a private copy'}}</small></span></button>
       @if(!atLimit){
         <button type="button" (click)="newGroup.close();foundry.show(projectName.value,undefined,undefined,undefined,newLocal()||!bench.connected())"><gam-icon name="mountain"/><span>Start a game<small>{{foundry.types.length}} game types · Editable Godot source</small></span></button>
-        <button type="button" (click)="drawingFile.click()"><gam-icon name="plus"/><span>Use my artwork<small>Bring a picture into a playable game</small></span></button>
+        <button type="button" (click)="drawingFile.click()"><gam-icon name="plus"/><span>Use my artwork<small>Preview a copy locally without AI. Saving a cloud game uploads the artwork you use.</small></span></button>
         <input hidden type="file" accept=".png,.jpg,.jpeg,.webp" #drawingFile (change)="reviewPicture(drawingFile,newGroup)">
         <button type="button" (click)="newGroup.close();pickGame(true)"><gam-icon name="folder-plus"/><span>Connect a Godot project<small>Choose the folder with project.godot</small></span></button>
       }
@@ -988,7 +997,10 @@
   </div>
   <p class="cloud-sub">{{group()?.name}} · {{driveView()||linkedFiles()?'Read only':pilot.active&&!localReview()?'Private pilot':'On this device'}}</p>
   @if(progress()){<p role="status">{{progress()}} @if(scanning()){<button class="web-action" (click)="driveScan=driveScan+1">Stop scan</button>}</p>}
-  @if(uploadResult()){<p class="upload-result" role="status">{{uploadResult()}}</p>}
+  @if(uploadResult()){<p class="upload-result" role="status">{{uploadResult()}}</p>
+    @if(keptPicture()&&deviceArt.items().length){
+      <button class="web-action" (click)="cloudPanel.close();deviceArt.show()">View artwork on this device</button>
+    }}
   @if(transferError()){<p role="alert">{{transferError()}}</p>}
   @if(pendingFile();as p){
     <div class="asset-preview">
@@ -1009,12 +1021,16 @@
       @if(p.item.meta?.['tracks'];as tracks){<small>{{$any(tracks).length}} motion tracks</small>}
     </div>
     @if(isPicture(p.file)){
-      <p>Use the picture as a game piece, keep the original in your library or plan how it moves. You can change your choice later.</p>
+      <p>Your original stays intact. You choose whether to share a copy. Previewing here doesn’t publish your work or send it to AI.</p>
+      @if(bench.connected()&&!foundation()?.local){<p class="picture-scope">The game preview runs on this device. Saving a cloud game copies the selected artwork to your private project.</p>}
       <div class="picture-actions">
         <button class="web-action primary" [disabled]="!!progress()" (click)="cloudPanel.close();foundry.useDrawing(p.file,foundation())">{{foundation()?'Try in '+foundation()!.name:'Use in a game'}}</button>
-        <button class="web-action" [disabled]="!!progress()" (click)="keepPicture(p.file)">{{files()?'Keep in '+projectTitle()+(files()?.cloud?' · Cloud':' · local'):'Keep in library · this device'}}</button>
+        <button class="web-action" [disabled]="!!progress()" (click)="keepPicture(p.file,deviceArt)">Keep in library · this device</button>
+        @if(files();as projectStore){
+          <button class="web-action" [disabled]="!!progress()" (click)="keepPicture(p.file,deviceArt,projectStore)">{{projectStore.cloud?'Upload to '+projectTitle()+' · Cloud':'Copy to '+projectTitle()+' · local'}}</button>
+        }
         <details><summary>Plan movement · Rig reference</summary>
-          <p>Choose a skeleton for a separate copy in Studio. This won’t put it in a game.</p>
+          <p>Choose a skeleton for a separate copy in Studio. The original stays intact.</p>
           @for(shape of ['Biped','Quadruped','Custom'];track shape){
             <button class="web-action" [disabled]="!!progress()||!library.ready()" (click)="importStudio($any(shape))">{{shape==='Biped'?'Two legs':shape==='Quadruped'?'Four legs':'Custom'}}</button>
           }

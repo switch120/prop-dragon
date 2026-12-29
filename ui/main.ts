@@ -53,6 +53,7 @@ import {ArtTools,type Viewer} from './art-tools';
 import {Desktop,Preferences} from './desktop';
 import {Settings} from './settings';
 import {Icon} from './icon';
+import {DeviceArt} from './device-art';
 import {ListPlayer} from './list-player';
 import {MiniWave} from './wave';
 import {ModelThumb} from './model-thumb';
@@ -83,7 +84,7 @@ type Tool='animation'|'rig'|'sound';
 
 @Component({selector:'gam-root',
   host:{'[style.--copper-portrait]':'portrait'},
-  imports:[Companion,HybridPanel,NgTemplateOutlet,ProjectChanges,BugReport,Tour,RunHistory,FeedbackModel,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,GameMotion,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
+  imports:[DeviceArt,Companion,HybridPanel,NgTemplateOutlet,ProjectChanges,BugReport,Tour,RunHistory,FeedbackModel,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,GameMotion,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
 class Workspace implements OnDestroy {
   frame=inject(WorkspaceFrame);
   preview=inject(ListPlayer);
@@ -674,6 +675,7 @@ class Workspace implements OnDestroy {
   progress=signal('');
   transferError=signal('');
   uploadResult=signal('');
+  keptPicture=signal(false);
   dropTarget=signal<'row'|'panel'|null>(null);
   remote=computed(()=>this.pilot.catalog()?.projects.find(p=>p.id===this.group()?.remote));
   remoteRows=signal<Awaited<ReturnType<Pilot['driveList']>>>([]);
@@ -682,7 +684,7 @@ class Workspace implements OnDestroy {
   @ViewChild('cloudPanel',{static:true}) panel!:ElementRef<HTMLDialogElement>;
   async task(message:string,work:()=>Promise<void>){
     if(this.progress())return;
-    this.uploadResult.set('');this.progress.set(message);this.transferError.set('');this.deleting.set('');
+    this.uploadResult.set('');this.keptPicture.set(false);this.progress.set(message);this.transferError.set('');this.deleting.set('');
     try{await work();}
     catch(e){this.transferError.set(e instanceof Error?e.message:'Could not complete the transfer.');}
     finally{this.progress.set('');}
@@ -765,7 +767,7 @@ class Workspace implements OnDestroy {
       if(a.kind!=='model'||!a.path.toLowerCase().endsWith('.glb')||a.id.startsWith('project:'))continue;
       const file=this.fileName(a.path),url=this.resolveAsset(a.id,String(a.version??a.mtime));
       if(!url||(!url.startsWith('blob:')&&!url.startsWith('/api/projects/')))continue;
-      result.push({name:file.replace(/\.glb$/i,''),origin:this.projectTitle(),model:true,load:async()=>{
+      result.push({name:file.replace(/\.glb$/i,''),origin:this.projectTitle(),model:true,remote:!url.startsWith('blob:'),load:async()=>{
         const response=await fetch(url);
         if(!response.ok)throw Error('Open this model again to load it.');
         return new File([await response.blob()],file,{type:'model/gltf-binary'});
@@ -779,15 +781,18 @@ class Workspace implements OnDestroy {
     dialog.close();this.closePanel();this.localReview.set(true);this.panel.nativeElement.showModal();
     void this.task('Reading artwork…',()=>this.reviewFile(file));
   }
-  keepPicture(file:File){
-    const owner=this.feedbackOwner(),store=this.files();
+  keepPicture(file:File,shelf:DeviceArt,store?:ProjectFiles){
+    const owner=this.feedbackOwner();
     void this.task('Keeping picture…',async()=>{
       if(store)await store.import(file);
       else{
         const lib=await import('./piece-library');
         await lib.keepOnDevice(owner,await lib.readPiece(file));
+        if(owner!==this.feedbackOwner())return;
+        await shelf.refresh();
+        this.keptPicture.set(true);
       }
-      this.uploadResult.set('Picture added. Choose Swap artwork in a game to use it.');
+      this.uploadResult.set(store?'Picture added to project assets. Choose Swap artwork in a game to use it.':'Picture added. Find it under On this device in your Asset library.');
     });
   }
   importStudio(body?:Body){

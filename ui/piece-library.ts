@@ -24,7 +24,7 @@ export async function readPiece(input:File):Promise<Piece>{
   }
   return {file,preview,hash,name:file.name.replace(/\.[^.]+$/,'')};
 }
-const shelf='@foundation-library';
+const shelf=ProjectFiles.artworkShelf;
 export async function keepOnDevice(owner:string,piece:Piece){
   const store=new ProjectFiles(owner,shelf,false);
   try{
@@ -95,7 +95,7 @@ export async function projectSources(owner:string,row?:ProjectBrief,refresh=fals
       if(!['image','model'].includes(e.kind)||!e.file)continue;
       const hash=e.file.parts.length===1?e.file.parts[0]:undefined;
       sources.push({name:e.name.replace(/\.[^.]+$/,''),origin:row?.name??'On this device',model:e.kind==='model',
-        preview:e.preview,hash,load:async()=>{
+        preview:e.preview,hash,remote:!item.file,load:async()=>{
           if(item.file)return item.file;
           const reader=new ProjectFiles(owner,store.key,store.cloud);
           try{return await reader.file(item);}finally{reader.close();}
@@ -109,7 +109,7 @@ export async function creations(){
   let cursor='';
   do{
     const page=await memberRequest(cursor?{op:'library',cursor}:{op:'library'});
-    for(const item of page.items)items.push({name:item.title,model:true,origin:'My Creations',load:async()=>{
+    for(const item of page.items)items.push({name:item.title,model:true,origin:'My Creations',remote:true,load:async()=>{
       const data=await memberRequest({op:'creation',key:item.key});
       return new File([Uint8Array.from(atob(data.bytes),c=>c.charCodeAt(0))],data.name,{type:'model/gltf-binary'});
     }});
@@ -121,7 +121,7 @@ export async function concepts(project:ProjectBrief){
   const key=project.key;
   const data=await memberRequest({op:'gallery',key});
   return renderEntries(data.items).map((item,i):Source=>({
-    name:item.prompt?.slice(0,64)||'Render '+(i+1),model:item.type==='mesh',origin:project.name+' · Concepts',
+    name:item.prompt?.slice(0,64)||'Render '+(i+1),model:item.type==='mesh',origin:project.name+' · Concepts',remote:true,
     load:async()=>{
       const render=await openRender(item,await memberRequest({op:'artwork',key,id:item.id}));
       if(render.kind==='image')return new File([Uint8Array.from(atob(render.image.split(',')[1]),c=>c.charCodeAt(0))],'Concept-'+(i+1)+'.jpg',{type:'image/jpeg'});

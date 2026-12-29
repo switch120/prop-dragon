@@ -1,6 +1,6 @@
 import {catalog,illustrated,type Role,type Recipe} from './foundation';
 
-export type Source={name:string;origin:string;model:boolean;load:()=>Promise<File>;preview?:string;hash?:string};
+export type Source={name:string;origin:string;model:boolean;remote?:boolean;load:()=>Promise<File>;preview?:string;hash?:string};
 export type Piece={name:string;hash:string;file:File;preview:string};
 export type Binding=Partial<Record<Role,Piece>>;
 export type Fit={piece:Piece;bytes:Uint8Array;path:string;size?:number};
