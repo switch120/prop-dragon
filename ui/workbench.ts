@@ -322,6 +322,7 @@ export class Workbench {
       if(!this.connected()||!this.onDevice()||this.full()||this.projectKey()!==this.key)return;
       const key=this.key,local=this.localRows(),prior=local.find(p=>p.key===key);
       if((prior?.rev??'')!==this.rev)throw Error('Local project changed. Reopen settings.');
+      if(prior?.foundation?.swaps)throw Error('This game uses local artwork. Download a Godot ZIP to keep it together, or restore the original pieces and save before moving to Cloud.');
       const data={...this.form,name:this.form.name.trim(),...(prior?.foundation?{foundation:prior.foundation}:{})};
       if(!data.name)throw Error('Enter a project name.');
       // Retain a recovery copy before lifting the same ID into the account.

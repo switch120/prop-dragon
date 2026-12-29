@@ -7,6 +7,10 @@ const {join}=require('node:path');
 const ts=require('typescript');
 const {computed,signal,untracked}=require('@angular/core');
 const foundation=require('../ui/foundation.ts');
+const pieces={};
+new Function('exports','require',ts.transpileModule(readFileSync(join(__dirname,'../ui/game-pieces.ts'),'utf8'),{
+ compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}
+}).outputText)(pieces,()=>foundation);
 const advice={};
 const adviceCode=ts.transpileModule(readFileSync(join(__dirname,'../ui/foundation-guidance.ts'),'utf8'),{
   compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}
@@ -34,6 +38,7 @@ function fixture(browser=true){
       Component:noop,HostListener:noop,afterRenderEffect:noop,effect:fn=>{effect=fn;}};
     if(name==='./foundation-guidance')return advice;
     if(name==='./foundation')return foundation;
+    if(name==='./game-pieces')return pieces;
     if(name==='./game-kits')return {gameKits:[game]};
     if(name==='./trail-route')return route;
     if(name==='./pilot')return {account:()=>({memberId:'alice'})};
@@ -348,4 +353,45 @@ test('partial requests preserve the current run and Undo until explicitly accept
   assert.match(panel.reflection(),/4 → 3 log bundles.*stay warm/);
   panel.replaceRecipe(last,false);
   assert.equal(panel.reflection(),'');
+});
+
+test('private swaps validate as scoped content references and stock fits restore just one role',()=>{
+  const {validRecipe}=require('../infra/starter/workspace.cjs');
+  const {valid,initial,localEdit}=foundation;
+  const hash='a'.repeat(64),other='b'.repeat(64);
+  const next=pieces.assign(pieces.assign(initial,'pilot',hash),'objective',other);
+  assert.equal(initial.swaps,undefined);
+  for(const check of [valid,validRecipe]){
+    assert.ok(check(next));
+    for(const swaps of [{},{pilot:'http://invalid'},{pilot:hash.toUpperCase()},{secret:hash},{pilot:{hash}}])
+      assert.ok(!check({...next,swaps}));
+    assert.ok(!check({...next,mode:'shooter'}));
+  }
+  const fitted=localEdit(next,'Fit Rover');
+  assert.equal(fitted.fits,1);
+  assert.deepEqual(fitted.swaps,{objective:other});
+  assert.deepEqual(next.swaps,{pilot:hash,objective:other});
+  assert.deepEqual(pieces.assign(fitted,'objective'),{...initial,fits:1});
+  assert.ok(!pieces.compatible({...initial,mode:'shooter'},0,false));
+  assert.ok(!pieces.compatible({...initial,mode:'platform'},1,true));
+  assert.ok(pieces.compatible(game.recipe,0,false));
+  assert.ok(!pieces.compatible(game.recipe,0,true));
+});
+
+test('free artwork requests resolve roles and names, leaving ambiguity and extra effects to the artist',()=>{
+  const {initial}=foundation;
+  const art={name:'Lantern-Moth.png',model:false},mesh={name:'Clay Fox',model:true};
+  const pick=(s,items=[art,mesh])=>pieces.matchPiece(initial,s,items);
+  assert.equal(pick('Use my Lantern Moth as the goal').index,2);
+  assert.equal(pick('replace the player with my Clay Fox').choice,mesh);
+  assert.equal(pick('Use my drawing as the hero').choice,art);
+  assert.equal(pick('Use my newly created asset in a game',[art]).index,-1);
+  assert.equal(pick('Use the asset I just created',[art]).choice,art);
+  assert.equal(pick('Use my Lantern Moth as hero',[art,{...art}]).choice,undefined);
+  assert.equal(pick('Use my picture as hero and make it glow').partial,true);
+  assert.equal(pick('Use my Lantern Moth picture as hero and make it glow').choice,art);
+  assert.equal(pick('Use my Lantern Moth picture as hero').partial,false);
+  assert.equal(pick('Use my asset as hero').choice,undefined);
+  assert.equal(pick('Do not use my drawing as the player'),undefined);
+  assert.equal(pick('Fit Rover'),undefined);
 });

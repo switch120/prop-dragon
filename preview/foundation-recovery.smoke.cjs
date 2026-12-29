@@ -304,7 +304,7 @@ async function run(){
     await shot('embervault');
     assert(await panel.locator('.artwork-note').evaluate(el=>
       el.getBoundingClientRect().bottom<=el.closest('dialog').querySelector('.footbar').getBoundingClientRect().top),
-      'The fixed artwork rule must be readable above the save bar');
+      'The swap guidance must be readable above the save bar');
     await canvas.click();
     await page.keyboard.down('d');
     await page.waitForTimeout(950);
@@ -343,7 +343,7 @@ async function run(){
     assert.equal(await panel.locator('textarea').inputValue(),'Hero speed 5');
     assert.equal(await score.innerText(),paused);
     await local('Use a violet dusk palette',/Already selected · Violet dusk/);
-    await local('Replace the hero with a knight',/artwork stays together/);
+    await local('Replace the hero with a knight',/Choose Swap artwork/);
     assert.equal(await score.innerText(),paused);
     assert(await pausedCanvas.evaluate(el=>el.isConnected));
     const checkView=async()=>{
@@ -509,7 +509,7 @@ async function run(){
     await help.filter({hasText:/each acorn/}).waitFor();
     assert.doesNotMatch(await help.innerText(),/handled pot|leaf pad/);
     await panel.getByText(/from an acorn to a pot/).waitFor();
-    await panel.getByText(/can’t swap them here/).waitFor();
+    await panel.getByText(/Swap artwork to use your own pictures/).waitFor();
     assert.equal(await panel.locator('.option').count(),0);
     await button('Dismiss Copper suggestion').click();
     await button('8-bit style').click();

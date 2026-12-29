@@ -15,9 +15,9 @@ const openingTint:Partial<Record<Round['b']['game'],string>>={
 };
 const laneY=(i:number)=>207+102*i;
 
-export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string,phase?:PlayPhase)=>void,muted:()=>boolean,pixel=()=>!!r.pixel){
+export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string,phase?:PlayPhase)=>void,muted:()=>boolean,pixel=()=>!!r.pixel,custom:Record<string,Uint8Array>={}){
   const ctx=canvas.getContext('2d')!;
-  const files=artFiles(r),urls:string[]=[],keys=new Set<string>();
+  const files={...artFiles(r),...custom},urls:string[]=[],keys=new Set<string>();
   const sounds=new Map<Cue,HTMLAudioElement>();
   function url(data:Uint8Array,type:string){
     const src=URL.createObjectURL(new Blob([new Uint8Array(data)],{type}));

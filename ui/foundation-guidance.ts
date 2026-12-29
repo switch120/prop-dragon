@@ -110,7 +110,10 @@ function changes(r:Recipe,next:Recipe,requested=new Set<string>()){
   describe('seconds',r.seconds+' seconds',next.seconds+' seconds');
   describe('seed',String(r.seed),String(next.seed),'Layout ');
   const before=catalog(r);
-  catalog(next).forEach((item,i)=>describe(item.model,before[i].model,item.model));
+  catalog(next).forEach((item,i)=>{
+    const previous=r.swaps?.[item.role],active=next.swaps?.[item.role];
+    describe(item.model,previous?'Library piece':before[i].model,active?'Library piece':item.model);
+  });
   const styleOnly=changed.length===1&&!!r.pixel!==!!next.pixel;
   return {summary:changed.join(' · '),same:same.join(' · '),effects:effects.join(' '),styleOnly};
 }
@@ -159,7 +162,7 @@ export function localPreview(r:Recipe,request:string){
     if(/\b(enem(?:y|ies)|imps?|monsters?|foes?|raiders?|opponents?)\b/.test(rest)&&r.mode==='depth')
       lines.push(next.speed===r.speed?'Enemy speed is fixed. Hero speed stays at '+r.speed+'.':'Speed controls your hero only.');
     else if(/\b(hero|character|swap|replace|fit|artwork)\b/.test(rest)&&illustrated(r.mode))
-      lines.push('The artwork stays together here.');
+      lines.push('Choose Swap artwork to use a picture from your library.');
     else if(turnBased(r)&&/speed|slow|fast/.test(rest))lines.push('This game is turn-based.');
   }
   if(kept)lines.push(kept);

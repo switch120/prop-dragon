@@ -31,7 +31,9 @@ const scenarios={
 };
 function validRecipe(f){
  return (f?.v===1||f?.v===2||f?.v===3)&&
-   (f.v===3?f.scenario!==undefined:!['vault','tide','trail','star','outpost'].includes(f.scenario??''))&&Object.keys(f).length===8+Number(f.pixel!==undefined)+Number(f.scenario!==undefined)&&
+   (f.v===3?f.scenario!==undefined:!['vault','tide','trail','star','outpost'].includes(f.scenario??''))&&Object.keys(f).length===8+Number(f.swaps!==undefined)+Number(f.pixel!==undefined)+Number(f.scenario!==undefined)&&
+   (f.swaps===undefined||!!f.swaps&&typeof f.swaps==='object'&&!Array.isArray(f.swaps)&&Object.keys(f.swaps).length>0&&
+    Object.entries(f.swaps).every(([role,hash])=>['pilot','landmark','objective'].includes(role)&&!(role==='pilot'&&f.mode==='shooter')&&typeof hash==='string'&&/^[a-f0-9]{64}$/.test(hash)))&&
    (f.pixel===undefined||typeof f.pixel==='boolean')&&
    (f.scenario===undefined||f.v!==1&&typeof f.scenario==='string'&&Object.hasOwn(scenarios,f.scenario)&&scenarios[f.scenario][0]===f.mode)&&
    (illustrated(f.mode)?!!f.scenario&&f.fits===0:['adventure','rpg','shooter','platform','sim'].includes(f.mode))&&themes.includes(f.theme)&&

@@ -18,6 +18,8 @@ import {FeedbackPanel} from './feedback-panel';
 import {displayName,matches,reviewKey,reason} from './feedback';
 import {CreationSync} from './model-sync';
 import {cloudFile} from './revisions';
+import type {Source} from './game-pieces';
+import {skeleton,type Body} from './motion-library';
 import {FoundationPanel} from './foundation-panel';
 import {valid as validFoundation,catalog,modes,palettes} from './foundation';
 import {liveUpdates,memberRequest,updatesOnly,ownerPanel,billingIntent} from './pilot';
@@ -439,7 +441,9 @@ class Workspace implements OnDestroy {
     if(!r||!validFoundation(r)||this.project()!==id||this.activeGame())return;
     const sequence=++this.building;
     try{
-      const files=await (await import('./foundation-godot')).generate(r,row.name);
+      const binding=r.swaps?await (await import('./piece-library')).restorePieces(this.feedbackOwner(),row,r,this.files()):{};
+      const fits=r.swaps?await (await import('./piece-fit')).prepareFits(r,binding):{};
+      const files=await (await import('./foundation-godot')).generate(r,row.name,undefined,fits);
       const inputs=Object.entries(files).map(([path,bytes])=>{
         const file=new File([new Uint8Array(bytes)],path.split('/').pop()!);
         Object.defineProperty(file,'webkitRelativePath',{value:'Foundation/'+path});
@@ -702,12 +706,51 @@ class Workspace implements OnDestroy {
     this.clearFile();
     this.pendingFile.set({file,item,cloud,url:item.blob?URL.createObjectURL(item.blob):''});
   }
-  importStudio(){
+  isPicture=(file:File)=>/\.(png|webp|jpe?g)$/i.test(file.name);
+  gameSources=computed(()=>{
+    const result:Source[]=[];
+    for(const item of this.library.items()){
+      const {blob,filename}=item;
+      if(item.kind==='rig'&&blob&&filename&&/\.(png|jpe?g|webp)$/i.test(filename)){
+        result.push({name:item.title,origin:'Studio · '+this.projectTitle(),model:false,load:async()=>new File([blob],filename,{type:blob.type})});
+      }
+    }
+    for(const a of this.assets()){
+      if(a.kind!=='model'||!a.path.toLowerCase().endsWith('.glb')||a.id.startsWith('project:'))continue;
+      const file=this.fileName(a.path),url=this.resolveAsset(a.id,String(a.version??a.mtime));
+      if(!url||(!url.startsWith('blob:')&&!url.startsWith('/api/projects/')))continue;
+      result.push({name:file.replace(/\.glb$/i,''),origin:this.projectTitle(),model:true,load:async()=>{
+        const response=await fetch(url);
+        if(!response.ok)throw Error('Open this model again to load it.');
+        return new File([await response.blob()],file,{type:'model/gltf-binary'});
+      }});
+    }
+    return result;
+  });
+  reviewPicture(source:HTMLInputElement,dialog:HTMLDialogElement){
+    const file=source.files?.[0];source.value='';
+    if(!file)return;
+    dialog.close();this.closePanel();this.localReview.set(true);this.panel.nativeElement.showModal();
+    void this.task('Reading artwork…',()=>this.reviewFile(file));
+  }
+  keepPicture(file:File){
+    const owner=this.feedbackOwner(),store=this.files();
+    void this.task('Keeping picture…',async()=>{
+      if(store)await store.import(file);
+      else{
+        const lib=await import('./piece-library');
+        await lib.keepOnDevice(owner,await lib.readPiece(file));
+      }
+      this.uploadResult.set('Picture added. Choose Swap artwork in a game to use it.');
+    });
+  }
+  importStudio(body?:Body){
     const item=this.pendingFile()?.item,project=this.project();
     if(!item||item.kind==='model')return;
     const kind=item.kind;
     void this.task('Adding to Studio…',async()=>{
       const input={...item,project};
+      if(body)input.meta={...item.meta,body,joints:skeleton(body)};
       const saved=await this.library.save(input);
       if(this.project()!==project)return;
       this.panel.nativeElement.close();

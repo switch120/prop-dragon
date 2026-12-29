@@ -2,6 +2,9 @@
   <div class="top">
     <gam-icon name="mountain"/><div><small>GODOT 4 · GAME PREVIEW</small>
     <h2 id="foundation-title">{{record()?.name||(communityGame()?'Fork this game':'Start a playable game')}}</h2></div>
+    @if(!pilot()&&!library()){
+      <button class="swap-top" [disabled]="busy()" (click)="pick(recipe().mode==='shooter'?2:0)">Swap artwork</button>
+    }
     @if(!pilot()){<button style="margin-left:auto" [disabled]="busy()" (click)="library()?backToPreview():libraryView()">{{library()?'Back to preview':'Saved game kits'}}</button>}@else{<small style="margin-left:auto">Private copy</small>}
     @if(communityGame()&&!library()){<button class="jump-settings" (click)="jumpToSettings(sheet)">Edit</button>}
     <button class="dismiss" [disabled]="busy()" aria-label="Close game preview" (click)="requestClose(discard)"><gam-icon name="x"/></button>
@@ -72,11 +75,11 @@
             @if(reflection()){<p class="reflection">{{reflection()}}</p>}
             @else if(!showQuestion()){<p>{{advice().question}}</p>}
             @if(!reflection()){<p>{{advice().extra}}</p>}
-            @if(!artwork){<p>Can you spot {{slots()[2].model}} at a glance? Try a different palette to see how contrast changes that.</p>}
+            @if(!artwork){<p>Can you spot {{mapped()[2]?.name||slots()[2].model}} at a glance? Try a different palette to see how contrast changes that.</p>}
             @if(!pilot()){<p>Find your saved design again in Saved game kits.</p>}
           </div>
           @if(artwork){
-            <p class="artwork-note">Styles keep your progress. You can download individual pieces, but you can’t swap them here.</p>
+            <p class="artwork-note">Styles keep your progress. Swap artwork to use your own pictures. Changing a piece restarts play.</p>
           }
           @for(slot of slots();track slot.role;let i=$index){
             @if(i===0&&pilot()){
@@ -85,9 +88,19 @@
                 <div><strong>{{pilot()!.spec.title}}</strong> <span class="fitted">Private</span><p>Pilot · up to 1.8 m · base pivot</p></div>
               </div>
             }@else{
-              @let label=illustrated(r.mode)?'Artwork':i===0?'Player':i===1?(r.mode==='platform'?'Platform':'Landmark'):'Goal';
-              <div class="asset-row" role="group" [attr.aria-label]="label" [class.single]="illustrated(r.mode)">
-                <strong>{{label}}</strong>
+              @let label=targetLabel(r,i);
+              @let custom=mapped()[i];
+              <div class="asset-row" role="group" [attr.aria-label]="label" [class.single]="illustrated(r.mode)||!!r.swaps?.[slot.role]">
+                @if(!pilot()&&compatible(r,i,false)){
+                  <button class="pick-piece" [attr.aria-label]="'Swap '+label" [disabled]="busy()" (click)="pick(i)">{{label}}<small>Swap</small></button>
+                }@else{<strong>{{label}}</strong>}
+                @if(r.swaps?.[slot.role]){
+                  <button class="chosen" [disabled]="busy()" (click)="pick(i)">
+                    @if(custom?.preview){<img [src]="custom!.preview" alt="">}
+                    {{custom?.name||'Reload piece'}} <small>Change</small>
+                  </button>
+                  <button [disabled]="busy()" [attr.aria-label]="'Restore '+slot.model" title="Restore original" (click)="restore(i)">↶</button>
+                }@else{
                 @for(item of choices()[i];track item.fitted){
                   @let selected=slot.fitted===item.fitted;
                   <ng-template #picture>
@@ -105,8 +118,9 @@
                     </button>
                   }
                 }
-                <button class="get-asset" [disabled]="busy()" [attr.aria-label]="'Download '+slot.model"
-                  [title]="'Download '+slot.model+' · '+slot.fit" (click)="download(i)"><gam-icon name="download"/></button>
+                }
+                @if(!r.swaps?.[slot.role]){<button class="get-asset" [disabled]="busy()" [attr.aria-label]="'Download '+slot.model"
+                  [title]="'Download '+slot.model+' · '+slot.fit" (click)="download(i)"><gam-icon name="download"/></button>}
               </div>
             }
           }
@@ -136,6 +150,7 @@
         }
         <ng-template #tune>
         <label class="ask"><span class="copper-by">{{communityGame()?'Tell Copper what to change':'Change your game with Copper'}}</span>
+          @if(!pilot()&&tips()){<small>Try “Use my picture as the {{targetLabel(r,r.mode==='shooter'?2:0)}}”. Use its name to pick a specific file.</small>}
           <textarea #draft maxlength="400" [rows]="communityGame()?4:2" [value]="prompt()" (input)="editPrompt($any($event.target).value)" [placeholder]="advice().example"></textarea>
         </label>
         <div class="actions">
@@ -237,14 +252,53 @@
         }
         @else if(dirty()){Unsaved changes. A download won’t update your saved project.}
         @else{ {{local()?'Saved on this device.':'Saved to your cloud projects.'}} {{recipe().scenario==='trail'?'Checkpoints stay on this device.':'Reopening keeps your design and starts a new playtest.'}}}
+        @if(recipe().swaps&&dirty()&&!local()&&!cloudSlotsFull()){ Saving copies the selected files into this private cloud project.}
       </p>
-      @if(record()&&bench().desktop.api?.foundation){
+      @if(record()&&!recipe().swaps&&bench().desktop.api?.foundation){
         <button [disabled]="busy()||dirty()" (click)="createGame()" title="Save changes first. Creates a new folder and attaches it read-only.">Create local game</button>
       }
-      @if(record()||communityGame()||cloudSlotsFull()){<button [attr.aria-disabled]="busy()" (click)="download()"><gam-icon name="download"/>Download Godot ZIP</button>}
+      @if(record()||recipe().swaps||communityGame()||cloudSlotsFull()){<button [attr.aria-disabled]="busy()" (click)="download()"><gam-icon name="download"/>Download Godot ZIP</button>}
       <button class="primary" [disabled]="busy()||!dirty()||!name().trim()||cloudSlotsFull()" (click)="save()">{{busy()?'Working…':!record()?'Save game':dirty()?'Save changes':'Saved'}}</button>}
     </div>
   }
+</dialog>
+<dialog #picker class="piece-picker" aria-labelledby="picker-heading" (cancel)="busy()&&$event.preventDefault()">
+  <div class="top">
+    <h2 id="picker-heading">Swap artwork</h2>
+    <button class="dismiss" aria-label="Close artwork" [disabled]="busy()" (click)="picker.close()">×</button>
+  </div>
+  <div class="piece-body">
+    <small>Choose a game piece</small>
+    <div class="targets">
+      @for(s of slots();track s.role;let i=$index){
+        @if(compatible(recipe(),i,false)){
+          <button [disabled]="busy()" [attr.aria-pressed]="target()===i" (click)="target.set(i)">
+            {{targetLabel(recipe(),i)}}
+            <span>{{mapped()[i]?.name||s.model}}</span>
+          </button>
+        }
+      }
+    </div>
+    <p>{{illustrated(recipe().mode)||recipe().mode==='platform'?'Use a picture as a sprite.':'Use a 3D model or a picture that faces the camera.'}} The piece keeps its job. Swapping restarts the preview.</p>
+    <div class="actions">
+      <button class="primary" [disabled]="busy()" (click)="pieceFile.click()">Choose file</button>
+      <input hidden #pieceFile type="file" [accept]="compatible(recipe(),target(),true)?'.png,.webp,.jpg,.jpeg,.glb':'.png,.webp,.jpg,.jpeg'" (change)="chooseFile(pieceFile)">
+      @if(bench().connected()){<button [disabled]="busy()" (click)="refreshSources()">Load cloud library</button>}
+      @if(recipe().swaps?.[slots()[target()].role]){<button [disabled]="busy()" (click)="restore(target())">Restore original</button>}
+    </div>
+    <p class="piece-help">PNG, JPEG, WebP{{compatible(recipe(),target(),true)?' or self-contained GLB':''}} · Originals stay intact. Save the game to keep the swap.</p>
+    @if(hint()||busy()){<p class="piece-status" role="status">{{busy()?'Preparing pieces…':hint()}}</p>}
+    <label>My library <input type="search" placeholder="Find artwork or models" [value]="query()" (input)="query.set($any($event.target).value)"></label>
+    <div class="piece-list">
+      @for(s of matches();track s){
+        <button [disabled]="busy()||!compatible(recipe(),target(),s.model)" (click)="chooseSource(s)">
+          @if(s.preview){<img [src]="s.preview" alt="">}@else{<gam-icon name="box"/>}
+          <b>{{s.name}}</b><span>{{s.origin}} · {{s.model?'3D model':'Picture'}}</span>
+          @if(!compatible(recipe(),target(),s.model)){<span>Choose a 3D game</span>}
+        </button>
+      }@empty{<p>Choose a file above or check another project in your cloud library.</p>}
+    </div>
+  </div>
 </dialog>
 <dialog #discard class="discard" aria-labelledby="discard-title" aria-describedby="discard-detail">
   <h2 id="discard-title">{{record()?'Discard changes?':'Discard this draft?'}}</h2>

@@ -20,10 +20,10 @@ import {loadWorld,model,sprite,dispose} from './foundation-art';
 
 // The live preview interprets the same bounded scene plan as the Godot exporter.
 // It never evaluates source files, including scripts in an attached project.
-export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string,phase?:PlayPhase)=>void,muted:()=>boolean,customPilot?:T.Group,world?:Awaited<ReturnType<typeof loadWorld>>,progress?:TrailProgress,pixel=()=>!!r.pixel){
-  if(r.scenario==='trail')return playTrail(canvas,r,report,muted,customPilot,progress,pixel);
-  if(r.mode==='depth')return playDepth(canvas,r,report,muted,pixel);
-  if(atlas(r))return playAtlas(canvas,r,report,muted,pixel);
+export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string,phase?:PlayPhase)=>void,muted:()=>boolean,customPilot?:T.Group,world?:Awaited<ReturnType<typeof loadWorld>>,progress?:TrailProgress,pixel=()=>!!r.pixel,pieces:(T.Group|undefined)[]=[],custom:Record<string,Uint8Array>={}){
+  if(r.scenario==='trail')return playTrail(canvas,r,report,muted,customPilot,progress,pixel,pieces);
+  if(r.mode==='depth')return playDepth(canvas,r,report,muted,pixel,custom);
+  if(atlas(r))return playAtlas(canvas,r,report,muted,pixel,custom);
   const recipe=r,act=expansion(r),spawnYaw=openingHeading(r);
   r=opening(recipe);
   const flat=r.mode==='platform',sim=r.mode==='sim',shoot=r.mode==='shooter',over=sim||r.mode==='rpg';
@@ -66,12 +66,15 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string,phas
     return texture;
   }
   let groundMaterial:T.MeshStandardMaterial|undefined;
-  const sprites:HTMLImageElement[]=[],goals:T.Group[]=[],buildings:T.Group[]=[];
+  const urls:string[]=[],sprites:HTMLImageElement[]=[],goals:T.Group[]=[],buildings:T.Group[]=[];
   let pilot:T.Group;
   let first:ReturnType<typeof firstPlay>|undefined;
   if(flat){
-    for(const name of names){
-      const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(sprite(r,name));sprites.push(img);
+    for(const {model:name,role} of catalog(r)){
+      const img=new Image(),bytes=custom['assets/'+role+'.png'];
+      if(bytes){img.src=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:'image/png'}));urls.push(img.src);}
+      else img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(sprite(r,name));
+      sprites.push(img);
     }
     const bg=new Image();bg.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(act?firstHorizon(backdrop(r),clock,pads):backdrop(r));sprites.push(bg);
   }else{
@@ -94,7 +97,7 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string,phas
     ground.receiveShadow=true;ground.position.y=-.25;scene.add(ground);
     const templates=new Map<number,T.Group>();
     const add=(i:number,x:number,z:number,s=1)=>{
-      if(!templates.has(i))templates.set(i,i===0&&customPilot?customPilot:world?.models[i]??model(r,names[i]));
+      if(!templates.has(i))templates.set(i,i===0&&customPilot?customPilot:pieces[i]??world?.models[i]??model(r,names[i]));
       const m=i===0?templates.get(i)!:templates.get(i)!.clone();
       m.traverse(o=>o.castShadow=true);m.position.set(x,0,z);
       m.scale.setScalar(s*(i===0?guide.pilot:i===2?guide.goal:1));
@@ -314,7 +317,7 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string,phas
         if(act==='star'&&i===0)starGlint(ctx,px,py-52);
         drawSprite(2,px-16,py-68);
       });
-      if(act&&names[0]!=='Runner'){
+      if(act&&!r.swaps?.pilot&&names[0]!=='Runner'){
         const direction=axis('KeyD','KeyA');
         if(direction)facing=direction;
         const running=!!direction&&grounded&&!reduced.matches;
@@ -354,6 +357,7 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string,phas
   return ()=>{cancelAnimationFrame(frame);events.abort();clearStage();
     sounds.forEach(clip=>{clip.pause();URL.revokeObjectURL(clip.src);});
     if(scene.background instanceof T.Texture)scene.background.dispose();
+    urls.forEach(url=>URL.revokeObjectURL(url));
     if(customPilot)scene.remove(customPilot);
     dispose(scene);scene.traverse(o=>{if(o instanceof T.DirectionalLight)o.dispose();});renderer?.dispose();renderer?.forceContextLoss();};
 }

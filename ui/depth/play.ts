@@ -7,7 +7,7 @@ import {Run,depthPlan,type Point,type Foe} from './game';
 const gold='#ffdf82',sea='#63fff2',ink='#101629';
 type Images=Record<string,HTMLImageElement>;
 
-export function playDepth(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>void,muted:()=>boolean,pixel=()=>!!r.pixel){
+export function playDepth(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>void,muted:()=>boolean,pixel=()=>!!r.pixel,custom:Record<string,Uint8Array>={}){
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   const plan=depthPlan(r),ctx=canvas.getContext('2d')!;
   const images:Images={},sounds=new Map<string,HTMLAudioElement>(),urls:string[]=[];
@@ -15,7 +15,7 @@ export function playDepth(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>v
     const url=URL.createObjectURL(new Blob([new Uint8Array(data)],{type}));
     urls.push(url);return url;
   }
-  for(const [path,bytes] of Object.entries(depthArt(r))){
+  for(const [path,bytes] of Object.entries({...depthArt(r),...custom})){
     const image=new Image();
     image.src=source(bytes,path.endsWith('.jpg')?'image/jpeg':'image/png');
     images[path.split('/')[1].split('.')[0]]=image;

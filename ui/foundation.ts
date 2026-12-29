@@ -56,7 +56,7 @@ export const originalThemes:Record<Scenario,Theme>={
   vault:'dusk',tide:'desert',prism:'desert',burrow:'forest',batter:'dusk',corsair:'desert',kindle:'snow',cinder:'desert',trench:'dusk',
   star:'snow',outpost:'desert',trail:'dusk',rally:'desert',lotus:'dusk',umbra:'dusk',airmail:'snow',harbor:'snow',post:'desert',spirit:'dusk',swarm:'forest',reactor:'dusk',clock:'forest'
 };
-export type Recipe={v:1|2|3;scenario?:Scenario;pixel?:boolean;mode:Mode;theme:Theme;speed:number;count:number;seconds:number;seed:number;fits:number};
+export type Recipe={swaps?:Partial<Record<Role,string>>;v:1|2|3;scenario?:Scenario;pixel?:boolean;mode:Mode;theme:Theme;speed:number;count:number;seconds:number;seed:number;fits:number};
 export const initial:Recipe={v:2,mode:'adventure',theme:'forest',speed:5,count:5,seconds:45,seed:1,fits:0};
 export const keys=<T extends object>(o:T)=>Object.keys(o) as (keyof T)[];
 export const illustrated=(mode:Mode)=>mode==='depth'||mode==='puzzle'||mode==='strategy'||mode==='survival';
@@ -64,8 +64,10 @@ export function atlas(r:Recipe){
   return typeof r.scenario==='string'&&Object.hasOwn(illustratedScenarios,r.scenario)?r.scenario as keyof typeof illustratedScenarios:undefined;
 }
 export const valid=(r:Recipe)=>!!r&&(r.v===1||r.v===2||r.v===3)&&
-  (r.v===3?r.scenario!==undefined:!['trail','star','outpost'].includes(r.scenario??''))&&Object.keys(r).length===8+Number(r.pixel!==undefined)+Number(r.scenario!==undefined)&&
+  (r.v===3?r.scenario!==undefined:!['trail','star','outpost'].includes(r.scenario??''))&&Object.keys(r).length===8+Number(r.swaps!==undefined)+Number(r.pixel!==undefined)+Number(r.scenario!==undefined)&&
   (!illustrated(r.mode)||r.fits===0&&(r.mode==='depth'?r.v===3:!!atlas(r)))&&
+  (r.swaps===undefined||!!r.swaps&&typeof r.swaps==='object'&&!Array.isArray(r.swaps)&&Object.keys(r.swaps).length>0&&
+    Object.entries(r.swaps).every(([role,hash])=>['pilot','landmark','objective'].includes(role)&&!(role==='pilot'&&r.mode==='shooter')&&typeof hash==='string'&&/^[a-f0-9]{64}$/.test(hash)))&&
   (r.pixel===undefined||typeof r.pixel==='boolean')&&
   (r.scenario===undefined||r.v!==1&&typeof r.scenario==='string'&&Object.hasOwn(scenarios,r.scenario)&&scenarios[r.scenario][0]===r.mode)&&typeof r.mode==='string'&&typeof r.theme==='string'&&Object.hasOwn(modes,r.mode)&&Object.hasOwn(palettes,r.theme)&&
   [[r.speed,3,9],[r.count,3,8],[r.seconds,15,120],[r.seed,1,99999],[r.fits,0,7]].every(([n,a,b])=>Number.isInteger(n)&&n>=a&&n<=b);
@@ -382,7 +384,7 @@ export function parseLocalEdit(r:Recipe,words:string){
   const subjects=r.scenario==='cinder'?['road','hauler','truck','car']:
     ['hero','player',player,...(r.scenario==='kindle'?['fox','snow fox']:r.scenario==='trench'?['sub']:[])];
   const base=catalog({...r,fits:0}),other=catalog({...r,fits:7});
-  const roles=[['hero','player','character','pilot'],['landmark','scenery','platform'],['goal','target','objective']];
+  const aliases=[['hero','player','character','pilot'],['landmark','scenery','platform'],['goal','target','objective']];
   const amounts=['zero','one','two','three','four','five','six','seven','eight'];
   const text=words.toLowerCase()
     .replace(/\b(?:do not|don['’]t|never|without|not|no)\b[^,;.!?]*?(?=\bbut\b|[,;.!?]|$)/g,' ')
@@ -404,8 +406,12 @@ export function parseLocalEdit(r:Recipe,words:string){
     if(asset&&!fixed){
       const [,source,name]=asset;
       const i=base.findIndex((item,i)=>[item,other[i]].some(a=>a.model.toLowerCase()===name));
-      if(i>=0&&(!source||[...roles[i],base[i].model.toLowerCase(),other[i].model.toLowerCase()].includes(source))){
+      if(i>=0&&(!source||[...aliases[i],base[i].model.toLowerCase(),other[i].model.toLowerCase()].includes(source))){
         const alt=other[i].model.toLowerCase()===name;
+        if(next.swaps?.[roles[i]]){
+          next.swaps={...next.swaps};delete next.swaps[roles[i]];
+          if(!Object.keys(next.swaps).length)delete next.swaps;
+        }
         if(alt)next.fits|=1<<i;
         else next.fits&=~(1<<i);
         requested.add((alt?other:base)[i].model);

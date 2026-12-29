@@ -355,7 +355,7 @@ test('free replies distinguish a fixed cast, current settings and applied change
   const vault=gameKits.find(g=>g.recipe.scenario==='vault').recipe;
   for(const fixed of gameKits.filter(g=>lib.exports.illustrated(g.recipe.mode))){
     const result=localPreview(fixed.recipe,'Replace the hero with an ice knight');
-    assert.match(result.text,/artwork stays together/);
+    assert.match(result.text,/Choose Swap artwork/);
     assert.equal(result.changed,false);
     assert.deepEqual(result.next,fixed.recipe);
   }
@@ -368,7 +368,7 @@ test('free replies distinguish a fixed cast, current settings and applied change
   const part=localPreview(vault,'Swap the hero for a knight and use 8-bit');
   assert.equal(part.next,vault);
   assert.deepEqual(part.proposal.next,{...vault,pixel:true});
-  assert.match(part.text,/artwork stays together.*Apply only Modern → 8-bit.*Progress will be kept/);
+  assert.match(part.text,/Choose Swap artwork.*Apply only Modern → 8-bit.*Progress will be kept/);
   assert.match(localPreview(vault,'swap to 8-bit').text,/Progress kept/);
   assert.deepEqual(localPreview(vault,"Don't replace the hero, use snow").next,{...vault,theme:'snow'});
   const tower={...initial,fits:2,theme:'dusk'};

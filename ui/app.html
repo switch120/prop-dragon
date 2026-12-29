@@ -28,7 +28,7 @@
 @if(webMember()?.usage?.owner||!desktop.browser){<gam-metrics/>}
 @if(webMember()?.usage?.owner){<pd-invitations/>}
 
-<pd-foundation #foundry [bench]="bench" [names]="groupNames()" (opened)="rememberGame($event)" (saved)="foundationSaved($event)" (created)="attachFoundation($event)"/>
+<pd-foundation #foundry [activeFiles]="files()" [localPieces]="gameSources()" [bench]="bench" [names]="groupNames()" (opened)="rememberGame($event)" (saved)="foundationSaved($event)" (created)="attachFoundation($event)"/>
 <input #gameFilesInput type="file" webkitdirectory multiple hidden (change)="importRoot(gameFilesInput)">
 @let switchingBlocked=bench.busy()||(frame.page()==='Concepts'&&bench.gallery().busy());
 <div class="workspace" [class.browser]="desktop.browser" [attr.data-edition]="desktop.edition" [class.compact]="preferences.compact()" [class.focused]="full()">
@@ -146,7 +146,7 @@
   <header>
     <div class="brand">Prop Dragon</div><span class="line"></span>
     @if(desktop.browser){
-      <button class="web-action" (click)="importer.click()" title="Open a trusted model, sound, animation or rig"><gam-icon name="folder"/>Open asset</button>
+      <button class="web-action" (click)="importer.click()" title="Open artwork, a trusted model, sound, animation or rig"><gam-icon name="folder"/>Open asset</button>
       <input #importer type="file" [accept]="accept" hidden (change)="importAsset(importer)">
     }
     <div class="switch">
@@ -923,6 +923,8 @@
       <button type="button" (click)="newGroup.close();browseGames()"><gam-icon name="users-round"/><span>Browse {{foundry.starterCount}} starter games<small>{{atLimit?'Play in Community · Download a Godot ZIP':'Play in Community · Make a private copy'}}</small></span></button>
       @if(!atLimit){
         <button type="button" (click)="newGroup.close();foundry.show(projectName.value,undefined,undefined,undefined,newLocal()||!bench.connected())"><gam-icon name="mountain"/><span>Start a game<small>{{foundry.types.length}} game types · Editable Godot source</small></span></button>
+        <button type="button" (click)="drawingFile.click()"><gam-icon name="plus"/><span>Use my artwork<small>Bring a picture into a playable game</small></span></button>
+        <input hidden type="file" accept=".png,.jpg,.jpeg,.webp" #drawingFile (change)="reviewPicture(drawingFile,newGroup)">
         <button type="button" (click)="newGroup.close();pickGame(true)"><gam-icon name="folder-plus"/><span>Connect a Godot project<small>Choose the folder with project.godot</small></span></button>
       }
       @if(webMember()){<button type="button" (click)="newGroup.close();starterPanel?.open()"><gam-icon name="box"/>Make a prop with Copper</button>}
@@ -978,7 +980,7 @@
   @if(transferError()){<p role="alert">{{transferError()}}</p>}
   @if(pendingFile();as p){
     <div class="asset-preview">
-      <div class="row"><gam-icon [name]="fileIcons[p.item.kind]"/><strong>{{p.item.title}}</strong><span class="space"></span><small>{{p.item.kind}} · {{size(p.file.size)}}</small></div>
+      <div class="row"><gam-icon [name]="fileIcons[p.item.kind]"/><strong>{{p.item.title}}</strong><span class="space"></span><small>{{isPicture(p.file)?'Picture':p.item.kind}} · {{size(p.file.size)}}</small></div>
       @if(p.url){
         @switch(p.item.kind){
           @case('sound'){<audio controls preload="metadata" [src]="p.url"></audio>}
@@ -987,11 +989,26 @@
         }
       }
       @if(p.item.notes){<p>{{p.item.notes}}</p>}
-      @if(p.item.meta?.['joints'];as joints){
+      @if(isPicture(p.file)){
+        <img [src]="p.url" [alt]="p.item.title">
+      }@else if(p.item.meta?.['joints'];as joints){
         <pd-motion-drawing [joints]="$any(joints)" [image]="p.url" [aspect]="$any(p.item.meta?.['aspect'])||1"/>
         <small>{{$any(joints).length}} joints · {{p.item.meta?.['body']}}</small>}
       @if(p.item.meta?.['tracks'];as tracks){<small>{{$any(tracks).length}} motion tracks</small>}
     </div>
+    @if(isPicture(p.file)){
+      <p>Use the picture as a game piece, keep the original in your library or plan how it moves. You can change your choice later.</p>
+      <div class="picture-actions">
+        <button class="web-action primary" [disabled]="!!progress()" (click)="cloudPanel.close();foundry.useDrawing(p.file,foundation())">{{foundation()?'Try in '+foundation()!.name:'Use in a game'}}</button>
+        <button class="web-action" [disabled]="!!progress()" (click)="keepPicture(p.file)">{{files()?'Keep in '+projectTitle()+(files()?.cloud?' · Cloud':' · local'):'Keep in library · this device'}}</button>
+        <details><summary>Plan movement · Rig reference</summary>
+          <p>Choose a skeleton for a separate copy in Studio. This won’t put it in a game.</p>
+          @for(shape of ['Biped','Quadruped','Custom'];track shape){
+            <button class="web-action" [disabled]="!!progress()||!library.ready()" (click)="importStudio($any(shape))">{{shape==='Biped'?'Two legs':shape==='Quadruped'?'Four legs':'Custom'}}</button>
+          }
+        </details>
+      </div>
+    }@else{
     <p>Import a separate copy into this folder’s Studio library. Choose a model there when you’re ready.</p>
     <div class="row">
       <button class="web-action primary" [disabled]="!!progress()||!library.ready()" (click)="importStudio()">Import to Studio</button>
@@ -1001,6 +1018,7 @@
       }
       @if(!p.cloud&&pilot.active&&!files()){<button class="web-action" [disabled]="!!progress()" (click)="saveCloud(p.file)">Import to Prop Dragon</button>}
     </div>
+    }
     @if(p.cloud||driveView()||linkedFiles()){<button class="web-action" [disabled]="!!progress()" (click)="clearFile()">← Back to folder</button>}
   }@else if(localReview()){
     <p>Open a sound, animation, rig reference or Studio file.</p>

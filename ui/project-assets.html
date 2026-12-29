@@ -82,7 +82,8 @@
                 @if(a.kind!=='source'){<button class="primary" [disabled]="!!activity()" (click)="open(r)">{{a.kind==='model'?'Open model':'Open in Studio'}}</button>}
                 <button [disabled]="!!activity()" (click)="open(r,true)">Download</button>
                 @if(s.cloud&&(!r.version||!a.file)&&!r.pending){<button (click)="keep(r)">Keep in cloud</button>}
-                @if(s.cloud&&r.version&&a.file){<button (click)="replacement.click()">New version</button><input hidden #replacement type="file" (change)="replace(r,replacement)">}
+                @if(a.source==='foundation'&&a.file&&a.id.length===64){<small>Saved game piece · Use Swap artwork in the game to replace it.</small>}
+                @else if(s.cloud&&r.version&&a.file){<button (click)="replacement.click()">New version</button><input hidden #replacement type="file" (change)="replace(r,replacement)">}
               }@else{<p>{{s.cloud?'Desktop only. Choose Keep in cloud on the device with the original.':'The original file stays in your game folder.'}}</p>}
               <button (click)="ask.emit(a)">Ask Copper</button>
             </div>
@@ -106,7 +107,7 @@
               <button (click)="versions(r)">Version history</button>
               @for(v of history();track v.version){
                 <p>v{{v.version}} · {{v.updated|date:'medium'}} · {{v.file?fileSize(v.size):'Catalog only'}} · {{v.tags.join(', ')}} {{v.review}}
-                @if(v.version!==r.version){<button [disabled]="!!r.pending" (click)="restore(r,v)">Restore as new version</button>}</p>
+                @if(v.version!==r.version&&!(a.source==='foundation'&&a.id.length===64)){<button [disabled]="!!r.pending" (click)="restore(r,v)">Restore as new version</button>}</p>
               }
               @if(before();as n){<button (click)="versions(r,n)">Older versions</button>}
             }

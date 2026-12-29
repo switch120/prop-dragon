@@ -1,3 +1,6 @@
+import {assign,compatible,label,matchPiece,type Piece,type Source,type Binding,type Fits} from './game-pieces';
+import {roles} from './foundation';
+import type {ProjectFiles} from './project-files';
 import {estimate} from './credit-estimate';
 import {GameControls} from './game-controls';
 import {TrailProgress} from './trail-route';
@@ -15,7 +18,7 @@ import {account,memberRequest} from './pilot';
 // Style can change on the live canvas. Only a change to the world or rules
 // requires new simulation state and event handlers.
 function sameScene(a:Recipe,b:Recipe){
-  return a.mode===b.mode&&a.v===b.v&&a.scenario===b.scenario&&a.theme===b.theme&&
+  return JSON.stringify(a.swaps)===JSON.stringify(b.swaps)&&a.mode===b.mode&&a.v===b.v&&a.scenario===b.scenario&&a.theme===b.theme&&
     a.seed===b.seed&&a.speed===b.speed&&a.seconds===b.seconds&&a.fits===b.fits&&a.count===b.count;
 }
 function sameRecipe(a:Recipe|undefined,b:Recipe){
@@ -30,6 +33,163 @@ export class FoundationPanel {
   opened=output<string>();
   saved=output<ProjectBrief>();
   created=output<{project:ProjectBrief;folder:string}>();
+  activeFiles=input<ProjectFiles|null>(null);
+  localPieces=input<Source[]>([]);
+  picker=viewChild<ElementRef<HTMLDialogElement>>('picker');
+  target=signal(0);
+  sources=signal<Source[]>([]);
+  query=signal('');
+  hint=signal('');
+  targetLabel=label;
+  compatible=compatible;
+  pieceMap=signal<Map<string,Piece>>(new Map());
+  private mediaReady=computed(()=>{
+    const r=this.recipe();
+    return !r.swaps||roles.every(role=>!r.swaps?.[role]||this.pieceMap().has(r.swaps[role]!));
+  });
+  private fitCache=new Map<string,Promise<Fits>>();
+  private scope='';
+  private loaded=false;
+  mapped=computed(()=>roles.map(role=>this.pieceMap().get(this.recipe().swaps?.[role]??'')));
+  matches=computed(()=>this.sources().filter(s=>(s.name+' '+s.origin).toLowerCase().includes(this.query().trim().toLowerCase())));
+  private guard(){
+    if(this.scope!==this.owner()||!this.open())throw Error('Project changed. Reopen the game.');
+  }
+  private register(p:Piece){
+    this.pieceMap.update(items=>new Map(items).set(p.hash,p));
+    this.addSources([{name:p.name,origin:'In this preview',hash:p.hash,model:!p.preview,preview:p.preview,load:async()=>p.file}]);
+  }
+  private addSources(items:Source[]){
+    this.sources.update(previous=>{
+      const all=[...previous];
+      for(const item of items){
+        const found=all.find(s=>item.hash?s.hash===item.hash:s.name===item.name&&s.origin===item.origin&&s.model===item.model);
+        if(!found)all.push(item);
+        else if(!found.preview&&item.preview)found.preview=item.preview;
+      }
+      return all;
+    });
+  }
+  private async fetchSources(){
+    if(this.loaded)return;
+    this.guard();
+    const {projectSources}=await import('./piece-library');
+    const list=await projectSources(this.scope);
+    for(const row of this.bench().projects().filter(p=>p.key!=='workshop')){
+      this.guard();
+      list.push(...await projectSources(this.scope,row));
+    }
+    this.guard();this.addSources(list);this.addSources(this.localPieces());this.loaded=true;
+  }
+  private async onlineSources(){
+    const {creations,concepts,projectSources}=await import('./piece-library');
+    const loaded:Source[]=[];
+    let failures=0;
+    const add=async (load:()=>Promise<Source[]>)=>{
+      this.guard();
+      try{loaded.push(...await load());}catch{failures++;}
+    };
+    await add(creations);
+    for(const row of this.bench().projects().filter(p=>!p.local&&p.key!=='workshop')){
+      if(this.bench().syncAvailable())await add(()=>projectSources(this.scope,row,true));
+      await add(()=>concepts(row));
+    }
+    this.guard();this.addSources(loaded);
+    this.hint.set(failures?'Some library items could not load. Try again when connected.':loaded.length?'Your cloud pieces are ready.':'No saved images or models found in the cloud.');
+  }
+  refreshSources(){void this.picking(()=>this.onlineSources());}
+  private async picking(work:()=>Promise<void>){
+    if(this.busy())return;
+    this.busy.set(true);this.hint.set('');
+    try{await work();}catch(e){this.hint.set(e instanceof Error?e.message:'Try another file.');}
+    finally{this.busy.set(false);}
+  }
+  pick(i:number){
+    this.target.set(i);this.query.set('');this.hint.set('');
+    this.picker()?.nativeElement.showModal();
+    void this.picking(()=>this.fetchSources());
+  }
+  private binding(r:Recipe){
+    const result:Binding={};
+    for(const role of roles){
+      const hash=r.swaps?.[role];
+      if(!hash)continue;
+      const p=this.pieceMap().get(hash);
+      if(!p)throw Error('Choose missing artwork in Swap artwork before saving.');
+      result[role]=p;
+    }
+    return result;
+  }
+  private fitsFor(r:Recipe):Promise<Fits>{
+    if(!r.swaps)return Promise.resolve({});
+    const key=r.mode+'/'+r.scenario+'/'+JSON.stringify(r.swaps);
+    if(!this.fitCache.has(key)){
+      const bound=this.binding(r);
+      this.fitCache.set(key,import('./piece-fit').then(m=>m.prepareFits(r,bound)).catch(e=>{this.fitCache.delete(key);throw e;}));
+    }
+    return this.fitCache.get(key)!;
+  }
+  private async loadPieces(row:ProjectBrief,r:Recipe){
+    if(!r.swaps)return;
+    const {restorePieces}=await import('./piece-library');
+    const result=await restorePieces(this.scope,row,r,this.activeFiles());
+    this.guard();
+    for(const piece of Object.values(result))this.register(piece);
+    await this.fitsFor(r);
+  }
+  chooseSource(s:Source){
+    void this.picking(async()=>this.applyFile(await s.load(),this.target()));
+  }
+  chooseFile(input:HTMLInputElement){
+    const file=input.files?.[0];input.value='';
+    if(file)void this.picking(()=>this.applyFile(file,this.target()));
+  }
+  useDrawing(file:File,row?:ProjectBrief){
+    this.show(row?.name??'',row,undefined,undefined,!!row?.local||!this.bench().connected(),file);
+  }
+  private async applyFile(file:File,index:number,request='',partial=false){
+    this.guard();
+    const piece=await (await import('./piece-library')).readPiece(file);
+    this.guard();
+    if(!compatible(this.recipe(),index,!piece.preview))throw Error('Use a picture here. GLB models fit visible pieces in 3D games.');
+    const role=roles[index],next=assign(this.recipe(),role,piece.hash);
+    this.register(piece);
+    await this.fitsFor(next);this.guard();
+    const text=piece.name+' → '+label(next,index)+'. '+(piece.preview&&!illustrated(next.mode)&&next.mode!=='platform'?'Your picture faces the camera. ':'')+'Movement and rules stay the same. Preview restarted.';
+    if(partial){
+      this.note.set({copper:true,text:'No change yet. I can only swap '+label(next,index)+' for '+piece.name+'. Apply just that part?',proposal:{from:this.recipe(),request,next,text,confirmSpeed:false}});
+      return;
+    }
+    this.picker()?.nativeElement.close();
+    if(!sameRecipe(this.recipe(),next))this.replaceRecipe(next);
+    if(request)this.appliedPrompt.set(request);
+    this.note.set({copper:!!request,text});
+    this.returnToGame();
+  }
+  restore(i:number){
+    this.replaceRecipe(assign(this.recipe(),roles[i]));
+    this.picker()?.nativeElement.close();this.returnToGame();
+  }
+  private async copperPiece(request:string,r:Recipe){
+    await this.fetchSources();
+    let match=matchPiece(r,request,this.sources());
+    if(!match)return false;
+    if(!match.choice&&this.bench().connected()&&/\b(my|library|image|drawing|asset|picture|model|uploaded|created)\b/i.test(request)){
+      await this.onlineSources();
+      match=matchPiece(r,request,this.sources())??match;
+    }
+    const {choice,index,partial}=match;
+    if(!choice&&!/\b(my|picture|drawing|image|library|asset|model|sprite|uploaded)\b/i.test(request))return false;
+    if(!choice||index<0||!compatible(r,index,choice.model)){
+      this.target.set(index<0?r.mode==='shooter'?2:0:index);
+      this.query.set(choice?.name??'');
+      this.hint.set(!choice?'Choose the exact picture or model you mean.':index<0?'Choose the part to replace, then select your piece.':'Choose a picture for a 2D game or a visible part in a 3D game.');
+      this.picker()?.nativeElement.showModal();
+      return true;
+    }
+    await this.applyFile(await choice.load(),index,request,partial);
+    return true;
+  }
   createGame(){
     void this.run(async()=>{
       const project=this.record(),create=this.bench().desktop.api?.foundation;
@@ -61,7 +221,7 @@ export class FoundationPanel {
   variants=computed(()=>gameKits.filter(g=>illustrated(g.recipe.mode)&&g.recipe.mode===this.recipe().mode));
   chooseGame(key:string){
     const game=this.variants().find(g=>g.recipe.scenario===key);
-    if(game)this.replaceRecipe({...game.recipe});
+    if(game)this.switchGame({...game.recipe});
   }
   starterCount=gameKits.length;
   jumpToSettings(sheet:HTMLDialogElement){
@@ -83,7 +243,17 @@ export class FoundationPanel {
   private pictureSet=computed(()=>this.open()&&!this.library()?this.recipe():undefined,{
     equal:(a,b)=>a===b||!!a&&!!b&&a.mode===b.mode&&a.v===b.v&&a.scenario===b.scenario&&a.theme===b.theme
   });
-  advice=computed(()=>guidance(this.recipe(),!!this.pilot()));
+  advice=computed(()=>{
+    const r=this.recipe(),stock=guidance(r,!!this.pilot());
+    if(!r.swaps)return stock;
+    const i=this.mapped().findIndex(Boolean),piece=this.mapped()[i];
+    if(!piece)return stock;
+    const name=piece.name,role=label(r,i);
+    return {...stock,question:i===0?'Can you follow '+name+' as the scene moves?':
+      'Can you spot '+name+' against the background?',
+      extra:'Try another palette or compare styles. '+name+' takes the place of '+catalog(r)[i].model+' and keeps its original job.',
+      example:'Use my '+name+' as the '+role};
+  });
   tips=signal(false);
   private lastChoice=signal<Recipe|null>(null);
   reflection=computed(()=>{
@@ -185,9 +355,9 @@ export class FoundationPanel {
     this.material().forEach(a=>{if(a.url)URL.revokeObjectURL(a.url);});
     this.material.set([]);
   }
-  close(){this.note.set(null);this.played.set(null);this.playing.set(false);this.open.set(false);this.playKey.set('');this.pilot.set(undefined);this.releaseFiles();this.library.set(false);}
+  close(){this.note.set(null);this.played.set(null);this.playing.set(false);this.open.set(false);this.fitCache.clear();this.sources.set([]);this.pieceMap.set(new Map());this.playKey.set('');this.pilot.set(undefined);this.releaseFiles();this.library.set(false);}
   async inventory(kit:Kit){
-    const files=await (await import('./foundation-godot')).generate(kit.recipe,kit.name);
+    const files=await (await import('./foundation-godot')).generate(kit.recipe,kit.name,undefined,await this.fitsFor(kit.recipe));
     await remember(this.owner(),kit,files);
     const entries=JSON.parse(new TextDecoder().decode(files['foundation.json'])).assets;
     this.releaseFiles();
@@ -226,8 +396,13 @@ export class FoundationPanel {
     });
   }
   reuse(k:Kit){
-    this.replaceRecipe(k.recipe,false);this.backToPreview();
-    void this.run(async()=>{await this.inventory(k);this.note.set({text:'Loaded '+k.name+' as a preview. Save to keep these settings here.'});});
+    void this.run(async()=>{
+      if(k.recipe.swaps){
+        const source=this.bench().projects().find(r=>r.key===k.project);
+        if(!source)throw Error('Open the project containing these game pieces first.');
+        await this.loadPieces(source,k.recipe);
+      }
+      this.replaceRecipe(k.recipe,false);this.backToPreview();await this.inventory(k);this.note.set({text:'Loaded '+k.name+' as a preview. Save to keep these settings here.'});});
   }
   extract(path:string,hash:string){
     void this.run(async()=>downloadFile(await getAsset(this.owner(),hash),path.split('/').pop()!));
@@ -265,7 +440,8 @@ export class FoundationPanel {
     });
     afterRenderEffect(cleanup=>{
       const canvas=this.canvas()?.nativeElement,r=this.scene(),pilot=this.pilot();
-      if(!canvas)return;
+      const ready=this.mediaReady();
+      if(!canvas||!ready)return;
       this.phase.set('opening');
       const progress=r.scenario==='trail'&&!pilot?this.trail():undefined;
       let disposed=false,stop:(()=>void)|undefined;
@@ -275,9 +451,13 @@ export class FoundationPanel {
         const fit=pilot?await (await import('./foundation-art')).pilotModel(pilot):undefined;
         if(disposed){fit?.release();return;}
         try{
+          const fits=await this.fitsFor(r);
+          const adapter=r.swaps?await import('./piece-fit'):undefined;
+          const models=adapter&&!illustrated(r.mode)&&r.mode!=='platform'?await adapter.sceneModels(fits):[];
+          const custom=adapter?.spriteFiles(r,fits);
           const world=await loadWorld(r,!!fit);
           if(disposed){world?.release();fit?.release();return;}
-          const end=play(canvas,r,(s,phase='opening')=>{this.status.set(s);this.phase.set(phase);},()=>this.muted(),fit?.group,world,progress,()=>!!this.recipe().pixel);
+          const end=play(canvas,r,(s,phase='opening')=>{this.status.set(s);this.phase.set(phase);},()=>this.muted(),fit?.group,world,progress,()=>!!this.recipe().pixel,models,custom);
           stop=()=>{end();fit?.release();};
         }catch(e){fit?.release();throw e;}
       }).catch(()=>{if(!disposed)this.error.set('Preview unavailable. Try downloading the Godot project.');}));
@@ -292,9 +472,11 @@ export class FoundationPanel {
   }
   tryPilot(model:PrivateModel,base?:Recipe){
     const compatible=base&&!illustrated(base.mode)&&base.mode!=='platform'&&base.mode!=='shooter';
-    this.show('Private pilot',undefined,compatible?{...base}:{...initial},model);
+    const {swaps,...preview}=compatible?base:initial;
+    this.show('Private pilot',undefined,preview,model);
   }
-  show(name:string,row?:ProjectBrief,preview?:Recipe,pilot?:PrivateModel,local=!this.bench().connected()||!!row?.local){
+  show(name:string,row?:ProjectBrief,preview?:Recipe,pilot?:PrivateModel,local=!this.bench().connected()||!!row?.local,drawing?:File){
+    this.scope=this.owner();this.loaded=false;this.sources.set([]);this.pieceMap.set(new Map());this.fitCache.clear();
     this.lastChoice.set(null);this.tips.set(false);this.dismissed.set(new Set());this.played.set(null);this.playing.set(false);
     this.startingName='';this.communityGame.set(false);this.local.set(local);
     this.pilot.set(pilot);this.releaseFiles();this.library.set(false);
@@ -307,8 +489,12 @@ export class FoundationPanel {
     this.dialog().nativeElement.showModal();
     if(row&&!preview&&valid(r)){
       this.opened.emit(row.key);
-      void this.run(()=>this.inventory({project:row.key,id:row.rev,recipe:r,name:row.name,updated:Date.now()}));
     }
+    if((row&&(!preview||r.swaps)||drawing)&&valid(r))void this.run(async()=>{
+      if(row&&r.swaps)await this.loadPieces(row,r);
+      if(drawing)await this.applyFile(drawing,r.mode==='shooter'?2:0);
+      else if(row&&!preview)await this.inventory({project:row.key,id:row.rev,recipe:r,name:row.name,updated:Date.now()});
+    });
   }
   update(change:Partial<Recipe>){
     const next={...this.recipe(),...change};
@@ -328,16 +514,30 @@ export class FoundationPanel {
     this.lastChoice.set(choice&&!reversed?from:null);
     this.releaseFiles();this.previous.set(this.recipe());this.recipe.set(next);this.error.set('');this.note.set(null);
   }
+  private switchGame(next:Recipe){
+    const current=this.recipe();
+    const removed:string[]=[];
+    for(const [i,role] of roles.entries()){
+      const hash=current.swaps?.[role];if(!hash)continue;
+      const p=this.pieceMap().get(hash);
+      if(p&&compatible(next,i,!p.preview))next=assign(next,role,hash);
+      else removed.push(p?.name??role);
+    }
+    this.replaceRecipe(next);
+    if(removed.length)this.note.set({text:removed.join(', ')+' cannot fit this game. Your original is unchanged. Undo to return.'});
+  }
   changeMode(mode:Mode){
-    const {scenario,...other}=this.recipe();
+    const {scenario,swaps,...other}=this.recipe();
     if(mode===other.mode)return;
     const game=illustrated(mode)&&gameKits.find(g=>g.recipe.mode===mode);
-    this.replaceRecipe(game?{...game.recipe}:{...other,v:other.v===3?2:other.v,mode,fits:0});
+    this.switchGame(game?{...game.recipe}:{...other,v:other.v===3?2:other.v,mode,fits:0});
   }
   selectAsset(i:number,fitted:boolean){
     if(this.busy()||illustrated(this.recipe().mode)||(i===0&&this.pilot()))return;
     const mask=1<<i;
-    this.update({fits:fitted?this.recipe().fits|mask:this.recipe().fits&~mask});
+    const r=this.recipe();
+    const next=assign({...r,fits:fitted?r.fits|mask:r.fits&~mask},roles[i]);
+    if(!sameRecipe(r,next))this.replaceRecipe(next);
   }
   private async run(job:()=>Promise<void>){
     if(this.busy())return;
@@ -378,8 +578,10 @@ export class FoundationPanel {
   ask(cloud:boolean){
     void this.run(async()=>{
       const recipe=this.recipe(),request=this.prompt().trim();
+      const preview=localPreview(recipe,request);
+      if(!preview.changed&&(!preview.proposal||/\b(?:my|picture|drawing|asset|library)\b/i.test(request))&&/^(?:(?:please|could you|can you) )?(?:use|add|put|place|swap|play as|replace|make|set|import|change|fit)\b/i.test(request)&&
+         await this.copperPiece(request,recipe))return;
       if(!cloud){
-        const preview=localPreview(recipe,request);
         if(!valid(preview.next))throw Error('Choose a timer between 15 and 120 seconds.');
         if(preview.proposal){
           this.note.set({copper:true,text:preview.text,proposal:{...preview.proposal,from:recipe,request}});
@@ -392,7 +594,9 @@ export class FoundationPanel {
         this.note.set({copper:true,text:preview.text,example:preview.example});
         return;
       }
-      const next:Recipe=(await memberRequest({op:'tune',id:crypto.randomUUID(),request,recipe})).recipe;
+      const {swaps,...settings}=recipe;
+      const next:Recipe=(await memberRequest({op:'tune',id:crypto.randomUUID(),request,recipe:settings})).recipe;
+      if(swaps)next.swaps=swaps;
       if(!valid(next)||next.mode!==recipe.mode)throw Error('Copper returned unsupported settings.');
       if(brief(next)===brief(recipe)&&next.fits===recipe.fits)throw Error(turnBased(recipe)?
         'No change. Try a palette, shuffle, or 3–8 objectives.':'No change. Try a palette, faster or slower movement, shuffle, or 3–8 objectives.');
@@ -415,7 +619,26 @@ export class FoundationPanel {
         if(row.description!==brief(row.foundation))data.description=row.description;
       }
       const progress=this.trail();
-      const saved=await this.bench().saveBrief(row?.key??this.playKey(),row?.rev??'',data,this.local());
+      let revision=row?.rev??'';
+      const key=row?.key??this.playKey();
+      if(foundation.swaps){
+        this.guard();
+        if(!this.local()&&!this.bench().syncAvailable())throw Error('This workspace cannot save private artwork yet. Download a Godot ZIP to keep a copy.');
+        const bound=this.binding(foundation);
+        await this.fitsFor(foundation);
+        if(!row&&!this.local()){
+          // A cloud namespace must exist before it can accept private files.
+          // Reserve it once. A failed transfer can retry on that same project.
+          const {foundation:_,...details}=data;
+          const created=await this.bench().saveBrief(key,'',details,false);
+          this.record.set(created);revision=created.rev;
+        }
+        try{
+          await (await import('./piece-library')).storePieces(this.scope,key,this.local(),bound,this.activeFiles());
+        }catch(e){throw Error('Artwork is not saved yet. Keep this preview open and retry Save. '+(e instanceof Error?e.message:''));}
+        this.guard();
+      }
+      const saved=await this.bench().saveBrief(key,revision,data,this.local());
       progress?.commit(foundation);
       this.startingRecipe=foundation;
       this.record.set(saved);this.saved.emit(saved);
@@ -429,12 +652,14 @@ export class FoundationPanel {
       const r=this.recipe(),title=this.name().trim()||'Foundation';
       const slot=index===undefined?undefined:this.slots()[index];
       const pilot=this.pilot();
-      const bytes=slot?pilot&&slot.role==='pilot'?await (await import('./foundation-art')).pilotFile(pilot):
+      const fits=await this.fitsFor(r);
+      const mapped=slot?fits[slot.role]:undefined;
+      const bytes=mapped?mapped.bytes:slot?pilot&&slot.role==='pilot'?await (await import('./foundation-art')).pilotFile(pilot):
           await (await import('./foundation-art')).starterFile(r,slot.path):
-        await (await import('./foundation-godot')).archive(r,title,pilot);
+        await (await import('./foundation-godot')).archive(r,title,pilot,fits);
       const link=document.createElement('a');
       link.href=URL.createObjectURL(new Blob([new Uint8Array(bytes)]));
-      link.download=slot?(pilot&&slot.role==='pilot'?'private-pilot.glb':slot.id+slot.path.slice(-4)):title.replace(/[^a-z0-9_-]/gi,'_')+'-Godot.zip';
+      link.download=mapped?mapped.path.split('/').pop()!:slot?(pilot&&slot.role==='pilot'?'private-pilot.glb':slot.id+slot.path.slice(-4)):title.replace(/[^a-z0-9_-]/gi,'_')+'-Godot.zip';
       link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
       if(!slot)this.downloadName.set(link.download);
     });

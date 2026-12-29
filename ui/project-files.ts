@@ -202,6 +202,11 @@ export class ProjectFiles{
   }
   // A fast project switch or restart can interrupt a queued upload. Only
   // resume for the verified owner's still-available Cloud project IDs.
+  // Read the existing device cache without subscribing or starting background uploads.
+  async cached(){
+    await this.enqueue(this.stored);
+    return [...this.rows().values()];
+  }
   async resumePending(allowed:()=>boolean){
     try{
       await this.stored();
