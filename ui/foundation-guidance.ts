@@ -133,6 +133,19 @@ export function choiceTip(before:Recipe,r:Recipe){
   return summary+'. '+question;
 }
 
+// A fallback is only a draft, but it should still respect the player's
+// direction and number. Don't invent another value for a conflict or limit.
+function retryValue(words:string,current:number,limit:number){
+  const down=/\b(slow|slower|lower|decrease|less|fewer|shorter|down)\b/.test(words);
+  const up=/\b(fast|faster|quicker|higher|increase|more|longer|up)\b/.test(words);
+  const numbers=words.match(/\d+(?:\.\d+)?/g)??[];
+  if(numbers.length>1||down&&up)return;
+  const value=numbers.length?Number(numbers[0]):current+(down?-1:up?1:0);
+  if(!Number.isInteger(value)||value<3||value>limit||value===current)return;
+  if(down&&value>current||up&&value<current)return;
+  return value;
+}
+
 export function localPreview(r:Recipe,request:string){
   const {next,requested,unsupported,confirmSpeed}=parseLocalEdit(r,request);
   const {summary,same,effects,styleOnly}=changes(r,next,requested);
@@ -161,10 +174,13 @@ export function localPreview(r:Recipe,request:string){
   if(unsupported.length){
     const rest=unsupported.join(' ');
     example=guidance(r).example;
-    if(r.scenario==='corsair'&&/score|points?|win|first/.test(rest))
-      example='First to '+(r.count===8?6:8)+' points';
-    else if(!turnBased(r)&&/\b(speed|faster|slower|slow|quick|quicker|fast)\b/.test(rest))
-      example=speedLabel(r)+' '+(r.speed===9?8:r.speed+1);
+    if(r.scenario==='corsair'&&/\b(score|points?|win|first|race)\b/.test(rest)){
+      const score=retryValue(rest,r.count,8);
+      if(score)example='First to '+score+' points';
+    }else if(!turnBased(r)&&/\b(speed|faster|slower|slow|quick|quicker|fast)\b/.test(rest)){
+      const speed=retryValue(rest,r.speed,9);
+      if(speed)example=speedLabel(r)+' '+speed;
+    }
   }
   return {next:r,text:lines.join(' '),changed:false,example};
 }

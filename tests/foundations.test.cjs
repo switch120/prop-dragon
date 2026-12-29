@@ -459,3 +459,24 @@ test('free edits name the speed target, disambiguate fights and accept the activ
     assert(localPreview(recipe,retry).changed,recipe.scenario+' · '+retry);
   }
 });
+
+test('free retries preserve the requested direction and value from First Contact',()=>{
+  const {gameKits,localPreview}=lib.exports;
+  const get=key=>gameKits.find(g=>g.recipe.scenario===key).recipe;
+  const road=get('cinder'),vault=get('vault'),race=get('corsair');
+  assert.deepEqual(localEdit(road,'Slow the road down to speed 3'),{...road,speed:3});
+  assert.deepEqual(localEdit(road,'Speed up the road to 8'),{...road,speed:8});
+  assert.deepEqual(localEdit(race,'Make it a longer race to 8 points'),{...race,count:8});
+  assert.deepEqual(localEdit(vault,'Make my hero faster, speed 8, with 3 spires'),{...vault,count:3,speed:8});
+  assert.equal(localPreview(vault,'slower speed and 3 spires').proposal.confirmSpeed,true);
+  assert.equal(localPreview(road,'please go slower at speed 4').example,'Road speed 4');
+  assert.equal(localPreview(road,'a little slower').example,'Road speed 5');
+  assert.equal(localPreview(race,'we would like to race to 7 points').example,'First to 7 points');
+  for(const cmd of ['slow the road down to 9','slow the road down to speed 2','a bit slower at speed 12']){
+    const result=localPreview(road,cmd);
+    assert.equal(result.next,road);
+    assert.doesNotMatch(result.example,/Road speed/);
+  }
+  assert.equal(localEdit(vault,'Slow the imps down to speed 3'),vault);
+  assert.equal(localEdit(road,'Slow the fox down to speed 3'),road);
+});

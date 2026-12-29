@@ -321,7 +321,7 @@ export function localEdit(r:Recipe,words:string){
 export function parseLocalEdit(r:Recipe,words:string){
   const next={...r},requested=new Set<string>(),unsupported:string[]=[];
   const fixed=illustrated(r.mode);
-  let confirmSpeed=false;
+  let confirmSpeed=false,heroDirection:number|undefined;
   // Only the current playable piece can own a speed request. Never alias
   // the rest of the cast, a piece from a different starter or an enemy.
   const player=catalog(r)[0].model.toLowerCase();
@@ -365,6 +365,14 @@ export function parseLocalEdit(r:Recipe,words:string){
     if(/^(?:snow|snowy|frost(?: peak)?|winter|ice)$/.test(color))return set('theme','snow');
     if(/^(?:forest|pine(?: valley)?|valley|green)$/.test(color))return set('theme','forest');
     if(!turnBased(r)){
+      const directed=/^(slow|speed) (?:the |my )?(.+?)(?: down| up)? to (?:speed )?([3-9])$/.exec(arg.replace(/^slow down /,'slow ').replace(/^speed up /,'speed '));
+      if(directed&&subjects.includes(directed[2])){
+        const value=+directed[3],direction=directed[1]==='slow'?-1:1;
+        if((value-r.speed)*direction<0||/^(slow .* up|speed .* down) to /.test(arg)){
+          unsupported.push(part);return;
+        }
+        return set('speed',value);
+      }
       const phrase=arg.replace(/^speed up (?:the |my )?(.+)$/,'$1 faster')
         .replace(/^slow down (?:the |my )?(.+)$/,'$1 slower')
         .replace(/(?:'s|’s) speed /,' speed ').replace(/ move (faster|slower|quicker)$/,' $1');
@@ -376,12 +384,17 @@ export function parseLocalEdit(r:Recipe,words:string){
         const generic=['','game','movement'].includes(subject);
         if(generic||subjects.includes(subject)){
           const value=relative?Math.max(3,Math.min(9,r.speed+(match[2].startsWith('slow')?-1:1))):+match[2];
-          if(generic&&r.mode==='depth'&&value!==r.speed)confirmSpeed=true;
+          // “Make my hero faster, speed 8” names the target once.
+          const direction=Math.sign(value-r.speed);
+          if(!generic)heroDirection=direction;
+          if(generic&&r.mode==='depth'&&value!==r.speed&&heroDirection!==direction)confirmSpeed=true;
           return set('speed',value);
         }
       }
     }
     if(r.scenario==='corsair'){
+      const race=/^(?:a )?(longer|shorter) race to ([3-8])(?: points?)?$/.exec(arg);
+      if(race&&(+race[2]-r.count)*(race[1]==='longer'?1:-1)>=0)return set('count',+race[2]);
       const score=/^(?:first (?:one )?to(?: reach)?|race to|winning score(?: to)?|play to) ([3-8])(?: points?)?(?: wins)?$/.exec(arg);
       if(score)return set('count',+score[1]);
     }

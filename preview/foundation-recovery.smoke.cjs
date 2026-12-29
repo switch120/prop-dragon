@@ -340,7 +340,7 @@ async function run(){
     await local('Slow down the imps',/Enemy speed is fixed/);
     await panel.locator('.reply.review .example').click();
     await panel.locator('.reply').waitFor({state:'detached'});
-    assert.equal(await panel.locator('textarea').inputValue(),'Hero speed 7');
+    assert.equal(await panel.locator('textarea').inputValue(),'Hero speed 5');
     assert.equal(await score.innerText(),paused);
     await local('Use a violet dusk palette',/Already selected · Violet dusk/);
     await local('Replace the hero with a knight',/artwork stays together/);
