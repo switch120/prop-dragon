@@ -83,6 +83,7 @@ export function actionStage(ctx:StageContext):Stage{
     }
   }
   return {
+    canReplay:()=>run.stopped,
     step(dt,keys,pressed){
       if(dt>0){
         if(run.stopped&&pressed.has('KeyE')){

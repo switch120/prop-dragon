@@ -7,7 +7,7 @@ import {fitStarter,type Starter,type PrivateModel} from './reuse';
 import {Icon} from './icon';
 import {choiceTip,guidance,localPreview,objectiveLabel,speedLabel} from './foundation-guidance';
 import {gameKits} from './game-kits';
-import {illustrated,turnBased,suggestedSeconds,instructions,brief,catalog,initial,keys,modes,palettes,valid,type Mode,type Recipe} from './foundation';
+import {firstAction,playHelp,type PlayPhase,illustrated,turnBased,suggestedSeconds,instructions,brief,catalog,initial,keys,modes,palettes,valid,type Mode,type Recipe} from './foundation';
 import type {ProjectBrief,Workbench} from './workbench';
 import {downloadFile,remember,history,getAsset,kitTitle,type Kit} from './foundation-vault';
 import {account,memberRequest} from './pilot';
@@ -50,7 +50,10 @@ export class FoundationPanel {
   record=signal<ProjectBrief|undefined>(undefined);
   name=signal('');
   downloadName=signal('');
-  instructions=instructions;suggestedSeconds=suggestedSeconds;
+  phase=signal<PlayPhase>('opening');
+  playHelp=playHelp;
+  firstAction=firstAction;
+  suggestedSeconds=suggestedSeconds;
   speedLabel=speedLabel;
   objectives=computed(()=>objectiveLabel(this.recipe()));
   illustrated=illustrated;turnBased=turnBased;
@@ -262,22 +265,7 @@ export class FoundationPanel {
     afterRenderEffect(cleanup=>{
       const canvas=this.canvas()?.nativeElement,r=this.scene(),pilot=this.pilot();
       if(!canvas)return;
-      // Pointer focus normally happens before click. Capture the intent first
-      // and consume the resume click before a board can spend a turn.
-      let resumeOnly=false;
-      const remember=()=>{resumeOnly=this.paused();};
-      const resume=(event:MouseEvent)=>{
-        if(!resumeOnly)return;
-        resumeOnly=false;
-        event.stopImmediatePropagation();
-        canvas.focus({preventScroll:true});
-      };
-      canvas.addEventListener('pointerdown',remember);
-      canvas.addEventListener('click',resume,true);
-      cleanup(()=>{
-        canvas.removeEventListener('pointerdown',remember);
-        canvas.removeEventListener('click',resume,true);
-      });
+      this.phase.set('opening');
       const progress=r.scenario==='trail'&&!pilot?this.trail():undefined;
       let disposed=false,stop:(()=>void)|undefined;
       cleanup(()=>{disposed=true;stop?.();});
@@ -288,7 +276,7 @@ export class FoundationPanel {
         try{
           const world=await loadWorld(r,!!fit);
           if(disposed){world?.release();fit?.release();return;}
-          const end=play(canvas,r,s=>this.status.set(s),()=>this.muted(),fit?.group,world,progress,()=>!!this.recipe().pixel);
+          const end=play(canvas,r,(s,phase='opening')=>{this.status.set(s);this.phase.set(phase);},()=>this.muted(),fit?.group,world,progress,()=>!!this.recipe().pixel);
           stop=()=>{end();fit?.release();};
         }catch(e){fit?.release();throw e;}
       }).catch(()=>{if(!disposed)this.error.set('Preview unavailable. Try downloading the Godot project.');}));
@@ -330,6 +318,10 @@ export class FoundationPanel {
   replaceRecipe(next:Recipe,choice=true){
     if(!valid(next)||this.pilot()&&(illustrated(next.mode)||next.mode==='shooter'||next.mode==='platform'))return;
     const from=this.recipe();
+    // Replacing a focused canvas can remove it without dispatching blur.
+    if(!sameScene(from,next)){
+      this.played.set(null);this.playing.set(false);this.phase.set('opening');this.status.set('');
+    }
     const reversed=sameRecipe(this.previous()??undefined,next)||sameRecipe(this.startingRecipe,next);
     if(!choice||reversed||from.scenario!==next.scenario||from.mode!==next.mode)this.tips.set(false);
     this.lastChoice.set(choice&&!reversed?from:null);

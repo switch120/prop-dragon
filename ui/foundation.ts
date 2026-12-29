@@ -229,6 +229,52 @@ export function instructions(r:Recipe):string{
   if(r.v===1||!fitted(r,2))return original;
   return original.replace('crystal','relic').replace('star','gem').replace('pad','dock');
 }
+// The full recipe directions above also serve saved projects and exports.
+// Live previews only describe the board and controls that are available now.
+export type PlayPhase='opening'|'advance'|'second'|'replay'|'finished';
+export function firstAction(r:Recipe){
+  switch(r.scenario){
+    case 'prism':return 'Click a mirror to turn it immediately.';
+    case 'corsair':return 'Click a glowing port to play a turn immediately.';
+    case 'batter':return 'Click a lane to fire. Each shot spends a turn.';
+    default:return '';
+  }
+}
+
+export function playHelp(r:Recipe,phase:PlayPhase,touch=false){
+  const g=r.scenario;
+  if(phase==='advance')return touch?'Tap Next stage to continue.':'Press E to start the next stage.';
+  if(phase==='replay')return touch?'Tap Replay to try this stage again.':'Press E to replay this stage.';
+  if(phase==='finished')return touch?'Tap Reset to try again.':'Press R to play again.';
+  if(phase==='second'){
+    switch(g){
+      case 'kindle':return touch?'Use Build at a marked site to spend one log on a shelter.':'Bring wood to the fire. Press E at a marked site to build a shelter with one log.';
+      case 'batter':return touch?'A full jar powers Volley or Jam. Jam holds one lane for two turns.':'Aim with ↑ ↓ and fire with Space. With a full jar, E fires a volley or U jams a lane for two turns.';
+      case 'prism':return 'Split the beam to light both sunstones. Square mirrors are fixed.';
+      case 'burrow':return 'Push the handled pot onto each leaf pad. Cross the open gate to latch it, then plant the acorns.';
+      case 'corsair':return 'Claim a glowing port to take a turn. The moving dock scores double. Follow its dashed arrow.';
+      case 'cinder':return touch?'Brake at cyan pumps for fuel. Gold repairs your hull.':'Steer with ← →. Hold ↓ at cyan pumps for fuel. Gold repairs your hull.';
+      case 'trench':return 'Return two pearls to the bell to wake the vent. Swim through it carrying a pearl for extra air.';
+    }
+    const key=expansion(r);
+    if(key){
+      if(touch&&key==='harbor')return 'Choose with ← →, add with Interact, undo with ↓ and depart with ↑.';
+      if(touch&&key==='clock')return 'Release Low jump to wind the cams. Hold it to bounce under shutters.';
+      return touch?extension[key][2].replace(/\bE\b/g,'Interact'):extension[key][2];
+    }
+  }
+  switch(g){
+    case 'prism':return touch?'Tap a mirror to turn it. Gold marks your selection.':'Click a mirror to turn it, or select with arrows and press Space. Gold marks your selection. U undoes a turn.';
+    case 'burrow':return touch?'Push each acorn into a pot. Undo reverses one move.':'Push each acorn into a pot with arrows or WASD. U undoes one move.';
+    case 'corsair':return touch?'Tap a glowing port to claim it. Pirates move next.':'Click a glowing port to claim it, or choose with arrows and press Space. Pirates move next. Compasses score double.';
+    case 'batter':return touch?'Tap a lane to fire once. Three hits charge Volley.':'Click a lane to fire, or aim with ↑ ↓ and press Space. Each shot spends a turn. Three hits charge a volley with E.';
+    case 'kindle':if(touch)return 'Walk over logs and return to the fire to warm up.';break;
+    case 'trench':if(touch)return 'Carry pearls back to the bell to refill oxygen.';break;
+    case 'cinder':if(touch)return 'Steer around fires. Collect blue fuel cans.';break;
+  }
+  return touch?'':instructions(opening(r));
+}
+
 export function layout(r:Recipe){
   r=opening(r);
   if(r.scenario==='trail')return {pads:trailSites(r).map(s=>[s.x,s.z]),decor:[[21,-43,1.5],[-42,-23,1.8]]};

@@ -1,6 +1,6 @@
 import {drawPilot,firstHorizon,starGlint} from './first-platform';
 import {firstPlay} from './first-play';
-import {opening,expansion,openingHeading} from './foundation';
+import {opening,expansion,openingHeading,type PlayPhase} from './foundation';
 import {actionStage} from './action-stage';
 import {overheadStage} from './overhead-stage';
 import {platformStage} from './platform-stage';
@@ -20,7 +20,7 @@ import {loadWorld,model,sprite,dispose} from './foundation-art';
 
 // The live preview interprets the same bounded scene plan as the Godot exporter.
 // It never evaluates source files, including scripts in an attached project.
-export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>void,muted:()=>boolean,customPilot?:T.Group,world?:Awaited<ReturnType<typeof loadWorld>>,progress?:TrailProgress,pixel=()=>!!r.pixel){
+export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string,phase?:PlayPhase)=>void,muted:()=>boolean,customPilot?:T.Group,world?:Awaited<ReturnType<typeof loadWorld>>,progress?:TrailProgress,pixel=()=>!!r.pixel){
   if(r.scenario==='trail')return playTrail(canvas,r,report,muted,customPilot,progress,pixel);
   if(r.mode==='depth')return playDepth(canvas,r,report,muted,pixel);
   if(atlas(r))return playAtlas(canvas,r,report,muted,pixel);
@@ -291,7 +291,7 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
     if(stage){
       const label=stage.step(dt,keys,pressed);
       last=now;pressed.clear();
-      if(label!==status){report(label);status=label;}
+      if(label!==status){report(label,stage.canReplay?.()?'replay':'second');status=label;}
       if(renderer)renderer.render(scene,camera);
       frame=requestAnimationFrame(draw);
       return;
@@ -300,9 +300,9 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
     if(active)step(dt);
     last=now;pressed.clear();
     const label=(done.size===r.count?'Complete · ':remaining<=0?'Time up · ':!active?(touch.matches?'Tap to play · ':'Click to play · '):'')+done.size+' / '+r.count+(shoot||rally?' · '+Math.max(0,Math.ceil(remaining))+'s':'')+guidance()+
-      (done.size===r.count&&act?(touch.matches?(over?' · Interact for next stage':' · Next stage'):' · E for next stage'):'')+
+      (done.size===r.count&&act?(touch.matches?' · Next stage':' · E for next stage'):'')+
       (done.size===r.count||remaining<=0?(touch.matches?' · Reset to restart':' · R to restart'):'');
-    if(label!==status){report(label);status=label;}
+    if(label!==status){report(label,done.size===r.count&&act?'advance':'opening');status=label;}
     if(ctx){
       ctx.fillStyle=sky;ctx.fillRect(0,0,960,540);ctx.fillStyle=land;ctx.fillRect(0,486,960,54);
       const drawSprite=(i:number,a:number,b:number)=>{if(sprites[i].naturalWidth)ctx.drawImage(sprites[i],a,b);};

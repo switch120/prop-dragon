@@ -45,7 +45,7 @@
                 @if(!playing()){<small>{{game.genre}} · {{game.recipe.scenario==='vault'?'Dungeon crawler':game.recipe.scenario==='tide'?'Scrolling brawler':game.recipe.scenario==='trail'?'Two caves':'Two stages'}}</small>}
                 <h3>{{game.title}}</h3>
                 <p id="game-goal">@if(playing()){
-                  <span class="keyboard-help">{{instructions(game.recipe)}}</span><span class="touch-help">{{game.goal}}</span>
+                  <span class="keyboard-help">{{playHelp(game.recipe,phase())}}</span><span class="touch-help">{{playHelp(game.recipe,phase(),true)||game.goal}}</span>
                 }@else{ {{game.goal}} <span class="touch-help">A larger screen and keyboard work best.</span>}</p>
               </div>
               <div class="actions">
@@ -57,15 +57,15 @@
             @if(playing()){
               <div class="play-console">
                 <div class="player">
-                  <div class="playfield"><canvas #stage width="960" height="540" tabindex="0" [attr.aria-label]="'Play '+game.title" (click)="stage.focus()"></canvas>
+                  <div class="playfield"><canvas #stage width="960" height="540" tabindex="0" aria-describedby="game-goal" [attr.aria-label]="'Play '+game.title" (click)="stage.focus()"></canvas>
                   @if(game.recipe.mode==='shooter'){<b class="target" [class.locked]="score().includes('SHOOT')" aria-hidden="true">+</b>}
                   </div>
                   <span>{{score()}}</span>
                   <button (click)="muted.set(!muted())">{{muted()?'Unmute':'Mute'}}</button>
                 </div>
-                <pd-game-controls [canvas]="stage" [recipe]="game.recipe"/>
+                <pd-game-controls [canvas]="stage" [recipe]="game.recipe" [phase]="phase()"/>
               </div>
-              <p class="play-help"><span>Click the game or use Tab to focus it · </span>R to reset · Esc to stop</p>
+              <p class="play-help"><span>Click once to resume or use Tab · </span>R to reset · Esc to stop</p>
             }
             <p class="game-help">Fork a private copy to edit with Copper. The ZIP includes all art and sounds. Unzip it, import <b>project.godot</b> in Godot 4.8 and press F5.</p>
             <h3>Assets from {{game.title}}</h3>

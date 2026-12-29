@@ -31,17 +31,19 @@
           <div class="stage">
             <div class="playfield">
             @for(current of [scene()]; track current){
-              <canvas #canvas width="960" height="540" tabindex="0" aria-label="Play game preview" aria-describedby="play-help" (focus)="focusGame(canvas)" (blur)="blurGame()" (click)="canvas.focus({preventScroll:true})"></canvas>
+              <canvas #canvas width="960" height="540" tabindex="0" aria-label="Play game preview" aria-describedby="play-score play-help" (focus)="focusGame(canvas)" (blur)="blurGame()" (click)="canvas.focus({preventScroll:true})"></canvas>
             }
             @if(r.mode==='shooter'){<b class="aim" [style.color]="status().includes('SHOOT')?'#7affaa':'white'">+</b>}
             </div>
             <div class="scoreline" [class.paused]="paused()">
-              <span class="score">{{score()}}</span>
-              <button class="play-toggle" (mousedown)="$event.preventDefault()" (click)="togglePlay()">{{paused()?'Resume':playing()?'Pause':'Play preview'}}</button>
+              <span class="score" id="play-score">{{score()}}@if(status()&&!playing()&&firstAction(r)){
+                <span class="input-hint">{{paused()?' · Click once to resume': ' · '+firstAction(r)}}</span>
+              }</span>
+              <button class="play-toggle" (mousedown)="$event.preventDefault()" (click)="togglePlay()">{{paused()?'Resume':playing()?'Pause':firstAction(r)?'Focus only':'Play preview'}}</button>
             </div>
           </div>
-          @if(canvas();as target){<pd-game-controls [canvas]="target.nativeElement" [recipe]="r"/>}
-          <div class="help" id="play-help"><button class="mute" [attr.aria-pressed]="muted()" (click)="muted.set(!muted())"><gam-icon name="audio-lines"/>{{muted()?'Unmute':'Mute'}}</button><span class="keyboard-help">{{instructions(r)}} R to reset.</span><span class="touch-help">Use the buttons to play. Tap Reset to restart.</span></div>
+          @if(canvas();as target){<pd-game-controls [canvas]="target.nativeElement" [recipe]="r" [phase]="phase()"/>}
+          <div class="help" id="play-help"><button class="mute" [attr.aria-pressed]="muted()" (click)="muted.set(!muted())"><gam-icon name="audio-lines"/>{{muted()?'Unmute':'Mute'}}</button><span class="keyboard-help">{{playHelp(r,phase())}}@if(phase()!=='finished'&&r.scenario!=='trail'){ R to reset.}</span><span class="touch-help">{{playHelp(r,phase(),true)||'Use the buttons to play. Tap Reset to restart.'}}</span></div>
         </div>
         <section class="comparison" aria-labelledby="asset-title">
           <div class="asset-heading">

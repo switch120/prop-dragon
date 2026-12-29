@@ -480,3 +480,25 @@ test('free retries preserve the requested direction and value from First Contact
   assert.equal(localEdit(vault,'Slow the imps down to speed 3'),vault);
   assert.equal(localEdit(road,'Slow the fox down to speed 3'),road);
 });
+
+test('preview directions track the current stage and leave full project instructions intact',()=>{
+  const {gameKits,playHelp,firstAction,instructions,extension}=lib.exports;
+  for(const {recipe:r} of gameKits){
+    const g=r.scenario,first=playHelp(r,'opening');
+    assert.ok(first,g);
+    assert.doesNotMatch(first,/Win, then|handled pot|leaf pads|vent for air|shelter site|jam trap|moving double-score/i);
+    assert.equal(!!firstAction(r),['corsair','prism','batter'].includes(g));
+    if(extension[g]||['batter','kindle'].includes(g)){
+      assert.match(instructions(r),/Win, then press E/);
+      assert.match(playHelp(r,'advance'),/Press E/);
+      assert.match(playHelp(r,'advance',true),/Next stage/);
+      assert.notEqual(playHelp(r,'second'),first);
+      assert.match(playHelp(r,'replay',true),/Replay/);
+    }
+    const terms={burrow:'leaf pad',prism:'both sunstones',kindle:'shelter',batter:'jam',trench:'vent',corsair:'moving dock',cinder:'pumps'};
+    if(terms[g])for(const touch of [false,true]){
+      assert(!playHelp(r,'opening',touch).toLowerCase().includes(terms[g]));
+      assert(playHelp(r,'second',touch).toLowerCase().includes(terms[g]));
+    }
+  }
+});

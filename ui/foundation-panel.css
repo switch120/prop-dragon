@@ -199,3 +199,6 @@ dialog:not(.discard){scroll-padding-bottom:100px}
 .review .change,.review .example{color:#ffe0aa}
 .example{margin:6px 0;overflow-wrap:anywhere}
 @media(pointer:coarse){.play-toggle{min-height:44px}}
+.input-hint{font:600 12px/1.4 system-ui;color:var(--mint)}
+.paused .input-hint{color:inherit}
+@media(pointer:coarse){.input-hint{display:none}}

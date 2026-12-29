@@ -26,6 +26,10 @@ On a fresh adventure, save a named design. With the canvas focused, click the ce
 
 ### Creative choices in each starter
 
+In Prismwake, use Focus only and check that no mirror turns. From a fresh board, click or tap a mirror directly and check that it turns once. Pause, then click the board to resume without spending a turn. Finish the route and check that Next stage appears. Start the second stage and check that the help explains the new mechanic. Reset and check that the opening help returns. In Cloud Corsairs check that claiming a glowing port immediately advances the pirates.
+
+Check that Bramble Burrow, Midnight Trench, Kindlefall and Batter Brigade introduce leaf pads, vents, shelters and Jam only when available. Check both keyboard and touch directions. Collect human feedback on Kindlefall’s pacing before revisiting its difficulty.
+
 Check the first question with Copper tips closed. In a game with replaceable pieces, both named choices should be available. Try the suggested free command, then check that the example now offers the other choice. In a private pilot preview the question should be about the scenery. Dismiss a question and switch styles. It should stay dismissed in this draft and remain available through Copper tips.
 
 In each illustrated game, look for the artwork rule next to the downloads. Compare Modern and 8-bit on a visible scene. In Embervault take a hit and scroll down while playing. Check that health stops falling, a style comparison keeps the same fight and saving leaves play paused. Resume deliberately from the canvas or movement controls. With the default palette, try these local requests in separate checks.

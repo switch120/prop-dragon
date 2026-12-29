@@ -1,5 +1,5 @@
 import {previewLabels} from './preview-labels';
-import {type Recipe} from './foundation';
+import {type PlayPhase,type Recipe} from './foundation';
 import {Round,at,board,ports,rivalMove,trace,type Cue} from './atlas';
 import {beams,gateOpen,nextWind} from './atlas-voyage';
 import {OpeningMotion} from './atlas-opening';
@@ -15,7 +15,7 @@ const openingTint:Partial<Record<Round['b']['game'],string>>={
 };
 const laneY=(i:number)=>207+102*i;
 
-export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>void,muted:()=>boolean,pixel=()=>!!r.pixel){
+export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string,phase?:PlayPhase)=>void,muted:()=>boolean,pixel=()=>!!r.pixel){
   const ctx=canvas.getContext('2d')!;
   const files=artFiles(r),urls:string[]=[],keys=new Set<string>();
   const sounds=new Map<Cue,HTMLAudioElement>();
@@ -37,6 +37,7 @@ export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>v
     const clip=sounds.get(cue)!;clip.currentTime=0;clip.volume=.32;void clip.play().catch(()=>{});
   }
   let state=new Round(board(r),sound),frame=0,prev=0,last='',clock=0;
+  let lastPhase:PlayPhase='opening';
   let motion=new OpeningMotion();
   const ctrl=new AbortController(),options={signal:ctrl.signal};
   const clear=()=>{keys.clear();prev=0;};
@@ -53,8 +54,15 @@ export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>v
     motion.action(state,d?.[0]||0,d?.[1]||0,e.code);
   },options);
   canvas.addEventListener('keyup',e=>keys.delete(e.code),options);
+  // A first board click can play a turn. After leaving play, the first
+  // click only resumes. Save that intent before pointer focus is restored.
+  let paused=false,resumeOnly=false;
+  canvas.addEventListener('blur',()=>{paused=true;},options);
+  canvas.addEventListener('focus',()=>{paused=false;},options);
+  canvas.addEventListener('pointerdown',()=>{resumeOnly=paused;},options);
   canvas.addEventListener('click',e=>{
     canvas.focus({preventScroll:true});
+    if(resumeOnly){resumeOnly=false;return;}
     const box=canvas.getBoundingClientRect(),x=960*(e.clientX-box.left)/box.width,y=540*(e.clientY-box.top)/box.height;
     if(state.done){
       if(state.next&&x>253&&x<707&&y>273&&y<325){
@@ -105,7 +113,8 @@ export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>v
         else if(g==='corsair')text+=' · Pirates '+state.pirates;
         if(!focused&&state.active)text='Paused · Tap to resume';
       }
-      if(last!==text){report(text);last=text;}
+      const phase:PlayPhase=state.done?(state.next?(state.night?'replay':'advance'):'finished'):state.night?'second':'opening';
+      if(last!==text||phase!==lastPhase){report(text,phase);last=text;lastPhase=phase;}
       render(ctx,images,state,clock,focused,motion,reduce.matches,pixel()?lowCtx:null);
     }
     frame=requestAnimationFrame(tick);
@@ -177,6 +186,7 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
       }
       for(let x=0;x<9;x++)for(let y=0;y<5;y++)ring(prismX(x),prismY(y),2.6,'#bde9eb88');
       const {path,hits}=trace(b);
+      if(opening)banner('Gold = selected',118,60,178,gold);
       if(voyage){
         const {rays,lit}=beams(b);
         heading='TWIN SUNSTONES     '+lit.size+' / 2';
@@ -411,7 +421,7 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
     }
     case 'corsair':{
       heading='YOU  '+s.score+'    /    FIRST TO '+b.n+'    /    PIRATES  '+s.pirates;
-      hint='Claim cyan ports   ·   +1 each or +2 with compass   ·   Red marks rival';
+      hint='Click a cyan port to play a turn   ·   Compass +2   ·   Red marks rival';
       c.fillStyle='#2314373b';c.fillRect(0,0,960,540);
       const available=ports(b,1),danger=rivalMove(b);
       const breeze=voyage?b.pieces.findIndex(p=>p[2]===2):-1;
