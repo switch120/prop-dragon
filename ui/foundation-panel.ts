@@ -7,7 +7,7 @@ import {fitStarter,type Starter,type PrivateModel} from './reuse';
 import {Icon} from './icon';
 import {choiceTip,guidance,localPreview,objectiveLabel,speedLabel} from './foundation-guidance';
 import {gameKits} from './game-kits';
-import {firstAction,playHelp,type PlayPhase,illustrated,turnBased,suggestedSeconds,instructions,brief,catalog,initial,keys,modes,palettes,valid,type Mode,type Recipe} from './foundation';
+import {firstAction,keyboardStart,playHelp,type PlayPhase,illustrated,turnBased,suggestedSeconds,instructions,brief,catalog,initial,keys,modes,palettes,valid,type Mode,type Recipe} from './foundation';
 import type {ProjectBrief,Workbench} from './workbench';
 import {downloadFile,remember,history,getAsset,kitTitle,type Kit} from './foundation-vault';
 import {account,memberRequest} from './pilot';
@@ -53,6 +53,7 @@ export class FoundationPanel {
   phase=signal<PlayPhase>('opening');
   playHelp=playHelp;
   firstAction=firstAction;
+  keyboardStart=keyboardStart;
   suggestedSeconds=suggestedSeconds;
   speedLabel=speedLabel;
   objectives=computed(()=>objectiveLabel(this.recipe()));

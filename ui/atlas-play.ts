@@ -90,6 +90,7 @@ export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string,pha
   const low=document.createElement('canvas');low.width=320;low.height=180;
   const lowCtx=low.getContext('2d');
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+  const touch=matchMedia('(pointer:coarse)');
   const compact=matchMedia('(max-width:820px),(pointer:coarse)');
   const tick=(t:number)=>{
     const focused=document.activeElement===canvas&&!document.hidden&&document.hasFocus();
@@ -115,7 +116,7 @@ export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string,pha
       }
       const phase:PlayPhase=state.done?(state.next?(state.night?'replay':'advance'):'finished'):state.night?'second':'opening';
       if(last!==text||phase!==lastPhase){report(text,phase);last=text;lastPhase=phase;}
-      render(ctx,images,state,clock,focused,motion,reduce.matches,pixel()?lowCtx:null);
+      render(ctx,images,state,clock,focused,touch.matches,motion,reduce.matches,pixel()?lowCtx:null);
     }
     frame=requestAnimationFrame(tick);
   };
@@ -123,7 +124,7 @@ export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string,pha
   return ()=>{ctrl.abort();cancelAnimationFrame(frame);sounds.forEach(clip=>clip.pause());urls.forEach(src=>URL.revokeObjectURL(src));};
 }
 
-function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:number,focused:boolean,motion:OpeningMotion,reduced:boolean,low:CanvasRenderingContext2D|null){
+function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:number,focused:boolean,touch:boolean,motion:OpeningMotion,reduced:boolean,low:CanvasRenderingContext2D|null){
   const b=s.b,g=b.game;
   function box(x:number,y:number,w:number,h:number,col:string,r=14,line=''){
     c.fillStyle=col;c.beginPath();c.roundRect(x,y,w,h,r);c.fill();
@@ -268,7 +269,10 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
             for(const side of [-1,1])line(a+side*7,z-40,a,z-34,4,gold);
           }
         }else ring(a,z,28,'#10254b91',i===s.focus?gold:'#79c8d6',i===s.focus?4:2);
-        if(b.after&&hits.indexOf(i)!==hits.lastIndexOf(i))ring(a,z,34,'#00000000',rose,3);
+        if(b.after&&hits.indexOf(i)!==hits.lastIndexOf(i)){
+          ring(a,z,34,'#00000000',rose,3);
+          hint='Double ring · The beam hits this mirror twice';
+        }
         const tilt=dir?-1:1;
         const swing=opening&&motion.source===i?Math.max(0,1-elapsed/.14):0;
         const angle=tilt*Math.PI*(.25-.5*swing*swing);
@@ -282,7 +286,7 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
       break;
     }
     case 'burrow':{
-      heading='PLANT EVERY ACORN';hint='Arrows  Walk & push   ·   U  Undo';
+      heading='PLANT EVERY ACORN';hint=touch?'Use the arrows to walk and push':focused?'Arrows  Walk & push   ·   U  Undo':'Click the game, then use arrows to push';
       if(voyage){
         heading='ACORNS  '+s.score+' / '+b.n+'      LATCHES  '+(Number(!!(s.latches&1))+Number(!!(s.latches&2)))+' / 2';
         const stage=s.latches&1?1:0;
@@ -478,7 +482,7 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
     }
     case 'cinder':{
       heading='HULL  '+s.life+' / 3      FUEL  '+Math.max(0,Math.ceil(s.reserve))+'%';
-      hint=s.active?'Dodge fires   ·   Take blue cans   ·   ↓ Brake':'← →  Steer to start   ·   Collect blue fuel cans';
+      hint=s.active?'Dodge fires   ·   Take blue cans   ·   ↓ Brake':(touch?'Use ← → to steer':focused?'← →  Steer to start':'Click the game to start')+'   ·   Collect blue fuel cans';
       if(voyage){
         c.fillStyle='#0508237d';c.fillRect(0,0,960,540);
         glow(217,258,327,'#f4983f7a');glow(772,263,304,'#203e944e');
@@ -568,7 +572,7 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
       const storm=ice&&phase>=(frost?6:8);
       heading=(ice?'WARMTH':'OXYGEN')+'  '+Math.max(0,Math.ceil(s.reserve))+'%    /    '+(ice?'PACK  '+s.bag+' of 2':'PEARLS  '+s.bag);
       hint=ice?(s.bag?'Return to fire or collect a second log':'Walk over logs   ·   Pines shelter you'):'Collect pearls   ·   Return to bell   ·   Dodge jellies';
-      if(!s.active)hint='Arrows or WASD to start   ·   '+(ice?'Walk over logs, then return to fire':'Avoid jellies, bring pearls to bell');
+      if(!s.active)hint=(touch?'Use the arrows to move':focused?'Arrows or WASD to start':'Click the game to start')+'   ·   '+(ice?'Walk over logs, then return to fire':'Avoid jellies, bring pearls to bell');
       if(frost){
         c.fillStyle=storm?'#020c36b5':'#0c1b538c';c.fillRect(0,0,960,540);
         hint=s.hut===-1?'Walk over logs   ·   Deliver to the fire or build a shelter with E':'Deliver logs to camp   ·   Rest at the lean-to';

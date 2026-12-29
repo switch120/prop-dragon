@@ -26,7 +26,9 @@ On a fresh adventure, save a named design. With the canvas focused, click the ce
 
 ### Creative choices in each starter
 
-In Prismwake, use Focus only and check that no mirror turns. From a fresh board, click or tap a mirror directly and check that it turns once. Pause, then click the board to resume without spending a turn. Finish the route and check that Next stage appears. Start the second stage and check that the help explains the new mechanic. Reset and check that the opening help returns. In Cloud Corsairs check that claiming a glowing port immediately advances the pirates.
+In Kindlefall, check that the opening tells you to select Play preview before moving. Activate it with Enter. Down should move the fox without scrolling the editor. Typing in Copper should leave play paused.
+
+In Prismwake, use Enable keyboard (no turn) and check that no mirror turns. From a fresh board, click or tap a mirror directly and check that it turns once. Pause, then click the board to resume without spending a turn. When the beam hits a mirror twice, check that the double ring explains the path without telling you which mirror to turn. Finish the route and check that Next stage appears. Start the second stage and check that the help explains the new mechanic. Reset and check that the opening help returns. In Cloud Corsairs check that claiming a glowing port immediately advances the pirates.
 
 Check that Bramble Burrow, Midnight Trench, Kindlefall and Batter Brigade introduce leaf pads, vents, shelters and Jam only when available. Check both keyboard and touch directions. Collect human feedback on Kindlefall’s pacing before revisiting its difficulty.
 
@@ -40,6 +42,7 @@ In each illustrated game, look for the artwork rule next to the downloads. Compa
 | Replace the hero with a knight | Copper explains the fixed artwork and offers style or color. No change or credit request. |
 | Violet dusk and three objectives | Copper reports three spires and identifies the unchanged palette. The new run starts with full health. |
 | Use a snow palette | Frost peak restarts the preview. Undo restores the old palette with a fresh run. |
+| Make my hero faster, speed 8, and only 3 spires | Apply speed 8 and three spires together. One Undo restores both. |
 | 3 spires and slower speed | Show the proposed hero speed and spire count together. Declining leaves both and the fight intact. |
 | Hero speed 8 | Apply the named change directly. Enemy movement stays fixed. |
 | Slower enemies and 3 spires | Keep the paused run, hero speed and prior Undo. Explain that enemy speed is fixed. Offer only 5 → 3 spires. Decline once, then confirm with the keyboard and check that hero speed remains 6. |

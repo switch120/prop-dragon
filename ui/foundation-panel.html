@@ -36,10 +36,16 @@
             @if(r.mode==='shooter'){<b class="aim" [style.color]="status().includes('SHOOT')?'#7affaa':'white'">+</b>}
             </div>
             <div class="scoreline" [class.paused]="paused()">
-              <span class="score" id="play-score">{{score()}}@if(status()&&!playing()&&firstAction(r)){
-                <span class="input-hint">{{paused()?' · Click once to resume': ' · '+firstAction(r)}}</span>
+              @let direct=firstAction(r);
+              @let startHint=direct||keyboardStart(r);
+              <span class="score" id="play-score">{{score()}}@if(status()&&!playing()&&startHint){
+                <span class="input-hint"> · {{paused()?'Click once to resume':startHint}}</span>
               }</span>
-              <button class="play-toggle" (mousedown)="$event.preventDefault()" (click)="togglePlay()">{{paused()?'Resume':playing()?'Pause':firstAction(r)?'Focus only':'Play preview'}}</button>
+              <button class="play-toggle" (mousedown)="$event.preventDefault()" (click)="togglePlay()">
+                @if(!paused()&&!playing()&&direct){
+                  <span class="keyboard-help">Enable keyboard</span><span class="touch-help">Start</span> (no turn)
+                }@else{ {{paused()?'Resume':playing()?'Pause':'Play preview'}} }
+              </button>
             </div>
           </div>
           @if(canvas();as target){<pd-game-controls [canvas]="target.nativeElement" [recipe]="r" [phase]="phase()"/>}

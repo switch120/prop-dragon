@@ -241,6 +241,14 @@ export function firstAction(r:Recipe){
   }
 }
 
+export function keyboardStart(r:Recipe){
+  switch(r.scenario){
+    case 'cinder':return 'Select Play preview, then steer with ← →.';
+    case 'burrow':case 'kindle':case 'trench':return 'Select Play preview, then use arrows or WASD.';
+    default:return '';
+  }
+}
+
 export function playHelp(r:Recipe,phase:PlayPhase,touch=false){
   const g=r.scenario;
   if(phase==='advance')return touch?'Tap Next stage to continue.':'Press E to start the next stage.';
@@ -444,7 +452,7 @@ export function parseLocalEdit(r:Recipe,words:string){
       const score=/^(?:first (?:one )?to(?: reach)?|race to|winning score(?: to)?|play to) ([3-8])(?: points?)?(?: wins)?$/.exec(arg);
       if(score)return set('count',+score[1]);
     }
-    const count=new RegExp('^([3-8]) '+goals+'$').exec(arg)
+    const count=new RegExp('^(?:(?:only|just) )?([3-8]) '+goals+'$').exec(arg)
       ??new RegExp('^(?:number of )?'+goals+' (?:to |at |= *)?([3-8])$').exec(arg)
       ??/^(?:goal|objective) count (?:to )?([3-8])$/.exec(arg);
     if(count)return set('count',+count[1]);
@@ -455,7 +463,7 @@ export function parseLocalEdit(r:Recipe,words:string){
     if(/^(remix|shuffle)( the)?( layout)?$/.test(arg))return set('seed',1+r.seed%99999);
     unsupported.push(part);
   }
-  for(const clause of text.split(/[,;.!?\n&+]|\b(?:and|but|also|then|with(?= \d+ ))\b/)){
+  for(const clause of text.split(/[,;.!?\n&+]|\b(?:and|but|also|then|with(?= (?:(?:only|just) )?\d+ ))\b/)){
     const part=clause.trim().replace(/\s+/g,' ').replace(/^(?:please |can you |could you )| please$/g,'');
     if(part)instruction(part);
   }

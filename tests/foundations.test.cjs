@@ -482,11 +482,13 @@ test('free retries preserve the requested direction and value from First Contact
 });
 
 test('preview directions track the current stage and leave full project instructions intact',()=>{
-  const {gameKits,playHelp,firstAction,instructions,extension}=lib.exports;
+  const {gameKits,playHelp,firstAction,keyboardStart,instructions,extension}=lib.exports;
   for(const {recipe:r} of gameKits){
     const g=r.scenario,first=playHelp(r,'opening');
     assert.ok(first,g);
     assert.doesNotMatch(first,/Win, then|handled pot|leaf pads|vent for air|shelter site|jam trap|moving double-score/i);
+    assert.equal(!!keyboardStart(r),['cinder','kindle','burrow','trench'].includes(g));
+    if(keyboardStart(r))assert.match(keyboardStart(r),/Select Play preview, then/);
     assert.equal(!!firstAction(r),['corsair','prism','batter'].includes(g));
     if(extension[g]||['batter','kindle'].includes(g)){
       assert.match(instructions(r),/Win, then press E/);
@@ -501,4 +503,22 @@ test('preview directions track the current stage and leave full project instruct
       assert(playHelp(r,'second',touch).toLowerCase().includes(terms[g]));
     }
   }
+});
+
+test('free count requests accept everyday qualifiers only for supported goals and ranges',()=>{
+  const {gameKits,localPreview}=lib.exports;
+  const get=g=>gameKits.find(k=>k.recipe.scenario===g).recipe;
+  const vault=get('vault');
+  const result=localPreview(vault,'Make my hero faster, speed 8, and only 3 spires');
+  assert.equal(result.changed,true);
+  assert.deepEqual(result.next,{...vault,speed:8,count:3});
+  assert.equal(localEdit(vault,'Give me just three spires please').count,3);
+  assert.equal(localEdit(get('kindle'),'Fox speed 9 with only 3 log bundles').count,3);
+  assert.equal(localEdit(get('batter'),'just 8 waves').count,8);
+  for(const request of ['only 2 spires','only 9 spires','only 3 mirrors','not only 3 spires','only 3 spires per room','only 3 fewer spires']){
+    assert.deepEqual(localEdit(vault,request),vault,request);
+  }
+  const partial=localPreview(vault,'only 3 spires and slower enemies');
+  assert.equal(partial.next,vault);
+  assert.deepEqual(partial.proposal.next,{...vault,count:3});
 });
