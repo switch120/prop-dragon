@@ -7,8 +7,22 @@ import {effects} from './foundation-world';
 import {cues,type Cue} from './reuse';
 
 // Recreate the saved cast locally, without retaining project images.
-export function savedImages(recipe:Recipe){
-  return draw(catalog(recipe).map(slot=>({...slot,recipe})),false);
+export async function savedImages(recipe:Recipe,binding:import('./game-pieces').Binding={}){
+  const assets=catalog(recipe).map(slot=>({...slot,recipe}));
+  const images=await draw(assets.filter(a=>!recipe.swaps?.[a.role]),false);
+  for(const slot of assets){
+    const piece=binding[slot.role];
+    if(!piece||piece.hash!==recipe.swaps?.[slot.role])continue;
+    if(piece.preview)images[slot.id]=piece.preview;
+    else{
+      const {prepareFits}=await import('./piece-fit');
+      const single={...recipe,swaps:{[slot.role]:piece.hash}};
+      const fit=(await prepareFits(single,binding))[slot.role]!;
+      const model=await draw([{...slot,path:fit.path}],false,fit.bytes);
+      Object.assign(images,model);
+    }
+  }
+  return images;
 }
 
 // The comparison uses only bundled starter assets, never private models or
@@ -23,7 +37,7 @@ export function comparisonImages(r:Recipe){
 export async function thumbnails(theme:Theme,version:Recipe['v'],kit?:Recipe){
   return draw(kit?kitAssets(kit):starterAssets(theme,version),!kit);
 }
-async function draw(assets:ReturnType<typeof kitAssets>,includeStock:boolean){
+async function draw(assets:ReturnType<typeof kitAssets>,includeStock:boolean,privateModel?:Uint8Array){
   const images:Record<string,string>={};
   const scene=new T.Scene();
   const light=new T.DirectionalLight(0xfff2d9,2.2);
@@ -51,7 +65,9 @@ async function draw(assets:ReturnType<typeof kitAssets>,includeStock:boolean){
       }finally{scene.remove(root);dispose(root);}
     }
     for(const {recipe,model:name,id,fitted,path,role} of assets){
-      if(path==='assets/bonus.svg'||path==='assets/detail.svg'){
+      if(privateModel){
+        if(renderer)snapshot(id,await loadModel(privateModel));
+      }else if(path==='assets/bonus.svg'||path==='assets/detail.svg'){
         images[id]='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new TextDecoder().decode(await starterFile(recipe,path)));
       }else if(path.endsWith('.png')){
         let binary='';

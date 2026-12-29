@@ -151,6 +151,7 @@
         <ng-template #tune>
         <label class="ask"><span class="copper-by">{{communityGame()?'Tell Copper what to change':'Change your game with Copper'}}</span>
           @if(!pilot()&&tips()){<small>Try “Use my picture as the {{targetLabel(r,r.mode==='shooter'?2:0)}}”. Use its name to pick a specific file.</small>}
+          @if(r.swaps){<small>Ask for a swap, palette or style for free. Lighting effects aren’t available.</small>}
           <textarea #draft maxlength="400" [rows]="communityGame()?4:2" [value]="prompt()" (input)="editPrompt($any($event.target).value)" [placeholder]="advice().example"></textarea>
         </label>
         <div class="actions">

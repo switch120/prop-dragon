@@ -417,6 +417,11 @@ class Workspace implements OnDestroy {
     return {...recent,recipe,parts:catalog(recipe),palette:palettes[recipe.theme],genre:modes[recipe.mode][0]};
   });
   gamePictures=signal<Record<string,string>>({});
+  savedPartNames=signal<Record<string,string>>({});
+  gamePartNames=computed(()=>{
+    const home=this.gameHome();
+    return home?.parts.map(p=>home.recipe.swaps?.[p.role]?this.savedPartNames()[p.role]||'Your artwork':p.model).join(' · ');
+  });
   projectSections=computed(()=>{
     const query=this.projectSearch().trim().toLowerCase();
     const matches=this.savedProjects().filter(p=>p.name.toLowerCase().includes(query));
@@ -441,7 +446,7 @@ class Workspace implements OnDestroy {
     if(!r||!validFoundation(r)||this.project()!==id||this.activeGame())return;
     const sequence=++this.building;
     try{
-      const binding=r.swaps?await (await import('./piece-library')).restorePieces(this.feedbackOwner(),row,r,this.files()):{};
+      const binding=r.swaps?await (await import('./piece-library')).restorePieces(this.feedbackOwner(),row,r):{};
       const fits=r.swaps?await (await import('./piece-fit')).prepareFits(r,binding):{};
       const files=await (await import('./foundation-godot')).generate(r,row.name,undefined,fits);
       const inputs=Object.entries(files).map(([path,bytes])=>{
@@ -1701,13 +1706,18 @@ class Workspace implements OnDestroy {
 
   constructor(){
     effect(cleanup=>{
-      const home=this.gameHome();
-      this.gamePictures.set({});
+      const home=this.gameHome(),owner=this.feedbackOwner();
+      this.gamePictures.set({});this.savedPartNames.set({});
       if(!home)return;
       let active=true;
       cleanup(()=>{active=false;});
       void import('./starter-preview').then(async({savedImages})=>{
-        const images=await savedImages(home.recipe);
+        // A welcome card never downloads files. Hide a missing custom part
+        // until the user opens the project rather than showing a stock substitute.
+        const pieces=home.recipe.swaps?await (await import('./piece-library')).restorePieces(owner,home.game,home.recipe,true):{};
+        if(!active)return;
+        this.savedPartNames.set(Object.fromEntries(Object.entries(pieces).map(([role,item])=>[role,item.name])));
+        const images=await savedImages(home.recipe,pieces);
         if(active)this.gamePictures.set(images);
       }).catch(()=>{/* The saved name and palette also work without WebGL. */});
     });

@@ -387,6 +387,10 @@ test('free artwork requests resolve roles and names, leaving ambiguity and extra
   assert.equal(pick('Use my drawing as the hero').choice,art);
   assert.equal(pick('Use my newly created asset in a game',[art]).index,-1);
   assert.equal(pick('Use the asset I just created',[art]).choice,art);
+  assert.equal(pick('Make my Lantern-Moth glow like a lantern'),undefined);
+  assert.equal(pick('Give Lantern-Moth a soft golden glow around its wings.'),undefined);
+  assert.equal(pick('Use my Lantern-Moth drawing as a glowing player.').index,0);
+  assert.equal(pick('Use my Lantern-Moth drawing as a glowing player.').partial,true);
   assert.equal(pick('Use my Lantern Moth as hero',[art,{...art}]).choice,undefined);
   assert.equal(pick('Use my picture as hero and make it glow').partial,true);
   assert.equal(pick('Use my Lantern Moth picture as hero and make it glow').choice,art);
@@ -394,4 +398,31 @@ test('free artwork requests resolve roles and names, leaving ambiguity and extra
   assert.equal(pick('Use my asset as hero').choice,undefined);
   assert.equal(pick('Do not use my drawing as the player'),undefined);
   assert.equal(pick('Fit Rover'),undefined);
+});
+
+test('opening the viewer with the inspector shares one read and keeps the welcome card local',async()=>{
+  const lib={},hash='f'.repeat(64),recipe=pieces.assign(foundation.initial,'pilot',hash);
+  let reads=0,downloads=0;
+  class ProjectFiles{
+    rows(){return new Map();}
+    async cached(){}
+    async browse(){reads++;return new Map([[hash,{}]]);}
+    async file(){downloads++;return new File(['saved file'],'Lantern.glb');}
+    close(){}
+  }
+  new Function('exports','require',ts.transpileModule(readFileSync(join(__dirname,'../ui/piece-library.ts'),'utf8'),{
+    compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}
+  }).outputText)(lib,name=>name==='./foundation'?foundation:{ProjectFiles,prepare:async file=>file,fingerprint:async()=>hash});
+  const row={key:'cloud-game',rev:'1'};
+  const read=(owner='artist',card=false)=>lib.restorePieces(owner,row,recipe,card);
+  assert.deepEqual(await read('artist',true),{});
+  assert.equal(reads,0);
+  const [first,second]=await Promise.all([read(),read()]);
+  assert.equal(first,second);
+  assert.equal(first.pilot.name,'Lantern');
+  assert.equal(reads,1);
+  assert.equal(downloads,1);
+  await Promise.all([read(),read('another')]);
+  assert.equal(reads,3);
+  assert.equal(downloads,3);
 });

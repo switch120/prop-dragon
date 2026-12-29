@@ -132,7 +132,7 @@ export class FoundationPanel {
   private async loadPieces(row:ProjectBrief,r:Recipe){
     if(!r.swaps)return;
     const {restorePieces}=await import('./piece-library');
-    const result=await restorePieces(this.scope,row,r,this.activeFiles());
+    const result=await restorePieces(this.scope,row,r);
     this.guard();
     for(const piece of Object.values(result))this.register(piece);
     await this.fitsFor(r);
@@ -581,6 +581,10 @@ export class FoundationPanel {
       const preview=localPreview(recipe,request);
       if(!preview.changed&&(!preview.proposal||/\b(?:my|picture|drawing|asset|library)\b/i.test(request))&&/^(?:(?:please|could you|can you) )?(?:use|add|put|place|swap|play as|replace|make|set|import|change|fit)\b/i.test(request)&&
          await this.copperPiece(request,recipe))return;
+      if(!preview.changed&&!preview.proposal&&/\b(glow|glowing|halo)\b/i.test(request)){
+        this.note.set({copper:true,text:'No change. I can’t add a glow effect here. Paint a halo into a copy of your picture, then use Swap artwork to try it. Your original stays intact.'});
+        return;
+      }
       if(!cloud){
         if(!valid(preview.next))throw Error('Choose a timer between 15 and 120 seconds.');
         if(preview.proposal){

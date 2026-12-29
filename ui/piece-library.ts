@@ -35,28 +35,36 @@ export async function keepOnDevice(owner:string,piece:Piece){
 
 // A recipe carries only content digests. Resolve saved references inside
 // the owning project, never by searching other projects or accounts.
-export async function restorePieces(owner:string,row:ProjectBrief,r:Recipe,active?:ProjectFiles|null){
+const opening=new Map<string,Promise<Binding>>();
+export function restorePieces(owner:string,row:ProjectBrief,r:Recipe,cacheOnly=false){
+  if(cacheOnly)return readBinding(owner,row,r,true);
+  // The player and the project inspector can open in the same render.
+  const key=JSON.stringify([owner,row.key,!!row.local,row.rev,r.swaps]);
+  const pending=opening.get(key);
+  if(pending)return pending;
+  const task=readBinding(owner,row,r,false).finally(()=>opening.delete(key));
+  opening.set(key,task);
+  return task;
+}
+async function readBinding(owner:string,row:ProjectBrief,r:Recipe,cacheOnly:boolean){
   const result:Binding={};
   if(!r.swaps)return result;
-  const own=active?.key===row.key&&active.owner===owner?active:null;
-  const store=own??new ProjectFiles(owner,row.key,!row.local);
+  const store=new ProjectFiles(owner,row.key,!row.local);
   try{
-    const hashes=Object.values(r.swaps);
-    if(!own)await store.cached();
-    if(hashes.some(h=>!store.rows().has(h))){
-      if(!own)await store.open();
-      await store.flush();
-    }
+    await store.cached();
+    const rows=!cacheOnly&&Object.values(r.swaps).some(h=>!store.rows().has(h))?
+      await store.browse():store.rows();
     for(const role of roles){
       const hash=r.swaps[role];if(!hash)continue;
-      const saved=store.rows().get(hash);
+      const saved=rows.get(hash);
+      if(cacheOnly&&!saved?.file)continue;
       if(!saved)throw Error('Missing game artwork. Reconnect or choose another piece in Swap artwork.');
       const piece=await readPiece(await store.file(saved));
       if(piece.hash!==hash)throw Error('A game asset changed. Choose the replacement in Swap artwork.');
       result[role]=piece;
     }
     return result;
-  }finally{if(!own)store.close();}
+  }finally{store.close();}
 }
 export async function storePieces(owner:string,key:string,local:boolean,binding:Binding,active?:ProjectFiles|null){
   const own=active?.key===key&&active.owner===owner&&active.cloud===!local?active:null;
@@ -79,9 +87,10 @@ export async function storePieces(owner:string,key:string,local:boolean,binding:
 export async function projectSources(owner:string,row?:ProjectBrief,refresh=false){
   const store=new ProjectFiles(owner,row?.key??shelf,!!row&&!row.local);
   try{
-    if(refresh){await store.open();await store.flush();}else await store.cached();
+    await store.cached();
+    const rows=refresh?await store.browse():store.rows();
     const sources:Source[]=[];
-    for(const item of store.rows().values()){
+    for(const item of rows.values()){
       const e=item.entry;
       if(!['image','model'].includes(e.kind)||!e.file)continue;
       const hash=e.file.parts.length===1?e.file.parts[0]:undefined;

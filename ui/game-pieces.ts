@@ -35,7 +35,7 @@ export function matchPiece(r:Recipe,request:string,items:Source[]){
   const whole=body;
   body=body.replace(/ (?:and|then|also|but) .+$/,'');
   const before=new RegExp('^(?:the |my )?('+target+') (?:to|with|for|into) (.+)$').exec(body);
-  const after=new RegExp('^(.+?) (?:as|for|instead of|in place of|to replace) (?:the |my |a |an )?('+target+')$').exec(body);
+  const after=new RegExp('^(.+?) (?:as|for|instead of|in place of|to replace) (?:the |my |a |an )?(?:glowing )?('+target+')$').exec(body);
   const who=before?.[1]||after?.[2];
   body=before?.[2]||after?.[1]||body;
   const personal=/\b(my|library|image|drawing|asset|art|picture|png|model|sprite|illustration|uploaded|imported|created)\b/.test(body);
@@ -47,6 +47,7 @@ export function matchPiece(r:Recipe,request:string,items:Source[]){
   const matches=exact.length?exact:items.filter(s=>!term?(/\b(image|drawing|picture|png|sprite|illustration)\b/.test(body)?!s.model:/\bmodel\b/.test(body)?s.model:true):(' '+words(s.name)+' ').includes(' '+term+' '));
   const related=items.filter(s=>term&&(' '+term+' ').includes(' '+words(s.name)+' '));
   if(!personal&&!matches.length&&!related.length&&!who)return;
+  if(!who&&!exact.length&&/\b(glow|glowing|halo|animate|fly|flap)\b/.test(normalized))return;
   const index=who?aliases.findIndex(a=>a.includes(who)):-1;
   if(!term&&!personal)return;
   const choice=matches.length===1?matches[0]:!matches.length&&related.length===1?related[0]:undefined;

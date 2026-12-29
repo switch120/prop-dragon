@@ -207,6 +207,23 @@ export class ProjectFiles{
     await this.enqueue(this.stored);
     return [...this.rows().values()];
   }
+  // A viewer can open alongside project sync. Fetch a snapshot without
+  // starting a second sync writer or pushing pending edits as a side effect.
+  async browse(){
+    const rows=new Map(this.rows());
+    if(!this.cloud)return rows;
+    let after='';
+    do{
+      const page=await this.call('list',{after,since:''});
+      for(const entry of page.entries as Saved[]){
+        const old=rows.get(entry.id);
+        if(!old||(!old.pending&&old.version<entry.version))
+          rows.set(entry.id,{...this.received(entry,old),token:''});
+      }
+      after=page.after;
+    }while(after);
+    return rows;
+  }
   async resumePending(allowed:()=>boolean){
     try{
       await this.stored();
