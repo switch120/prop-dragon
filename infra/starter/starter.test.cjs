@@ -603,12 +603,24 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.ok((await call({...review,op:'creation'},second)).bytes);
   const pk=make.key,secondProject=(await call(make,second)).projects[0];
   const another={...make,key:'pd-'+randomUUID()};
-  assert.equal((await call(another,second)).code,409);
+  const secondSave=await call(another,{...second,aud:'desktop'},true);
+  assert.equal(secondSave.code,200);
+  assert.equal(secondSave.limit,2);
+  assert.equal(secondSave.projects.length,2);
+  assert.deepEqual(secondSave.projects.find(p=>p.key===pk),secondProject);
+  const third={...make,key:'pd-'+randomUUID()};
+  assert.equal((await call(third,second)).code,409);
+  assert.deepEqual((await call({op:'workspace'},second)).projects,secondSave.projects);
   const switchPlan=plan=>db.send(new sdk.UpdateItemCommand({TableName:env.MEMBERS,Key:{id:{S:second.sub}},UpdateExpression:'SET #p=:p',ExpressionAttributeNames:{'#p':'plan'},ExpressionAttributeValues:{':p':{S:plan}}}));
   await switchPlan('Creator');
-  assert.equal((await call(another,second)).code,200);
+  assert.equal((await call(third,second)).code,200);
   await switchPlan('Community');
-  assert.equal((await call({op:'workspace'},second)).projects.length,2);
+  const downgraded=(await call({op:'workspace'},second)).projects;
+  assert.equal(downgraded.length,3);
+  const revision=downgraded.find(p=>p.key===another.key).rev;
+  const updated=await call({...another,rev:revision,data:{...another.data,name:'Kept after downgrade'}},second);
+  assert.equal(updated.code,200);
+  assert.equal(updated.projects.find(p=>p.key===another.key).name,'Kept after downgrade');
   assert.equal((await call({...another,key:'pd-'+randomUUID()},second)).code,409);
   const sync=(action,payload={},desktop=false)=>call({op:'projectSync',key:pk,action,...payload},
     desktop?{...second,aud:'desktop'}:second,desktop);
@@ -821,7 +833,7 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal((await call(del)).code,409);
   const credits=(await call(join,second)).usage.render.remaining;
   assert.equal(credits,5);
-  assert.equal((await call(del,second)).projects.length,1);
+  assert.equal((await call(del,second)).projects.length,2);
   assert.equal(privateObjects.size,0);
   assert.equal((await sync('commit',{changes:[v1]})).code,404);
   assert.equal((await call({op:'gallery',key:pk},second)).code,404);
@@ -829,7 +841,7 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.ok((await call({op:'workspace'},second)).deleted.includes(pk));
   const data=await db.send(new sdk.QueryCommand({TableName:env.CATALOG,KeyConditionExpression:'pk=:p',ExpressionAttributeValues:{':p':{S:'HOSTED#'+second.sub}},ProjectionExpression:'sk'}));
   assert.ok(!data.Items.some(x=>x.sk.S.includes(pk)&&!x.sk.S.startsWith('DELETED#')));
-  for(const [plan,cap] of [['Creator',10],['Workshop',30],['Studio',null],['Community',1]]){
+  for(const [plan,cap] of [['Creator',10],['Workshop',30],['Studio',null],['Community',2]]){
     await db.send(new sdk.UpdateItemCommand({TableName:env.MEMBERS,Key:{id:{S:second.sub}},UpdateExpression:'SET #p=:p',ExpressionAttributeNames:{'#p':'plan'},ExpressionAttributeValues:{':p':{S:plan}}}));
     assert.equal((await call({op:'workspace'},second)).limit,cap);
   }

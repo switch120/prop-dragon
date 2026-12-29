@@ -139,7 +139,7 @@ function nativePilot({env,browser,shot,friction,title,stripeTest}){
       await app.evaluate(()=>{global.beta.quotaOffline=false;});
       await button(dialog,'Retry cloud limit').click();
     }
-    await dialog.getByText('1 cloud project · '+limit+' included',{exact:true}).waitFor();
+    await dialog.getByText('2 cloud projects · '+limit+' included',{exact:true}).waitFor();
     assert(await button(dialog,'Cloud').isEnabled());
     console.log('Native · confirmed cloud capacity',limit,retry?'after workspace recovery':'after automatic refresh');
     await page.keyboard.press('Escape');

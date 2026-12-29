@@ -860,9 +860,15 @@
         }@else{<p role="status">Checking your new cloud project limit…</p>}
       }@else if(bench.full()){
         <section class="project-limit" aria-label="Cloud project limit">
-          <strong>{{bench.limit()===1?'Your cloud project slot is in use.':'All '+bench.limit()+' cloud project slots are in use.'}}</strong>
+          <strong>
+            @if(bench.limit()===1){Your cloud project slot is in use.}
+            @else if(bench.limit()===2){You’ve reached your two-project cloud limit.}
+            @else{All {{bench.limit()}} cloud project slots are in use.}
+          </strong>
           @if(bench.limit()===1){
             <p class="second-game">You can save one cloud project. Trying a second game won’t overwrite your project or start a paid plan. Play a Community game and download its Godot ZIP to keep a separate copy.</p>
+          }@else if(bench.limit()===2){
+            <p class="second-game">Trying another game won’t replace your saved projects or start a paid plan. Download a Godot ZIP to keep a separate copy.</p>
           }
           <small>
             @if(bench.billingMode()==='off'){Paid upgrades are paused. You can still compare plans.}
@@ -881,7 +887,7 @@
               </button>
             }
           }@else if(cloudGroups().length){
-            <select aria-label="Open an existing project" (change)="newGroup.close();chooseGroup($any($event.target).value)">
+            <select aria-label="Open an existing project" #existing (change)="newGroup.close();chooseGroup(existing.value);existing.value=''">
               <option value="" selected disabled>Open an existing project…</option>
               @for(g of cloudGroups();track g.id){<option [value]="g.id">{{g.name}}</option>}
             </select>
@@ -895,7 +901,12 @@
             </button>
           </div>
         </section>
-      }@else{<p>{{bench.capacity()}}</p>}
+      }@else{
+        <p>{{bench.capacity()}}</p>
+        @if(bench.limit()===2 && bench.count()===1 && !newLocal()){
+          <p>Your second cloud project is included. Creating it won’t replace your first or start a paid plan.</p>
+        }
+      }
       @if(!desktop.browser){
         @if(bench.full()){<p>You can still create a local project on this Mac.</p>}
         <div class="row location-choice" role="group" aria-label="Project location">

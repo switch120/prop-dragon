@@ -219,6 +219,7 @@
         @if(cloudSlotsFull()){
           @if(bench().checkingLimit()){Checking your cloud project limit.}
           @else if(bench().limit()===1){Your one cloud project is in use. This preview won’t replace it or start a paid plan.}
+          @else if(bench().limit()===2){Your plan includes two cloud projects. Trying another game won’t replace saved work or start a paid plan.}
           @else{Your cloud slots are full.}
           &ngsp;Download a Godot ZIP to keep this game.
         }
@@ -227,6 +228,10 @@
           @else{Preview only. Choose Save game to keep it {{local()?'on this device':'in your cloud projects'}}.}
           @if(!local()&&bench().projectListState()==='ready'&&bench().limit()!==null){
             &ngsp;@if(bench().limit()===1){Your plan includes one cloud project. Editing it is included. A second game needs its own slot.}
+            @else if(bench().limit()===2){
+              @if(bench().count()===0){Your plan includes two cloud projects. You can save another game for free.}
+              @else{This is your second included cloud project. Saving won’t replace your first or start a paid plan.}
+            }
             @else{Saving uses 1 of {{bench().limit()}} included cloud slots.}
           }
         }

@@ -48,7 +48,7 @@ Choose a project in **Import destination**, then **Import to Local** or **Import
 
 | Plan | Cloud projects | Private project storage | Monthly transfer each way |
 | --- | ---: | ---: | ---: |
-| Community | 1 | 256 MiB | 1 GiB |
+| Community | 2 | 256 MiB | 1 GiB |
 | Creator | 10 | 5 GiB | 10 GiB |
 | Workshop | 30 | 20 GiB | 40 GiB |
 | Studio | Unlimited | 50 GiB | 100 GiB |

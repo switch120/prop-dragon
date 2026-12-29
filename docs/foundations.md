@@ -127,7 +127,7 @@ Each round uses up to 6 Agent and 10 Render credits. Starting with a new build a
 
 ## Project limits and deletion
 
-Community includes one Cloud project, Creator ten and Workshop thirty. Studio and the verified owner have no plan limit. All nine foundation types are available on Community. Existing projects remain accessible above a lower plan limit.
+Community includes two Cloud projects, Creator ten and Workshop thirty. Studio and the verified owner have no plan limit. All nine foundation types are available on Community. Existing projects remain accessible above a lower plan limit.
 
 In **Project settings**, choose **Delete project…**, type its saved name and choose **Delete permanently**. This frees a slot and deletes the project, its synced asset versions, gallery, reviews and associated saved kits. Other devices clear project drafts when they refresh. Already used credits stay spent. Independent library items, downloads, storage folders and attached Godot files stay intact. Older kit snapshots without a project identifier remain if their revision cannot establish ownership.
 

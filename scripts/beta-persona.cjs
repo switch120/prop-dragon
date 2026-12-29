@@ -54,7 +54,7 @@ async function billingReturn(state,log){
 async function start(engine='chromium',size='1280x800',state='welcome'){
   assert(['chromium','firefox','webkit'].includes(engine));
   const billing=['canceled','settling'].includes(state);
-  assert(billing||['welcome','empty','return','login','denied'].includes(state));
+  assert(billing||['welcome','empty','return','full','login','denied'].includes(state));
   const [width,height]=size.split('x').map(Number);
   assert(width>=320&&width<=1920&&height>=500&&height<=1400);
   fs.mkdirSync(path.dirname(folder),{recursive:true});
@@ -137,19 +137,24 @@ async function start(engine='chromium',size='1280x800',state='welcome'){
     });
     await page.goto(billing?env.start:studio);
     const button=s=>page.getByRole('button',{name:s,exact:true});
-    if(state==='return'){
+    if(state==='return'||state==='full'){
       const join=await env.request(actor,{op:'join'});assert.equal(join.status,200);
       const data={name:'Mango Ridge',description:'A tiny adventure',genre:'Platform',platform:'Desktop',directions:'',
         foundation:{v:1,mode:'platform',theme:'snow',seed:3015,fits:0,speed:5,count:5,seconds:60}};
       const res=await env.request(actor,{op:'saveProject',key:'pd-'+randomUUID(),rev:'',data});
       assert.equal(res.status,200);
+      if(state==='full'){
+        const next=await env.request(actor,{op:'saveProject',key:'pd-'+randomUUID(),rev:'',data:{...data,name:'Mango Grove'}});
+        assert.equal(next.status,200);
+        assert.equal(next.json.projects.length,next.json.limit);
+      }
     }
     if(state!=='login'&&state!=='denied'){
       await button('Continue with email').click();
       if(billing){
         await page.locator('pd-membership [role=status]').filter({hasText:state==='settling'?/Do not pay again/:/resume the same checkout/}).waitFor();
         env.ready();
-      }else if(state==='return')await button('Open project').waitFor();
+      }else if(state==='return'||state==='full')await button('Open project').waitFor();
       else if(state==='welcome')await button('Take the tour').waitFor();
       else await button('Skip tour').click();
     }
