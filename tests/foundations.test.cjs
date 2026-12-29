@@ -364,10 +364,11 @@ test('free replies distinguish a fixed cast, current settings and applied change
   assert.match(same.text,/Already selected · Violet dusk/);
   const mixed=localPreview(vault,'Use a violet dusk palette and three objectives');
   assert.deepEqual(mixed.next,{...vault,count:3});
-  assert.match(mixed.text,/Copper preview · 3 spires\. Preview restarted\. Already selected · Violet dusk/);
+  assert.match(mixed.text,/Copper preview · 5 → 3 spires.*Preview restarted.*Already selected · Violet dusk/);
   const part=localPreview(vault,'Swap the hero for a knight and use 8-bit');
-  assert.deepEqual(part.next,{...vault,pixel:true});
-  assert.match(part.text,/Progress kept.*artwork stays together/);
+  assert.equal(part.next,vault);
+  assert.deepEqual(part.proposal.next,{...vault,pixel:true});
+  assert.match(part.text,/artwork stays together.*Apply only Modern → 8-bit.*Progress will be kept/);
   assert.match(localPreview(vault,'swap to 8-bit').text,/Progress kept/);
   assert.deepEqual(localPreview(vault,"Don't replace the hero, use snow").next,{...vault,theme:'snow'});
   const tower={...initial,fits:2,theme:'dusk'};
@@ -377,4 +378,43 @@ test('free replies distinguish a fixed cast, current settings and applied change
   assert.deepEqual(localPreview(initial,'Change goal count to 3').next,{...initial,count:3});
   assert.match(localPreview(tower,'Use Tower').text,/Already selected · Tower/);
   assert.deepEqual(localPreview(tower,'Replace my character with Rover').next,{...tower,fits:3});
+});
+
+test('local changes respect the target, available rules and explicit consent',()=>{
+  const {gameKits,localPreview,choiceTip}=lib.exports;
+  const starter=key=>gameKits.find(g=>g.recipe.scenario===key).recipe;
+  const vault=starter('vault');
+  for(const request of ['Slower enemies','Make the imps slower','speed up enemies','decrease enemy speed','faster attacks','give me an ice sword','3 mirrors','2 spires','60 seconds']){
+    assert.equal(localPreview(vault,request).next,vault);
+    const mixed=request+' and 3 spires';
+    const result=localPreview(vault,mixed);
+    assert.equal(result.changed,false);
+    assert.equal(result.next,vault);
+    assert.equal(localEdit(vault,mixed),vault);
+    assert.deepEqual(result.proposal.next,{...vault,count:3});
+    assert.match(result.text,/Apply only 5 → 3 spires/);
+  }
+  assert.match(localPreview(vault,'Make my hero slower').text,/Hero speed 6 → 5.*Enemy speed stays/);
+  const road=localPreview(starter('cinder'),'Slower speed and 4 miles');
+  assert.match(road.text,/Road speed 6 → 5.*6 → 4 miles.*fuel use.*three crossings/);
+  assert.match(localPreview(starter('prism'),'8 mirrors').text,/6 → 8 mirrors.*Move count depends/);
+  assert.match(localPreview(starter('corsair'),'8 points and faster').text,/turn-based.*Apply only Winning score 6 → 8 points/);
+  assert.match(localPreview(starter('rally'),'150 seconds and snow').text,/Apply only .*Frost peak/);
+  for(const {recipe:r} of gameKits){
+    assert.equal(choiceTip(r,r),'');
+    assert.match(choiceTip(r,{...r,pixel:true}),/Modern → 8-bit.*\?/);
+    if(lib.exports.illustrated(r.mode))assert.match(choiceTip(r,{...r,count:8}),/→ 8 .*\?/);
+  }
+});
+
+test('pixel art is sampled before full-resolution world labels and HUD',()=>{
+  const events=[];
+  const canvas={width:960,height:540};
+  const ctx={canvas,save(){},restore(){},drawImage(){events.push('art');},fillText(s){events.push(s);}};
+  const {previewLabels}=require('../ui/preview-labels.ts');
+  const {label,finishWorld}=previewLabels(ctx,{canvas:{width:320,height:180},drawImage(){events.push('sample');}},'white');
+  label('2',35,45);
+  finishWorld();
+  label('Warmth',40,20);
+  assert.deepEqual(events,['sample','art','2','Warmth']);
 });

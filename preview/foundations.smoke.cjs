@@ -107,7 +107,7 @@ async function run(){
     }
     await panel.locator('textarea').fill('Snow, 7 targets, faster and 35 seconds');
     await button('Try locally · free').click();
-    await page.getByText(/Copper preview · Frost peak · 6 speed · 7 objectives · 35 seconds/).waitFor();
+    await page.getByText(/Copper preview · .*Frost peak.*speed 5 → 6.*→ 7 objectives.*→ 35 seconds/).waitFor();
     await button('Drone').click();
     await button('Save changes').click();
     await button('Saved').waitFor();

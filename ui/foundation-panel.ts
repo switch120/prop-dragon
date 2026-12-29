@@ -5,7 +5,7 @@ import {Component,HostListener,ElementRef,computed,effect,signal,viewChild,input
 import {NgTemplateOutlet} from '@angular/common';
 import {fitStarter,type Starter,type PrivateModel} from './reuse';
 import {Icon} from './icon';
-import {guidance,localPreview,objectiveLabel} from './foundation-guidance';
+import {choiceTip,guidance,localPreview,objectiveLabel} from './foundation-guidance';
 import {gameKits} from './game-kits';
 import {illustrated,turnBased,suggestedSeconds,instructions,brief,catalog,initial,keys,modes,palettes,valid,type Mode,type Recipe} from './foundation';
 import type {ProjectBrief,Workbench} from './workbench';
@@ -80,10 +80,16 @@ export class FoundationPanel {
   });
   advice=computed(()=>guidance(this.recipe(),!!this.pilot()));
   tips=signal(false);
+  private lastChoice=signal<Recipe|null>(null);
+  reflection=computed(()=>{
+    const from=this.lastChoice();
+    return from&&this.tips()&&!this.pilot()?choiceTip(from,this.recipe()):'';
+  });
   private dismissed=signal(new Set<string>());
   private tipKey=computed(()=>this.recipe().scenario??this.recipe().mode);
   showQuestion=computed(()=>!this.dismissed().has(this.tipKey()));
   dismissQuestion(){
+    this.tips.set(false);
     this.dismissed.update(keys=>new Set(keys).add(this.tipKey()));
   }
   // Every Foundation engine advances only while its canvas has focus. Scrolling
@@ -142,7 +148,7 @@ export class FoundationPanel {
   }
   previous=signal<Recipe|null>(null);
   muted=signal(false);
-  status=signal('');error=signal('');note=signal<{text:string;copper?:boolean}|null>(null);busy=signal(false);
+  status=signal('');error=signal('');note=signal<{text:string;copper?:boolean;proposal?:{from:Recipe;request:string;next:Recipe;text:string}}|null>(null);busy=signal(false);
   kitTitle=kitTitle;
   owner(){return account()?.memberId||this.bench().desktop.member()?.id||'local';}
   kits=signal<Kit[]>([]);cursor='';library=signal(false);
@@ -152,7 +158,7 @@ export class FoundationPanel {
     this.material().forEach(a=>{if(a.url)URL.revokeObjectURL(a.url);});
     this.material.set([]);
   }
-  close(){this.open.set(false);this.playKey.set('');this.pilot.set(undefined);this.releaseFiles();this.library.set(false);}
+  close(){this.note.set(null);this.open.set(false);this.playKey.set('');this.pilot.set(undefined);this.releaseFiles();this.library.set(false);}
   async inventory(kit:Kit){
     const files=await (await import('./foundation-godot')).generate(kit.recipe,kit.name);
     await remember(this.owner(),kit,files);
@@ -193,7 +199,7 @@ export class FoundationPanel {
     });
   }
   reuse(k:Kit){
-    this.replaceRecipe(k.recipe);this.backToPreview();
+    this.replaceRecipe(k.recipe,false);this.backToPreview();
     void this.run(async()=>{await this.inventory(k);this.note.set({text:'Loaded '+k.name+' as a preview. Save to keep these settings here.'});});
   }
   extract(path:string,hash:string){
@@ -222,12 +228,13 @@ export class FoundationPanel {
       cleanup(()=>window.removeEventListener('beforeunload',warn));
     });
     afterRenderEffect(()=>{
-      if(this.tips())this.tipBox()?.nativeElement.scrollIntoView({block:'nearest'});
+      if(this.tips())this.reveal(this.tipBox()?.nativeElement);
     });
     // A response adds height below the command. Reveal both the result and
     // its Undo action without taking keyboard focus away from the request.
     afterRenderEffect(()=>{
-      if(this.note()?.copper)this.reply()?.nativeElement.scrollIntoView({block:'center'});
+      if(!this.note()?.copper)return;
+      this.reveal(this.reply()?.nativeElement);
     });
     afterRenderEffect(cleanup=>{
       const canvas=this.canvas()?.nativeElement,r=this.scene(),pilot=this.pilot();
@@ -260,7 +267,7 @@ export class FoundationPanel {
     this.show('Private pilot',undefined,compatible?{...base}:{...initial},model);
   }
   show(name:string,row?:ProjectBrief,preview?:Recipe,pilot?:PrivateModel,local=!this.bench().connected()||!!row?.local){
-    this.tips.set(false);this.dismissed.set(new Set());
+    this.lastChoice.set(null);this.tips.set(false);this.dismissed.set(new Set());
     this.startingName='';this.communityGame.set(false);this.local.set(local);
     this.pilot.set(pilot);this.releaseFiles();this.library.set(false);
     this.error.set('');this.note.set(null);this.prompt.set('');this.appliedPrompt.set('');this.previous.set(null);
@@ -281,8 +288,12 @@ export class FoundationPanel {
   }
   // A saved kit or undo snapshot can omit pixel. Applying it as a patch
   // would keep the style from whichever recipe happened to be open.
-  replaceRecipe(next:Recipe){
+  replaceRecipe(next:Recipe,choice=true){
     if(!valid(next)||this.pilot()&&(illustrated(next.mode)||next.mode==='shooter'||next.mode==='platform'))return;
+    const from=this.recipe();
+    const reversed=sameRecipe(this.previous()??undefined,next)||sameRecipe(this.startingRecipe,next);
+    if(!choice||reversed||from.scenario!==next.scenario||from.mode!==next.mode)this.tips.set(false);
+    this.lastChoice.set(choice&&!reversed?from:null);
     this.releaseFiles();this.previous.set(this.recipe());this.recipe.set(next);this.error.set('');this.note.set(null);
   }
   changeMode(mode:Mode){
@@ -302,12 +313,42 @@ export class FoundationPanel {
     try{await job();}catch(e){this.error.set(e instanceof Error?e.message:'Please retry.');}
     finally{this.busy.set(false);}
   }
+  editPrompt(value:string){
+    if(this.note()?.proposal)this.note.set(null);
+    this.prompt.set(value);
+  }
+  confirmPartial(){
+    const p=this.note()?.proposal;
+    if(!p||this.busy()||p.request!==this.prompt().trim()||p.from!==this.recipe())return;
+    this.replaceRecipe(p.next);
+    this.appliedPrompt.set(p.request);
+    this.note.set({copper:true,text:p.text});
+  }
+  private reveal(box?:HTMLElement){
+    if(!box)return;
+    const dialog=this.dialog().nativeElement,bounds=dialog.getBoundingClientRect();
+    const top=bounds.top+8,footer=dialog.querySelector('.footbar')?.getBoundingClientRect();
+    const limit=Math.min(bounds.bottom,footer?.top??bounds.bottom)-8;
+    const rect=box.getBoundingClientRect(),stage=dialog.querySelector('.stage')?.getBoundingClientRect();
+    // Include the whole game when it fits. On phones prioritize the decision
+    // and Undo, then the player can return to the preview in one step.
+    const start=stage&&rect.bottom-stage.top<=limit-top?Math.min(stage.top,rect.top):rect.top;
+    dialog.scrollTop+=Math.min(start-top,Math.max(0,rect.bottom-limit));
+  }
+  returnToGame(){
+    const game=this.canvas()?.nativeElement;
+    game?.scrollIntoView({block:'nearest'});
+  }
   ask(cloud:boolean){
     void this.run(async()=>{
       const recipe=this.recipe(),request=this.prompt().trim();
       if(!cloud){
         const preview=localPreview(recipe,request);
         if(!valid(preview.next))throw Error('Choose a timer between 15 and 120 seconds.');
+        if(preview.proposal){
+          this.note.set({copper:true,text:preview.text,proposal:{...preview.proposal,from:recipe,request}});
+          return;
+        }
         if(preview.changed){
           this.replaceRecipe(preview.next);
           this.appliedPrompt.set(request);

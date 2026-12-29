@@ -311,3 +311,41 @@ test('failed saves retain the chosen assets and warn before closing until a retr
   assert.equal(panel.error(),'');
   expectGuard(false);
 });
+
+test('partial requests preserve the current run and Undo until explicitly accepted',async()=>{
+  const {panel}=fixture();
+  const ask=async()=>{
+    panel.editPrompt('Add a boss and 3 log bundles');
+    panel.ask(false);
+    await new Promise(resolve=>setImmediate(resolve));
+  };
+  panel.update({pixel:true});
+  const before=panel.recipe(),old=panel.previous(),scene=panel.scene();
+  await ask();
+  assert.ok(panel.note().proposal);
+  assert.equal(panel.recipe(),before);
+  assert.equal(panel.previous(),old);
+  assert.equal(panel.scene(),scene);
+  assert.ok(panel.unappliedPrompt());
+  panel.note.set(null);
+  panel.confirmPartial();
+  assert.equal(panel.recipe(),before);
+  await ask();
+  panel.editPrompt('Something else');
+  panel.confirmPartial();
+  assert.equal(panel.recipe(),before);
+  await ask();
+  panel.update({speed:7});
+  panel.confirmPartial();
+  assert.equal(panel.recipe().count,4);
+  const last=panel.recipe();
+  await ask();
+  panel.confirmPartial();
+  assert.deepEqual(panel.recipe(),{...last,count:3});
+  assert.equal(panel.previous(),last);
+  assert.equal(panel.reflection(),'');
+  panel.tips.set(true);
+  assert.match(panel.reflection(),/4 → 3 log bundles.*stay warm/);
+  panel.replaceRecipe(last,false);
+  assert.equal(panel.reflection(),'');
+});

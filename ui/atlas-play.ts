@@ -1,3 +1,4 @@
+import {previewLabels} from './preview-labels';
 import {type Recipe} from './foundation';
 import {Round,at,board,ports,rivalMove,trace,type Cue} from './atlas';
 import {beams,gateOpen,nextWind} from './atlas-voyage';
@@ -104,8 +105,7 @@ export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>v
         if(!focused&&state.active)text='Paused · Tap to resume';
       }
       if(last!==text){report(text);last=text;}
-      render(ctx,images,state,clock,focused,motion,reduce.matches);
-      if(pixel()&&lowCtx){lowCtx.drawImage(canvas,0,0,320,180);ctx.imageSmoothingEnabled=false;ctx.drawImage(low,0,0,960,540);ctx.imageSmoothingEnabled=true;}
+      render(ctx,images,state,clock,focused,motion,reduce.matches,pixel()?lowCtx:null);
     }
     frame=requestAnimationFrame(tick);
   };
@@ -113,7 +113,7 @@ export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>v
   return ()=>{ctrl.abort();cancelAnimationFrame(frame);sounds.forEach(clip=>clip.pause());urls.forEach(src=>URL.revokeObjectURL(src));};
 }
 
-function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:number,focused:boolean,motion:OpeningMotion,reduced:boolean){
+function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:number,focused:boolean,motion:OpeningMotion,reduced:boolean,low:CanvasRenderingContext2D|null){
   const b=s.b,g=b.game;
   function box(x:number,y:number,w:number,h:number,col:string,r=14,line=''){
     c.fillStyle=col;c.beginPath();c.roundRect(x,y,w,h,r);c.fill();
@@ -126,10 +126,8 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
   function glow(x:number,y:number,r:number,col:string){
     const gr=c.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,col);gr.addColorStop(1,col.slice(0,7)+'00');c.fillStyle=gr;c.fillRect(x-r,y-r,r*2,r*2);
   }
-  function label(v:string,x:number,y:number,size=21,col=cream){
-    c.textBaseline='middle';c.textAlign='center';c.font='bold '+size+'px system-ui, sans-serif';
-    c.fillStyle=col;c.fillText(v,x,y);
-  }
+  c.textBaseline='middle';
+  const {label,finishWorld}=previewLabels(c,low,cream);
   function line(x:number,y:number,a:number,z:number,width:number,color:string){
     c.beginPath();c.lineWidth=width;c.strokeStyle=color;c.moveTo(x,y);c.lineTo(a,z);c.stroke();
   }
@@ -698,6 +696,7 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
       break;
     }
   }
+  finishWorld();
   box(277,10,406,41,ink+'ed',22,'#fff4cf72');label(heading,480,31,19,gold);
   if(s.moving){box(310,52,340,8,ink);box(310,52,Math.max(.1,3.4*s.reserve),8,s.reserve<32?rose:g==='kindle'?gold:mint);}
   if(voyage&&g==='trench'&&s.score>=2&&!s.usedAir&&s.bag){

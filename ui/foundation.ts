@@ -312,63 +312,72 @@ export function starterAssets(theme:Theme,version:Recipe['v']=initial.v){
   return [...unique.values()];
 }
 export function localEdit(r:Recipe,words:string){
-  return parseLocalEdit(r,words).next;
+  const edit=parseLocalEdit(r,words);
+  return edit.unsupported.length?r:edit.next;
 }
+
+// Match whole instructions. A word like "slow" or "ice" inside an unknown
+// request must never turn into an unrelated change to speed or palette.
 export function parseLocalEdit(r:Recipe,words:string){
-  // Ignore negated changes, including a protected layout or style in a multi-part request.
-  let text=words.toLowerCase().replace(/\b(?:do not|don['’]t|never|without|not|no)\b[^,;.!?]*?(?=\bbut\b|[,;.!?]|$)/gi,' ');
-  const next={...r};
-  const requested=new Set<string>();
-  // Consume named assets first so "use Pine" never recolors the whole scene.
+  const next={...r},requested=new Set<string>(),unsupported:string[]=[];
   const fixed=illustrated(r.mode);
   const base=catalog({...r,fits:0}),other=catalog({...r,fits:7});
-  const names=[...new Set([...base,...other].map(item=>item.model))].join('|');
-  const direct='(?:fit|use|restore|swap(?: to)?)';
-  const targeted='(?:replace|change|swap) (?:the |my )?([a-z]+(?: [a-z]+)?) (?:with|to|for)';
-  const swap=new RegExp('\\b(?:'+direct+'|'+targeted+') (?:a |an |the )?('+names+')(?! palette| valley)\\b','gi');
   const roles=[['hero','player','character','pilot'],['landmark','scenery','platform'],['goal','target','objective']];
-  text=text.replace(swap,(phrase:string,source:string|undefined,name:string)=>{
-    const model=name.toLowerCase();
-    const i=base.findIndex((item,i)=>item.model.toLowerCase()===model||other[i].model.toLowerCase()===model);
-    // A request for a different hero cannot silently replace a landmark.
-    if(source&&![...roles[i],base[i].model.toLowerCase(),other[i].model.toLowerCase()].includes(source))return phrase;
-    const alt=other[i].model.toLowerCase()===model&&!fixed;
-    if(alt)next.fits|=1<<i;
-    else next.fits&=~(1<<i);
-    requested.add((alt?other:base)[i].model);
-    return ' ';
-  });
-  // Keep unsupported asset requests separate from any valid clauses after them.
-  let unavailable=false;
-  const piece='(?:hero|character|player|pilot|artwork|sprite|enemy|landmark|tree|goal(?! count)|platform|scenery|'+names+')';
-  const replace='(?:replace|fit|swap(?! (?:to |the )?(?:8[- ]?bit|modern|style|palette|colors?))|(?:change|switch|customize) (?:the |my )?'+piece+')';
-  const clause=new RegExp('\\b'+replace+'\\b[^,;.!?]*?(?=\\b(?:and|but|also)\\b|[,;.!?]|$)','gi');
-  text=text.replace(clause,()=>{unavailable=true;return ' ';});
+  const amounts=['zero','one','two','three','four','five','six','seven','eight'];
+  const text=words.toLowerCase()
+    .replace(/\b(?:do not|don['’]t|never|without|not|no)\b[^,;.!?]*?(?=\bbut\b|[,;.!?]|$)/g,' ')
+    .replace(/\b(one|three|four|five|six|seven|eight)\b/g,word=>String(amounts.indexOf(word)));
+  const goalNames:Partial<Record<Scenario,string>>={
+    vault:'spires|sigils',tide:'waves',batter:'waves',corsair:'points',prism:'mirrors',
+    burrow:'acorns',kindle:'log bundles|logs',trench:'pearls',cinder:'miles'
+  };
+  const nouns=fixed&&r.scenario?goalNames[r.scenario]:'sites|pads|docks|buoys|crystals|relics|drones|stars|gems|mirrors|acorns|spires|sigils|waves|miles|points|log bundles|logs|pearls|platforms|gears|hoops|tadpoles|neighbou?rs|kittens|beetles|cores|scarabs|sentries';
+  const goals='(?:targets|objectives|goals|'+nouns+')';
   function set<K extends 'pixel'|'theme'|'speed'|'count'|'seconds'|'seed'>(key:K,value:Recipe[K]){
     next[key]=value;requested.add(key);
   }
-  if(/8[- ]?bit|pixel art/.test(text))set('pixel',true);
-  if(/modern|high fidelity/.test(text))set('pixel',false);
-  if(/\b(desert|canyon|sand|sandy)\b/.test(text))set('theme','desert');
-  if(/\b(dusk|violet|night|purple)\b/.test(text))set('theme','dusk');
-  if(/\b(snow|snowy|frost|winter|ice)\b/.test(text))set('theme','snow');
-  if(/\b(forest|pine|valley|green)\b/.test(text))set('theme','forest');
-  if(!turnBased(r)&&/\b(faster|quicker)\b/.test(text))set('speed',Math.min(9,r.speed+1));
-  if(!turnBased(r)&&/\b(slower|slow)\b/.test(text))set('speed',Math.max(3,r.speed-1));
-  const objectives='(?:sites|pads|docks|buoys|crystals|relics|targets|drones|stars|gems|objectives|goals|mirrors|acorns|spires|sigils|waves|miles|points|log bundles|logs|pearls|platforms|gears|hoops|tadpoles|neighbou?rs|kittens|beetles|cores|scarabs|sentries)';
-  const amounts=['zero','one','two','three','four','five','six','seven','eight'];
-  const countText=text.replace(/\b(three|four|five|six|seven|eight)\b/g,word=>String(amounts.indexOf(word)));
-  const count=new RegExp(`\\b([3-8])\\s+${objectives}\\b`).exec(countText)
-    ??new RegExp(`\\b(?:number of )?${objectives}\\s+(?:to|at|=)\\s*([3-8])\\b`).exec(countText)
-    ??/\b(?:goal|objective) count (?:to )?([3-8])\b/.exec(countText);
-  const delta=new RegExp(`\\b(?:1|one) (more|fewer|less) (?:${objectives}|objective|goal|target|wave|spire|sigil|mirror|log bundle|pearl)\\b`).exec(text);
-  if(count)set('count',+count[1]);
-  else if(delta)set('count',Math.max(3,Math.min(8,r.count+(delta[1]==='more'?1:-1))));
-  const seconds=/\b(\d{2,3})\s*(?:s|seconds?)\b/.exec(text);
-  if(seconds&&(r.mode==='shooter'||r.scenario==='rally'))set('seconds',+seconds[1]);
-  if(/\b(remix|shuffle)\b/.test(text))set('seed',1+r.seed%99999);
-  if(!requested.size&&/\b(?:use|add|choose)\b/.test(text))unavailable=true;
-  return {next,requested,unavailable};
+  function instruction(part:string){
+    const asset=/^(?:(?:fit|use|restore|swap(?: to)?)|(?:replace|change|swap) (?:the |my )?(.+?) (?:with|to|for)) (?:a |an |the )?(.+)$/.exec(part);
+    if(asset&&!fixed){
+      const [,source,name]=asset;
+      const i=base.findIndex((item,i)=>[item,other[i]].some(a=>a.model.toLowerCase()===name));
+      if(i>=0&&(!source||[...roles[i],base[i].model.toLowerCase(),other[i].model.toLowerCase()].includes(source))){
+        const alt=other[i].model.toLowerCase()===name;
+        if(alt)next.fits|=1<<i;
+        else next.fits&=~(1<<i);
+        requested.add((alt?other:base)[i].model);
+        return;
+      }
+    }
+    const arg=part.replace(/^(?:try|use|choose|set|switch|change|make|swap to|switch to|go with|give me|add)\s+/,'')
+      .replace(/^(?:it |the |my |a )/,'').replace(/^(?:(?:style|palette|theme|colou?rs?) )?to /,'');
+    if(/^(?:8[- ]?bit|pixel art)(?: style)?$/.test(arg))return set('pixel',true);
+    if(/^(?:modern|high fidelity)(?: style)?$/.test(arg))return set('pixel',false);
+    const color=arg.replace(/ (?:palette|theme|colou?rs?)$/,'');
+    if(/^(?:desert|(?:copper )?canyon|sand|sandy)$/.test(color))return set('theme','desert');
+    if(/^(?:dusk|violet(?: dusk)?|night|purple)$/.test(color))return set('theme','dusk');
+    if(/^(?:snow|snowy|frost(?: peak)?|winter|ice)$/.test(color))return set('theme','snow');
+    if(/^(?:forest|pine(?: valley)?|valley|green)$/.test(color))return set('theme','forest');
+    const pace=/^(?:(?:player|hero|movement|game|player speed|hero speed) )?(faster|quicker|slower|slow)(?: speed| movement)?$/.exec(arg);
+    if(pace&&!turnBased(r))return set('speed',Math.max(3,Math.min(9,r.speed+(pace[1].startsWith('slow')?-1:1))));
+    const speed=/^(?:(?:player|hero) )?speed (?:to )?([3-9])$/.exec(arg);
+    if(speed&&!turnBased(r))return set('speed',+speed[1]);
+    const count=new RegExp('^([3-8]) '+goals+'$').exec(arg)
+      ??new RegExp('^(?:number of )?'+goals+' (?:to |at |= *)?([3-8])$').exec(arg)
+      ??/^(?:goal|objective) count (?:to )?([3-8])$/.exec(arg);
+    if(count)return set('count',+count[1]);
+    const delta=/^1 (more|fewer|less) (.+)$/.exec(arg);
+    if(delta&&new RegExp('^'+goals+'$').test(delta[2]+'s'))return set('count',Math.max(3,Math.min(8,r.count+(delta[1]==='more'?1:-1))));
+    const seconds=/^(?:timer (?:to )?)?(\d{2,3})\s*(?:s|seconds?)$/.exec(arg);
+    if(seconds&&+seconds[1]>=15&&+seconds[1]<=120&&(r.mode==='shooter'||r.scenario==='rally'))return set('seconds',+seconds[1]);
+    if(/^(remix|shuffle)( the)?( layout)?$/.test(arg))return set('seed',1+r.seed%99999);
+    unsupported.push(part);
+  }
+  for(const clause of text.split(/[,;.!?\n&+]|\b(?:and|but|also|then|with(?= \d+ ))\b/)){
+    const part=clause.trim().replace(/\s+/g,' ').replace(/^(?:please |can you |could you )| please$/g,'');
+    if(part)instruction(part);
+  }
+  return {next,requested,unsupported};
 }
 export const turnBased=(r:Recipe)=>r.mode==='strategy'||r.mode==='puzzle';
 export const brief=(r:Recipe)=>[...(r.pixel?['8-bit']:[]),palettes[r.theme][0],...(turnBased(r)?[]:[r.speed+' speed']),r.count+' objectives',...(r.mode==='shooter'||r.scenario==='rally'?[r.seconds+' seconds']:[]),'layout '+r.seed].join(' · ');

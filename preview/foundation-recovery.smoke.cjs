@@ -101,6 +101,8 @@ async function run(){
     const rover=button('Rover');
     await rover.evaluate(el=>el.scrollIntoView({block:'center'}));
     await shot('compare');
+    // Let the queued scroll event pause play before deliberately resuming it.
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
     await canvas.evaluate(el=>el.focus({preventScroll:true}));
     await panel.locator('canvas:focus').waitFor();
     const before=await rover.boundingBox();
@@ -333,6 +335,36 @@ async function run(){
     await local('Replace the hero with a knight',/artwork stays together/);
     assert.equal(await score.innerText(),paused);
     assert(await pausedCanvas.evaluate(el=>el.isConnected));
+    const checkView=async()=>{
+      for(const target of [canvas,panel.locator('.reply')]){
+        assert(await target.evaluate(el=>{
+          const b=el.getBoundingClientRect();
+          return [b.top+4,b.bottom-4].every(y=>el.contains(document.elementFromPoint(b.x+b.width/2,y)));
+        }), 'Whole preview and reply must be visible together');
+      }
+    };
+    const mixed='Slower enemies and 3 spires';
+    await local(mixed,/Hero speed stays at 6.*Apply only 5 → 3 spires/);
+    await checkView();
+    await shot('offer');
+    await button('Keep my game').click();
+    assert.equal(await score.innerText(),paused);
+    assert(await pausedCanvas.evaluate(el=>el.isConnected));
+    await local(mixed,/Play will restart/);
+    await button('Apply supported changes').press('Enter');
+    await score.filter({hasText:/0 \/ 3.*HP 8/}).waitFor();
+    await panel.locator('.reply').filter({hasText:/5 → 3 spires.*Preview restarted/}).waitFor();
+    assert.equal(await panel.getByRole('slider',{name:/Speed/}).inputValue(),'6');
+    await checkView();
+    await shot('accepted');
+    assert.equal(await tips.getAttribute('aria-expanded'),'false');
+    await tips.click();
+    await panel.locator('.reflection').filter({hasText:/5 → 3 spires.*dodge the imps/}).waitFor();
+    await checkView();
+    await shot('reflection');
+    await button('Undo last change').click();
+    await panel.locator('.reflection').waitFor({state:'detached'});
+    assert.equal(await tips.getAttribute('aria-expanded'),'false');
     await local('Violet dusk and 3 objectives',/3 spires.*Already selected · Violet dusk/);
     await score.filter({hasText:/0 \/ 3.*HP 8/}).waitFor();
     await button('Undo last change').click();

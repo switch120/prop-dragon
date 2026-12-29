@@ -183,3 +183,9 @@ dialog:not(.discard){scroll-padding-bottom:100px}
 @media(max-width:420px){
   .score{font:12px/1.35 system-ui;padding:6px 8px}
 }
+.reply{overflow-wrap:anywhere}
+.reply .to-game{background:transparent;border-color:transparent;color:var(--mint);font-size:12px}
+.play-console:has(canvas:focus)+.comparison :is(.invitation,#asset-tips){visibility:hidden}
+#asset-tips .reflection{color:var(--ink)}
+@media(min-width:991px) and (min-height:780px){.to-game.community{display:none}}
+.reply .actions{margin:8px 0 4px}

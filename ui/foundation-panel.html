@@ -51,15 +51,16 @@
             <button #more class="copper-by tips" [attr.aria-expanded]="tips()" aria-controls="asset-tips"
               (click)="tips.set(!tips())">Copper tips · Free<gam-icon [name]="tips()?'chevron-up':'chevron-down'"/></button>
           </div>
-          @if(showQuestion()){
+          @if(showQuestion()&&!reflection()){
             <div class="invitation">
               <p><strong>Copper</strong> · {{advice().question}}</p>
               <button aria-label="Dismiss Copper suggestion" title="Dismiss suggestion" (click)="dismissQuestion();more.focus({preventScroll:true})"><gam-icon name="x"/></button>
             </div>
           }
           <div #tipBox id="asset-tips" [hidden]="!tips()">
-            @if(!showQuestion()){<p>{{advice().question}}</p>}
-            <p>{{advice().extra}}</p>
+            @if(reflection()){<p class="reflection">{{reflection()}}</p>}
+            @else if(!showQuestion()){<p>{{advice().question}}</p>}
+            @if(!reflection()){<p>{{advice().extra}}</p>}
             @if(!artwork){<p>Can you spot {{slots()[2].model}} at a glance? Try a different palette to see how contrast changes that.</p>}
             @if(!pilot()){<p>Find your saved design again in Saved game kits.</p>}
           </div>
@@ -124,7 +125,7 @@
         }
         <ng-template #tune>
         <label class="ask"><span class="copper-by">{{communityGame()?'Tell Copper what to change':'Change your game with Copper'}}</span>
-          <textarea maxlength="400" [rows]="communityGame()?4:2" [value]="prompt()" (input)="prompt.set($any($event.target).value)" [placeholder]="advice().example"></textarea>
+          <textarea maxlength="400" [rows]="communityGame()?4:2" [value]="prompt()" (input)="editPrompt($any($event.target).value)" [placeholder]="advice().example"></textarea>
         </label>
         <div class="actions">
           <button [disabled]="prompt().trim().length<3" (click)="ask(false)">Try locally · free</button>
@@ -134,7 +135,14 @@
           @if(message.copper){
             <div #reply class="reply">
               <p class="change copper-by" role="status">{{message.text}}</p>
-              @if(previous();as prev){<button class="undo" (click)="replaceRecipe(prev);previous.set(null)">Undo last change</button>}
+              @if(message.proposal){
+                <div class="actions">
+                  <button class="primary" [disabled]="busy()" (click)="confirmPartial()">Apply supported changes</button>
+                  <button (click)="note.set(null)">Keep my game</button>
+                </div>
+              }
+              @else if(previous();as prev){<button class="undo" (click)="replaceRecipe(prev,false);previous.set(null)">Undo last change</button>}
+              <button class="to-game" [class.community]="communityGame()&&!record()" (click)="returnToGame()">Back to preview</button>
             </div>
           }
         }
@@ -178,7 +186,7 @@
         @if(!pilot()){
           @if(!communityGame()||record()){<ng-container *ngTemplateOutlet="tune"/>}
         }
-        @if(!note()?.copper&&previous();as prev){<button class="undo" (click)="replaceRecipe(prev);previous.set(null)">Undo last change</button>}
+        @if(!note()?.copper&&previous();as prev){<button class="undo" (click)="replaceRecipe(prev,false);previous.set(null)">Undo last change</button>}
       </fieldset>
     </div>
   }

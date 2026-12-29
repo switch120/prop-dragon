@@ -36,6 +36,13 @@ In each illustrated game, look for the artwork rule next to the downloads. Compa
 | Replace the hero with a knight | Copper explains the fixed artwork and offers style or color. No change or credit request. |
 | Violet dusk and three objectives | Copper reports three spires and identifies the unchanged palette. The new run starts with full health. |
 | Use a snow palette | Frost peak restarts the preview. Undo restores the old palette with a fresh run. |
+| Slower enemies and 3 spires | Keep the paused run, hero speed and prior Undo. Explain that enemy speed is fixed. Offer only 5 → 3 spires. Decline once, then confirm with the keyboard and check that hero speed remains 6. |
+| Make the imps slower | Leave the game untouched. |
+| Swap the hero for a knight and use 8-bit | Ask before switching style. Accepting keeps the fight in progress. |
+
+Only complete, supported local instructions apply immediately. Editing the request or changing the design cancels a pending proposal. After confirmation, check the preview, old and new values, restart notice and Undo together at 1280 × 800. On small screens use Back to preview. Check HUD, signs and countdowns in both styles.
+
+Open **Copper tips · Free** after raising Cloud Corsairs to eight points, then after comparing styles in Batter Brigade. Look for a question about the longer race and a question about reading the countdown, respectively. Guidance uses local settings and stays optional. Undo or reverse the change and verify the follow-up closes. A loss alone should never trigger advice.
 
 Keep the free and paid controls separate. Verify a real beginner's preference independently by asking “Make this game suit your taste, or leave it as it is.” Ask what they decided and why. A reasoned decision to keep the original counts.
 

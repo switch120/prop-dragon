@@ -71,33 +71,87 @@ export function guidance(r:Recipe,privatePilot=false){
   };
 }
 
-export function localPreview(r:Recipe,request:string){
-  const {next,requested,unavailable}=parseLocalEdit(r,request);
-  const changed:string[]=[],same:string[]=[];
-  function describe(key:keyof Recipe,label:string){
-    if(key==='pixel'?!!r.pixel!==!!next.pixel:r[key]!==next[key])changed.push(label);
-    else if(requested.has(key))same.push(label);
+const goals:Partial<Record<Scenario,[string,string]>>={
+  vault:['Break every spire across two rooms.','Do the rooms give you enough time to dodge the imps?'],
+  tide:['Clear the last wave to free the harbor.','How much of a fight do you want before Admiral Ink?'],
+  prism:['Each mirror can redirect the beam. Move count depends on the layout.','Which mirrors can you leave untouched on the way to the gem?'],
+  burrow:['Each acorn needs a pot.','Can you leave a clear lane for the last push?'],
+  batter:['Two attackers arrive per wave.','Do you get enough time to charge the jar between threats?'],
+  corsair:['The first captain to reach the score wins.','Does this give you time to take a detour for a bonus island?'],
+  kindle:['Bring the bundles back to the fire.','Which logs would you bring home first to stay warm?'],
+  cinder:['Each mile has three crossings.','How far can you drive before you need the next can?'],
+  trench:['Deliver the pearls to the diving bell.','How many trips feel right with this much oxygen?']
+};
+function pace(r:Recipe){
+  if(r.scenario==='cinder')return 'Road speed';
+  if(r.mode==='depth')return 'Hero speed';
+  return 'Movement speed';
+}
+function paceEffect(r:Recipe){
+  if(r.scenario==='cinder')return 'Road and fuel use change pace together.';
+  if(r.mode==='depth')return 'Enemy speed stays the same.';
+  return '';
+}
+function changes(r:Recipe,next:Recipe,requested=new Set<string>()){
+  const changed:string[]=[],same:string[]=[],effects:string[]=[];
+  function describe(key:string,old:string,value:string,label='',effect=''){
+    if(old!==value){
+      changed.push(label+(key==='count'?String(r.count):old)+' → '+value);
+      if(effect)effects.push(effect);
+    }else if(requested.has(key))same.push(label+value);
   }
-  describe('pixel',next.pixel?'8-bit':'Modern');
-  describe('theme',palettes[next.theme][0]);
-  describe('speed',next.speed+' speed');
-  describe('count',next.count+' '+units(r));
-  describe('seconds',next.seconds+' seconds');
-  describe('seed','layout '+next.seed);
+  describe('pixel',r.pixel?'8-bit':'Modern',next.pixel?'8-bit':'Modern');
+  describe('theme',palettes[r.theme][0],palettes[next.theme][0]);
+  describe('speed',String(r.speed),String(next.speed),pace(r)+' ',paceEffect(r));
+  const countUnit=' '+units(r);
+  describe('count',r.count+countUnit,next.count+countUnit,r.scenario==='corsair'?'Winning score ':'',r.scenario?goals[r.scenario]?.[0]:'');
+  describe('seconds',r.seconds+' seconds',next.seconds+' seconds');
+  describe('seed',String(r.seed),String(next.seed),'Layout ');
   const before=catalog(r);
-  catalog(next).forEach((item,i)=>{
-    if(item.model!==before[i].model)changed.push(item.model);
-    else if(requested.has(item.model))same.push(item.model);
-  });
-  const lines:string[]=[];
-  if(changed.length){
-    const styleOnly=changed.length===1&&!!r.pixel!==!!next.pixel;
-    lines.push('Copper preview · '+changed.join(' · ')+'.',styleOnly?'Progress kept.':'Preview restarted.');
+  catalog(next).forEach((item,i)=>describe(item.model,before[i].model,item.model));
+  const styleOnly=changed.length===1&&!!r.pixel!==!!next.pixel;
+  return {summary:changed.join(' · '),same:same.join(' · '),effects:effects.join(' '),styleOnly};
+}
+
+// Only rendered inside the optional tips. No guesses about difficulty or intent.
+export function choiceTip(before:Recipe,r:Recipe){
+  if(before.mode!==r.mode||before.scenario!==r.scenario)return '';
+  const {summary}=changes(before,r);
+  if(!summary)return '';
+  const goal=r.scenario&&goals[r.scenario];
+  let question=guidance(r).question;
+  if(before.count!==r.count&&r.scenario==='corsair'&&r.count>before.count)
+    question='Did the longer race give you time to catch the pirates, or did you prefer the shorter race?';
+  else if(before.count!==r.count&&goal)question=goal[1];
+  else if(before.speed!==r.speed)question=r.scenario==='cinder'?'Can you spot fuel in time to change lanes?':
+    r.mode==='depth'?'Can you dodge an attack and still line up your next hit?':'Can you follow your movement at this pace?';
+  else if(before.seconds!==r.seconds)question='How much time is left after your last target?';
+  else if(before.seed!==r.seed)question='Which route would you try first in this layout?';
+  else if(r.scenario==='batter')question='Which look makes the countdown easiest to read?';
+  return summary+'. '+question;
+}
+
+export function localPreview(r:Recipe,request:string){
+  const {next,requested,unsupported}=parseLocalEdit(r,request);
+  const {summary,same,effects,styleOnly}=changes(r,next,requested);
+  const kept=same?'Already selected · '+same+'.':'';
+  const result=['Copper preview · '+summary+'.',effects,styleOnly?'Progress kept.':'Preview restarted. Undo restores the design only.',kept].filter(Boolean).join(' ');
+  if(!unsupported.length&&summary)return {next,text:result,changed:true};
+  const lines=['No change.'];
+  if(unsupported.length){
+    const rest=unsupported.join(', ');
+    lines.push('I can’t apply “'+rest+'” here.');
+    if(/\b(enem(?:y|ies)|imps?|monsters?|foes?|raiders?|opponents?)\b/.test(rest)&&r.mode==='depth')
+      lines.push(next.speed===r.speed?'Enemy speed is fixed. Hero speed stays at '+r.speed+'.':'Speed controls your hero only.');
+    else if(/\b(hero|character|swap|replace|fit|artwork)\b/.test(rest)&&illustrated(r.mode))
+      lines.push('The artwork stays together here.');
+    else if(turnBased(r)&&/speed|slow|fast/.test(rest))lines.push('This game is turn-based.');
   }
-  if(same.length)lines.push('Already selected · '+same.join(' · ')+'.');
-  if(unavailable)lines.push(illustrated(r.mode)?'The artwork stays together here. You can change the style or palette.':
-    'Choose a piece shown in this game. Try “use '+guidance(next).other+'”.');
-  if(!lines.length)lines.push('Try '+guidance(r).options+'.');
-  if(!changed.length)lines.unshift('No change.');
-  return {next,text:lines.join(' '),changed:!!changed.length};
+  if(kept)lines.push(kept);
+  if(summary){
+    lines.push('Apply only '+summary+'?',effects,styleOnly?'Progress will be kept.':'Play will restart. Undo restores the design only.');
+    return {next:r,text:lines.filter(Boolean).join(' '),changed:false,proposal:{next,text:result}};
+  }
+  if(!same)lines.push('Try '+guidance(r).options+'.');
+  return {next:r,text:lines.join(' '),changed:false};
 }

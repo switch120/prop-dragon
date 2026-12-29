@@ -1,3 +1,4 @@
+import {previewLabels} from '../preview-labels';
 import type {Recipe} from '../foundation';
 import {effects} from '../foundation-world';
 import {depthArt} from './art';
@@ -81,9 +82,7 @@ function draw(c:CanvasRenderingContext2D,g:Run,images:Images,t:number,buffer:HTM
   function panel(a:number,b:number,w:number,d:number,color:string){
     c.fillStyle=color;c.beginPath();c.roundRect(a,b,w,d,Math.min(d/2,12));c.fill();
   }
-  function label(s:string,a:number,b:number,size:number,color=gold){
-    c.fillStyle=color;c.textAlign='center';c.font='bold '+size+'px system-ui';c.fillText(s,a,b);
-  }
+  const {label,finishWorld}=previewLabels(c,pixel?buffer.getContext('2d'):null,gold);
   function band(from:number,to:number,offset:number){
     const img=images.backdrop;
     for(let i=Math.floor(offset/960);i<=Math.floor(offset/960)+1;i++){
@@ -155,10 +154,7 @@ function draw(c:CanvasRenderingContext2D,g:Run,images:Images,t:number,buffer:HTM
     const size=p.size*(1-p.life/.3);
     c.globalAlpha=p.life/.3;oval(x(p),y(p)-10,size,size*(v?.79:.416),p.color,6);c.globalAlpha=1;
   }
-  if(pixel){
-    buffer.getContext('2d')!.drawImage(c.canvas,0,0,320,180);
-    c.save();c.imageSmoothingEnabled=false;c.drawImage(buffer,0,0,960,540);c.restore();
-  }
+  finishWorld();
   panel(16,15,253,52,ink+'ed');panel(705,15,239,52,ink+'ed');
   for(let i=0;i<8;i++)panel(29+29*i,25,24,13,i<g.hp?'#ff786e':'#4b415f');
   panel(29,47,227*Math.min(1,1-g.special/(v?3:2.2)),8,sea);
