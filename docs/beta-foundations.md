@@ -34,6 +34,10 @@ Check that Bramble Burrow, Midnight Trench, Kindlefall and Batter Brigade introd
 
 Check the first question with Copper tips closed. In a game with replaceable pieces, both named choices should be available. Try the suggested free command, then check that the example now offers the other choice. In a private pilot preview the question should be about the scenery. Dismiss a question and switch styles. It should stay dismissed in this draft and remain available through Copper tips.
 
+Check the progress labels on desktop and touch. In Prismwake, a single turn can extend Beam progress through multiple mirrors. Stage two should count lit sunstones instead. In Batter Brigade, a wave has two attackers and a volley can advance Waves cleared by more than one. In Cloud Corsairs, finish the game and check that ownership and the final score remain while the turn cues disappear. Reset to check that legal moves and the pirate target return.
+
+With five waves in Batter Brigade, try “Make it longer, 8 waves please” in the free editor. It should apply eight waves in one step. Undo should restore five. Now try “Make it shorter, 8 waves please.” The preview should stay at five and ask before changing the count. Decline and verify that play remains intact.
+
 In each illustrated game, look for the artwork rule next to the downloads. Compare Modern and 8-bit on a visible scene. In Embervault take a hit and scroll down while playing. Check that health stops falling, a style comparison keeps the same fight and saving leaves play paused. Resume deliberately from the canvas or movement controls. With the default palette, try these local requests in separate checks.
 
 | Request | Expected outcome |

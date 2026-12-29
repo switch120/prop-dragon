@@ -403,14 +403,42 @@ async function run(){
     const variant=panel.getByRole('combobox',{name:/Starter/});
     await variant.selectOption('corsair');
     await score.filter({hasText:/glowing port.*immediately/}).waitFor();
+    await panel.evaluate(el=>el.scrollTop=0);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     await button('Enable keyboard (no turn)').press('Enter');
     await panel.locator('canvas:focus').waitFor();
     assert.match(await score.innerText(),/^0 \/ 6/);
+    const clickBoard=async(x,y)=>{const b=await canvas.boundingBox();await page.mouse.click(b.x+b.width*x/960,b.y+b.height*y/540);};
+    // Sample visible canvas labels for two frames without changing the game.
+    const labels=()=>canvas.evaluate(async el=>{
+      const ctx=el.getContext('2d'),draw=ctx.fillText,seen=new Set();
+      ctx.fillText=function(text,...rest){seen.add(text);draw.call(this,text,...rest);};
+      try{await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));}
+      finally{ctx.fillText=draw;}
+      return [...seen];
+    });
+    const live=await labels();
+    assert(live.includes('Next')&&live.includes('+'));
+    for(const [x,y,points] of [[222,392,2],[395,424,4],[395,286,5]]){
+      await clickBoard(x,y);
+      await score.filter({hasText:points+' / 6'}).waitFor();
+    }
+    await clickBoard(395,148);
+    await score.filter({hasText:/Sky routes secured/}).waitFor();
+    const won=await labels();
+    assert(won.includes('Sky routes secured')&&!won.some(t=>['Next','+','+2'].includes(t)));
+    await shot('ports-won');
+    await page.keyboard.press('r');
+    await score.filter({hasText:/^0 \/ 6/}).waitFor();
+    assert((await labels()).includes('Next'));
     await local('First to 8 points',/Winning score 6 → 8 points/);
     await button('Undo last change').click();
     await variant.selectOption('batter');
-    await score.filter({hasText:/0 \/ 5/}).waitFor();
-    const clickBoard=async(x,y)=>{const b=await canvas.boundingBox();await page.mouse.click(b.x+b.width*x/960,b.y+b.height*y/540);};
+    await score.filter({hasText:/Waves cleared 0 \/ 5/}).waitFor();
+    await local('Make it longer, 8 waves please',/Copper preview · 5 → 8 waves/);
+    await score.filter({hasText:/Waves cleared 0 \/ 8/}).waitFor();
+    await button('Undo last change').click();
+    await score.filter({hasText:/Waves cleared 0 \/ 5/}).waitFor();
     await panel.evaluate(el=>el.scrollTop=0);
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
     assert.doesNotMatch(await help.innerText(),/jam|siege/i);
@@ -426,19 +454,19 @@ async function run(){
     await clickBoard(470,411);
     await toggle.filter({hasText:'Pause'}).waitFor();
     await page.waitForTimeout(250);
-    assert.match(await score.innerText(),/^0 \/ 5/,'Resume click must not spend a turn');
+    assert.match(await score.innerText(),/^Waves cleared 0 \/ 5/,'Resume click must not spend a turn');
     // Two hits per wave. A shot on focus or resume would finish the
     // first wave as soon as we now hit the middle lane.
     await clickBoard(470,309);
     await page.waitForTimeout(300);
-    assert.match(await score.innerText(),/^0 \/ 5/);
+    assert.match(await score.innerText(),/^Waves cleared 0 \/ 5/);
     await clickBoard(470,309);
     await score.filter({hasText:/1 \/ 5/}).waitFor();
     await button('8-bit style').click();
     await score.filter({hasText:/Paused.*1 \/ 5/}).waitFor();
     await toggle.click();
     await panel.locator('canvas:focus').waitFor();
-    await score.filter({hasText:/^1 \/ 5/}).waitFor();
+    await score.filter({hasText:/^Waves cleared 1 \/ 5/}).waitFor();
     await type.selectOption('survival');
     await variant.selectOption('kindle');
     await help.filter({hasText:/firewood/}).waitFor();
@@ -448,6 +476,8 @@ async function run(){
     await shot('keyboard-start');
     await button('Play preview').press('Enter');
     await panel.locator('canvas:focus').waitFor();
+    // Focus arrives before Angular paints the matching play state.
+    await toggle.filter({hasText:'Pause'}).waitFor();
     assert.doesNotMatch(await score.innerText(),/Select Play preview/);
     const scrollBefore=await panel.evaluate(el=>el.scrollTop);
     await page.keyboard.down('ArrowDown');
@@ -466,7 +496,7 @@ async function run(){
     await clickBoard(249,387);
     await score.filter({hasText:/1 \/ 6/}).waitFor();
     for(const [x,y] of [[249,201],[403,201],[557,387]])await clickBoard(x,y);
-    await score.filter({hasText:/5 \/ 6/}).waitFor();
+    await score.filter({hasText:/Beam progress 5 \/ 6/}).waitFor();
     await shot('double-ring');
     await clickBoard(557,201);
     await help.filter({hasText:/start the next stage/}).waitFor();

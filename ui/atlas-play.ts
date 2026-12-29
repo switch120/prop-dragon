@@ -104,7 +104,8 @@ export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string,pha
       const oldX=state.x,oldY=state.y;
       state.step(dt,Math.sign(x),Math.sign(y));
       motion.step(state,dt,oldX,oldY,reduce.matches);
-      let text=state.done?state.outcome+(state.next?' · '+state.next:'')+' · R to reset':(state.night?(state.b.after?.voyage?'Stage 2 · ':'Night · '):'')+state.score+' / '+state.goal+(state.b.game==='cinder'?' mi':state.moving?' delivered':'');
+      const progress=state.b.game==='prism'?(state.night?'Sunstones lit ':'Beam progress '):state.b.game==='batter'?'Waves cleared ':'';
+      let text=state.done?state.outcome+(state.next?' · '+state.next:'')+' · R to reset':(state.night?(state.b.after?.voyage?'Stage 2 · ':'Night · '):'')+progress+state.score+' / '+state.goal+(state.b.game==='cinder'?' mi':state.moving?' delivered':'');
       if(compact.matches&&!state.done){
         const g=state.b.game;
         if(state.moving){
@@ -427,9 +428,10 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
       heading='YOU  '+s.score+'    /    FIRST TO '+b.n+'    /    PIRATES  '+s.pirates;
       hint='Click a cyan port to play a turn   ·   Compass +2   ·   Red marks rival';
       c.fillStyle='#2314373b';c.fillRect(0,0,960,540);
-      const available=ports(b,1),danger=rivalMove(b);
+      // Preserve claimed ports and the final score, but offer no further moves.
+      const available=s.done?[]:ports(b,1),danger=s.done?-1:rivalMove(b);
       const breeze=voyage?b.pieces.findIndex(p=>p[2]===2):-1;
-      const drift=voyage?nextWind(s):-1;
+      const drift=voyage&&!s.done?nextWind(s):-1;
       if(voyage)hint=s.turn?'Claim a + port   ·   Dock scores 2   ·   Dashed arrow shows drift':
         'Pirates lead by 1   ·   Click a + port or use arrows and Space';
       for(const [a,z] of b.targets){
@@ -455,9 +457,9 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
       actor(3,875,286-bob,149,opening ? .08*beat : 0);
       b.pieces.forEach(([x,y,value,owner],i)=>{
         const col=owner===1?mint:owner===2?rose:available.includes(i)?mint:i===danger?rose:cream+'88';
-        if(i===s.focus)ring(x,y,57,'#ffffff22',gold,opening?2:3);
+        if(!s.done&&i===s.focus)ring(x,y,57,'#ffffff22',gold,opening?2:3);
         ring(x,y,50,'#28223d',voyage&&owner===1?'#fff5d988':col,available.includes(i)?5:2);
-        if(voyage&&i===breeze){glow(x,y,86,'#ffbe53e4');actor(7,x,y+3,98);}
+        if(voyage&&!s.done&&i===breeze){glow(x,y,86,'#ffbe53e4');actor(7,x,y+3,98);}
         else if(voyage&&owner===1)actor(6,x,y+3,82,Math.sin(t*3)*.045);
         else if(opening&&owner&&(i!==motion.source||elapsed>=.35))actor(owner===1?1:3,x,y+8+bob,84,Math.sin(t*2+i)*.04);
         else actor(2,x,y+3,94);
@@ -465,7 +467,7 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
         if((voyage||opening)&&available.includes(i)){
           ring(x-40,y-33,15,mint,ink,2);label('+',x-40,y-33,25,ink);
         }
-        if(owner||value>1){
+        if(owner||(!s.done&&value>1)){
           ring(x+33,y-24,23,owner?col:ink);
           if(owner)label(owner===1?'You':'Foe',x+33,y-23,17,ink);else{actor(4,x+33,y-24,44);box(x+18,y-36,30,24,ink+'cc');label('+2',x+33,y-24,18,gold);}
         }

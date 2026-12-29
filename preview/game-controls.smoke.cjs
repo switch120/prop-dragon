@@ -105,14 +105,14 @@ async function verify(engine){
     await button(hub,'Prismwake').tap();
     await hub.getByRole('heading',{exact:true,name:'Prismwake'}).waitFor();
     await button(hub,'Play').tap();
-    await score.filter({hasText:'0 / 6'}).waitFor();
+    await score.filter({hasText:'Beam progress 0 / 6'}).waitFor();
     await button(pad,'Next mirror').waitFor();
     assert.equal(await button(pad,'Next stage').count(),0);
     assert(await score.evaluate(el=>el.getBoundingClientRect().top>=el.parentElement.querySelector('canvas').getBoundingClientRect().bottom));
     await button(pad,'Rotate').tap();
     await score.filter({hasText:'1 / 6'}).waitFor();
     await button(pad,'Undo').tap();
-    await score.filter({hasText:'0 / 6'}).waitFor();
+    await score.filter({hasText:'Beam progress 0 / 6'}).waitFor();
     // Solve the opening board on touch. Only then should Next stage appear.
     const game=hub.locator('.player canvas');
     for(const [x,y] of [[249,387],[249,201],[403,201],[557,387],[557,201]]){
@@ -121,14 +121,14 @@ async function verify(engine){
     }
     await button(pad,'Next stage').waitFor();
     await button(pad,'Next stage').tap();
-    await score.filter({hasText:/Stage 2/}).waitFor();
+    await score.filter({hasText:/Stage 2 · Sunstones lit 0 \/ 2/}).waitFor();
     await hub.locator('.mission .touch-help').filter({hasText:/both sunstones/}).waitFor();
     await button(pad,'Reset').tap();
     await score.filter({hasText:/0 \/ 6/}).waitFor();
     assert.equal(await button(pad,'Next stage').count(),0);
     await button(hub,'Fork this game').tap();
     const fork=page.locator('pd-foundation dialog[open]');
-    await fork.locator('.score').filter({hasText:'0 / 6'}).waitFor();
+    await fork.locator('.score').filter({hasText:'Beam progress 0 / 6'}).waitFor();
     assert(await fork.locator('.score').evaluate(el=>el.getBoundingClientRect().top>=el.closest('.stage').querySelector('canvas').getBoundingClientRect().bottom));
     await button(fork,'Rotate').tap();
     await fork.locator('.score').filter({hasText:'1 / 6'}).waitFor();

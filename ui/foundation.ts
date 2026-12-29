@@ -272,10 +272,10 @@ export function playHelp(r:Recipe,phase:PlayPhase,touch=false){
     }
   }
   switch(g){
-    case 'prism':return touch?'Tap a mirror to turn it. Gold marks your selection.':'Click a mirror to turn it, or select with arrows and press Space. Gold marks your selection. U undoes a turn.';
+    case 'prism':return (touch?'Tap a mirror to turn it.':'Click to turn, or use arrows and Space. U undoes a turn.')+' Gold marks your selection. One turn can route the beam through several mirrors.';
     case 'burrow':return touch?'Push each acorn into a pot. Undo reverses one move.':'Push each acorn into a pot with arrows or WASD. U undoes one move.';
     case 'corsair':return touch?'Tap a glowing port to claim it. Pirates move next.':'Click a glowing port to claim it, or choose with arrows and press Space. Pirates move next. Compasses score double.';
-    case 'batter':return touch?'Tap a lane to fire once. Three hits charge Volley.':'Click a lane to fire, or aim with ↑ ↓ and press Space. Each shot spends a turn. Three hits charge a volley with E.';
+    case 'batter':return (touch?'Tap a lane to fire. Three hits charge Volley.':'Click a lane or aim with ↑ ↓ and fire with Space. Three hits charge a volley with E.')+' Two attackers make a wave. A volley can clear several waves.';
     case 'kindle':if(touch)return 'Walk over logs and return to the fire to warm up.';break;
     case 'trench':if(touch)return 'Carry pearls back to the bell to refill oxygen.';break;
     case 'cinder':if(touch)return 'Steer around fires. Collect blue fuel cans.';break;
@@ -393,7 +393,10 @@ export function parseLocalEdit(r:Recipe,words:string){
   };
   const nouns=fixed&&r.scenario?goalNames[r.scenario]:'sites|pads|docks|buoys|crystals|relics|drones|stars|gems|mirrors|acorns|spires|sigils|waves|miles|points|log bundles|logs|pearls|platforms|gears|hoops|tadpoles|neighbou?rs|kittens|beetles|cores|scarabs|sentries';
   const goals='(?:targets|objectives|goals|'+nouns+')';
+  const lengthRequests:string[]=[];
+  let countEdits=0,explicitCount=false;
   function set<K extends 'pixel'|'theme'|'speed'|'count'|'seconds'|'seed'>(key:K,value:Recipe[K]){
+    if(key==='count')countEdits++;
     next[key]=value;requested.add(key);
   }
   function instruction(part:string){
@@ -446,16 +449,20 @@ export function parseLocalEdit(r:Recipe,words:string){
         }
       }
     }
+    if(/^(?:make (?:it|the game|my game) )?(?:longer|shorter)$/.test(part)){
+      lengthRequests.push(part);
+      return;
+    }
     if(r.scenario==='corsair'){
       const race=/^(?:a )?(longer|shorter) race to ([3-8])(?: points?)?$/.exec(arg);
       if(race&&(+race[2]-r.count)*(race[1]==='longer'?1:-1)>=0)return set('count',+race[2]);
       const score=/^(?:first (?:one )?to(?: reach)?|race to|winning score(?: to)?|play to) ([3-8])(?: points?)?(?: wins)?$/.exec(arg);
-      if(score)return set('count',+score[1]);
+      if(score){explicitCount=true;return set('count',+score[1]);}
     }
     const count=new RegExp('^(?:(?:only|just) )?([3-8]) '+goals+'$').exec(arg)
       ??new RegExp('^(?:number of )?'+goals+' (?:to |at |= *)?([3-8])$').exec(arg)
       ??/^(?:goal|objective) count (?:to )?([3-8])$/.exec(arg);
-    if(count)return set('count',+count[1]);
+    if(count){explicitCount=true;return set('count',+count[1]);}
     const delta=/^1 (more|fewer|less) (.+)$/.exec(arg);
     if(delta&&new RegExp('^'+goals+'$').test(delta[2]+'s'))return set('count',Math.max(3,Math.min(8,r.count+(delta[1]==='more'?1:-1))));
     const seconds=/^(?:timer (?:to )?)?(\d{2,3})\s*(?:s|seconds?)$/.exec(arg);
@@ -466,6 +473,14 @@ export function parseLocalEdit(r:Recipe,words:string){
   for(const clause of text.split(/[,;.!?\n&+]|\b(?:and|but|also|then|with(?= (?:(?:only|just) )?\d+ ))\b/)){
     const part=clause.trim().replace(/\s+/g,' ').replace(/^(?:please |can you |could you )| please$/g,'');
     if(part)instruction(part);
+  }
+  // Only a single explicit round target can resolve a length request.
+  // Keep conflicting directions, unrelated clauses and ambiguous targets for review.
+  if(lengthRequests.length){
+    const matches=lengthRequests.length===1&&explicitCount&&countEdits===1&&
+      ['batter','tide','cinder','corsair'].includes(r.scenario??'')&&
+      (lengthRequests[0].endsWith('longer')?next.count>r.count:next.count<r.count);
+    if(!matches)unsupported.push(...lengthRequests);
   }
   return {next,requested,unsupported,confirmSpeed};
 }

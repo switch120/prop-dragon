@@ -522,3 +522,40 @@ test('free count requests accept everyday qualifiers only for supported goals an
   assert.equal(partial.next,vault);
   assert.deepEqual(partial.proposal.next,{...vault,count:3});
 });
+
+test('length and explicit matching targets form one request without bypassing consent',()=>{
+  const {gameKits,localPreview}=lib.exports;
+  const get=g=>gameKits.find(k=>k.recipe.scenario===g).recipe;
+  for(const [g,request,count] of [
+    ['batter','Make it longer, 8 waves please',8],
+    ['batter','Make it shorter with just three waves',3],
+    ['tide','five waves and make it longer',5],
+    ['cinder','shorter, 4 miles',4],
+    ['corsair','Make the game longer, first to 8 points',8]
+  ]){
+    const r=get(g),out=localPreview(r,request);
+    assert.equal(out.changed,true,request);
+    assert.deepEqual(out.next,{...r,count});
+    assert.equal(out.proposal,undefined);
+  }
+  const r=get('batter');
+  for(const request of ['longer','longer, 5 waves','longer, 9 waves','longer, 8 miles','longer, one more wave','shorter, 8 waves','longer, 3 waves','make my volley longer, 8 waves','longer, 8 waves and change the cake','longer, 8 waves and 7 waves']){
+    const out=localPreview(r,request);
+    assert.equal(out.changed,false,request);
+    assert.equal(out.next,r,request);
+  }
+  assert.equal(localPreview(r,'shorter, 8 waves').proposal.next.count,8);
+  assert.equal(localPreview(r,'Make it longer, 8 waves and add a boss').proposal.next.count,8);
+  assert.equal(localPreview(get('prism'),'longer, 8 mirrors').changed,false);
+});
+
+test('opening help explains beam and wave jumps without leaking them into stage two',()=>{
+  const {gameKits,playHelp}=lib.exports;
+  for(const [g,description] of [['prism',/several mirrors/],['batter',/two attackers/i]]){
+    const r=gameKits.find(k=>k.recipe.scenario===g).recipe;
+    for(const touch of [true,false]){
+      assert.match(playHelp(r,'opening',touch),description);
+      assert.doesNotMatch(playHelp(r,'second',touch),description);
+    }
+  }
+});
