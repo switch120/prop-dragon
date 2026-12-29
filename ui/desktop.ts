@@ -31,7 +31,10 @@ export type Report = {
   results:{backend:string;median:number;samples:number[];adapter?:string;gpu?:string}[];
 };
 export type ChatProvider='default'|'codex'|'openai';
-type GameState={report?:Omit<import('../api/game-runs').GameReport,'outcome'>&{outcome?:string;unsaved?:boolean};phase:'idle'|'importing'|'running'|'stopping';project?:string;error?:string};
+type GameState={
+  watching?:string[];
+  progress?:{background?:boolean;stage?:string;percent?:number;asset?:string;updatedMs?:number;cacheMs?:number;cold?:boolean;paused?:boolean;copying?:boolean};
+  report?:Omit<import('../api/game-runs').GameReport,'outcome'>&{outcome?:string;unsaved?:boolean};phase:'idle'|'importing'|'running'|'stopping';project?:string;error?:string};
 type Status = {
   game?:GameState;
   provider?:ChatProvider;
@@ -50,6 +53,8 @@ interface DesktopBridge {
   member():Reply<Member>;
   playGame?(project:string):Reply<GameState>;
   stopGame?():Reply<GameState>;
+  backgroundImport?(request:{project:string;enabled:boolean}):Reply<GameState>;
+  pauseImport?(paused:boolean):Reply<GameState>;
   gameState?(callback:(state:GameState)=>void):()=>void;
   gameChanges?(request:{project:string;action:'status'|'undo'|'apply';items?:{token:string;digest:string;key:string}[]}):
     Reply<GameCompatibility&{undo:string[];installed?:string[];files?:{path:string;state:string}[];cancelled?:boolean;applied?:number;restored?:number}>;
@@ -128,7 +133,7 @@ export class Desktop {
   usageError=signal('');
   refillNotice=signal('');
   async testRefill(order:Order){
-    if(!this.api?.testRefill||this.usageBusy()||this.usageError()||!this.usage()?.owner)return;
+    if(this.accountLocked()||!this.api?.testRefill||this.usageBusy()||this.usageError()||!this.usage()?.owner)return;
     this.usageBusy.set(true);
     this.refillNotice.set('');
     try{
@@ -171,7 +176,8 @@ export class Desktop {
   remembered=signal<boolean|null>(null);
   deviceBusy=signal(false);
   deviceError=signal('');
-  canSignOut=computed(()=>!this.accountBusy()&&!this.deviceBusy()&&!this.busy());
+  accountLocked=computed(()=>this.playing()||this.gameBusy());
+  canSignOut=computed(()=>!this.accountLocked()&&!this.accountBusy()&&!this.deviceBusy()&&!this.busy());
   readonly tools:Tool[]=['Blender','Godot'];
   state=signal<Status|null>(null);
   game=signal<GameState>({phase:'idle'});
@@ -181,11 +187,30 @@ export class Desktop {
   async play(project:string){
     const api=this.api;
     if(!api?.playGame||!api.stopGame||this.gameBusy())return;
+    const {stopGame,playGame}=api;
+    return this.gameAction(this.playing()?stopGame:()=>playGame(project));
+  }
+  backgroundImport(project:string,enabled:boolean){
+    const configure=this.api?.backgroundImport;
+    if(!configure||this.gameBusy())return;
+    return this.gameAction(()=>configure({project,enabled}));
+  }
+  playWhenReady(){
+    const play=this.api?.playGame,g=this.game(),id=g.project;
+    if(!play||!id||this.gameBusy()||g.phase!=='importing'||!g.progress?.background)return;
+    return this.gameAction(()=>play(id));
+  }
+  pauseImport(paused:boolean){
+    const pause=this.api?.pauseImport;
+    if(!pause||this.gameBusy()||this.game().phase!=='importing')return;
+    return this.gameAction(()=>pause(paused));
+  }
+  private async gameAction(request:()=>Reply<GameState>){
     this.gameBusy.set(true);
     this.notice('');
     const revision=this.gameRevision;
     try{
-      const {value,error}=await (this.playing()?api.stopGame():api.playGame(project));
+      const {value,error}=await request();
       if(value&&revision===this.gameRevision)this.game.set(value);
       if(error)this.notice(error,true);
     }catch{this.notice('Could not reach the game launcher.',true);}
@@ -240,7 +265,7 @@ export class Desktop {
   }
   private async requestMember(request:(api:DesktopBridge)=>Reply<Member>,fallback:string,refresh=false){
     const api=this.api;
-    if(!this.hasAccount||!api||this.accountBusy())return false;
+    if(!this.hasAccount||!api||this.accountBusy()||(!refresh&&this.accountLocked()))return false;
     this.accountBusy.set(true);
     this.accountError.set('');
     try {
@@ -256,7 +281,7 @@ export class Desktop {
   }
   async syncDevice(enabled?:boolean){
     const api=this.api;
-    if(!api||this.deviceBusy())return;
+    if(!api||this.deviceBusy()||(enabled!==undefined&&this.accountLocked()))return;
     this.deviceBusy.set(true);
     this.deviceError.set('');
     const fallback=enabled===undefined?'Could not check this Mac’s sign-in setting.':'Could not change this Mac’s sign-in setting.';
@@ -304,7 +329,7 @@ export class Desktop {
   }
   async run(action:'stop'|'recover'|'add'|'render'|'save'|Tool){
     const api=this.api;
-    if(!api||this.busy())return;
+    if(!api||this.busy()||(action==='stop'&&this.accountLocked()))return;
     const labels={stop:'Stopping Studio…',recover:'Reconnecting…',add:'Adding folder…',render:'Rendering previews…',
       save:'Saving benchmark results…',Blender:'Starting Blender…',Godot:'Starting Godot…'};
     this.busy.set(action);

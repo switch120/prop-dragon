@@ -29,6 +29,8 @@ function permits(page,boot,studio,online,action,arg,authenticated) {
   }
   if(action==='consent'||action==='remember')return typeof arg==='boolean';
   if(action==='playGame')return online&&typeof arg==='string'&&/^[0-9a-f]{16}$/.test(arg);
+  if(action==='backgroundImport')return online&&typeof arg?.project==='string'&&/^[0-9a-f]{16}$/.test(arg.project)&&typeof arg.enabled==='boolean'&&Object.keys(arg).length===2;
+  if(action==='pauseImport')return typeof arg==='boolean';
   if(action==='stopGame')return arg===undefined;
   if(action==='gameChanges'){
     if(!online||!arg||typeof arg.project!=='string'||!/^[a-f0-9]{16}$/.test(arg.project))return false;
@@ -144,4 +146,12 @@ function previewHeaders(details){
     return Object.fromEntries(Object.entries(details.requestHeaders).filter(([k])=>/^(range|accept|user-agent)$/i.test(k)));
   }
 }
-module.exports = {host, environment, completed, parseReport, permits,sourceLink,previewHeaders};
+// Keep account writes and launches mutually exclusive, including the time
+// spent in the native confirmation dialog. Reads and project work stay open.
+function accountChange(action,arg){
+  if(action==='workspace')return arg.op==='saveCreator'||
+    (arg.op==='community'&&['profile','hide'].includes(arg.action))||
+    (arg.op==='meshy'&&['begin','finish','disconnect'].includes(arg.action));
+  return ['signOut','stop','provider','saveProfile','manage','consent','remember','saveGeneration','testRefill'].includes(action);
+}
+module.exports = {accountChange,host, environment, completed, parseReport, permits,sourceLink,previewHeaders};

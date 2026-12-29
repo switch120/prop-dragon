@@ -28,6 +28,8 @@ if (process.isMainFrame && location.protocol==='file:') {
     companionEvent:callback=>listen('companion',callback),
     ...(process.argv.includes('--pd-paste-text')?{readPaste:png=>run('readPaste',png)}:{}),
     playGame:project=>run('playGame',project),stopGame:()=>run('stopGame'),
+    backgroundImport:request=>run('backgroundImport',request),
+    pauseImport:paused=>run('pauseImport',paused),
     gameState:callback=>listen('game-state',callback),
     gameChanges:request=>run('gameChanges',request),
     provider:choice=>run('provider',choice),

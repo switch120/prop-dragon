@@ -35,7 +35,7 @@ export class RunHistory {
   available=signal(false);
   session=computed(()=>{
     const r=this.desktop.game().report;
-    return r?.project===this.project()?r:undefined;
+    return r?.project===this.project()&&!this.desktop.game().progress?.background?r:undefined;
   });
   active=computed(()=>this.session()?.outcome?undefined:this.session());
   all=computed<Report[]>(()=>{
@@ -43,7 +43,7 @@ export class RunHistory {
     return live?[live,...rows.filter(r=>r.id!==live.id)]:rows;
   });
   current=computed(()=>this.all().find(r=>r.id===this.selected())??this.all()[0]);
-  prior=computed(()=>this.rows().find(r=>r.start<this.current()?.start&&r.samples&&['Exited','Stopped'].includes(r.outcome||'')));
+  prior=computed(()=>this.rows().find(r=>!!r.quick===!!this.current()?.quick&&r.start<this.current()?.start&&r.samples&&['Exited','Stopped'].includes(r.outcome||'')));
   maxFps=computed(()=>Math.max(1,...(this.current()?.series??[])));
   series=computed(()=>{
     const data=this.current()?.series??[];

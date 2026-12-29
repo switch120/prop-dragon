@@ -86,6 +86,7 @@ h3 {font:500 11px/1.5 var(--mono);color:var(--muted);letter-spacing:1.35px;text-
 .render-tool:hover,.status:hover,.lib-base button:hover,.register:hover{color:var(--copper)}
 header button:disabled,.lib-base button:disabled{opacity:.47;cursor:default}
 .task-notice{position:fixed;display:flex;align-items:center;gap:10px;padding:11px 16px;border-radius:10px;bottom:49px;left:50%;transform:translateX(-50%);background:#202b2b;color:var(--mint);box-shadow:0 10px 36px #0007;border:1px solid #394d4b;font-size:13px;z-index:70}
+.task-notice.beside-import{left:110px;transform:none;max-width:calc(100vw - 595px);overflow-wrap:anywhere}
 .task-notice.problem{color:#ffbd8d;background:#352920;border-color:#634637}
 @media(prefers-reduced-motion:reduce){.rail .destination,.rail .account{transition:none}}
 .shell {min-width:0;display:grid;grid-template-columns:clamp(318px,22.5vw,390px) minmax(0,1fr) clamp(266px,19vw,350px);grid-template-rows:64px minmax(0,1fr) 30px;height:100dvh;min-height:570px}
@@ -655,6 +656,9 @@ dialog.drive-browser[open]{width:100dvw;max-width:100dvw;height:100dvh;max-heigh
 .drive-detail label{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0}
 @media(max-width:840px){.drive-browser .drive-grid{grid-template-columns:minmax(0,1fr);gap:12px}.drive-browser .cloud-rows{max-height:29dvh}.drive-detail{min-height:0;max-height:none}}
 header .game-toggle{flex:none;gap:7px;min-height:33px;padding:6px 12px;border-radius:7px;font-weight:650;font-size:13px;background:#1c332e;color:var(--mint);border:1px solid #32554b}
+@media(max-width:1020px){header:has(.game-toggle) .brand{display:none}}
+header .game-toggle.importing{color:var(--copper);background:#352820;border-color:#614433}
+header .game-toggle.importing svg{fill:none}
 header .game-toggle.running{color:#ffad9c;background:#362322;border-color:#65413d}
 header .game-toggle:hover:enabled{border-color:currentColor}
 .game-toggle gam-icon svg{width:14px;height:14px;fill:currentColor}

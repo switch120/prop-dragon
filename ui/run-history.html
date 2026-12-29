@@ -1,9 +1,16 @@
 <button class="history" title="Run history" aria-label="Run history" (click)="show()"><gam-icon name="activity"/>
-  @if(active();as r){<span>{{r.fps===undefined?'Live':r.fps+' FPS'}}</span>}@else{<span>Run history</span>}
+  @if(active();as r){<span>{{desktop.game().phase!=='running'?'Run history':r.fps===undefined?'Live':r.fps+' FPS'}}</span>}@else{<span>Run history</span>}
 </button>
 <dialog #dialog aria-labelledby="run-title" (close)="open.set(false)">
   <div class="top">
     <gam-icon name="activity"/><h2 id="run-title">Run history</h2><small>{{name()}}</small>
+    @if(desktop.api?.backgroundImport){
+      @let watching=!!desktop.game().watching?.includes(project());
+      <button [attr.aria-pressed]="watching" [disabled]="desktop.gameBusy()||(!watching&&!desktop.state()?.godot)"
+        title="Remember background imports for this project on this Mac" (click)="desktop.backgroundImport(project(),!watching)">
+        Background imports · {{watching?'On':'Off'}}
+      </button>
+    }
     <button aria-label="Close run history" (click)="dialog.close()"><gam-icon name="x"/></button>
   </div>
   @if(message()){<p role="alert">{{message()}}</p>}
@@ -11,8 +18,10 @@
     <div class="runs">
       @for(run of all();track run.id){
         <button [attr.aria-current]="current().id===run.id" (click)="select(run.id)" [disabled]="sending()">
-          <b>{{run.start|date:'MMM d, y · h:mm:ss a'}}</b>
-          <small>{{run.outcome||'Live'}} · {{run.playMs/1000|number:'1.1-1'}} s</small>
+          <b>{{run.quick?'Quick play · ':''}}{{run.start|date:'MMM d, y · h:mm:ss a'}}</b>
+          @if(!run.outcome&&desktop.game().phase==='importing'){
+            <small>{{desktop.game().progress?.paused?'Paused':'Importing'}} · {{run.importMs/1000|number:'1.1-1'}} s</small>
+          }@else{<small>{{run.outcome||'Live'}} · {{run.playMs/1000|number:'1.1-1'}} s</small>}
           <span>{{run.samples?(run.mean|number:'1.0-1')+' FPS':'No FPS'}} @if(run.errors){ · {{run.errors}} {{run.errors===1?'error':'errors'}}}</span>
         </button>
       }
@@ -24,6 +33,7 @@
           <h2>{{row.start|date:'MMM d · h:mm:ss a'}}</h2><small>{{row.outcome||desktop.game().phase}} @if(row.exit){ · {{row.exit}}}</small>
           <button (click)="download(row)"><gam-icon name="download"/>Export JSON</button>
         </div>
+        @if(row.quick){<small>Quick play · Temporary copy with lighter textures. Check final performance with Play game.</small>}
         @if(row.git;as git){
           <div class="revision"><b>{{git.branch}}</b> · <code [title]="git.commit">{{git.commit.slice(0,10)}}</code> · {{git.dirty?'Local changes at launch':'Clean at launch'}}</div>
         }
@@ -60,7 +70,8 @@
           @if(a.baselineStart){<small>Compared with {{a.baselineStart|date:'medium'}}</small>}
           <p>{{a.reply}}</p></div>
         }
-        @if(!row.outcome){<p>Stop the game or close its window to finish this report.</p>}
+        @if(!row.outcome&&desktop.game().phase==='importing'){<p>{{desktop.game().progress?.paused?'Import paused.':'Godot is importing assets.'}} Open the bottom bar for import controls.</p>}
+        @else if(!row.outcome){<p>Stop the game or close its window to finish this report.</p>}
         @else if(row.outcome==='Interrupted'){<p>Last checkpoint only. The run ended before a final report was saved.</p>}
         @else if(row.unsaved){<small>Analysis requires a saved report.</small>}
         @else if(preview()){

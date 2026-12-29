@@ -3,13 +3,13 @@ const {app, BrowserWindow, dialog, ipcMain, Menu, Notification, safeStorage, scr
 const {readFile, writeFile, mkdir, stat} = require('node:fs/promises');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {host, completed, parseReport, permits, sourceLink, previewHeaders} = require('./host.cjs');
+const {host, completed, parseReport, permits, accountChange, sourceLink, previewHeaders} = require('./host.cjs');
 const {createRequire} = require('node:module');
 const {memberWorkspace, service} = require('./native.cjs');
 const {preference,savePreference}=require('./provider.cjs');
 const {openingBounds,rememberSize,openingDisplay,rememberDisplay}=require('./window-size.cjs');
 const localOnly=require('./package.json').localOnly===true;
-const localActions=new Set(['resume','start','status','render','add','foundation','playGame','stopGame','gameChanges','compare','export','recover','stop','provider','companion','readPaste']);
+const localActions=new Set(['resume','start','status','render','add','foundation','playGame','stopGame','backgroundImport','pauseImport','gameChanges','compare','export','recover','stop','provider','companion','readPaste']);
 const canReadPaste=process.platform==='darwin'&&app.isPackaged;
 
 const root = app.isPackaged ? path.join(process.resourcesPath,'studio') : path.dirname(__dirname);
@@ -24,9 +24,13 @@ const preferences = {contextIsolation:true,sandbox:true,nodeIntegration:false,we
 let win, busy = '', closing = false, auth, unlocked = false, locking;
 let profile = path.join(app.getPath('userData'),'native');
 let reportDirectory=state;
-const runner=require('./game-runner.cjs').gameRunner(status=>{
-  if(unlocked&&win&&!win.isDestroyed()&&win.webContents.getURL()===url+'/')win.webContents.send('game-state',status);
-});
+const {importMonitor,identity:folderIdentity}=require('./import-monitor.cjs');
+const imports=importMonitor();
+const withImports=status=>({...status,watching:imports.projects()});
+function gameStatus(status){
+  if(unlocked&&win&&!win.isDestroyed()&&win.webContents.getURL()===url+'/')win.webContents.send('game-state',withImports(status));
+}
+const runner=require('./game-runner.cjs').gameRunner(gameStatus,{stage:(...args)=>createRequire(path.join(root,'package.json'))('./dist/api/sandbox-stage.js').stage(...args)});
 let native = createService();
 function createService(home=app.getPath('home')){
   return service(root,profile,home,19150,undefined,localOnly?undefined:dispatch);
@@ -118,6 +122,7 @@ function watchReviews() {
         notify('Copper finished a review. Check your activity.',win);
       }
       prior = new Set(items.filter(n=>n.review && n.working).map(n=>n.id));
+      if(!items.some(n=>n.working))await pollImports();
     } catch { /* tolerate a restarting service */ }
     finally { reading = false; }
   }
@@ -148,6 +153,7 @@ async function openStudio(restore,remember) {
       if(await stat(path.join(profile,'member-id')).then(()=>true,e=>{if(e.code==='ENOENT')return false;throw e;}))
         throw new Friendly('Choose a separate profile for Prop Dragon Local.');
       await native.start();
+      await imports.restore(profile);
       unlocked=true;
       await win.loadURL(url+'/');
       return true;
@@ -172,6 +178,7 @@ async function openStudio(restore,remember) {
     lastReport='';nextAutomaticReport=0;
     unlocked=true;
     await native.start();
+    await imports.restore(profile);
     if(!authenticated())throw new Friendly('Sign in again to continue.');
     if(workspace.partition!==partition)openWindow(workspace.partition);
     await win.loadURL(url+'/');
@@ -179,6 +186,7 @@ async function openStudio(restore,remember) {
     return true;
   } catch (err) {
     unlocked=false;
+    imports.clear();
     await Promise.all([auth?.close(),native.stop()]);
     const message=err instanceof Friendly?err.message:'Could not start Studio. Check free disk space, profile permissions and port 19150.';
     if(!closing&&win.webContents.getURL()!==homePage)await showStartup(message);
@@ -191,6 +199,7 @@ function lockStudio(message) {
   if(locking||!unlocked)return locking;
   unlocked=false;
   copper.dock();
+  imports.clear();
   runner.clear();
   try{runner.stop();}catch{/* Lock the session even if Godot is offline. */}
   // Replace the old workspace immediately. Both the notice and the resume
@@ -296,6 +305,14 @@ async function confirm(message,detail,button) {
     buttons:['Cancel',button],defaultId:0,cancelId:0})).response === 1;
 }
 
+async function confirmPlay(message,detail,button,cold){
+  const note=cold?'No import cache found. The first full import can take a long time.':'Play game reuses Godot’s cache when possible.';
+  const {response}=await dialog.showMessageBox(win,{type:'question',message,
+    detail:detail+'\n\n'+note+'\n\nQuick play imports a temporary copy with lighter textures (up to 1,024 px where supported) and a separate Godot save folder. It skips linked files and native plugins. Use Play game to check final graphics and performance.',
+    buttons:['Cancel',button,'Quick play'],defaultId:0,cancelId:0});
+  return response===2?'quick':response===1;
+}
+
 async function idle() {
   if ((await getJSON(inbox)).some(n=>n.working))
     throw new Friendly('Copper is still working. Wait for it to finish, then try again.');
@@ -338,7 +355,28 @@ async function registerGame(dir){
   await native.stop();
   if(!authenticated())throw new Friendly('Please sign in again.');
   await native.start();
+  // A declined or unavailable optional import must not undo registration.
+  try{if((await local.status()).godot)await enableImports(id);}
+  catch{gameStatus({...runner.state(),error:'Project registered. Enable background imports later in Run history.'});}
   return id;
+}
+
+async function enableImports(id){
+  const home=profile,source=native;
+  await imports.enable(home,id,confirm,()=>home===profile&&source===native&&usable()&&!closing);
+  gameStatus(runner.state());
+}
+
+async function pollImports(){
+  const source=native,home=profile,window=win;
+  const active=()=>source===native&&home===profile&&window===win&&usable()&&!closing&&win.webContents.getURL()===url+'/';
+  await imports.poll(()=>getJSON('/api/projects'),()=>active()&&!busy&&!accountWrites&&runner.state().phase==='idle',
+    async(id,entry)=>{
+      if(entry.home!==home)throw Error();
+      busy='playGame';
+      try{await runner.start(home,id,null,()=>active()&&folderIdentity(entry.root)===entry.folder,entry.root);}
+      finally{busy='';}
+    },()=>gameStatus({...runner.state(),error:'Background imports suspended for this session. Check the folder and Godot installation.'}));
 }
 
 async function render() {
@@ -375,6 +413,7 @@ const failures = {
   stop:'Could not stop the Desktop service. Try again.',
   signOut:'Could not sign out. Try again.',
   foundation:'Could not create the local game.',
+  backgroundImport:'Could not change background imports. Check the registered project folder.',
   playGame:'Could not launch the selected project. Check project.godot and Godot in Applications.',
   stopGame:'Could not stop Godot. Close the game window.',
   gameChanges:'Could not verify the approval, game files or backup. Refresh Feedback and check the selected project.',
@@ -397,7 +436,21 @@ async function reports() {
   return result;
 }
 
-async function action(name, arg) {
+let accountWrites=0;
+async function action(name,arg){
+  if(name==='playGame'&&accountWrites)throw new Friendly('Wait for account changes to finish before playing.');
+  if(!accountChange(name,arg))return perform(name,arg);
+  if(busy==='playGame'||runner.state().phase!=='idle')throw new Friendly('Finish or stop the import or game before changing accounts or settings.');
+  accountWrites++;
+  try{return await perform(name,arg);}finally{accountWrites--;}
+}
+async function perform(name, arg) {
+  if(!closing&&name==='pauseImport'){
+    try{return withImports(runner.pause(arg));}catch{throw new Friendly('Could not pause or resume the import. Check its progress and try again.');}
+  }
+  if(!closing&&name==='stopGame'){
+    try{return withImports(runner.stop());}catch{throw new Friendly(failures.stopGame);}
+  }
   if(name==='readPaste'&&canReadPaste){
     const studio=win;
     const text=await require('./companion.cjs').readPaste(path.join(process.resourcesPath,'../Helpers/ReadCopperPaste'),arg);
@@ -407,18 +460,27 @@ async function action(name, arg) {
   if(name==='companion')return copper.run(arg,win);
   if(['workspace','cloud','member','members','consent','manage','saveProfile','remember','remembered','generation','saveGeneration','testRefill'].includes(name))return account(name,arg);
   if(name==='usage')return (await syncUsage())??await syncUsage();
-  if (name === 'status') return {...await local.status(), reports:await reports(),provider:await preference(profile,!localOnly),busy,game:runner.state(),native:native.online(),version:app.getVersion()};
+  if (name === 'status') return {...await local.status(), reports:await reports(),provider:await preference(profile,!localOnly),busy,game:withImports(runner.state()),native:native.online(),version:app.getVersion()};
   if (busy || closing || !Object.hasOwn(failures,name)) throw new Friendly('Another task is running.');
   busy = name;
   try {
     switch (name) {
-      case 'stopGame':return runner.stop();
+      case 'backgroundImport':
+        if(arg.enabled)await enableImports(arg.project);
+        else{
+          imports.remove(arg.project);
+          const current=runner.state();
+          if(current.project===arg.project&&current.progress?.background)runner.stop();
+          gameStatus(runner.state());
+        }
+        return withImports(runner.state());
       case 'playGame': {
+        if(runner.state().progress?.background&&runner.state().project===arg)return withImports(await runner.join(arg,confirm));
         const source=native,home=profile,window=win;
         if(runner.state().phase!=='idle')throw new Friendly('Stop the current game first.');
         await idle();
-        return await runner.start(home,arg,confirm,()=>source===native&&home===profile&&window===win&&
-          !closing&&usable()&&win.webContents.getURL()===url+'/');
+        return withImports(await runner.start(home,arg,confirmPlay,()=>source===native&&home===profile&&window===win&&
+          !closing&&usable()&&win.webContents.getURL()===url+'/'));
       }
       case 'gameChanges': {
         if(arg.action!=='status'&&runner.state().phase!=='idle')throw new Friendly('Stop the game before applying or restoring files.');

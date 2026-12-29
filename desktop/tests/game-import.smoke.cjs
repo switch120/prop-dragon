@@ -1,0 +1,110 @@
+// Run after build:web with Playwright available. Only serve the build and fixture reads.
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const web=path.resolve(process.env.WEB||'dist/web/browser');
+const project={id:'1234567890abcdef',name:'Broadcast Zed',version:'4.7',total:0,revision:'1',renderer:'Forward Plus',updated:new Date().toISOString()};
+async function run(){
+  const browser=await chromium.launch({executablePath:process.env.PW_CHROMIUM||undefined});
+  const page=await browser.newPage({viewport:{width:1360,height:850},reducedMotion:'reduce'});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(5000);
+  await page.route('**/*',route=>{
+    const url=new URL(route.request().url()),p=url.pathname;
+    if(url.origin==='https://studio.test'&&route.request().method()==='GET'){
+      const send=json=>route.fulfill({json});
+      if(p==='/api/projects')return send([project]);
+      if(p==='/api/projects/'+project.id)return send({...project,assets:[]});
+      if(p.endsWith('/tags'))return send({byId:{},revision:'1',enabled:false,count:0});
+      if(p.endsWith('/report'))return send({});
+      if(p.endsWith('/thread'))return send({turns:[],enabled:false});
+      if(p.endsWith('/inbox')||p==='/api/sounds/starter')return send([]);
+      if(p.endsWith('/plays'))return send({rows:[]});
+      const file=path.resolve(web,'.'+(p==='/'?'/index.html':p));
+      if(file.startsWith(web+path.sep)&&fs.existsSync(file)&&fs.statSync(file).isFile())return route.fulfill({path:file});
+    }
+    errors.push('Unexpected '+p);
+    return route.abort();
+  });
+  await page.addInitScript(id=>{
+    localStorage.setItem('project',id);
+    let state={phase:'idle'},emit,run=0;
+    window.pushGame=changes=>{state={...state,...changes};emit(state);return {value:state};};
+    window.dragon={
+      progress:()=>()=>{},settings:()=>()=>{},gameState:fn=>{emit=fn;return ()=>{};},
+      member:async()=>({value:{email:'artist@example.test',status:'active',plan:'Community'}}),
+      remembered:async()=>({value:true}),generation:async()=>({value:null}),
+      status:async()=>({value:{godot:true,native:true,game:state,reports:{}}}),
+      playGame:async project=>window.pushGame({phase:'importing',project,progress:{cold:true},report:{
+        project,id:String(++run),start:Date.now(),importMs:615000,playMs:0,errors:0,warnings:0,issues:[],samples:0,series:[]}}),
+      backgroundImport:async({project,enabled})=>window.pushGame({watching:enabled?[project]:[]}),
+      pauseImport:async paused=>window.pushGame({progress:{...state.progress,paused}}),
+      stopGame:async()=>window.pushGame({phase:'idle',project:undefined,progress:undefined,report:{...state.report,outcome:'Stopped'}})
+    };
+  },project.id);
+  const button=name=>page.getByRole('button',{name,exact:true});
+  const panel=page.locator('#game-import');
+  const advance=()=>page.evaluate(()=>window.pushGame({progress:{cold:true,stage:'Importing assets',asset:'concrete_floor.png',percent:42,cacheMs:611000}}));
+  try{
+    await page.goto('https://studio.test/');
+    await button('Play game').click();
+    await panel.waitFor();
+    assert.equal(await page.locator('dialog:modal').count(),0);
+    assert.equal(await panel.locator('progress').getAttribute('value'),null);
+    await advance();
+    await panel.getByText('concrete_floor.png').waitFor();
+    assert.match(await panel.innerText(),/Cache updated 0:04 ago/);
+    for(const [width,height] of [[1360,850],[900,640]]){
+      await page.setViewportSize({width,height});
+      if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+width+'.png'});
+      assert(await page.locator('pd-game-import .import-strip').evaluate(el=>el.scrollHeight<=el.clientHeight&&el.scrollWidth<=el.clientWidth));
+      assert(await panel.evaluate(el=>el.scrollWidth===el.clientWidth&&el.getBoundingClientRect().bottom<=innerHeight));
+    }
+    await button('Minimize import').click();
+    await advance();
+    await panel.waitFor({state:'hidden'});
+    await button('Expand import details for Broadcast Zed').click();
+    await button('Pause import').click();
+    await button('Resume import').waitFor();
+    await button('Account menu').click();
+    assert(await button('Sign out').isDisabled());
+    await button('Manage account').click();
+    assert(await page.getByLabel('Display name',{exact:true}).isDisabled());
+    assert(await button('Sign out').isDisabled());
+    await button('Close settings').click();
+    await button('Resume import').click();
+    await button('Pause import').waitFor();
+    await page.evaluate(()=>window.pushGame({phase:'running',progress:undefined}));
+    await panel.waitFor({state:'detached'});
+    await button('Stop game').click();
+    await button('Account menu').click();
+    assert(await button('Sign out').isEnabled());
+    await page.keyboard.press('Escape');
+    await button('Play game').click();
+    await button('Stop import').click();
+    await panel.waitFor({state:'detached'});
+    await button('Play game').click();
+    await page.evaluate(()=>window.pushGame({phase:'idle',report:undefined,progress:undefined,error:'Godot import failed.'}));
+    await page.locator('.task-notice.problem').filter({hasText:'Godot import failed.'}).waitFor();
+    await button('Run history').click();
+    await button('Background imports · Off').click();
+    await button('Background imports · On').waitFor();
+    await button('Close run history').click();
+    await page.evaluate(async id=>{
+      await window.dragon.playGame(id);
+      window.pushGame({progress:{background:true,stage:'Checking assets for changes',percent:7,updatedMs:613000}});
+    },project.id);
+    await panel.getByText(/game stays closed/).waitFor();
+    assert.doesNotMatch(await panel.innerText(),/open automatically/);
+    if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'background.png'});
+    await button('Play when ready').click();
+    await panel.getByText(/will open automatically/).waitFor();
+    await button('Stop import').click();
+    assert.deepEqual(errors,[]);
+    console.log('PASS · Nonblocking progress, collapse, pause, account lock, launch, stop and failure');
+  }catch(e){console.error(errors,(await page.locator('body').innerText()).slice(0,850));throw e;}
+  finally{await browser.close();}
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});

@@ -117,7 +117,7 @@
         <button (click)="profile.hidePopover();settings.open('Members')"><gam-icon name="database"/>Manage members</button>
       }
       @if(desktop.hasAccount){
-        <button [disabled]="!desktop.canSignOut()" (click)="profile.hidePopover();desktop.signOut()"><gam-icon name="lock-keyhole"/>Sign out</button>
+        <button [title]="desktop.accountLocked()?'Finish or stop the import or game first':'Sign out'" [disabled]="!desktop.canSignOut()" (click)="profile.hidePopover();desktop.signOut()"><gam-icon name="lock-keyhole"/>Sign out</button>
       }
       @if(pilot.emailLogin){<button (click)="profile.hidePopover();pilot.linkMethod()"><gam-icon name="lock-keyhole"/>Link another sign-in method</button>}
       @if(pilot.hosted){<button (click)="pilot.signOut()"><gam-icon name="lock-keyhole"/>Sign out</button>}
@@ -177,7 +177,13 @@
     <div class="tag"><gam-icon name="lock-keyhole"/>{{webMember()?.plan || (pilot.hosted?'Private pilot':desktop.browser?'Local to this tab':'Read-only')}}</div>}
     <div class="space"></div>
     @if(desktop.api){
-      @if(canPlay()||desktop.playing()){
+      @if(desktop.game().phase==='importing'){
+        <button class="game-toggle importing" aria-controls="game-import" [attr.aria-expanded]="imports.expanded()"
+          (click)="imports.toggle()" title="Toggle import details">
+          <gam-icon [name]="desktop.game().progress?.paused?'pause':'clock'"/>
+          {{desktop.game().progress?.paused?'Paused':'Importing…'}}
+        </button>
+      }@else if(canPlay()||desktop.playing()){
         @let running=desktop.playing();
         @let phase=desktop.game().phase;
         <button class="game-toggle" [class.running]="running"
@@ -186,7 +192,7 @@
           [disabled]="desktop.gameBusy()||phase==='stopping'||(!running&&(!desktop.state()?.godot||offline()||stale()||queue.busy()))"
           (click)="desktop.play(project())">
           <gam-icon [name]="running?'square':'play'"/>
-          {{phase==='importing'?'Stop import':phase==='stopping'?'Stopping…':running?'Stop game':'Play game'}}
+          {{phase==='stopping'?'Stopping…':running?'Stop game':'Play game'}}
         </button>
       }
       @if(canPlay()){
@@ -737,7 +743,12 @@
         @else { Loading… }
       </div>
     }@else{<gam-icon name="database"/>{{portable()?(files()?.cloud?'Cloud project · '+files()?.status():files()?'Local project':'Preview only'):offline()?'Disconnected':stale()?'Scan failed':!doc()?.revision?'Scanning':'Local index up to date'}}}
-    <span class="space"></span>@if(doc()?.version){Godot {{doc()?.version}} <i></i>}{{demo()?'Sample project':portable()&&files()?projectTitle():doc()?.renderer}}
+    <span class="space"></span>
+    @let launchId=desktop.game().report?.project;
+    <pd-game-import #imports [name]="launchId===project()?projectTitle():projectNames().get(launchId||'')||'Game'"/>
+    @if(!imports.active()){
+      @if(doc()?.version){Godot {{doc()?.version}} <i></i>}{{demo()?'Sample project':portable()&&files()?projectTitle():doc()?.renderer}}
+    }
   </footer>
 </div>
 </div>
@@ -902,7 +913,7 @@
 </dialog>
 
 @if(desktop.message()&&!settings.showing()){
-  <div role="status" class="task-notice" [class.problem]="desktop.failed()">
+  <div role="status" class="task-notice" [class.beside-import]="imports.expanded()" [class.problem]="desktop.failed()">
     <gam-icon [name]="desktop.busy()?'clock':desktop.failed()?'triangle-alert':'circle-check'"/>
     {{desktop.message()}}
     @if(!desktop.busy()){<button class="icon" aria-label="Dismiss" (click)="desktop.message.set('')"><gam-icon name="x"/></button>}

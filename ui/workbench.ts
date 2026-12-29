@@ -270,6 +270,7 @@ export class Workbench {
     });
   }
   saveCreator(){
+    if(this.desktop.accountLocked())return;
     void this.task(async()=>{
       const r=await memberRequest({op:'saveCreator',data:this.edit});
       this.creator.set(r.creator);

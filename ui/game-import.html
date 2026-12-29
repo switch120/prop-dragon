@@ -1,0 +1,64 @@
+@let g=game();
+@let p=g.progress;
+@let stopping=g.phase==='stopping';
+@let paused=!!p?.paused;
+@if(active()&&g.report;as r){
+  <button class="import-strip" #strip (click)="toggle()" [attr.aria-expanded]="expanded()" aria-controls="game-import"
+    [attr.aria-label]="(expanded()?'Collapse':'Expand')+' import details for '+name()">
+    <gam-icon [name]="paused?'pause':'layers'"/>
+    <strong>{{stopping?'Stopping':paused?'Import paused':'Importing'}} · {{name()}}</strong>
+    @if(!stopping){
+      @if(p?.percent!==undefined){<span class="percent">{{p?.percent}}% of stage</span>}
+      <span class="duration">{{time(r.importMs)}}</span>
+      @if(!paused){<span>{{p?.background?'Background import':'Launches automatically'}}</span>}
+    }
+    <gam-icon [name]="expanded()?'chevron-down':'chevron-up'"/>
+  </button>
+  <section id="game-import" [hidden]="!expanded()" aria-labelledby="import-title"
+    (keydown.escape)="$event.stopPropagation();toggle();strip.focus()">
+    <div class="intro">
+      <div class="project"><gam-icon name="layers"/>{{name()}}{{r.quick?' · Quick play':''}}</div>
+      <button aria-label="Minimize import" (click)="toggle();strip.focus()"><gam-icon name="chevron-down"/></button>
+    </div>
+    <h2 id="import-title" role="status">{{stopping?'Stopping import…':paused?'Import paused':p?.copying?'Preparing a copy':'Importing game assets'}}</h2>
+    <p>{{paused?'Resume when you’re ready. The game won’t launch while paused.':r.quick?'Using a temporary copy with lighter textures. Your original game files stay in place.':p?.cold?'Godot is preparing local copies of your game files for faster loading. Large images can take several minutes.':'Godot checks for changes and prepares updated files for play.'}}</p>
+    <div class="progress" [class.paused]="paused">
+      <div class="line-up">
+        <strong role="status">{{p?.copying?'Copying project files':p?.stage||'Starting Godot'}}</strong>
+        @if(p?.percent!==undefined){<span>{{p?.percent}}% of stage</span>}
+      </div>
+      <progress max="100" [attr.value]="p?.percent??null" [attr.aria-label]="p?.copying?'Copying project files':p?.stage||'Starting Godot'"></progress>
+      @if(p?.asset){<div class="file-name"><gam-icon name="box"/>{{p?.asset}}</div>}
+      @let last=activity();
+      <div class="line-up">
+        <small>@if(paused){Paused}@else if(last.label){ {{last.label}} {{last.age<2000?'just now':time(last.age)+' ago'}} }@else if(p?.copying){Preparing Quick play…}@else{Waiting for Godot…}</small>
+        <small class="duration">{{time(r.importMs)}} elapsed</small>
+      </div>
+      @if(!paused&&!p?.copying&&last.age>=30000){<p>Godot can go quiet while processing large files.</p>}
+    </div>
+    <div class="summary">
+      <span [class.warn]="r.warnings">{{r.warnings}} {{r.warnings===1?'warning':'warnings'}}</span>
+      <span [class.error]="r.errors">{{r.errors}} {{r.errors===1?'error':'errors'}}</span>
+    </div>
+    @if(r.issues[0];as issue){
+      <small class="issue">{{issue.type}} · {{time(issue.atMs)}} {{issue.location}}</small>
+    }
+    @if(!stopping&&p?.background){
+      <div class="next"><gam-icon name="layers"/>Preparing for later. The game stays closed.</div>
+    }@else if(!stopping&&!paused){
+      <div class="next"><gam-icon name="play"/>The game will open automatically and may take focus.</div>
+    }
+    @if(g.watching?.includes(r.project)&&!r.quick){<small>Background imports stay enabled until you turn them off in Run history.</small>}
+    <div class="actions">
+      <button class="stop" [disabled]="desktop.gameBusy()||stopping" (click)="stop()"><gam-icon name="square"/>Stop import</button>
+      @if(!stopping&&p?.background){
+        <button class="join" [disabled]="desktop.gameBusy()" (click)="desktop.playWhenReady()">Play when ready</button>
+      }
+      @if(!p?.copying&&desktop.api?.pauseImport){
+        <button class="primary" [disabled]="desktop.gameBusy()||stopping" (click)="desktop.pauseImport(!paused)">
+          <gam-icon [name]="paused?'play':'pause'"/>{{paused?'Resume import':'Pause import'}}
+        </button>
+      }
+    </div>
+  </section>
+}

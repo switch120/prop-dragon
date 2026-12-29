@@ -1,4 +1,5 @@
-import {Component,input,output,signal} from '@angular/core';
+import {Desktop} from './desktop';
+import {Component,inject,input,output,signal} from '@angular/core';
 import {memberRequest} from './pilot';
 import {validateFile} from './asset-transfer';
 
@@ -9,6 +10,7 @@ type Quote={credits:number;balance:number;email:string;tier:string;downloads:num
  selector:'pd-meshy',templateUrl:'./meshy-plugin.html',styleUrl:'./meshy-plugin.css'
 })
 export class MeshyPlugin {
+  locked=inject(Desktop).accountLocked;
   project=input('');
   concept=input('');
   inspect=output<{file:File;key:string}>();
@@ -22,6 +24,7 @@ export class MeshyPlugin {
   private deadline=0;
   ngOnDestroy(){this.alive=false;clearTimeout(this.timer);}
   private async request(action:string,fields:Record<string,unknown>={}){
+    if(this.locked()&&['begin','finish','disconnect'].includes(action))throw Error('Finish or stop the import or game before changing accounts.');
     if(!this.alive)throw Error('Gallery closed.');
     const source=['state','begin','finish','disconnect'].includes(action)?{}:{key:this.project(),id:this.concept()};
     const value=await memberRequest({op:'meshy',action,...source,...fields});

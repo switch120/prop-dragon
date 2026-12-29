@@ -50,7 +50,8 @@
     @if(!busy()){<button (click)="show(mode())">Retry</button>}
   }@else if(mode()==='Creator profile'){
     <p>Choose how you appear in Studio. These details are optional and private to your account.</p>
-    <fieldset [disabled]="busy()">
+    @if(desktop.accountLocked()){<p>Finish or stop the import or game to edit your profile.</p>}
+    <fieldset [disabled]="busy()||desktop.accountLocked()">
       <div class="avatars">
         @for(option of avatarOptions;track option){
           <button [attr.aria-label]="'Avatar '+option" [title]="option" [attr.aria-pressed]="edit.avatar===option" (click)="edit.avatar=option">{{symbol(option,edit.displayName)}}</button>
