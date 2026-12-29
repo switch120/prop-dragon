@@ -58,7 +58,7 @@ export function guidance(r:Recipe,privatePilot=false){
   const pair=base[slot].model+' and '+alternate[slot].model;
   const palette=palettes[contrast[r.theme]][0];
   const options=['style','palette','shuffle'];
-  if(!turnBased(r))options.push('speed');
+  if(!turnBased(r))options.push(speedLabel(r).toLowerCase()+' (3–9)');
   options.push('3–8 '+units(r));
   if(r.mode==='shooter'||r.scenario==='rally')options.push('15–120 seconds');
   return {
@@ -82,9 +82,11 @@ const goals:Partial<Record<Scenario,[string,string]>>={
   cinder:['Each mile has three crossings.','How far can you drive before you need the next can?'],
   trench:['Deliver the pearls to the diving bell.','How many trips feel right with this much oxygen?']
 };
-function pace(r:Recipe){
+export function speedLabel(r:Recipe){
   if(r.scenario==='cinder')return 'Road speed';
   if(r.mode==='depth')return 'Hero speed';
+  if(r.scenario==='kindle')return 'Fox speed';
+  if(r.scenario==='trench')return 'Submarine speed';
   return 'Movement speed';
 }
 function paceEffect(r:Recipe){
@@ -102,7 +104,7 @@ function changes(r:Recipe,next:Recipe,requested=new Set<string>()){
   }
   describe('pixel',r.pixel?'8-bit':'Modern',next.pixel?'8-bit':'Modern');
   describe('theme',palettes[r.theme][0],palettes[next.theme][0]);
-  describe('speed',String(r.speed),String(next.speed),pace(r)+' ',paceEffect(r));
+  describe('speed',String(r.speed),String(next.speed),speedLabel(r)+' ',paceEffect(r));
   const countUnit=' '+units(r);
   describe('count',r.count+countUnit,next.count+countUnit,r.scenario==='corsair'?'Winning score ':'',r.scenario?goals[r.scenario]?.[0]:'');
   describe('seconds',r.seconds+' seconds',next.seconds+' seconds');
@@ -132,11 +134,11 @@ export function choiceTip(before:Recipe,r:Recipe){
 }
 
 export function localPreview(r:Recipe,request:string){
-  const {next,requested,unsupported}=parseLocalEdit(r,request);
+  const {next,requested,unsupported,confirmSpeed}=parseLocalEdit(r,request);
   const {summary,same,effects,styleOnly}=changes(r,next,requested);
   const kept=same?'Already selected · '+same+'.':'';
   const result=['Copper preview · '+summary+'.',effects,styleOnly?'Progress kept.':'Preview restarted. Undo restores the design only.',kept].filter(Boolean).join(' ');
-  if(!unsupported.length&&summary)return {next,text:result,changed:true};
+  if(!unsupported.length&&!confirmSpeed&&summary)return {next,text:result,changed:true};
   const lines=['No change.'];
   if(unsupported.length){
     const rest=unsupported.join(', ');
@@ -149,9 +151,20 @@ export function localPreview(r:Recipe,request:string){
   }
   if(kept)lines.push(kept);
   if(summary){
-    lines.push('Apply only '+summary+'?',effects,styleOnly?'Progress will be kept.':'Play will restart. Undo restores the design only.');
-    return {next:r,text:lines.filter(Boolean).join(' '),changed:false,proposal:{next,text:result}};
+    if(confirmSpeed)lines.push('Did you mean your hero? Enemy speed is fixed.');
+    lines.push((unsupported.length?'Apply only ':'Apply ')+summary+'?',confirmSpeed?effects.replace('Enemy speed stays the same.','').trim():effects,styleOnly?'Progress will be kept.':'Play will restart. Undo restores the design only.');
+    return {next:r,text:lines.filter(Boolean).join(' '),changed:false,proposal:{next,text:result,confirmSpeed}};
   }
   if(!same)lines.push('Try '+guidance(r).options+'.');
-  return {next:r,text:lines.join(' '),changed:false};
+  // Offer a draft the player can inspect first. Never submit a retry for them.
+  let example='';
+  if(unsupported.length){
+    const rest=unsupported.join(' ');
+    example=guidance(r).example;
+    if(r.scenario==='corsair'&&/score|points?|win|first/.test(rest))
+      example='First to '+(r.count===8?6:8)+' points';
+    else if(!turnBased(r)&&/\b(speed|faster|slower|slow|quick|quicker|fast)\b/.test(rest))
+      example=speedLabel(r)+' '+(r.speed===9?8:r.speed+1);
+  }
+  return {next:r,text:lines.join(' '),changed:false,example};
 }

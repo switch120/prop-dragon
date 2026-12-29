@@ -73,7 +73,8 @@ export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>v
       if(ports(b,1).includes(i)){state.focus=i;motion.action(state,0,0,'Space');}
       else state.note='Claim a linked, glowing port';
     }
-    if(b.game==='batter'&&y>155&&y<462){
+    // The cannon and castle are safe places to focus. Only a lane fires.
+    if(b.game==='batter'&&x>=272&&x<=925&&y>155&&y<462){
       state.focus=Math.floor((y-155)/103);motion.action(state,0,0,'Space');
     }
   },options);

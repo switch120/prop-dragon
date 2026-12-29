@@ -5,7 +5,7 @@ import {Component,HostListener,ElementRef,computed,effect,signal,viewChild,input
 import {NgTemplateOutlet} from '@angular/common';
 import {fitStarter,type Starter,type PrivateModel} from './reuse';
 import {Icon} from './icon';
-import {choiceTip,guidance,localPreview,objectiveLabel} from './foundation-guidance';
+import {choiceTip,guidance,localPreview,objectiveLabel,speedLabel} from './foundation-guidance';
 import {gameKits} from './game-kits';
 import {illustrated,turnBased,suggestedSeconds,instructions,brief,catalog,initial,keys,modes,palettes,valid,type Mode,type Recipe} from './foundation';
 import type {ProjectBrief,Workbench} from './workbench';
@@ -51,6 +51,7 @@ export class FoundationPanel {
   name=signal('');
   downloadName=signal('');
   instructions=instructions;suggestedSeconds=suggestedSeconds;
+  speedLabel=speedLabel;
   objectives=computed(()=>objectiveLabel(this.recipe()));
   illustrated=illustrated;turnBased=turnBased;
   variants=computed(()=>gameKits.filter(g=>illustrated(g.recipe.mode)&&g.recipe.mode===this.recipe().mode));
@@ -92,10 +93,32 @@ export class FoundationPanel {
     this.tips.set(false);
     this.dismissed.update(keys=>new Set(keys).add(this.tipKey()));
   }
+  // Focus gates the simulation. Remember which canvas was actually played
+  // so a new or restarted scene never inherits the old pause state.
+  private played=signal<HTMLCanvasElement|null>(null);
+  playing=signal(false);
+  paused=computed(()=>!!this.played()&&this.played()===this.canvas()?.nativeElement&&!this.playing());
+  score=computed(()=>{
+    const text=this.status();
+    if(!this.paused())return text;
+    return 'Paused'+(text.startsWith('Paused')?'':' · '+text.replace(/^(Click|Tap) to play · /,''));
+  });
+  focusGame(el:HTMLCanvasElement){
+    this.played.set(el);this.playing.set(true);
+  }
+  blurGame(){this.playing.set(false);}
+  @HostListener('window:blur')
+  pauseGame(){this.canvas()?.nativeElement.blur();}
+  togglePlay(){
+    const game=this.canvas()?.nativeElement;
+    if(!game)return;
+    if(document.activeElement===game)game.blur();
+    else game.focus({preventScroll:true});
+  }
   // Every Foundation engine advances only while its canvas has focus. Scrolling
   // a dialog (or clicking a button in Safari) doesn't always transfer focus.
   pauseForEdit(event:Event){
-    if(event.target instanceof Element&&event.target.closest('canvas,pd-game-controls'))return;
+    if(event.target instanceof Element&&event.target.closest('canvas,pd-game-controls,.play-toggle'))return;
     const canvas=this.canvas()?.nativeElement;
     if(canvas===document.activeElement)canvas?.blur();
   }
@@ -148,7 +171,7 @@ export class FoundationPanel {
   }
   previous=signal<Recipe|null>(null);
   muted=signal(false);
-  status=signal('');error=signal('');note=signal<{text:string;copper?:boolean;proposal?:{from:Recipe;request:string;next:Recipe;text:string}}|null>(null);busy=signal(false);
+  status=signal('');error=signal('');note=signal<{text:string;copper?:boolean;example?:string;proposal?:{from:Recipe;request:string;next:Recipe;text:string;confirmSpeed:boolean}}|null>(null);busy=signal(false);
   kitTitle=kitTitle;
   owner(){return account()?.memberId||this.bench().desktop.member()?.id||'local';}
   kits=signal<Kit[]>([]);cursor='';library=signal(false);
@@ -158,7 +181,7 @@ export class FoundationPanel {
     this.material().forEach(a=>{if(a.url)URL.revokeObjectURL(a.url);});
     this.material.set([]);
   }
-  close(){this.note.set(null);this.open.set(false);this.playKey.set('');this.pilot.set(undefined);this.releaseFiles();this.library.set(false);}
+  close(){this.note.set(null);this.played.set(null);this.playing.set(false);this.open.set(false);this.playKey.set('');this.pilot.set(undefined);this.releaseFiles();this.library.set(false);}
   async inventory(kit:Kit){
     const files=await (await import('./foundation-godot')).generate(kit.recipe,kit.name);
     await remember(this.owner(),kit,files);
@@ -239,6 +262,22 @@ export class FoundationPanel {
     afterRenderEffect(cleanup=>{
       const canvas=this.canvas()?.nativeElement,r=this.scene(),pilot=this.pilot();
       if(!canvas)return;
+      // Pointer focus normally happens before click. Capture the intent first
+      // and consume the resume click before a board can spend a turn.
+      let resumeOnly=false;
+      const remember=()=>{resumeOnly=this.paused();};
+      const resume=(event:MouseEvent)=>{
+        if(!resumeOnly)return;
+        resumeOnly=false;
+        event.stopImmediatePropagation();
+        canvas.focus({preventScroll:true});
+      };
+      canvas.addEventListener('pointerdown',remember);
+      canvas.addEventListener('click',resume,true);
+      cleanup(()=>{
+        canvas.removeEventListener('pointerdown',remember);
+        canvas.removeEventListener('click',resume,true);
+      });
       const progress=r.scenario==='trail'&&!pilot?this.trail():undefined;
       let disposed=false,stop:(()=>void)|undefined;
       cleanup(()=>{disposed=true;stop?.();});
@@ -267,7 +306,7 @@ export class FoundationPanel {
     this.show('Private pilot',undefined,compatible?{...base}:{...initial},model);
   }
   show(name:string,row?:ProjectBrief,preview?:Recipe,pilot?:PrivateModel,local=!this.bench().connected()||!!row?.local){
-    this.lastChoice.set(null);this.tips.set(false);this.dismissed.set(new Set());
+    this.lastChoice.set(null);this.tips.set(false);this.dismissed.set(new Set());this.played.set(null);this.playing.set(false);
     this.startingName='';this.communityGame.set(false);this.local.set(local);
     this.pilot.set(pilot);this.releaseFiles();this.library.set(false);
     this.error.set('');this.note.set(null);this.prompt.set('');this.appliedPrompt.set('');this.previous.set(null);
@@ -314,8 +353,12 @@ export class FoundationPanel {
     finally{this.busy.set(false);}
   }
   editPrompt(value:string){
-    if(this.note()?.proposal)this.note.set(null);
+    if(this.note()?.proposal||this.note()?.example)this.note.set(null);
     this.prompt.set(value);
+  }
+  useExample(example:string,field:HTMLTextAreaElement){
+    this.editPrompt(example);
+    field.focus();
   }
   confirmPartial(){
     const p=this.note()?.proposal;
@@ -353,7 +396,7 @@ export class FoundationPanel {
           this.replaceRecipe(preview.next);
           this.appliedPrompt.set(request);
         }
-        this.note.set({copper:true,text:preview.text});
+        this.note.set({copper:true,text:preview.text,example:preview.example});
         return;
       }
       const next:Recipe=(await memberRequest({op:'tune',id:crypto.randomUUID(),request,recipe})).recipe;

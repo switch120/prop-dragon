@@ -36,9 +36,15 @@ In each illustrated game, look for the artwork rule next to the downloads. Compa
 | Replace the hero with a knight | Copper explains the fixed artwork and offers style or color. No change or credit request. |
 | Violet dusk and three objectives | Copper reports three spires and identifies the unchanged palette. The new run starts with full health. |
 | Use a snow palette | Frost peak restarts the preview. Undo restores the old palette with a fresh run. |
+| 3 spires and slower speed | Show the proposed hero speed and spire count together. Declining leaves both and the fight intact. |
+| Hero speed 8 | Apply the named change directly. Enemy movement stays fixed. |
 | Slower enemies and 3 spires | Keep the paused run, hero speed and prior Undo. Explain that enemy speed is fixed. Offer only 5 → 3 spires. Decline once, then confirm with the keyboard and check that hero speed remains 6. |
 | Make the imps slower | Leave the game untouched. |
 | Swap the hero for a knight and use 8-bit | Ask before switching style. Accepting keeps the fight in progress. |
+
+In Cloud Corsairs, “first to 8 points” changes the winning score. In Kindlefall, “make the fox faster” changes fox speed only. Ask about the fox in Embervault and check that the reply looks different from a successful edit. Selecting a free example only fills the request box. A separate action applies it.
+
+In Batter Brigade, focus via the cannon and pause. Resume by clicking a lane. Neither click should fire a shot. Two subsequent hits should clear one wave. Switch style and verify the paused score. Resume using the control by the score. Test touch Pause and Resume in Prismwake without turning a mirror.
 
 Only complete, supported local instructions apply immediately. Editing the request or changing the design cancels a pending proposal. After confirmation, check the preview, old and new values, restart notice and Undo together at 1280 × 800. On small screens use Back to preview. Check HUD, signs and countdowns in both styles.
 

@@ -313,7 +313,7 @@ export function starterAssets(theme:Theme,version:Recipe['v']=initial.v){
 }
 export function localEdit(r:Recipe,words:string){
   const edit=parseLocalEdit(r,words);
-  return edit.unsupported.length?r:edit.next;
+  return edit.unsupported.length||edit.confirmSpeed?r:edit.next;
 }
 
 // Match whole instructions. A word like "slow" or "ice" inside an unknown
@@ -321,6 +321,12 @@ export function localEdit(r:Recipe,words:string){
 export function parseLocalEdit(r:Recipe,words:string){
   const next={...r},requested=new Set<string>(),unsupported:string[]=[];
   const fixed=illustrated(r.mode);
+  let confirmSpeed=false;
+  // Only the current playable piece can own a speed request. Never alias
+  // the rest of the cast, a piece from a different starter or an enemy.
+  const player=catalog(r)[0].model.toLowerCase();
+  const subjects=r.scenario==='cinder'?['road','hauler','truck','car']:
+    ['hero','player',player,...(r.scenario==='kindle'?['fox','snow fox']:r.scenario==='trench'?['sub']:[])];
   const base=catalog({...r,fits:0}),other=catalog({...r,fits:7});
   const roles=[['hero','player','character','pilot'],['landmark','scenery','platform'],['goal','target','objective']];
   const amounts=['zero','one','two','three','four','five','six','seven','eight'];
@@ -358,10 +364,27 @@ export function parseLocalEdit(r:Recipe,words:string){
     if(/^(?:dusk|violet(?: dusk)?|night|purple)$/.test(color))return set('theme','dusk');
     if(/^(?:snow|snowy|frost(?: peak)?|winter|ice)$/.test(color))return set('theme','snow');
     if(/^(?:forest|pine(?: valley)?|valley|green)$/.test(color))return set('theme','forest');
-    const pace=/^(?:(?:player|hero|movement|game|player speed|hero speed) )?(faster|quicker|slower|slow)(?: speed| movement)?$/.exec(arg);
-    if(pace&&!turnBased(r))return set('speed',Math.max(3,Math.min(9,r.speed+(pace[1].startsWith('slow')?-1:1))));
-    const speed=/^(?:(?:player|hero) )?speed (?:to )?([3-9])$/.exec(arg);
-    if(speed&&!turnBased(r))return set('speed',+speed[1]);
+    if(!turnBased(r)){
+      const phrase=arg.replace(/^speed up (?:the |my )?(.+)$/,'$1 faster')
+        .replace(/^slow down (?:the |my )?(.+)$/,'$1 slower')
+        .replace(/(?:'s|’s) speed /,' speed ').replace(/ move (faster|slower|quicker)$/,' $1');
+      const relative=/^(?:(.+?) )?(faster|quicker|slower|slow)(?: speed| movement)?$/.exec(phrase);
+      const absolute=/^(?:(.+?) )?speed (?:to |at )?([3-9])$/.exec(phrase);
+      const match=relative??absolute;
+      if(match){
+        const subject=(match[1]??'').replace(/ speed$/,'');
+        const generic=['','game','movement'].includes(subject);
+        if(generic||subjects.includes(subject)){
+          const value=relative?Math.max(3,Math.min(9,r.speed+(match[2].startsWith('slow')?-1:1))):+match[2];
+          if(generic&&r.mode==='depth'&&value!==r.speed)confirmSpeed=true;
+          return set('speed',value);
+        }
+      }
+    }
+    if(r.scenario==='corsair'){
+      const score=/^(?:first (?:one )?to(?: reach)?|race to|winning score(?: to)?|play to) ([3-8])(?: points?)?(?: wins)?$/.exec(arg);
+      if(score)return set('count',+score[1]);
+    }
     const count=new RegExp('^([3-8]) '+goals+'$').exec(arg)
       ??new RegExp('^(?:number of )?'+goals+' (?:to |at |= *)?([3-8])$').exec(arg)
       ??/^(?:goal|objective) count (?:to )?([3-8])$/.exec(arg);
@@ -377,7 +400,7 @@ export function parseLocalEdit(r:Recipe,words:string){
     const part=clause.trim().replace(/\s+/g,' ').replace(/^(?:please |can you |could you )| please$/g,'');
     if(part)instruction(part);
   }
-  return {next,requested,unsupported};
+  return {next,requested,unsupported,confirmSpeed};
 }
 export const turnBased=(r:Recipe)=>r.mode==='strategy'||r.mode==='puzzle';
 export const brief=(r:Recipe)=>[...(r.pixel?['8-bit']:[]),palettes[r.theme][0],...(turnBased(r)?[]:[r.speed+' speed']),r.count+' objectives',...(r.mode==='shooter'||r.scenario==='rally'?[r.seconds+' seconds']:[]),'layout '+r.seed].join(' · ');

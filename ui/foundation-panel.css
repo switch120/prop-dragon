@@ -189,3 +189,13 @@ dialog:not(.discard){scroll-padding-bottom:100px}
 #asset-tips .reflection{color:var(--ink)}
 @media(min-width:991px) and (min-height:780px){.to-game.community{display:none}}
 .reply .actions{margin:8px 0 4px}
+.scoreline{display:flex;align-items:center;background:#0d111b;justify-content:space-between}
+.scoreline .score{min-width:0;background:transparent}
+.play-toggle{flex:none;min-width:82px;padding:6px 8px;margin:2px 4px;color:var(--mint);font-size:12px}
+.paused{background:#3a2c1c}
+.paused .score,.paused .play-toggle{color:#ffe0aa}
+.paused .play-toggle{border-color:var(--copper)}
+.reply.review{background:#32291d;border-color:#735839}
+.review .change,.review .example{color:#ffe0aa}
+.example{margin:6px 0;overflow-wrap:anywhere}
+@media(pointer:coarse){.play-toggle{min-height:44px}}

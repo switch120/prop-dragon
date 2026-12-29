@@ -418,3 +418,44 @@ test('pixel art is sampled before full-resolution world labels and HUD',()=>{
   label('Warmth',40,20);
   assert.deepEqual(events,['sample','art','2','Warmth']);
 });
+
+test('free edits name the speed target, disambiguate fights and accept the active player',()=>{
+  const {gameKits,localPreview,guidance}=lib.exports;
+  const get=key=>gameKits.find(g=>g.recipe.scenario===key).recipe;
+  for(const r of [get('vault'),get('tide')]){
+    assert.match(guidance(r).options,/hero speed/);
+    for(const cmd of ['speed 8','faster','make the game slower','slower speed and 4 objectives']){
+      const p=localPreview(r,cmd);
+      assert.equal(p.next,r);
+      assert.equal(localEdit(r,cmd),r);
+      assert(p.proposal.confirmSpeed);
+      assert.match(p.text,/Did you mean your hero.*Enemy speed is fixed.*Hero speed 6 →/);
+      assert.notEqual(p.proposal.next.speed,r.speed);
+    }
+    assert.equal(localEdit(r,'hero speed 8').speed,8);
+    assert.equal(localEdit(r,'make the fox faster'),r);
+    const rejected=localPreview(r,'slow down the imps');
+    assert.equal(rejected.next,r);
+    assert.equal(rejected.proposal,undefined);
+    assert.match(rejected.example,/Hero speed/);
+    assert(localPreview(r,rejected.example).changed);
+  }
+  const fox=get('kindle');
+  for(const cmd of ['make the fox faster','speed up my snow fox','Can you make my snowfox move faster?','fox speed 7',"set the fox’s speed to 7"]){
+    assert.deepEqual(localEdit(fox,cmd),{...fox,speed:7},cmd);
+  }
+  assert.equal(localEdit(fox,'make the submarine faster'),fox);
+  assert.equal(localEdit(get('trench'),'make the sub faster').speed,7);
+  const race=get('corsair');
+  for(const cmd of ['first to 8 points','first to eight wins','race to 8','set the winning score to 8']){
+    assert.deepEqual(localEdit(race,cmd),{...race,count:8});
+    assert.equal(localEdit(fox,cmd),fox);
+  }
+  assert.equal(localEdit(race,'first to 18 points'),race);
+  assert.match(guidance(get('cinder')).options,/road speed/);
+  assert.equal(localEdit(get('cinder'),'road speed 5').speed,5);
+  for(const {recipe} of gameKits){
+    const retry=localPreview(recipe,'make all the enemies faster').example;
+    assert(localPreview(recipe,retry).changed,recipe.scenario+' · '+retry);
+  }
+});

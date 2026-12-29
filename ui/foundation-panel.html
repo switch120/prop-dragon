@@ -31,11 +31,14 @@
           <div class="stage">
             <div class="playfield">
             @for(current of [scene()]; track current){
-              <canvas #canvas width="960" height="540" tabindex="0" aria-label="Play game preview" aria-describedby="play-help" (click)="canvas.focus()"></canvas>
+              <canvas #canvas width="960" height="540" tabindex="0" aria-label="Play game preview" aria-describedby="play-help" (focus)="focusGame(canvas)" (blur)="blurGame()" (click)="canvas.focus({preventScroll:true})"></canvas>
             }
             @if(r.mode==='shooter'){<b class="aim" [style.color]="status().includes('SHOOT')?'#7affaa':'white'">+</b>}
             </div>
-            <span class="score">{{status()}}</span>
+            <div class="scoreline" [class.paused]="paused()">
+              <span class="score">{{score()}}</span>
+              <button class="play-toggle" (mousedown)="$event.preventDefault()" (click)="togglePlay()">{{paused()?'Resume':playing()?'Pause':'Play preview'}}</button>
+            </div>
           </div>
           @if(canvas();as target){<pd-game-controls [canvas]="target.nativeElement" [recipe]="r"/>}
           <div class="help" id="play-help"><button class="mute" [attr.aria-pressed]="muted()" (click)="muted.set(!muted())"><gam-icon name="audio-lines"/>{{muted()?'Unmute':'Mute'}}</button><span class="keyboard-help">{{instructions(r)}} R to reset.</span><span class="touch-help">Use the buttons to play. Tap Reset to restart.</span></div>
@@ -125,7 +128,7 @@
         }
         <ng-template #tune>
         <label class="ask"><span class="copper-by">{{communityGame()?'Tell Copper what to change':'Change your game with Copper'}}</span>
-          <textarea maxlength="400" [rows]="communityGame()?4:2" [value]="prompt()" (input)="editPrompt($any($event.target).value)" [placeholder]="advice().example"></textarea>
+          <textarea #draft maxlength="400" [rows]="communityGame()?4:2" [value]="prompt()" (input)="editPrompt($any($event.target).value)" [placeholder]="advice().example"></textarea>
         </label>
         <div class="actions">
           <button [disabled]="prompt().trim().length<3" (click)="ask(false)">Try locally · free</button>
@@ -133,11 +136,14 @@
         </div>
         @if(note();as message){
           @if(message.copper){
-            <div #reply class="reply">
+            <div #reply class="reply" [class.review]="message.proposal||message.example">
               <p class="change copper-by" role="status">{{message.text}}</p>
+              @if(message.example;as example){
+                <button class="example" (click)="useExample(example,draft)">Fill in “{{example}}” · Free</button>
+              }
               @if(message.proposal){
                 <div class="actions">
-                  <button class="primary" [disabled]="busy()" (click)="confirmPartial()">Apply supported changes</button>
+                  <button class="primary" [disabled]="busy()" (click)="confirmPartial()">{{message.proposal.confirmSpeed?'Apply with hero speed':'Apply supported changes'}}</button>
                   <button (click)="note.set(null)">Keep my game</button>
                 </div>
               }
@@ -152,7 +158,7 @@
         <p>Try {{advice().options}}@if(!artwork){ or “use {{advice().other}}”}.</p>
         </ng-template>
         @if(communityGame()&&!record()){
-          <p class="guide">Your copy is private. @if(illustrated(r.mode)){Change the whole scene with style or color.}@else{Describe the setting, pace and goal, or ask for a different starter asset.}</p>
+          <p class="guide">Your copy is private. @if(illustrated(r.mode)){@if(r.mode==='depth'){Speed changes your hero only. Enemy speed is fixed.}@else if(r.scenario==='cinder'){Road speed also changes how fast you use fuel.}@else{Change the whole scene with style or color.}}@else{Describe the setting, pace and goal, or ask for a different starter asset.}</p>
           <ng-container *ngTemplateOutlet="tune"/>
         }
         <p class="restart-hint">@if(artwork){Changing the palette, starter or game settings restarts play. Undo restores the design only.}@else{Switching between Modern and 8-bit keeps your progress. Changing characters, scenery or other settings restarts the preview.}</p>
@@ -174,7 +180,7 @@
             </button>
           }
         </div>
-        @if(!turnBased(r)){<label class="slider">Speed<input type="range" min="3" max="9" [value]="r.speed" (change)="update({speed:+$any($event.target).value})"><output>{{r.speed}}</output></label>}
+        @if(!turnBased(r)){<label class="slider">{{speedLabel(r)}}<input type="range" min="3" max="9" [value]="r.speed" (change)="update({speed:+$any($event.target).value})"><output>{{r.speed}}</output></label>}
         <label class="slider">{{objectives()}}<input type="range" min="3" max="8" [value]="r.count" (change)="update({count:+$any($event.target).value})"><output>{{r.count}}</output></label>
         @if(r.mode==='shooter'||r.scenario==='rally'){
           <label class="slider">Seconds<input type="range" min="15" max="120" [value]="r.seconds" (change)="update({seconds:+$any($event.target).value})"><output>{{r.seconds}}</output></label>

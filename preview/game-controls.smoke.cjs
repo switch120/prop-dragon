@@ -116,9 +116,15 @@ async function verify(engine){
     await button(hub,'Fork this game').tap();
     const fork=page.locator('pd-foundation dialog[open]');
     await fork.locator('.score').filter({hasText:'0 / 6'}).waitFor();
-    assert(await fork.locator('.score').evaluate(el=>el.getBoundingClientRect().top>=el.parentElement.querySelector('canvas').getBoundingClientRect().bottom));
+    assert(await fork.locator('.score').evaluate(el=>el.getBoundingClientRect().top>=el.closest('.stage').querySelector('canvas').getBoundingClientRect().bottom));
     await button(fork,'Rotate').tap();
     await fork.locator('.score').filter({hasText:'1 / 6'}).waitFor();
+    const playback=fork.locator('.play-toggle');
+    await playback.tap();
+    await fork.locator('.score').filter({hasText:/Paused/}).waitFor();
+    await playback.tap();
+    await fork.locator('canvas:focus').waitFor();
+    await fork.locator('.score').filter({hasText:/1 \/ 6/}).waitFor();
     await shot('fork');
     assert.deepEqual(errors,[]);
     console.log(engine.name(),'phone layout, steering, fuel, reset, rotation, undo and fork passed');
