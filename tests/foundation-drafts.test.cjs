@@ -7,6 +7,11 @@ const {join}=require('node:path');
 const ts=require('typescript');
 const {computed,signal,untracked}=require('@angular/core');
 const foundation=require('../ui/foundation.ts');
+const advice={};
+const adviceCode=ts.transpileModule(readFileSync(join(__dirname,'../ui/foundation-guidance.ts'),'utf8'),{
+  compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}
+}).outputText;
+new Function('exports','require',adviceCode)(advice,()=>foundation);
 const game={title:'Kindlefall',recipe:{...foundation.initial,mode:'survival',scenario:'kindle',count:4}};
 const {outputText}=ts.transpileModule(readFileSync(join(__dirname,'../ui/foundation-panel.ts'),'utf8'),{
   compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,experimentalDecorators:true}
@@ -27,6 +32,7 @@ function fixture(browser=true){
   new Function('exports','require','window',outputText)(mod,name=>{
     if(name==='@angular/core')return {signal,computed,untracked,input:query,output:noop,viewChild:query,
       Component:noop,HostListener:noop,afterRenderEffect:noop,effect:fn=>{effect=fn;}};
+    if(name==='./foundation-guidance')return advice;
     if(name==='./foundation')return foundation;
     if(name==='./game-kits')return {gameKits:[game]};
     if(name==='./trail-route')return route;
@@ -153,7 +159,7 @@ test('only successfully applied requests stop warning about their text, even aft
   panel.prompt.set('Try something unsupported');
   expectGuard(true);
   panel.ask(false);await tick();
-  assert.ok(panel.error());
+  assert.match(panel.note().text,/No change/);
   expectGuard(true);
   let confirmed=false;
   panel.requestClose({showModal:()=>{confirmed=true;}});

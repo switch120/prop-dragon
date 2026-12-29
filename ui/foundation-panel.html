@@ -1,4 +1,4 @@
-<dialog #sheet aria-labelledby="foundation-title" (close)="close()" (cancel)="$event.preventDefault();requestClose(discard)">
+<dialog #sheet (scroll)="pauseForEdit($event)" (pointerdown)="pauseForEdit($event)" aria-labelledby="foundation-title" (close)="close()" (cancel)="$event.preventDefault();requestClose(discard)">
   <div class="top">
     <gam-icon name="mountain"/><div><small>GODOT 4 · GAME PREVIEW</small>
     <h2 id="foundation-title">{{record()?.name||(communityGame()?'Fork this game':'Start a playable game')}}</h2></div>
@@ -18,6 +18,13 @@
     </div>
   }@else if(open()){
     @let r=recipe();
+    @let artwork=illustrated(r.mode);
+    <ng-template #styles>
+      <div class="styles" role="group" aria-label="Visual style">
+        <button [disabled]="busy()" [attr.aria-pressed]="!r.pixel" (click)="compareStyle(false)">Modern</button>
+        <button [disabled]="busy()" [attr.aria-pressed]="!!r.pixel" (click)="compareStyle(true)">8-bit style</button>
+      </div>
+    </ng-template>
     <div class="columns">
       <div>
         <div class="play-console">
@@ -34,27 +41,31 @@
           <div class="help" id="play-help"><button class="mute" [attr.aria-pressed]="muted()" (click)="muted.set(!muted())"><gam-icon name="audio-lines"/>{{muted()?'Unmute':'Mute'}}</button><span class="keyboard-help">{{instructions(r)}} R to reset.</span><span class="touch-help">Use the buttons to play. Tap Reset to restart.</span></div>
         </div>
         <section class="comparison" aria-labelledby="asset-title">
-          @let artwork=illustrated(r.mode);
-          @let player=choices()[0];
           <div class="asset-heading">
-            <h3 id="asset-title">{{artwork?'Choose your colors':pilot()?'Choose your scenery':'Choose your character'}}</h3>
-            <button class="copper-by tips" [attr.aria-expanded]="tips()" aria-controls="asset-tips"
+            @if(artwork){
+              <h3 id="asset-title">Compare styles</h3>
+              <ng-container *ngTemplateOutlet="styles"/>
+            }@else{
+              <h3 id="asset-title">{{pilot()?'Choose your scenery':advice().slot===0?'Choose your character':'Compare game pieces'}}</h3>
+            }
+            <button #more class="copper-by tips" [attr.aria-expanded]="tips()" aria-controls="asset-tips"
               (click)="tips.set(!tips())">Copper tips · Free<gam-icon [name]="tips()?'chevron-up':'chevron-down'"/></button>
           </div>
-          <p class="invitation"><strong>Copper</strong> ·
-            @if(artwork){Try another palette. Which colors make the important pieces easiest to spot?}
-            @else if(pilot()){Try {{choices()[1][0].model}} and {{choices()[1][1].model}}. Which helps you find your way?}
-            @else{Try {{player[0].model}} and {{player[1].model}}. Which is easier to spot while you play?}
-          </p>
+          @if(showQuestion()){
+            <div class="invitation">
+              <p><strong>Copper</strong> · {{advice().question}}</p>
+              <button aria-label="Dismiss Copper suggestion" title="Dismiss suggestion" (click)="dismissQuestion();more.focus({preventScroll:true})"><gam-icon name="x"/></button>
+            </div>
+          }
           <div #tipBox id="asset-tips" [hidden]="!tips()">
-            @if(artwork){
-              <p>The artwork stays together. Look away, then back. What catches your eye first?</p>
-            }@else{
-              @if(!pilot()){<p>Compare {{choices()[1][0].model}} and {{choices()[1][1].model}}. Which helps you find your way without hiding the goal?</p>}
-              <p>Can you spot {{slots()[2].model}} at a glance? Try a different palette to see how contrast changes that.</p>
-            }
+            @if(!showQuestion()){<p>{{advice().question}}</p>}
+            <p>{{advice().extra}}</p>
+            @if(!artwork){<p>Can you spot {{slots()[2].model}} at a glance? Try a different palette to see how contrast changes that.</p>}
             @if(!pilot()){<p>Find your saved design again in Saved game kits.</p>}
           </div>
+          @if(artwork){
+            <p class="artwork-note">Styles keep your progress. You can download individual pieces, but you can’t swap them here.</p>
+          }
           @for(slot of slots();track slot.role;let i=$index){
             @if(i===0&&pilot()){
               <div class="slot">
@@ -87,7 +98,7 @@
               </div>
             }
           }
-          <p class="switch-back">You can switch back for free. Each change restarts the preview.</p>
+          @if(!artwork){<p class="switch-back">Changing a piece restarts the preview. You can switch back for free.</p>}
         </section>
         @if(bench().connected()&&record()&&!dirty()&&!illustrated(r.mode)&&r.mode!=='platform'){
           <p class="copper-by">Copper · Before building a replacement prop, I recommend concept art to check its shape and palette.</p>
@@ -113,7 +124,7 @@
         }
         <ng-template #tune>
         <label class="ask"><span class="copper-by">{{communityGame()?'Tell Copper what to change':'Change your game with Copper'}}</span>
-          <textarea maxlength="400" [rows]="communityGame()?4:2" [value]="prompt()" (input)="prompt.set($any($event.target).value)" [placeholder]="illustrated(r.mode)?'Try a violet dusk palette, shuffle and 5 objectives':communityGame()?'Where does it take place? How should it feel? Try a pine forest, slower movement and 6 objectives.':'Try snow, faster movement and 6 objectives'"></textarea>
+          <textarea maxlength="400" [rows]="communityGame()?4:2" [value]="prompt()" (input)="prompt.set($any($event.target).value)" [placeholder]="advice().example"></textarea>
         </label>
         <div class="actions">
           <button [disabled]="prompt().trim().length<3" (click)="ask(false)">Try locally · free</button>
@@ -130,13 +141,13 @@
         @if(bench().connected()){
           <p id="tune-cost">Copper AI sends your request and settings to OpenAI. {{agentCost().text}}</p>
         }
-        <p>@if(illustrated(r.mode)){Try a color palette, shuffle, @if(!turnBased(r)){speed, }or 3–8 objectives. }@else{Try a palette, speed, layout, count, @if(r.mode==='shooter'||r.scenario==='rally'){timer, }or “use {{alternate(0)}}”. }</p>
+        <p>Try {{advice().options}}@if(!artwork){ or “use {{advice().other}}”}.</p>
         </ng-template>
         @if(communityGame()&&!record()){
-          <p class="guide">Your copy is private. @if(illustrated(r.mode)){Choose a starter and describe your changes.}@else{Describe the setting, pace and goal, or ask for a different starter asset.}</p>
+          <p class="guide">Your copy is private. @if(illustrated(r.mode)){Change the whole scene with style or color.}@else{Describe the setting, pace and goal, or ask for a different starter asset.}</p>
           <ng-container *ngTemplateOutlet="tune"/>
         }
-        <p class="restart-hint">Switching between Modern and 8-bit keeps your progress. Changing characters, scenery or other settings restarts the preview.</p>
+        <p class="restart-hint">@if(artwork){Changing the palette, starter or game settings restarts play. Undo restores the design only.}@else{Switching between Modern and 8-bit keeps your progress. Changing characters, scenery or other settings restarts the preview.}</p>
         <label>Game type<select [value]="r.mode" (change)="changeMode($any($event.target).value)">
           @for(k of types;track k){@if(!pilot()||(!illustrated(k)&&k!=='shooter'&&k!=='platform')){<option [value]="k" [selected]="r.mode===k">{{modes[k][0]}}</option>}}
         </select></label>
@@ -145,10 +156,7 @@
             @for(game of variants();track game.title){<option [value]="game.recipe.scenario" [selected]="r.scenario===game.recipe.scenario">{{game.title}}</option>}
           </select></label>
         }
-        <div class="styles">
-          <button [attr.aria-pressed]="!r.pixel" (click)="update({pixel:false})">Modern</button>
-          <button [attr.aria-pressed]="!!r.pixel" (click)="update({pixel:true})">8-bit style</button>
-        </div>
+        @if(!artwork){<ng-container *ngTemplateOutlet="styles"/>}
         <div class="section"><strong>Palette</strong><span>{{palettes[r.theme][0]}}</span></div>
         <div class="colors">
           @for(t of themes;track t){

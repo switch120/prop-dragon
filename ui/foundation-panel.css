@@ -75,7 +75,6 @@ canvas{height:auto}
 .change{color:var(--mint);overflow-wrap:anywhere}
 .reply{padding:10px 12px 4px;background:#162b28;border:1px solid #31584e;border-radius:10px;margin:10px 0}
 .reply .undo{min-height:38px;text-decoration:underline;text-underline-offset:3px}
-.invitation{color:var(--ink)}
 .invitation strong{color:var(--copper)}
 .switch-back{margin-top:8px}
 
@@ -163,4 +162,24 @@ dialog:not(.discard){scroll-padding-bottom:100px}
   .top>gam-icon{padding:7px}
   .top h2{font-size:18px}
   .stage canvas{max-width:max(480px,calc((94dvh - 358px) * 16 / 9));margin-inline:auto}
+}
+.asset-heading .styles{flex:1 0 180px;max-width:265px}
+.asset-heading .styles button{white-space:nowrap}
+.invitation{display:flex;align-items:center;gap:6px}
+.invitation p{color:var(--ink)}
+.invitation button{margin-left:auto;padding:3px;background:transparent;border-color:transparent;color:var(--muted)}
+.artwork-note{margin-top:6px;line-height:1.4}
+@media(max-width:990px){
+  .asset-heading .styles{order:1;flex-basis:100%;max-width:none}
+}
+@media(pointer:coarse){
+  .styles button,.invitation button{min-height:44px;min-width:44px}
+}
+
+@media(max-width:360px){
+  .top:has(.jump-settings){display:grid;grid-template-columns:1fr auto auto}
+  .top:has(.jump-settings)>div{grid-column:1/-1}
+}
+@media(max-width:420px){
+  .score{font:12px/1.35 system-ui;padding:6px 8px}
 }

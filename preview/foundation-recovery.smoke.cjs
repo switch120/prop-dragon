@@ -291,8 +291,75 @@ async function run(){
     await button('Fork this game').click();
     await panel.getByText(/This preview won’t replace it/).waitFor();
     assert(await button('Save game').isDisabled());
-    await panel.getByRole('heading',{name:'Choose your colors'}).waitFor();
-    await panel.getByText(/Try another palette/).waitFor();
+    await panel.getByRole('heading',{name:'Compare styles'}).waitFor();
+    // Reproduce the Council's loss of health while inspecting settings.
+    const type=panel.getByRole('combobox',{name:/Game type/});
+    await type.selectOption('depth');
+    const score=panel.locator('.score');
+    await score.filter({hasText:/Click to play.*Vault/}).waitFor();
+    await panel.getByText(/imps close in/).waitFor();
+    await panel.evaluate(el=>el.scrollTop=0);
+    await shot('embervault');
+    assert(await panel.locator('.artwork-note').evaluate(el=>
+      el.getBoundingClientRect().bottom<=el.closest('dialog').querySelector('.footbar').getBoundingClientRect().top),
+      'The fixed artwork rule must be readable above the save bar');
+    await canvas.click();
+    await page.keyboard.down('d');
+    await page.waitForTimeout(950);
+    await page.keyboard.up('d');
+    await score.filter({hasText:/HP [1-7] /}).waitFor();
+    await panel.evaluate(el=>el.scrollTop=el.scrollHeight);
+    await score.filter({hasText:/Click to play/}).waitFor();
+    const paused=await score.innerText(),pausedCanvas=await canvas.elementHandle();
+    await page.waitForTimeout(1700);
+    assert.equal(await score.innerText(),paused);
+    for(const style of ['8-bit style','Modern']){
+      await button(style).click();
+      await choice(style,true).waitFor();
+      assert(await pausedCanvas.evaluate(el=>el.isConnected&&el!==document.activeElement));
+      assert.equal(await score.innerText(),paused);
+      assert(await canvas.evaluate(el=>{
+        const b=el.getBoundingClientRect();
+        return [b.top+3,b.bottom-3].every(y=>document.elementFromPoint(b.x+b.width/2,y)===el);
+      }),'Comparison should reveal the paused fight');
+    }
+    const local=async(request,expected)=>{
+      await panel.locator('textarea').fill(request);
+      await button('Try locally · free').click();
+      await panel.locator('.reply').filter({hasText:expected}).waitFor();
+      assert.equal(await panel.locator('textarea').inputValue(),request);
+    };
+    await local('Use a violet dusk palette',/Already selected · Violet dusk/);
+    await local('Replace the hero with a knight',/artwork stays together/);
+    assert.equal(await score.innerText(),paused);
+    assert(await pausedCanvas.evaluate(el=>el.isConnected));
+    await local('Violet dusk and 3 objectives',/3 spires.*Already selected · Violet dusk/);
+    await score.filter({hasText:/0 \/ 3.*HP 8/}).waitFor();
+    await button('Undo last change').click();
+    await score.filter({hasText:/0 \/ 5.*HP 8/}).waitFor();
+    for(const width of [320,390]){
+      await page.setViewportSize({width,height:720});
+      await panel.evaluate(el=>el.scrollTop=0);
+      await button('8-bit style').click();
+      await choice('8-bit style',true).waitFor();
+      await shot('embervault-'+width);
+      assert(await canvas.evaluate(el=>{
+        const b=el.getBoundingClientRect();
+        return [b.top+3,b.bottom-3].every(y=>document.elementFromPoint(b.x+b.width/2,y)===el);
+      }),'Switching styles should show the preview even on mobile');
+      await button('Modern').click();
+      assert(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    }
+    await page.setViewportSize({width:1280,height:800});
+    await type.selectOption('puzzle');
+    await panel.getByRole('combobox',{name:/Starter/}).selectOption('burrow');
+    await panel.getByText(/from an acorn to a pot/).waitFor();
+    await panel.getByText(/can’t swap them here/).waitFor();
+    assert.equal(await panel.locator('.option').count(),0);
+    await button('Dismiss Copper suggestion').click();
+    await button('8-bit style').click();
+    assert.equal(await panel.locator('.invitation').count(),0);
+    await button('Modern').click();
     await panel.getByRole('button',{name:'Frost peak',exact:true}).click();
     await shot('second-preview');
     const copy=unzipSync(await download('Download Godot ZIP'));

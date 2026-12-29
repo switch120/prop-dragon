@@ -24,6 +24,21 @@ Use a clean simulated Community profile for each card. Start from the workspace 
 
 On a fresh adventure, save a named design. With the canvas focused, click the center of Rover once. Check the selected picture, the character in play and the download name. Use the keyboard to return to Scout. Compare the landmark and goal. Confirm that tapping the selected character twice leaves a running playtest unchanged. Check that Copper asks which character is easier to spot before you open any tips. Expand and close Copper tips. Try “use Rover” locally. Before scrolling again, verify that the whole reply and Undo are visible above the save bar. Undo and verify no tune request or credit change. Test an interrupted save, retry, then reopen through Continue. Confirm the saved choice survives and the new playtest starts fresh. Check illustrated palettes, one private pilot and one touch viewport separately.
 
+### Creative choices in each starter
+
+Check the first question with Copper tips closed. In a game with replaceable pieces, both named choices should be available. Try the suggested free command, then check that the example now offers the other choice. In a private pilot preview the question should be about the scenery. Dismiss a question and switch styles. It should stay dismissed in this draft and remain available through Copper tips.
+
+In each illustrated game, look for the artwork rule next to the downloads. Compare Modern and 8-bit on a visible scene. In Embervault take a hit and scroll down while playing. Check that health stops falling, a style comparison keeps the same fight and saving leaves play paused. Resume deliberately from the canvas or movement controls. With the default palette, try these local requests in separate checks.
+
+| Request | Expected outcome |
+|---|---|
+| Use a Violet dusk palette | Copper identifies the active palette. Play and Undo history stay intact. |
+| Replace the hero with a knight | Copper explains the fixed artwork and offers style or color. No change or credit request. |
+| Violet dusk and three objectives | Copper reports three spires and identifies the unchanged palette. The new run starts with full health. |
+| Use a snow palette | Frost peak restarts the preview. Undo restores the old palette with a fresh run. |
+
+Keep the free and paid controls separate. Verify a real beginner's preference independently by asking “Make this game suit your taste, or leave it as it is.” Ask what they decided and why. A reasoned decision to keep the original counts.
+
 ## 2.5D games
 
 Use **Game type → 2.5D**. Select Tidebreak and try “snow, faster with four waves, shuffle” using Try locally · free. Save the copy, reload it and play through to the admiral. Confirm a leap evades a red sweep. Repeat with Embervault, checking the burst, sigil pickups, both sun doors and restart. Compare the six sprite downloads per game with the ZIP and confirm that the adjustable settings survive import.

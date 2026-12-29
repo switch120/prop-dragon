@@ -5,8 +5,9 @@ import {Component,HostListener,ElementRef,computed,effect,signal,viewChild,input
 import {NgTemplateOutlet} from '@angular/common';
 import {fitStarter,type Starter,type PrivateModel} from './reuse';
 import {Icon} from './icon';
+import {guidance,localPreview,objectiveLabel} from './foundation-guidance';
 import {gameKits} from './game-kits';
-import {atlas,illustrated,turnBased,suggestedSeconds,instructions,brief,catalog,initial,keys,localEdit,modes,palettes,valid,type Mode,type Recipe} from './foundation';
+import {illustrated,turnBased,suggestedSeconds,instructions,brief,catalog,initial,keys,modes,palettes,valid,type Mode,type Recipe} from './foundation';
 import type {ProjectBrief,Workbench} from './workbench';
 import {downloadFile,remember,history,getAsset,kitTitle,type Kit} from './foundation-vault';
 import {account,memberRequest} from './pilot';
@@ -50,12 +51,7 @@ export class FoundationPanel {
   name=signal('');
   downloadName=signal('');
   instructions=instructions;suggestedSeconds=suggestedSeconds;
-  objectives=computed(()=>{
-    if(this.recipe().scenario==='trail')return 'Sites including three repairs';
-    if(this.recipe().mode==='depth')return this.recipe().scenario==='vault'?'Spires':'Waves';
-    const key=atlas(this.recipe());
-    return key?{prism:'Mirrors',burrow:'Acorns',batter:'Waves',corsair:'Winning score',cinder:'Miles',kindle:'Log bundles',trench:'Pearls'}[key]:'Objectives';
-  });
+  objectives=computed(()=>objectiveLabel(this.recipe()));
   illustrated=illustrated;turnBased=turnBased;
   variants=computed(()=>gameKits.filter(g=>illustrated(g.recipe.mode)&&g.recipe.mode===this.recipe().mode));
   chooseGame(key:string){
@@ -82,7 +78,26 @@ export class FoundationPanel {
   private pictureSet=computed(()=>this.open()&&!this.library()?this.recipe():undefined,{
     equal:(a,b)=>a===b||!!a&&!!b&&a.mode===b.mode&&a.v===b.v&&a.scenario===b.scenario&&a.theme===b.theme
   });
+  advice=computed(()=>guidance(this.recipe(),!!this.pilot()));
   tips=signal(false);
+  private dismissed=signal(new Set<string>());
+  private tipKey=computed(()=>this.recipe().scenario??this.recipe().mode);
+  showQuestion=computed(()=>!this.dismissed().has(this.tipKey()));
+  dismissQuestion(){
+    this.dismissed.update(keys=>new Set(keys).add(this.tipKey()));
+  }
+  // Every Foundation engine advances only while its canvas has focus. Scrolling
+  // a dialog (or clicking a button in Safari) doesn't always transfer focus.
+  pauseForEdit(event:Event){
+    if(event.target instanceof Element&&event.target.closest('canvas,pd-game-controls'))return;
+    const canvas=this.canvas()?.nativeElement;
+    if(canvas===document.activeElement)canvas?.blur();
+  }
+  compareStyle(pixel:boolean){
+    if(this.busy())return;
+    this.update({pixel});
+    this.canvas()?.nativeElement.scrollIntoView({block:'nearest'});
+  }
   private reply=viewChild<ElementRef<HTMLElement>>('reply');
   private tipBox=viewChild<ElementRef<HTMLElement>>('tipBox');
   agentCost=computed(()=>{
@@ -245,7 +260,7 @@ export class FoundationPanel {
     this.show('Private pilot',undefined,compatible?{...base}:{...initial},model);
   }
   show(name:string,row?:ProjectBrief,preview?:Recipe,pilot?:PrivateModel,local=!this.bench().connected()||!!row?.local){
-    this.tips.set(false);
+    this.tips.set(false);this.dismissed.set(new Set());
     this.startingName='';this.communityGame.set(false);this.local.set(local);
     this.pilot.set(pilot);this.releaseFiles();this.library.set(false);
     this.error.set('');this.note.set(null);this.prompt.set('');this.appliedPrompt.set('');this.previous.set(null);
@@ -281,7 +296,6 @@ export class FoundationPanel {
     const mask=1<<i;
     this.update({fits:fitted?this.recipe().fits|mask:this.recipe().fits&~mask});
   }
-  alternate(i:number){const r=this.recipe();return catalog({...r,fits:r.fits^(1<<i)})[i].model;}
   private async run(job:()=>Promise<void>){
     if(this.busy())return;
     this.busy.set(true);this.error.set('');this.note.set(null);this.downloadName.set('');
@@ -291,7 +305,17 @@ export class FoundationPanel {
   ask(cloud:boolean){
     void this.run(async()=>{
       const recipe=this.recipe(),request=this.prompt().trim();
-      const next:Recipe=cloud?(await memberRequest({op:'tune',id:crypto.randomUUID(),request,recipe})).recipe:localEdit(recipe,request);
+      if(!cloud){
+        const preview=localPreview(recipe,request);
+        if(!valid(preview.next))throw Error('Choose a timer between 15 and 120 seconds.');
+        if(preview.changed){
+          this.replaceRecipe(preview.next);
+          this.appliedPrompt.set(request);
+        }
+        this.note.set({copper:true,text:preview.text});
+        return;
+      }
+      const next:Recipe=(await memberRequest({op:'tune',id:crypto.randomUUID(),request,recipe})).recipe;
       if(!valid(next)||next.mode!==recipe.mode)throw Error('Copper returned unsupported settings.');
       if(brief(next)===brief(recipe)&&next.fits===recipe.fits)throw Error(turnBased(recipe)?
         'No change. Try a palette, shuffle, or 3–8 objectives.':'No change. Try a palette, faster or slower movement, shuffle, or 3–8 objectives.');
@@ -320,7 +344,6 @@ export class FoundationPanel {
       this.record.set(saved);this.saved.emit(saved);
       await this.inventory({project:saved.key,id:saved.rev,name,recipe:foundation,updated:Date.now()});
       this.note.set({text:'Game saved. Play here or download an editable copy for Godot.'});
-      this.canvas()?.nativeElement.focus({preventScroll:true});
     });
   }
   // ZIP buttons retain focus via aria-disabled. run() also blocks duplicate activations.

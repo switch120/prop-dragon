@@ -6,7 +6,7 @@ const {join}=require('node:path');
 const fs=require('node:fs');
 const {spawnSync}=require('node:child_process');
 
-const bundle=buildSync({stdin:{contents:"export * from './ui/foundation';export * from './ui/game-kits';export * from './ui/foundation-godot';export * from './ui/reuse';export {starterFile} from './ui/foundation-art'",resolveDir:process.cwd()},
+const bundle=buildSync({stdin:{contents:"export * from './ui/foundation';export * from './ui/game-kits';export * from './ui/foundation-guidance';export * from './ui/foundation-godot';export * from './ui/reuse';export {starterFile} from './ui/foundation-art'",resolveDir:process.cwd()},
   target:'node22',loader:{'.gd':'text','.gz':'binary','.wav':'binary'},bundle:true,platform:'node',write:false,format:'cjs'});
 const lib={};
 const Reader=class{readAsArrayBuffer(blob){blob.arrayBuffer().then(bytes=>{this.result=bytes;this.onloadend();});}};
@@ -324,4 +324,57 @@ test('a slow, short v3 remix gets a playable timer suggestion without rewriting 
   assert.equal(extreme.seconds,15);
   assert.equal(suggestedSeconds({...extreme,seconds:pace}),0);
   assert.equal(suggestedSeconds({...extreme,v:2}),0);
+});
+
+test('each starter suggests a different, available choice with a working free example',()=>{
+  const {gameKits,guidance,localPreview,illustrated,turnBased}=lib.exports;
+  const questions=new Set();
+  for(const {title,recipe:r} of gameKits){
+    questions.add(guidance(r).question);
+    for(const current of [r,{...r,pixel:true,fits:illustrated(r.mode)?0:r.fits^7}]){
+      const {question,example,options,slot,other}=guidance(current);
+      const {next,changed}=localPreview(current,example);
+      assert(valid(next)&&changed,title+' · '+example);
+      assert.equal(options.includes('speed'),!turnBased(r));
+      assert.equal(options.includes('seconds'),r.mode==='shooter'||r.scenario==='rally');
+      if(illustrated(r.mode)){
+        assert.deepEqual(next,{...current,pixel:!current.pixel});
+        assert.doesNotMatch(question,/swap|replace/i);
+      }else{
+        assert(question.includes(catalog(current)[slot].model)&&question.includes(other),title);
+        assert.deepEqual(next,{...current,fits:current.fits^(1<<slot)},title);
+      }
+    }
+  }
+  assert.equal(questions.size,gameKits.length);
+  assert.doesNotMatch(guidance(initial,true).question,/Scout|Rover/);
+});
+
+test('free replies distinguish a fixed cast, current settings and applied changes',()=>{
+  const {gameKits,localPreview}=lib.exports;
+  const vault=gameKits.find(g=>g.recipe.scenario==='vault').recipe;
+  for(const fixed of gameKits.filter(g=>lib.exports.illustrated(g.recipe.mode))){
+    const result=localPreview(fixed.recipe,'Replace the hero with an ice knight');
+    assert.match(result.text,/artwork stays together/);
+    assert.equal(result.changed,false);
+    assert.deepEqual(result.next,fixed.recipe);
+  }
+  const same=localPreview(vault,'Use a violet dusk palette');
+  assert.equal(same.changed,false);
+  assert.match(same.text,/Already selected · Violet dusk/);
+  const mixed=localPreview(vault,'Use a violet dusk palette and three objectives');
+  assert.deepEqual(mixed.next,{...vault,count:3});
+  assert.match(mixed.text,/Copper preview · 3 spires\. Preview restarted\. Already selected · Violet dusk/);
+  const part=localPreview(vault,'Swap the hero for a knight and use 8-bit');
+  assert.deepEqual(part.next,{...vault,pixel:true});
+  assert.match(part.text,/Progress kept.*artwork stays together/);
+  assert.match(localPreview(vault,'swap to 8-bit').text,/Progress kept/);
+  assert.deepEqual(localPreview(vault,"Don't replace the hero, use snow").next,{...vault,theme:'snow'});
+  const tower={...initial,fits:2,theme:'dusk'};
+  assert.deepEqual(localPreview(tower,'Use Pine').next,{...tower,fits:0});
+  assert.deepEqual(localPreview(tower,'Use Pine valley').next,{...tower,theme:'forest'});
+  assert.deepEqual(localPreview(initial,'Replace the hero with Tower').next,initial);
+  assert.deepEqual(localPreview(initial,'Change goal count to 3').next,{...initial,count:3});
+  assert.match(localPreview(tower,'Use Tower').text,/Already selected · Tower/);
+  assert.deepEqual(localPreview(tower,'Replace my character with Rover').next,{...tower,fits:3});
 });
