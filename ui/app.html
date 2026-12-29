@@ -123,7 +123,7 @@
       @if(pilot.hosted){<button (click)="pilot.signOut()"><gam-icon name="lock-keyhole"/>Sign out</button>}
     </div>
   </nav>
-<div class="shell" [class.framed]="!!frame.page()" [class.studio]="separate()" [class.fold]="collapsed()&&!separate()" [class.full]="full()" [class.nopanel]="!separate()&&!details()">
+<div class="shell" [class.game-home]="!!gameHome()" [class.framed]="!!frame.page()" [class.studio]="separate()" [class.fold]="collapsed()&&!separate()" [class.full]="full()" [class.nopanel]="!separate()&&!details()">
 <pd-feedback #queue (inspectChanges)="changes.open()" [native]="!portable()" [resolve]="resolveAsset" (opening)="stopForFeedback()" [revision]="doc()?.revision||''" [scope]="feedbackScope()" [project]="project()" [title]="projectTitle()" [assets]="assets()"
   [unavailable]="offline()||stale()||!doc()||!!(desktop.hasAccount&&!desktop.member())" (visit)="visitFeedback($event)"/>
 <pd-workbench #bench (inspectChanges)="changes.open()" [projectKey]="projectKey()" [game]="game()" [title]="projectTitle()" [organizer]="organizer" [categories]="catalogCategories()"
@@ -150,9 +150,9 @@
       <input #importer type="file" [accept]="accept" hidden (change)="importAsset(importer)">
     }
     <div class="switch">
-      <button class="open-project" aria-label="Open project" [attr.aria-description]="'Current project: '+projectTitle()" aria-haspopup="dialog" [disabled]="switchingBlocked"
-        [title]="'Open project · Current project: '+projectTitle()" (click)="openSavedProjects(projectList)">
-        <gam-icon name="folder"/><b><small>Open project</small><span>{{projectTitle()}}</span></b>
+      <button class="open-project" aria-label="Open project" [attr.aria-description]="gameHome()?'All projects':'Current project: '+projectTitle()" aria-haspopup="dialog" [disabled]="switchingBlocked"
+        [title]="gameHome()?'Open project':'Open project · Current project: '+projectTitle()" (click)="openSavedProjects(projectList)">
+        <gam-icon name="folder"/><b><small>Open project</small><span>{{gameHome()?'All projects':projectTitle()}}</span></b>
         <gam-icon name="chevron-down"/>
       </button>
       <!-- The entire button opens one project list. Tab also exposes the
@@ -271,6 +271,31 @@
     }
   }
   @if(!separate()&&!full()&&collapsed()){<button class="unfold" title="Show library" aria-label="Show library" (click)="collapse()"><gam-icon name="search"/></button>}
+  @if(gameHome();as home){
+    <section class="last-game" aria-labelledby="last-title" [style.--sky]="home.palette[1]"
+      [style.--ridge]="home.palette[2]" [style.--ground]="home.palette[3]" [style.--sun]="home.palette[6]">
+      <div class="last-card">
+        <div class="last-landscape" aria-hidden="true">
+          @for(part of home.parts;track part.role){
+            @if(gamePictures()[part.id];as art){<img [class]="part.role" [src]="art" alt="">}
+          }
+        </div>
+        <div class="last-copy">
+          <small>Welcome back</small>
+          <h1 id="last-title">{{home.game.name}}</h1>
+          <p>{{home.genre}} · {{home.palette[0]}} · {{home.recipe.pixel?'8-bit':'Modern'}}</p>
+          <p class="last-parts">{{home.parts[0].model}} · {{home.parts[1].model}} · {{home.parts[2].model}}</p>
+          <button class="continue-game" [attr.aria-label]="'Continue '+home.game.name" aria-describedby="resume-detail"
+            [disabled]="switchingBlocked" (click)="chooseGroup(home.id);foundry.show(home.game.name,home.game)">
+            <gam-icon name="play"/><span>Continue {{home.game.name}}
+              <small id="resume-detail">{{!bench.connected()||home.game.local?'On this device':'Cloud project'}} · {{home.recipe.scenario==='trail'?'Checkpoints on this device':'Saved design · New playtest'}}</small>
+            </span>
+          </button>
+          <button class="to-workshop" (click)="showWorkshop.set(true)">Open model tools<gam-icon name="chevron-right"/></button>
+        </div>
+      </div>
+    </section>
+  }
   <aside class="library">
     <div class="pad">
       <button class="project-chat" aria-label="Copper project chat" [attr.aria-current]="projectVisible()?'location':null" (click)="openProjectChat()">
@@ -395,7 +420,7 @@
     </div>
   </aside>
   <main [class.split]="layout()==='split'" [class.chat-only]="layout()==='chat'">
-    @if(!full()&&!fromChecks()&&!fromFeedback()&&continueGame();as recent){
+    @if(!gameHome()&&!full()&&!fromChecks()&&!fromFeedback()&&continueGame();as recent){
       <button class="continue-game" aria-describedby="continue-detail" [disabled]="switchingBlocked" [title]="'Continue '+recent.game.name"
         (click)="chooseGroup(recent.id);foundry.show(recent.game.name,recent.game)">
         <gam-icon name="play"/><span>Continue <strong>{{recent.game.name}}</strong>
@@ -748,8 +773,13 @@
         @else if(listening.duration){ {{listening.elapsed|number:'1.2-2'}} / {{listening.duration|number:'1.2-2'}} s }
         @else { Loading… }
       </div>
-    }@else{<gam-icon name="database"/>{{portable()?(files()?.cloud?'Cloud project · '+files()?.status():files()?'Local project':continueGame()?'Workshop preview':'Preview only'):offline()?'Disconnected':stale()?'Scan failed':!doc()?.revision?'Scanning':'Local index up to date'}}}
-    <span class="space"></span>@if(doc()?.version){Godot {{doc()?.version}} <i></i>}{{demo()?'Sample project':portable()&&files()?projectTitle():doc()?.renderer}}
+    }@else{<gam-icon name="database"/>{{portable()?(files()?.cloud?'Cloud project · '+files()?.status():files()?'Local project':gameHome()?'Saved game':continueGame()?'Workshop preview':'Preview only'):offline()?'Disconnected':stale()?'Scan failed':!doc()?.revision?'Scanning':'Local index up to date'}}}
+    <span class="space"></span>
+    @if(gameHome();as home){ {{!bench.connected()||home.game.local?'On this device':'Cloud project'}} }
+    @else{
+      @if(doc()?.version){Godot {{doc()?.version}} <i></i>}
+      {{demo()?'Sample project':portable()&&files()?projectTitle():doc()?.renderer}}
+    }
   </footer>
 </div>
 </div>
@@ -831,6 +861,9 @@
       }@else if(bench.full()){
         <section class="project-limit" aria-label="Cloud project limit">
           <strong>{{bench.limit()===1?'Your cloud project slot is in use.':'All '+bench.limit()+' cloud project slots are in use.'}}</strong>
+          @if(bench.limit()===1){
+            <p class="second-game">You can save one cloud project. Trying a second game won’t overwrite your project or start a paid plan. Play a Community game and download its Godot ZIP to keep a separate copy.</p>
+          }
           <small>
             @if(bench.billingMode()==='off'){Paid upgrades are paused. You can still compare plans.}
             @else if(bench.billingMode()==='test'){Sandbox only. Web Studio checks test access for your account.}
@@ -876,7 +909,7 @@
     }
     @let atLimit=bench.full()&&!newLocal();
     <div class="starts">
-      <button type="button" (click)="newGroup.close();browseGames()"><gam-icon name="users-round"/><span>Browse {{foundry.starterCount}} starter games<small>Play in Community · Make a private copy</small></span></button>
+      <button type="button" (click)="newGroup.close();browseGames()"><gam-icon name="users-round"/><span>Browse {{foundry.starterCount}} starter games<small>{{atLimit?'Play in Community · Download a Godot ZIP':'Play in Community · Make a private copy'}}</small></span></button>
       @if(!atLimit){
         <button type="button" (click)="newGroup.close();foundry.show(projectName.value,undefined,undefined,undefined,newLocal()||!bench.connected())"><gam-icon name="mountain"/><span>Start a game<small>{{foundry.types.length}} game types · Editable Godot source</small></span></button>
         <button type="button" (click)="newGroup.close();pickGame(true)"><gam-icon name="folder-plus"/><span>Connect a Godot project<small>Choose the folder with project.godot</small></span></button>

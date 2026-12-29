@@ -83,6 +83,7 @@ export class FoundationPanel {
     equal:(a,b)=>a===b||!!a&&!!b&&a.mode===b.mode&&a.v===b.v&&a.scenario===b.scenario&&a.theme===b.theme
   });
   tips=signal(false);
+  private reply=viewChild<ElementRef<HTMLElement>>('reply');
   private tipBox=viewChild<ElementRef<HTMLElement>>('tipBox');
   agentCost=computed(()=>{
     const desktop=this.bench().desktop;
@@ -101,7 +102,7 @@ export class FoundationPanel {
     return key?new TrailProgress(this.owner(),key,untracked(this.record)?.foundation):undefined;
   });
   communityGame=signal(false);
-  cloudSlotsFull=computed(()=>this.communityGame()&&!this.record()&&!this.local()&&this.bench().full());
+  cloudSlotsFull=computed(()=>!!this.open()&&!this.pilot()&&!this.record()&&!this.local()&&this.bench().full());
   prompt=signal('');
   private appliedPrompt=signal('');
   unappliedPrompt=computed(()=>{
@@ -207,6 +208,11 @@ export class FoundationPanel {
     });
     afterRenderEffect(()=>{
       if(this.tips())this.tipBox()?.nativeElement.scrollIntoView({block:'nearest'});
+    });
+    // A response adds height below the command. Reveal both the result and
+    // its Undo action without taking keyboard focus away from the request.
+    afterRenderEffect(()=>{
+      if(this.note()?.copper)this.reply()?.nativeElement.scrollIntoView({block:'center'});
     });
     afterRenderEffect(cleanup=>{
       const canvas=this.canvas()?.nativeElement,r=this.scene(),pilot=this.pilot();

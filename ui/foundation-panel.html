@@ -34,26 +34,27 @@
           <div class="help" id="play-help"><button class="mute" [attr.aria-pressed]="muted()" (click)="muted.set(!muted())"><gam-icon name="audio-lines"/>{{muted()?'Unmute':'Mute'}}</button><span class="keyboard-help">{{instructions(r)}} R to reset.</span><span class="touch-help">Use the buttons to play. Tap Reset to restart.</span></div>
         </div>
         <section class="comparison" aria-labelledby="asset-title">
+          @let artwork=illustrated(r.mode);
+          @let player=choices()[0];
           <div class="asset-heading">
-            <h3 id="asset-title">{{illustrated(r.mode)?'Game artwork':'Compare assets'}}</h3>
+            <h3 id="asset-title">{{artwork?'Choose your colors':pilot()?'Choose your scenery':'Choose your character'}}</h3>
             <button class="copper-by tips" [attr.aria-expanded]="tips()" aria-controls="asset-tips"
               (click)="tips.set(!tips())">Copper tips · Free<gam-icon [name]="tips()?'chevron-up':'chevron-down'"/></button>
           </div>
+          <p class="invitation"><strong>Copper</strong> ·
+            @if(artwork){Try another palette. Which colors make the important pieces easiest to spot?}
+            @else if(pilot()){Try {{choices()[1][0].model}} and {{choices()[1][1].model}}. Which helps you find your way?}
+            @else{Try {{player[0].model}} and {{player[1].model}}. Which is easier to spot while you play?}
+          </p>
           <div #tipBox id="asset-tips" [hidden]="!tips()">
-            @if(illustrated(r.mode)){
-              <p>Try another palette. Which colors make the important pieces easiest to spot? You can switch back.</p>
+            @if(artwork){
+              <p>The artwork stays together. Look away, then back. What catches your eye first?</p>
             }@else{
-              @if(!pilot()){<p>Try {{choices()[0][0].model}} and {{choices()[0][1].model}}. Look away, then back. Which one stands out against the ground? Keep either one.</p>}
-              <p>Compare {{choices()[1][0].model}} and {{choices()[1][1].model}}. Which helps you find your way without hiding the goal?</p>
+              @if(!pilot()){<p>Compare {{choices()[1][0].model}} and {{choices()[1][1].model}}. Which helps you find your way without hiding the goal?</p>}
               <p>Can you spot {{slots()[2].model}} at a glance? Try a different palette to see how contrast changes that.</p>
             }
             @if(!pilot()){<p>Find your saved design again in Saved game kits.</p>}
           </div>
-          @if(illustrated(r.mode)){
-            <p>These pieces stay together. Change the palette to try another look.</p>
-          }@else{
-            <p>Try either option for free. Changes restart the preview. You can switch back.</p>
-          }
           @for(slot of slots();track slot.role;let i=$index){
             @if(i===0&&pilot()){
               <div class="slot">
@@ -86,6 +87,7 @@
               </div>
             }
           }
+          <p class="switch-back">You can switch back for free. Each change restarts the preview.</p>
         </section>
         @if(bench().connected()&&record()&&!dirty()&&!illustrated(r.mode)&&r.mode!=='platform'){
           <p class="copper-by">Copper · Before building a replacement prop, I recommend concept art to check its shape and palette.</p>
@@ -117,6 +119,14 @@
           <button [disabled]="prompt().trim().length<3" (click)="ask(false)">Try locally · free</button>
           @if(bench().connected()){<button [disabled]="prompt().trim().length<3||agentCost().short" aria-describedby="tune-cost" (click)="ask(true)">Copper AI · 2 Agent credits</button>}
         </div>
+        @if(note();as message){
+          @if(message.copper){
+            <div #reply class="reply">
+              <p class="change copper-by" role="status">{{message.text}}</p>
+              @if(previous();as prev){<button class="undo" (click)="replaceRecipe(prev);previous.set(null)">Undo last change</button>}
+            </div>
+          }
+        }
         @if(bench().connected()){
           <p id="tune-cost">Copper AI sends your request and settings to OpenAI. {{agentCost().text}}</p>
         }
@@ -125,10 +135,8 @@
         @if(communityGame()&&!record()){
           <p class="guide">Your copy is private. @if(illustrated(r.mode)){Choose a starter and describe your changes.}@else{Describe the setting, pace and goal, or ask for a different starter asset.}</p>
           <ng-container *ngTemplateOutlet="tune"/>
-          @if(note();as message){<p class="change" role="status" [class.copper-by]="message.copper">{{message.text}}</p>}
-          @if(previous()){<button class="undo" (click)="replaceRecipe(previous()!);previous.set(null)">Undo last change</button>}
         }
-        <p class="restart-hint">Switching between Modern and 8-bit keeps your progress. Other game settings restart the preview.</p>
+        <p class="restart-hint">Switching between Modern and 8-bit keeps your progress. Changing characters, scenery or other settings restarts the preview.</p>
         <label>Game type<select [value]="r.mode" (change)="changeMode($any($event.target).value)">
           @for(k of types;track k){@if(!pilot()||(!illustrated(k)&&k!=='shooter'&&k!=='platform')){<option [value]="k" [selected]="r.mode===k">{{modes[k][0]}}</option>}}
         </select></label>
@@ -162,12 +170,12 @@
         @if(!pilot()){
           @if(!communityGame()||record()){<ng-container *ngTemplateOutlet="tune"/>}
         }
-        @if((!communityGame()||record())&&previous();as prev){<button class="undo" (click)="replaceRecipe(prev);previous.set(null)">Undo last change</button>}
+        @if(!note()?.copper&&previous();as prev){<button class="undo" (click)="replaceRecipe(prev);previous.set(null)">Undo last change</button>}
       </fieldset>
     </div>
   }
   @if(error()){<p class="message error" role="alert">{{error()}}</p>}
-  @if((!communityGame()||record()||library())&&note();as message){<p class="message" role="status" [class.copper-by]="message.copper">{{message.text}}</p>}
+  @if(!note()?.copper&&note();as message){<p class="message" role="status">{{message.text}}</p>}
   @if(open()&&!library()){
     <div class="footbar">
       @if(downloadName();as zip){
@@ -178,12 +186,17 @@
         <button class="primary" [attr.aria-disabled]="busy()" (click)="download()">Download Godot ZIP</button>
       }@else{
       <p role="status">
-        @if(cloudSlotsFull()){Your cloud slots are full. You can still play, edit and download a ZIP.}
+        @if(cloudSlotsFull()){
+          @if(bench().checkingLimit()){Checking your cloud project limit.}
+          @else if(bench().limit()===1){Your one cloud project is in use. This preview won’t replace it or start a paid plan.}
+          @else{Your cloud slots are full.}
+          &ngsp;Download a Godot ZIP to keep this game.
+        }
         @else if(!record()){
           @if(!name().trim()){Name your game to save it {{local()?'on this device':'in your cloud projects'}}.}
           @else{Preview only. Choose Save game to keep it {{local()?'on this device':'in your cloud projects'}}.}
           @if(!local()&&bench().projectListState()==='ready'&&bench().limit()!==null){
-            @if(bench().limit()===1){Your plan includes one cloud project. Editing it uses no extra slots.}
+            &ngsp;@if(bench().limit()===1){Your plan includes one cloud project. Editing it is included. A second game needs its own slot.}
             @else{Saving uses 1 of {{bench().limit()}} included cloud slots.}
           }
         }
@@ -193,7 +206,7 @@
       @if(record()&&bench().desktop.api?.foundation){
         <button [disabled]="busy()||dirty()" (click)="createGame()" title="Save changes first. Creates a new folder and attaches it read-only.">Create local game</button>
       }
-      @if(record()||communityGame()){<button [attr.aria-disabled]="busy()" (click)="download()"><gam-icon name="download"/>Download Godot ZIP</button>}
+      @if(record()||communityGame()||cloudSlotsFull()){<button [attr.aria-disabled]="busy()" (click)="download()"><gam-icon name="download"/>Download Godot ZIP</button>}
       <button class="primary" [disabled]="busy()||!dirty()||!name().trim()||cloudSlotsFull()" (click)="save()">{{busy()?'Working…':!record()?'Save game':dirty()?'Save changes':'Saved'}}</button>}
     </div>
   }

@@ -6,6 +6,11 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {effects} from './foundation-world';
 import {cues,type Cue} from './reuse';
 
+// Recreate the saved cast locally, without retaining project images.
+export function savedImages(recipe:Recipe){
+  return draw(catalog(recipe).map(slot=>({...slot,recipe})),false);
+}
+
 // The comparison uses only bundled starter assets, never private models or
 // the entire Community library. Draw both choices in a single context.
 export function comparisonImages(r:Recipe){

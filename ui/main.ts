@@ -19,7 +19,7 @@ import {displayName,matches,reviewKey,reason} from './feedback';
 import {CreationSync} from './model-sync';
 import {cloudFile} from './revisions';
 import {FoundationPanel} from './foundation-panel';
-import {valid as validFoundation} from './foundation';
+import {valid as validFoundation,catalog,modes,palettes} from './foundation';
 import {liveUpdates,memberRequest,updatesOnly,ownerPanel,billingIntent} from './pilot';
 import {Workbench,type ProjectBrief} from './workbench';
 import {GameOrganizer,type Indexed} from './game-organizer';
@@ -404,6 +404,17 @@ class Workspace implements OnDestroy {
       game?.foundation&&validFoundation(game.foundation)?[{id,game}]:[]);
     return games.find(p=>p.game.key===this.recentGame())??(games.length===1?games[0]:undefined);
   });
+  // Only give a game the whole landing area after this member has actually
+  // opened or saved it here. The single-game fallback stays a shortcut.
+  showWorkshop=signal(false);
+  gameHome=computed(()=>{
+    if(this.showWorkshop()||ownerPanel||billingIntent||updatesOnly||this.separate()||this.frame.page()||
+      this.full()||this.fromChecks()||this.fromFeedback()||this.trying()||this.layout()!=='preview')return;
+    const recent=this.continueGame(),recipe=recent?.game.foundation;
+    if(!recent||!recipe||this.recentGame()!==recent.game.key)return;
+    return {...recent,recipe,parts:catalog(recipe),palette:palettes[recipe.theme],genre:modes[recipe.mode][0]};
+  });
+  gamePictures=signal<Record<string,string>>({});
   projectSections=computed(()=>{
     const query=this.projectSearch().trim().toLowerCase();
     const matches=this.savedProjects().filter(p=>p.name.toLowerCase().includes(query));
@@ -1203,6 +1214,7 @@ class Workspace implements OnDestroy {
     this.openSpace('Studio');
   }
   navigate(name:Space){
+    this.showWorkshop.set(true);
     this.checksLink.set('');
     this.feedbackLink.set('');
     this.frame.leave();
@@ -1645,6 +1657,17 @@ class Workspace implements OnDestroy {
   private timer = this.desktop.browser?undefined:setInterval(()=>{void this.sync();void this.poll();},4000);
 
   constructor(){
+    effect(cleanup=>{
+      const home=this.gameHome();
+      this.gamePictures.set({});
+      if(!home)return;
+      let active=true;
+      cleanup(()=>{active=false;});
+      void import('./starter-preview').then(async({savedImages})=>{
+        const images=await savedImages(home.recipe);
+        if(active)this.gamePictures.set(images);
+      }).catch(()=>{/* The saved name and palette also work without WebGL. */});
+    });
     if(billingIntent)afterNextRender(()=>this.settingsPanel?.open('Usage'));
     if(ownerPanel)afterNextRender(()=>{
       if(ownerPanel==='cloud-metrics')this.metrics?.open();
@@ -1823,6 +1846,7 @@ class Workspace implements OnDestroy {
     finally {this.running=false;if(this.epoch!==epoch)void this.sync();}
   }
   switchProject(id:string,refresh=false,chosen?:Asset){
+    this.showWorkshop.set(true);
     this.checksLink.set('');
     this.feedbackLink.set('');
     if(this.desktop.browser&&id==='workshop')id='cloud-browser';

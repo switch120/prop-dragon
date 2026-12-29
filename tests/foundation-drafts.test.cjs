@@ -94,6 +94,19 @@ test('Web only warns on exit for edited drafts, including name and prompt change
   expectGuard(false);
 });
 
+test('a new Foundation preview cannot save over the free project even outside Community',()=>{
+  const {panel,full}=fixture();
+  let saves=0;
+  panel.bench().saveBrief=()=>{saves++;};
+  panel.show('Second game');
+  full.set(true);
+  assert.equal(panel.cloudSlotsFull(),true);
+  panel.save();
+  assert.equal(saves,0);
+  panel.show('Local game',undefined,undefined,undefined,true);
+  assert.equal(panel.cloudSlotsFull(),false);
+});
+
 test('full slots block new cloud forks, while saved projects and local forks remain editable',async()=>{
   const {panel,expectGuard,full}=fixture();
   let saves=0;

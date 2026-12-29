@@ -40,10 +40,10 @@ async function run(){
       if(url.href===pilot.starter+'/starter'&&req.headers().authorization==='Bearer test'){
         const r=req.postDataJSON();
         if(['account','join'].includes(r.op))return send(member);
-        if(r.op==='workspace')return send({workspace:true,projects:project?[...extra,project]:[]});
+        if(r.op==='workspace')return send({workspace:true,limit:1+extra.length,billingMode:'off',projects:project?[...extra,project]:[]});
         if(r.op==='saveProject'&&!project){
           project={...r.data,key:r.key,rev:randomUUID()};
-          return send({workspace:true,projects:[project]});
+          return send({workspace:true,limit:1,billingMode:'off',projects:[project]});
         }
         if(r.op==='kits'&&project){
           if(expired)return send({error:'expired fixture'},401);
@@ -68,7 +68,7 @@ async function run(){
       if(process.env.SHOTS)await page.screenshot({path:join(process.env.SHOTS,engine+'-'+name+'.png')});
     };
     const download=async name=>{
-      const [file]=await Promise.all([page.waitForEvent('download'),button(name).click()]);
+      const [file]=await Promise.all([page.waitForEvent('download'),panel.getByRole('button',{name,exact:true}).click()]);
       return readFileSync(await file.path());
     };
 
@@ -77,15 +77,21 @@ async function run(){
     await button(/Start a game/).click();
     const choice=(name,pressed)=>panel.getByRole('button',{name,exact:true,pressed});
     const tips=button('Copper tips · Free');
-    await panel.getByText(/Name your game to save/).waitFor();
+    await panel.getByText(/Name your game to save.*projects\. Your plan includes one cloud project/).waitFor();
+    await panel.getByRole('heading',{name:'Choose your character'}).waitFor();
+    await panel.getByText(/Try Scout and Rover/).waitFor();
+    assert.equal(await tips.getAttribute('aria-expanded'),'false');
     assert(await button('Save game').isDisabled());
     // The text controls also work if the engine cannot render WebGL.
     if(engine==='chromium')await panel.locator('.option img').first().waitFor();
     assert.equal(await panel.locator('.option').count(),6);
     assert.match(await panel.locator('#tune-cost').innerText(),/58 Agent/);
     await shot('choices');
+    const firstPair=await button('Rover').boundingBox();
+    assert(firstPair.y+firstPair.height<=(await panel.locator('.footbar').boundingBox()).y,
+      'Player choices should fit above the footer on a laptop');
     await tips.click();
-    await panel.getByText(/Try Scout and Rover/).waitFor();
+    await panel.locator('#asset-tips').getByText(/Compare Pine and Tower/).waitFor();
     await shot('tips');
     await tips.click();
     await panel.locator('#asset-tips').waitFor({state:'hidden'});
@@ -114,11 +120,23 @@ async function run(){
     await choice('Scout',false).focus();
     await page.keyboard.press('Enter');
     await choice('Scout',true).waitFor();
-    await panel.locator('textarea').fill('Use Rover');
-    await button('Try locally · free').click();
-    await choice('Rover',true).waitFor();
-    await button('Undo last change').click();
-    await choice('Scout',true).waitFor();
+    for(const [width,height] of [[1280,800],[390,844],[320,568],[1050,710]]){
+      await page.setViewportSize({width,height});
+      await panel.locator('textarea').fill('Use Rover');
+      await button('Try locally · free').click();
+      await choice('Rover',true).waitFor();
+      // Check before Playwright can auto-scroll the Undo button into view.
+      const reply=panel.locator('.reply');
+      await reply.getByRole('status').filter({hasText:/Copper preview.*Rover/}).waitFor();
+      assert(await reply.evaluate(el=>[...el.children].every(child=>{
+        const b=child.getBoundingClientRect();
+        return [b.top+2,b.bottom-2].every(y=>child.contains(document.elementFromPoint(b.x+b.width/2,y)));
+      })), 'Copper reply and Undo must be fully visible at '+width);
+      await shot('reply-'+width);
+      await button('Undo last change').click();
+      await choice('Scout',true).waitFor();
+      assert.equal(await reply.count(),0);
+    }
     await panel.locator('textarea').fill('');
     assert.equal(member.usage.agent.remaining,60);
     assert.deepEqual(errors,[]);
@@ -211,13 +229,20 @@ async function run(){
     const shortcut=button('Continue '+title);
     await shortcut.waitFor();
     assert.match(await shortcut.innerText(),/Saved design · New playtest/);
+    await page.locator('.last-game').getByRole('heading',{name:title}).waitFor();
+    assert.match(await page.locator('.last-parts').innerText(),/Fox/);
+    assert(await page.locator('main').isHidden());
+    await page.locator('.last-landscape img.pilot').waitFor();
     for(const [width,height] of [[1280,800],[390,844],[320,568]]){
       await page.setViewportSize({width,height});
-      await shortcut.scrollIntoViewIfNeeded();
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       const box=await shortcut.boundingBox();
-      assert(box.x>=0&&box.x+box.width<=width+1&&box.y>=0&&box.y+box.height<=height);
       await shot('continue-'+width);
+      assert(box.x>=0&&box.x+box.width<=width+1&&box.y>=0&&box.y+box.height<=height,JSON.stringify({width,box}));
     }
+    await button('Open model tools').click();
+    await page.locator('main').waitFor();
+    await page.locator('.last-game').waitFor({state:'hidden'});
     await shortcut.click();
     await page.getByRole('button',{name:'Fox',exact:true,pressed:true}).waitFor();
     assert.equal(await panel.locator('h2').innerText(),title);
@@ -233,6 +258,14 @@ async function run(){
     await revisit();
     await shortcut.waitFor();
     await page.setViewportSize({width:1280,height:800});
+    assert.equal(await page.locator('.last-game').count(),0,'A new member only gets the single-game shortcut');
+    await button('New project').click();
+    const limit=page.getByRole('region',{name:'Cloud project limit'});
+    await limit.getByText(/Trying a second game won’t overwrite your project or start a paid plan/).waitFor();
+    await limit.getByRole('button',{name:'Play & edit '+title}).waitFor();
+    assert.equal(await button(/Start a game/).count(),0);
+    await shot('second-game');
+    await button('Explore Studio').click();
     await shortcut.click();
     await button('Saved').waitFor();
     await choice('Fox',true).waitFor();
@@ -242,8 +275,32 @@ async function run(){
     await button('Try locally · free').click();
     await choice('Runner',true).waitFor();
     assert.equal(project.foundation.fits,1,'Free edits must remain previews until saved');
+    await button('Close game preview').click();
+    await button('Discard changes').click();
+
+    // Follow the free alternative promised by New project. A second draft
+    // should export without replacing the existing project or requesting a save.
+    const existing=structuredClone(project);
+    await button('New project').click();
+    await button(/Browse .* starter games/).click();
+    await button('Puzzle').click();
+    await button('Bramble Burrow').click();
+    await button('Play').click();
+    await page.locator('pd-community canvas:focus').waitFor();
+    await page.keyboard.press('Escape');
+    await button('Fork this game').click();
+    await panel.getByText(/This preview won’t replace it/).waitFor();
+    assert(await button('Save game').isDisabled());
+    await panel.getByRole('heading',{name:'Choose your colors'}).waitFor();
+    await panel.getByText(/Try another palette/).waitFor();
+    await panel.getByRole('button',{name:'Frost peak',exact:true}).click();
+    await shot('second-preview');
+    const copy=unzipSync(await download('Download Godot ZIP'));
+    assert.equal(JSON.parse(Buffer.from(copy['foundation.json'])).recipe.theme,'snow');
+    assert.deepEqual(project,existing);
+    assert.equal(member.usage.agent.remaining,0);
     assert.deepEqual(errors,[]);
-    console.log('PASS',engine,browser.version(),'saved assets match ZIP, automatic reconnect, paginated retry and kit reopen');
+    console.log('PASS',engine,browser.version(),'choices, Copper reply and Undo, recovery, game-first return and separate free ZIP');
   }finally{await browser.close();}
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});
