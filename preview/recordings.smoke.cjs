@@ -59,8 +59,9 @@ async function check(browser, kind, reconnect) {
     });
     await page.goto(pilot.origin+'/studio?code=fixture&state=ok');
     await page.locator('.switch select').selectOption(project.key);
-    await button('Project assets').click();
+    await button('Manage asset library').click();
     const panel=page.locator('pd-project-assets dialog[open]');
+    page.once('dialog',d=>d.accept());
     await panel.locator('input[multiple]').setInputFiles({name:'Beacon.glb',mimeType:'model/gltf-binary',buffer:Buffer.from(model,'base64')});
     await panel.getByText(/Version 1/).first().waitFor();
     await button('Open model').click();
@@ -133,13 +134,14 @@ async function check(browser, kind, reconnect) {
       }),{owner:member.memberId,key:project.key,id:stale});
       assert.equal(puts,before);
       if(remove){
-        await button('Project assets').click();
+        await button('Manage asset library').click();
         assert.equal(await panel.getByLabel('Copy from Studio').locator('option:not(:disabled)').count(),0);
       }
     }
     if(!remove){
       if(video&&!reconnect)await button('Close Perform').click();
-      await button('Project assets').click();
+      await page.getByRole('navigation',{name:'Workspace'}).getByRole('button',{name:'Models',exact:true}).click();
+      await button('Manage asset library').click();
       const select=panel.getByLabel('Copy from Studio');
       for(const accept of [false,true]){
         const event=page.waitForEvent('dialog');
@@ -151,9 +153,11 @@ async function check(browser, kind, reconnect) {
           assert.equal(puts,before);
         }
       }
-      await page.waitForFunction(()=>document.querySelectorAll('pd-project-assets .entry').length>=2);
-      for(let i=0;i<40&&!entries.some(x=>x.kind===kind);i++)await page.waitForTimeout(200);
+      // Originals also appear immediately. Wait for the copy's Cloud state,
+      // since row count alone cannot distinguish a queued transfer.
+      await panel.locator('.entry').filter({hasText:kind}).filter({hasText:'Cloud copy'}).first().waitFor({timeout:20000});
       const item=entries.find(x=>x.kind===kind);
+      if(!item)console.error({kind,reconnect,puts,errors,entries:entries.map(e=>e.kind),panel:await panel.innerText()});
       assert.ok(item,'Confirmed Cloud copy must commit');
       const packed=Buffer.concat(item.file.parts.map(key=>blocks.get(key)));
       assert.ok(expected.equals(packed.subarray(8+packed.readUInt32LE(4))));
@@ -163,7 +167,7 @@ async function check(browser, kind, reconnect) {
       member.memberId=randomUUID();
       await page.goto(pilot.origin+'/studio?code=fixture&state=ok');
       await page.locator('.switch select').selectOption(project.key);
-      await button('Project assets').click();
+      await button('Manage asset library').click();
       await panel.getByText(/Version 1/).first().waitFor();
       assert.equal(await panel.getByLabel('Copy from Studio').locator('option:not(:disabled)').count(),0);
     }

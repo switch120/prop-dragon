@@ -92,6 +92,12 @@ The profile is in `~/Library/Application Support/Prop Dragon/native`. Keep it pr
 
 Select a registered Godot project and choose **Play game** in the header. Confirm the folder only if you trust its code. Desktop uses Godot in Applications, imports assets headlessly and launches the game with FPS reporting. Godot can update its import cache and execute project code with your Mac permissions. Play uses files on disk. Pending approvals stay in Feedback until you apply them. **Stop game** targets only the process Studio started.
 
+### Choosing a play mode
+
+**Quick Play** is the default in the launch confirmation until Desktop verifies a successful full import for this project. A stopped or failed import and an existing cache directory alone do not mark the project ready. A clean full import records a local receipt for the catalog revision, project configuration, Godot binary and cache. Changing those inputs can make Quick Play the default again. Full Play still runs Godot’s incremental check.
+
+With background imports enabled, use **Quick Play** in the header to preview the same game while the full import continues. Each import has its own controls. Stopping the preview leaves the full import running. **Play when ready** instead waits for the original and launches it at full quality. Switching projects keeps those controls attached to their original project. With background imports off, choose **Play game** in the confirmation to build the full cache manually.
+
 ### Preparing a project for play
 
 When adding or creating a game, choose **Enable background imports** only for a folder you trust. Godot can run project code and write import files after changes, including changes made by others. Desktop remembers your choice in your local account profile. After you sign in again, it checks the registered folder and its identity before resuming imports. A replaced folder needs fresh approval. Approving a single play session never grants ongoing trust. Use **Run history → Background imports** for an existing project or to turn it off. Leaving it off keeps registration read-only.
@@ -100,7 +106,7 @@ Desktop uses the local catalog to prepare one project at a time and checks for a
 
 The bottom bar expands to show the current Godot stage, elapsed import time, recent activity, and diagnostic counts. Percentages apply to one stage. The progress display uses recognized asset names and cache directory timestamps locally. Long gaps can occur while Godot compresses a single image. **Pause import** suspends the importer and freezes its timer. **Resume import** continues it. **Stop import** cancels the current work and launch. To revoke trust across sessions, switch off **Background imports** in Run history. You can browse Studio while importing. Account changes and sign-out stay locked through pause and play until the job ends.
 
-**Quick play** in the launch confirmation stages a fresh temporary copy of supported resources and uses lighter textures up to 1,024 pixels where supported. It skips symlinks, native plugins and some custom files. Godot’s standard save location is separate for this project. This is a native launch with normal Mac permissions, so custom game code can still access other files. Quick play does not fill the original cache. Choose **Play game** to check final visuals, saves and performance.
+**Quick Play** in the launch confirmation stages a fresh temporary copy of supported resources and uses lighter textures up to 1,024 pixels where supported. It skips symlinks, native plugins and some custom files. Godot’s standard save location is separate for this project. This is a native launch with normal Mac permissions, so custom game code can still access other files. Quick Play does not fill the original cache. Choose **Play game** to check final visuals, saves and performance.
 
 Open **Run history** beside Play (the activity icon in narrow windows). Choose a launch on the left to see its live or saved report. Compare runs through the same scene with the same settings and frame cap.
 

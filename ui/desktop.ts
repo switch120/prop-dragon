@@ -32,7 +32,7 @@ export type Report = {
 };
 export type ChatProvider='default'|'codex'|'openai';
 type GameState={
-  watching?:string[];
+  watching?:string[];parallel?:GameState;
   progress?:{background?:boolean;stage?:string;percent?:number;asset?:string;updatedMs?:number;cacheMs?:number;cold?:boolean;paused?:boolean;copying?:boolean};
   report?:Omit<import('../api/game-runs').GameReport,'outcome'>&{outcome?:string;unsaved?:boolean};phase:'idle'|'importing'|'running'|'stopping';project?:string;error?:string};
 type Status = {
@@ -52,9 +52,10 @@ interface DesktopBridge {
   cloud?(request:Record<string,unknown>):Reply<any>;
   member():Reply<Member>;
   playGame?(project:string):Reply<GameState>;
-  stopGame?():Reply<GameState>;
+  stopGame?(id:string):Reply<GameState>;
+  joinImport?(id:string):Reply<GameState>;
   backgroundImport?(request:{project:string;enabled:boolean}):Reply<GameState>;
-  pauseImport?(paused:boolean):Reply<GameState>;
+  pauseImport?(paused:boolean,id:string):Reply<GameState>;
   gameState?(callback:(state:GameState)=>void):()=>void;
   gameChanges?(request:{project:string;action:'status'|'undo'|'apply';items?:{token:string;digest:string;key:string}[]}):
     Reply<GameCompatibility&{undo:string[];installed?:string[];files?:{path:string;state:string}[];cancelled?:boolean;applied?:number;restored?:number}>;
@@ -187,8 +188,14 @@ export class Desktop {
   async play(project:string){
     const api=this.api;
     if(!api?.playGame||!api.stopGame||this.gameBusy())return;
-    const {stopGame,playGame}=api;
-    return this.gameAction(this.playing()?stopGame:()=>playGame(project));
+    if(this.playing()&&!this.game().progress?.background)return this.stopRun(this.game());
+    if(this.playing()&&this.game().project!==project)return;
+    return this.gameAction(()=>api.playGame!(project));
+  }
+  stopRun(job:GameState){
+    const stop=this.api?.stopGame,id=job.report?.id;
+    if(!stop||!id||this.gameBusy()||job.phase==='idle')return;
+    return this.gameAction(()=>stop(id));
   }
   backgroundImport(project:string,enabled:boolean){
     const configure=this.api?.backgroundImport;
@@ -196,14 +203,14 @@ export class Desktop {
     return this.gameAction(()=>configure({project,enabled}));
   }
   playWhenReady(){
-    const play=this.api?.playGame,g=this.game(),id=g.project;
+    const play=this.api?.joinImport,g=this.game(),id=g.report?.id;
     if(!play||!id||this.gameBusy()||g.phase!=='importing'||!g.progress?.background)return;
     return this.gameAction(()=>play(id));
   }
-  pauseImport(paused:boolean){
-    const pause=this.api?.pauseImport;
-    if(!pause||this.gameBusy()||this.game().phase!=='importing')return;
-    return this.gameAction(()=>pause(paused));
+  pauseImport(paused:boolean,job=this.game()){
+    const pause=this.api?.pauseImport,id=job.report?.id;
+    if(!pause||!id||this.gameBusy()||job.phase!=='importing')return;
+    return this.gameAction(()=>pause(paused,id));
   }
   private async gameAction(request:()=>Reply<GameState>){
     this.gameBusy.set(true);

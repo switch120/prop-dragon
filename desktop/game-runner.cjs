@@ -98,16 +98,54 @@ async function cacheActivity(current){
   }catch{/* Cache may not exist yet. */}
 }
 
-async function missingCache(root){
-  try{await lstat(join(root,'.godot','imported'));return false;}
-  catch(e){return e.code==='ENOENT';}
+// A partial import creates .godot/imported immediately. Only a clean exit of
+// the full importer can mark this cache ready. Keep receipts outside the game.
+function receipt(home,project){
+  const dir=fs.lstatSync(home);
+  if(!dir.isDirectory()||fs.realpathSync(home)!==home||dir.uid!==process.getuid()||(dir.mode&0o077))throw Error();
+  return join(home,'full-import-'+project+'.json');
+}
+function cacheKey(root,config,catalog){
+  if(!catalog)return;
+  const path=join(root,'.godot','imported');
+  const info=fs.lstatSync(path,{bigint:true});
+  if(!info.isDirectory()||fs.realpathSync(path)!==path)return;
+  const binary=fs.statSync(engine,{throwIfNoEntry:false});
+  return require('node:crypto').createHash('sha256').update(config).update(JSON.stringify([
+    root,catalog,binary?.mtimeMs,String(info.dev),String(info.ino),String(info.birthtimeNs),String(info.mtimeNs)
+  ])).digest('hex');
+}
+function ready(home,project,root,config,catalog){
+  try{
+    const path=receipt(home,project);
+    const file=fs.lstatSync(path);
+    return file.isFile()&&file.nlink===1&&file.size===64&&file.uid===process.getuid()&&!(file.mode&0o077)&&
+      cacheKey(root,config,catalog)===fs.readFileSync(path,'utf8');
+  }catch{return false;}
+}
+function recordImport(current,success){
+  if(current.report.quick)return;
+  try{
+    const path=receipt(current.home,current.project);
+    if(!success){fs.rmSync(path,{force:true});return;}
+    const key=cacheKey(current.root,current.config,current.catalog);
+    if(key)fs.writeFileSync(path,key,{mode:0o600,flag:'wx'});
+  }catch{/* An unavailable cache or profile keeps Quick play as the default. */}
+}
+
+function playDialog(message,detail,button,cold,parallel=false){
+  const note=parallel?'Full import continues in the background.':
+    cold?'The full import is not ready. Quick Play is recommended.':'The full import is ready. Godot will check for changes.';
+  return {type:'question',message,detail:detail+'\n\n'+note+
+    '\n\nQuick Play uses a temporary copy with lighter textures (up to 1,024 px where supported) and a separate Godot save folder. Linked files and native plugins are skipped.',
+    buttons:parallel?['Cancel','Quick Play']:['Cancel',button,'Quick Play'],defaultId:parallel?1:cold?2:1,cancelId:0};
 }
 
 function importTime(current){
   return Math.max(0,(current.launched||current.pausedAt||Date.now())-current.start-current.pausedMs);
 }
 
-function gameRunner(notify,{launch=spawn,available=()=>access(engine,constants.X_OK),stage}={}){
+function gameRunner(notify,{launch=spawn,available=()=>access(engine,constants.X_OK),stage,catalogRevision=async()=> 'local'}={}){
   let task,last;
   const state=()=>task?.discard?{phase:'stopping'}:{
     phase:task?.phase||'idle',project:task?.project,report:task?.report||last,
@@ -181,6 +219,7 @@ function gameRunner(notify,{launch=spawn,available=()=>access(engine,constants.X
   function startPhase(current,phase){
     const root=current.copy||current.root;
     const args=phase==='importing'?['--headless','--path',root,'--import']:['--path',root,'--print-fps'];
+    if(phase==='importing')recordImport(current,false);
     const child=launch(engine,args,{cwd:root,shell:false,stdio:['ignore','pipe','pipe'],env:{
       HOME:process.env.HOME,PATH:'/usr/bin:/bin:/usr/sbin:/sbin',TMPDIR:process.env.TMPDIR,LANG:'en_US.UTF-8'
     }});
@@ -201,6 +240,7 @@ function gameRunner(notify,{launch=spawn,available=()=>access(engine,constants.X
       // An exit can already be queued when the pause signal is accepted.
       if(current.pausedAt)await new Promise(resolve=>{current.resume=resolve;});
       if(task!==current)return;
+      if(!current.report.errors&&!current.discard)recordImport(current,true);
       if(current.background)return finish(current,current.report.errors?'Godot reported errors during background import. Check the project in the editor.':undefined);
       try{
         const next=await registered(current.home,current.project);
@@ -246,7 +286,9 @@ function gameRunner(notify,{launch=spawn,available=()=>access(engine,constants.X
       await available();
       const {root,config}=await registered(home,project);
       if(!active()||task)throw Error();
-      const cold=await missingCache(root);
+      const catalog=await catalogRevision(project);
+      if(task||!active())throw Error();
+      const cold=!ready(home,project,root,config,catalog);
       if(backgroundRoot&&backgroundRoot!==root)throw Error();
       const choice=backgroundRoot||await confirm('Play this project in Godot?',root+'\n\nOnly run projects you trust. Godot will import assets, update its cache and run project code on this Mac. Only applied changes will play. A private report records performance, diagnostic locations and local Git status when available.','Play game',cold);
       if(!choice)return state();
@@ -257,7 +299,7 @@ function gameRunner(notify,{launch=spawn,available=()=>access(engine,constants.X
       const next=await registered(home,project);
       if(task||!active()||root!==next.root||!config.equals(next.config))throw Error();
       const start=Date.now();
-      const current={home,project,root,config,active,start,cold,pausedMs:0,background:!!backgroundRoot,report:{
+      const current={home,project,root,config,active,start,cold,catalog,pausedMs:0,background:!!backgroundRoot,report:{
         id:start+'-'+randomUUID(),start,...(git?{git}:{}),...(quick?{quick:true}:{}),series:[],stride:1,below30:0,below60:0,
         project,importMs:0,playMs:0,samples:0,recent:[],warnings:0,errors:0,issues:[]
       }};
@@ -333,4 +375,63 @@ function gameRunner(notify,{launch=spawn,available=()=>access(engine,constants.X
     }
   };
 }
-module.exports={gameRunner,revision,registered};
+// The foreground can overlap a trusted importer only in an isolated preview.
+// Once a background run has been joined it owns the play slot as well.
+function gameSessions(notify,options){
+  let last;
+  const update=event=>{
+    if(event.phase==='idle'&&event.report?.outcome&&(!last||event.report.start>=last.start))last=event.report;
+    notify({...state(),error:event.error});
+  };
+  const foreground=gameRunner(update,options),background=gameRunner(update,options);
+  const occupied=r=>r.state().phase!=='idle';
+  function state(){
+    const fg=foreground.state(),bg=background.state();
+    if(occupied(foreground))return occupied(background)?{...fg,parallel:bg}:fg;
+    if(occupied(background))return bg;
+    return {phase:'idle',report:last};
+  }
+  function canPrepare(){
+    return !occupied(background)&&(!occupied(foreground)||!!foreground.state().report?.quick);
+  }
+  function target(id){
+    return [foreground,background].find(r=>occupied(r)&&r.state().report?.id===id);
+  }
+  return {
+    state,canPrepare,
+    clear(){last=undefined;foreground.clear();background.clear();},
+    stopAll(){try{foreground.stop();}finally{background.stop();}},
+    stopBackground(project){
+      const bg=background.state();
+      if(bg.project===project&&bg.progress?.background)background.stop();
+    },
+    control(id,action){
+      const job=target(id);
+      if(job){
+        if(action==='stop')job.stop();
+        else job.pause(action==='pause');
+      }
+      return state();
+    },
+    async prepare(home,project,active,root){
+      if(!canPrepare())throw Error();
+      await background.start(home,project,null,active,root);
+    },
+    async join(id,confirm){
+      const bg=background.state();
+      if(occupied(foreground)||!bg.progress?.background||bg.report.id!==id)throw Error();
+      await background.join(bg.project,confirm);
+      return state();
+    },
+    async start(home,project,confirm,active){
+      if(occupied(foreground))throw Error();
+      const bg=background.state();
+      const quickOnly=occupied(background);
+      if(quickOnly&&(!bg.progress?.background||bg.project!==project||bg.phase!=='importing'))throw Error();
+      const choose=quickOnly?async(...args)=>(await confirm(...args,true))==='quick'?'quick':false:confirm;
+      await foreground.start(home,project,choose,active);
+      return state();
+    }
+  };
+}
+module.exports={gameRunner,gameSessions,playDialog,revision,registered};

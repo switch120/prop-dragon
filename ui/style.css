@@ -630,10 +630,13 @@ pd-settings{display:contents}
 .project-limit .more-slots p{flex:1 1 145px;margin:0;font-size:14px;line-height:1.4}
 .project-limit .primary{flex:auto;justify-content:center;min-height:42px}
 .install p+.location-choice{margin-bottom:12px}
-.project-files-action{gap:6px;background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:13px}
-.project-files-action gam-icon{color:var(--copper)}
-.project-files-action small{color:var(--mint);max-width:145px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-@media(max-width:1230px){.project-files-action small{display:none}}
+.library .library-title{gap:6px;padding-inline:0}
+.library-title .manage-library{color:var(--copper);font-weight:600;font-size:12px;border-radius:6px;padding:5px 6px}
+.library .other-files{font-size:12px;color:var(--muted);padding-block:6px;gap:6px}
+.library .other-files:hover{color:var(--copper)}
+.library-title .manage-library:hover{background:#382b23}
+.library .asset-label .storage-label{color:var(--mint)}
+@container(max-width:264px){.library-title .count{display:none}}
 dialog.drive-browser[open]{width:100dvw;max-width:100dvw;height:100dvh;max-height:100dvh;inset:0;margin:0;border-radius:0;border:none;padding:clamp(16px,3vw,40px);background:var(--surface);overflow:auto}
 .drive-browser>p{max-width:760px}
 .drive-browser .drive-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,1fr);gap:28px;align-items:start}

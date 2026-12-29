@@ -44,3 +44,7 @@ small,.summary,.progress p,.next{font-size:13px}
 .actions .primary{margin-left:auto;color:#271a11;background:var(--copper)}
 .primary:hover{background:#ffc196}
 @media(max-width:420px){.actions button{width:100%}}
+.secondary{margin-top:12px;background:var(--base);border-radius:9px;padding:10px 13px;font-size:13px}
+.secondary small{display:block;color:var(--muted)}
+.secondary .actions{margin:5px 0 0;padding:0;border:0;justify-content:flex-start}
+.secondary button{padding:5px 0}

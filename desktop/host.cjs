@@ -30,8 +30,10 @@ function permits(page,boot,studio,online,action,arg,authenticated) {
   if(action==='consent'||action==='remember')return typeof arg==='boolean';
   if(action==='playGame')return online&&typeof arg==='string'&&/^[0-9a-f]{16}$/.test(arg);
   if(action==='backgroundImport')return online&&typeof arg?.project==='string'&&/^[0-9a-f]{16}$/.test(arg.project)&&typeof arg.enabled==='boolean'&&Object.keys(arg).length===2;
-  if(action==='pauseImport')return typeof arg==='boolean';
-  if(action==='stopGame')return arg===undefined;
+  const runId=id=>typeof id==='string'&&/^\d{1,16}-[a-f0-9-]{36}$/.test(id);
+  if(action==='pauseImport')return runId(arg?.id)&&typeof arg.paused==='boolean'&&Object.keys(arg).length===2;
+  if(action==='joinImport')return online&&runId(arg);
+  if(action==='stopGame')return runId(arg);
   if(action==='gameChanges'){
     if(!online||!arg||typeof arg.project!=='string'||!/^[a-f0-9]{16}$/.test(arg.project))return false;
     if(arg.action==='status'||arg.action==='undo')return Object.keys(arg).length===2;

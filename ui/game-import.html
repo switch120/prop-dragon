@@ -44,18 +44,28 @@
       <small class="issue">{{issue.type}} · {{time(issue.atMs)}} {{issue.location}}</small>
     }
     @if(!stopping&&p?.background){
-      <div class="next"><gam-icon name="layers"/>Preparing for later. The game stays closed.</div>
+      <div class="next"><gam-icon name="layers"/>{{desktop.game().parallel?'Full import continues separately from Quick Play.':'Preparing for later. The game stays closed.'}}</div>
     }@else if(!stopping&&!paused){
       <div class="next"><gam-icon name="play"/>The game will open automatically and may take focus.</div>
     }
-    @if(g.watching?.includes(r.project)&&!r.quick){<small>Background imports stay enabled until you turn them off in Run history.</small>}
+    @if(desktop.game().watching?.includes(r.project)&&!r.quick){<small>Background imports stay enabled until you turn them off in Run history.</small>}
+    @if(secondary();as bg){
+      <div class="secondary">
+        <strong>Full import · {{projectName(bg.project)}}</strong>
+        <small>{{bg.progress?.paused?'Paused':bg.progress?.stage||'Preparing'}} @if(bg.progress?.percent!==undefined){ · {{bg.progress?.percent}}% of stage}</small>
+        <div class="actions">
+          <button class="stop" [disabled]="desktop.gameBusy()||bg.phase!=='importing'" (click)="desktop.stopRun(bg)">Stop full import</button>
+          <button class="join" [disabled]="desktop.gameBusy()||bg.phase!=='importing'" (click)="desktop.pauseImport(!bg.progress?.paused,bg)">{{bg.progress?.paused?'Resume':'Pause'}} full import</button>
+        </div>
+      </div>
+    }
     <div class="actions">
-      <button class="stop" [disabled]="desktop.gameBusy()||stopping" (click)="stop()"><gam-icon name="square"/>Stop import</button>
-      @if(!stopping&&p?.background){
+      <button class="stop" [disabled]="desktop.gameBusy()||stopping" (click)="stop()"><gam-icon name="square"/>{{r.quick?'Stop Quick Play':'Stop import'}}</button>
+      @if(!stopping&&p?.background&&!desktop.game().parallel){
         <button class="join" [disabled]="desktop.gameBusy()" (click)="desktop.playWhenReady()">Play when ready</button>
       }
       @if(!p?.copying&&desktop.api?.pauseImport){
-        <button class="primary" [disabled]="desktop.gameBusy()||stopping" (click)="desktop.pauseImport(!paused)">
+        <button class="primary" [disabled]="desktop.gameBusy()||stopping" (click)="desktop.pauseImport(!paused,g)">
           <gam-icon [name]="paused?'play':'pause'"/>{{paused?'Resume import':'Pause import'}}
         </button>
       }

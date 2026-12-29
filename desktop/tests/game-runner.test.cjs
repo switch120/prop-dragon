@@ -5,11 +5,12 @@ const {EventEmitter,once}=require('node:events');
 const fs=require('node:fs');
 const {join}=require('node:path');
 const {tmpdir}=require('node:os');
-const {gameRunner}=require('../game-runner.cjs');
+const {gameRunner,gameSessions,playDialog}=require('../game-runner.cjs');
 const {permits}=require('../host.cjs');
 const id='123456789abcdeff';
 const yes=async()=>true;
-function setup(t,stage){
+const runId='1743299000000-7e85183f-935b-4feb-8d5b-8b7ce976ef36';
+function setup(t,stage,create=gameRunner,catalogRevision){
   const base=fs.realpathSync(fs.mkdtempSync(join(tmpdir(),'pd-launch-')));
   t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
   const root=join(base,'Tiny game'),profile=join(base,'profile');
@@ -18,7 +19,7 @@ function setup(t,stage){
   const config=join(root,'project.godot');
   fs.writeFileSync(config,'[application]\nconfig/name="Runner test"\n');
   const children=[],events=new EventEmitter();
-  const runner=gameRunner(s=>events.emit('status',s),{available:yes,stage,launch:(exe,args,opts)=>{
+  const runner=create(s=>events.emit('status',s),{available:yes,stage,catalogRevision,launch:(exe,args,opts)=>{
     const child=new EventEmitter();
     Object.assign(child,{exe,args,opts,stdout:new (require('node:stream').PassThrough)(),kill:s=>{child.signal=s;return true;}});
     children.push(child);return child;
@@ -27,7 +28,7 @@ function setup(t,stage){
 }
 test('only an authenticated Studio frame can start a registered project or stop its own game',()=>{
   const gate=(action,data,page='studio',on=true,auth=true)=>permits(page,'boot','studio',on,action,data,auth);
-  assert(gate('playGame',id));assert(gate('stopGame'));
+  assert(gate('playGame',id));assert(gate('stopGame',runId));assert(gate('joinImport',runId));assert(!gate('stopGame'));
   for(const bad of [gate('playGame',id,'boot'),gate('playGame',id,'studio',false),gate('playGame',id,'studio',true,false),
     gate('playGame',{project:id,flags:['--editor']}),gate('playGame','/tmp/demo'),gate('stopGame',123)])assert.equal(bad,false);
 });
@@ -115,15 +116,15 @@ test('live progress tracks Godot stages, nested scenes and safe asset names with
   const report=fs.readFileSync(join(profile,'game-runs',id,runner.state().report.id+'.json'),'utf8');
   assert.doesNotMatch(report,/leaves|private|tree\.glb|progress/);
   fs.mkdirSync(join(root,'.godot','imported'),{recursive:true});
-  assert.equal((await start()).progress.cold,false);
+  assert.equal((await start()).progress.cold,true);
   runner.stop();children[2].emit('close',0);
 });
 test('only the owned import pauses, excludes paused time and can stop while suspended',async t=>{
   const {runner,children,start,events}=setup(t);
   const gate=(arg,auth=true)=>permits('studio','boot','studio',true,'pauseImport',arg,auth);
-  assert(gate(true)&&gate(false));
-  for(const bad of [undefined,123,'SIGSTOP',{pid:3}])assert(!gate(bad));
-  assert(!gate(true,false));
+  assert(gate({paused:true,id:runId})&&gate({paused:false,id:runId}));
+  for(const bad of [undefined,123,'SIGSTOP',{pid:3},{id:runId,paused:true,pid:1},{id:'invalid',paused:true}])assert(!gate(bad));
+  assert(!gate({paused:true,id:runId},false));
   t.mock.timers.enable({apis:['Date'],now:Date.now()});
   await start();
   const signals=[];
@@ -288,4 +289,91 @@ test('stale consent, damaged grants and replacement folders do not authorize sta
   fs.renameSync(file,file+'.old');fs.symlinkSync(file+'.old',file);await denied();
   fs.unlinkSync(file);fs.renameSync(file+'.old',file);
   fs.renameSync(root,root+'.old');fs.cpSync(root+'.old',root,{recursive:true});await denied();
+});
+
+test('Quick Play is the default until a matching full import completes, including after restart',async t=>{
+  let revision='first';
+  const read=async()=>revision;
+  const {profile,config,children,runner,root,start}=setup(t,undefined,gameRunner,read);
+  const dir=join(root,'.godot','imported');
+  fs.mkdirSync(dir,{recursive:true});
+  const defaults=[];
+  const cancel=async(...args)=>{
+    const options=playDialog(...args);
+    assert.equal(options.cancelId,0);
+    defaults.push(options.buttons[options.defaultId]);
+    return false;
+  };
+  await start(cancel);
+  const prepare=()=>runner.start(profile,id,null,()=>true,root);
+  await prepare();runner.stop();children[0].emit('close',0);
+  await start(cancel);
+  await prepare();children[1].emit('close',1);
+  await start(cancel);
+  await prepare();children[2].stdout.write('ERROR: missing model\n');children[2].emit('close',0);
+  await start(cancel);
+  await prepare();children[3].emit('close',0);
+  assert.equal(children.length,4);
+  const restored=gameRunner(()=>{},{available:yes,catalogRevision:read});
+  const check=()=>restored.start(profile,id,cancel,()=>true);
+  await check();
+  revision='second';await check();revision='first';
+  const original=fs.readFileSync(config);
+  fs.appendFileSync(config,'; changed');await check();fs.writeFileSync(config,original);
+  fs.renameSync(dir,dir+'.old');fs.mkdirSync(dir);await check();
+  assert.deepEqual(defaults,['Quick Play','Quick Play','Quick Play','Quick Play','Play game','Quick Play','Quick Play','Quick Play']);
+});
+
+const stageFixture=async(root,copy)=>fs.copyFileSync(join(root,'project.godot'),join(copy,'project.godot'));
+test('Quick Play overlaps only a separate trusted import, controls stay bound to their own runs',async t=>{
+  const {profile,root,runner,children,start,events}=setup(t,stageFixture,gameSessions);
+  fs.mkdirSync(join(root,'.godot','imported'),{recursive:true});
+  await runner.prepare(profile,id,()=>true,root);
+  const bg=runner.state().report.id;
+  await start(yes);
+  assert.equal(children.length,1,'full launch cannot race the importer');
+  const result=await start(async(...args)=>{
+    const dialog=playDialog(...args);
+    assert.deepEqual(dialog.buttons,['Cancel','Quick Play']);
+    assert.equal(dialog.defaultId,1);
+    return 'quick';
+  });
+  assert(result.report.quick&&result.parallel.progress.background);
+  await once(events,'status');
+  assert.notEqual(children[1].opts.cwd,root);
+  await assert.rejects(runner.join(bg,yes));
+  runner.control(bg,'pause');
+  assert.equal(children[0].signal,'SIGSTOP');
+  assert(!children[1].signal);
+  runner.control(bg,'resume');
+  const running=once(events,'status');
+  children[1].emit('close',0);await running;
+  assert.equal(runner.state().phase,'running');
+  assert.equal(runner.state().parallel.report.id,bg);
+  runner.control(result.report.id,'stop');children[2].emit('close',0);
+  runner.control(result.report.id,'stop');
+  assert.equal(runner.state().report.id,bg);
+  assert.equal(children[0].signal,'SIGCONT');
+  children[0].emit('close',0);
+  assert.equal(runner.state().phase,'idle');
+  assert.equal(runner.state().report.outcome,'Stopped');
+  await start(async(m,d,b,cold)=>{assert.equal(cold,false);return false;});
+});
+test('finishing background work first leaves the foreground preview intact and returning to full play uses the cache',async t=>{
+  const {profile,root,runner,children,start,events}=setup(t,stageFixture,gameSessions);
+  fs.mkdirSync(join(root,'.godot','imported'),{recursive:true});
+  const preview=await start(async()=> 'quick');
+  await once(events,'status');
+  await runner.prepare(profile,id,()=>true,root);
+  const bg=runner.state().parallel.report.id;
+  children[1].emit('close',0);
+  assert.equal(runner.state().report.id,preview.report.id);
+  assert.equal(runner.state().parallel,undefined);
+  runner.control(bg,'stop');
+  assert(!children[0].signal);
+  const running=once(events,'status');
+  children[0].emit('close',0);await running;
+  assert.equal(runner.state().phase,'running');
+  children[2].emit('close',0);
+  await start(async(m,d,b,cold)=>{assert.equal(cold,false);return false;});
 });

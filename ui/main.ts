@@ -9,7 +9,7 @@ import {motionAdvice} from '../api/motion-advice';
 import {Tour} from './tour';
 import {GameImport} from './game-import';
 import {RunHistory} from './run-history';
-import {ProjectAssets,binding,availability,thumbnail} from './project-assets';
+import {ProjectAssets,binding,availability,thumbnail,libraryItems} from './project-assets';
 import {ProjectFiles,clean,fromFile,identifier,prepare,type Cached,type Entry} from './project-files';
 import {WorkspaceFrame} from './frame';
 import {ProjectChanges} from './project-changes';
@@ -259,17 +259,27 @@ class Workspace implements OnDestroy {
     return rows;
   });
   projectRow(id:string){return this.linkedRows().get(binding(this.project(),id))??this.linkedRows().get(id);}
+  assetOrigin=computed(()=>!this.portable()||this.game()?'Game folder':this.project().startsWith('drive-')?'Linked folder':'Preview');
+  libraryItems=computed(()=>libraryItems(this.project(),this.assets(),this.files()?.rows()??new Map()));
+  supportingFiles=computed(()=>this.libraryItems().filter(i=>i.saved&&!['model','sound'].includes(i.saved.entry.kind)));
   catalogExtras=computed(()=>{
-    const local=new Set(this.assets().map(a=>this.projectRow(a.id)?.entry.id));
     const assets:Asset[]=[];
-    for(const r of this.files()?.rows().values()||[]){
-      const a=r.entry;
-      if(local.has(a.id)||!['model','sound'].includes(a.kind))continue;
+    const visible=new Set(this.assets().map(a=>a.id));
+    for(const item of this.libraryItems()){
+      if(item.source||!item.saved)continue;
+      const a=item.saved.entry;
+      if(visible.has('project:'+a.id)||!['model','sound'].includes(a.kind))continue;
       assets.push({id:'project:'+a.id,name:a.name,kind:a.kind==='model'?'model':'sound',path:a.name,aliases:[],uses:[],
-        tags:a.tags,bytes:a.size,mtime:r.version,facts:a.facts,review:a.review==='review'||a.review==='replace'?{reason:'Needs review'}:undefined});
+        tags:a.tags,bytes:a.size,mtime:item.saved.version,facts:a.facts,review:a.review==='review'||a.review==='replace'?{reason:'Needs review'}:undefined});
     }
     return assets.map(a=>this.organizedAsset(a));
   });
+  storageLabel(a:Asset){
+    if(!this.files()||a.creation||a.id.startsWith('trial:'))return '';
+    const row=this.projectRow(a.id);
+    const source=a.id.startsWith('project:')?'':this.assetOrigin();
+    return [source,row?this.rowStatus(row):''].filter(Boolean).join(' · ');
+  }
   rowStatus(r:Cached){return availability(r,this.files()!);}
   activateAsset(a:Asset){
     const row=this.projectRow(a.id);
@@ -283,7 +293,7 @@ class Workspace implements OnDestroy {
     const store=this.files();
     if(!store||item.project!==this.project()||item.kind==='model')return;
     // Recordings, imported takes and their links stay in Studio. A Cloud copy
-    // is a separate, explicit import in Project assets.
+    // is a separate, explicit import in the asset library.
     if(store.cloud&&(item.kind==='sound'||item.kind==='animation'))return;
     const model=item.modelId?this.projectRow(item.modelId)?.entry.id:undefined;
     try{

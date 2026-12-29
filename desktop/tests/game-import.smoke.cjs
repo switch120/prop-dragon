@@ -37,11 +37,26 @@ async function run(){
       member:async()=>({value:{email:'artist@example.test',status:'active',plan:'Community'}}),
       remembered:async()=>({value:true}),generation:async()=>({value:null}),
       status:async()=>({value:{godot:true,native:true,game:state,reports:{}}}),
-      playGame:async project=>window.pushGame({phase:'importing',project,progress:{cold:true},report:{
-        project,id:String(++run),start:Date.now(),importMs:615000,playMs:0,errors:0,warnings:0,issues:[],samples:0,series:[]}}),
+      playGame:async project=>{
+        const parallel=state.progress?.background?state:undefined;
+        return window.pushGame({phase:'importing',project,parallel,progress:{cold:true},report:{
+          project,quick:!!parallel,id:String(++run),start:Date.now(),importMs:615000,playMs:0,errors:0,warnings:0,issues:[],samples:0,series:[]}});
+      },
+      joinImport:async runId=>{
+        if(runId!==state.report.id)throw Error('Wrong target');
+        return window.pushGame({progress:{...state.progress,background:false}});
+      },
       backgroundImport:async({project,enabled})=>window.pushGame({watching:enabled?[project]:[]}),
-      pauseImport:async paused=>window.pushGame({progress:{...state.progress,paused}}),
-      stopGame:async()=>window.pushGame({phase:'idle',project:undefined,progress:undefined,report:{...state.report,outcome:'Stopped'}})
+      pauseImport:async(paused,id)=>{
+        if(state.parallel?.report.id===id)return window.pushGame({parallel:{...state.parallel,progress:{...state.parallel.progress,paused}}});
+        if(id!==state.report.id)throw Error('Wrong pause target');
+        return window.pushGame({progress:{...state.progress,paused}});
+      },
+      stopGame:async id=>{
+        if(id!==state.report.id)throw Error('Wrong stop target');
+        return window.pushGame(state.parallel?{...state.parallel,parallel:undefined}:
+          {phase:'idle',project:undefined,progress:undefined,report:{...state.report,outcome:'Stopped'}});
+      }
     };
   },project.id);
   const button=name=>page.getByRole('button',{name,exact:true});
@@ -99,6 +114,16 @@ async function run(){
     await panel.getByText(/game stays closed/).waitFor();
     assert.doesNotMatch(await panel.innerText(),/open automatically/);
     if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'background.png'});
+    await button('Quick Play').click();
+    await button('Pause full import').click();
+    await button('Resume full import').waitFor();
+    await button('Pause import').waitFor();
+    assert.equal(await button('Play when ready').count(),0);
+    if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'parallel.png'});
+    await page.evaluate(()=>window.pushGame({phase:'running',progress:undefined}));
+    await button('Resume import').click();
+    await button('Stop game').click();
+    await button('Quick Play').waitFor();
     await button('Play when ready').click();
     await panel.getByText(/will open automatically/).waitFor();
     await button('Stop import').click();

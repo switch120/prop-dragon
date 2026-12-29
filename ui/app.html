@@ -130,7 +130,7 @@
   [syncMode]="desktop.browser?(activeGame()?.dir?'Watching while viewing models':'Snapshot · reselect to refresh'):'Watching for changes'"
   (deleted)="cleanProjects([$event])" (cleanup)="cleanProjects($event)" (sculpted)="inspectSculpture($event)" (opened)="openCreation($event)" (changed)="updateBriefs($event)" (checks)="navigate('Project checks')" (add)="pickGame()" (create)="starterPanel?.open()"/>
 @if(files();as fs){
-  <pd-project-assets [store]="fs" [title]="projectTitle()" [project]="project()" [assets]="assets()" [portable]="portable()"
+  <pd-project-assets [store]="fs" [title]="projectTitle()" [project]="project()" [items]="libraryItems()" [origin]="assetOrigin()" (viewSource)="inspect($event)" [portable]="portable()"
     [resolve]="resolveAsset" (opened)="openProjectFile($event)" (ask)="askAbout($event)"/>
 }
 <pd-settings #settings [billingMode]="bench.billingMode()" (replay)="tour.start()" (aiMetrics)="metrics?.open()">
@@ -169,15 +169,14 @@
     </div>
     <button class="register" title="New project" aria-label="New project" (click)="openNewProject(projectName,newGroup)"><gam-icon name="plus"/>New project</button>
     <button class="skip-usage" (click)="browseGames()">Skip to Community games</button>
-    @if(files();as fs){
-      <button class="project-files-action" (click)="projectPanel?.show()" aria-label="Project assets" [title]="fs.problem()||'Manage project assets'">
-        <gam-icon [name]="fs.cloud?'cloud':'hard-drive'"/>Assets <small>{{fs.status()}}</small>
-      </button>
-    }@else{
+    @if(!files()){
     <div class="tag"><gam-icon name="lock-keyhole"/>{{webMember()?.plan || (pilot.hosted?'Private pilot':desktop.browser?'Local to this tab':'Read-only')}}</div>}
     <div class="space"></div>
     @if(desktop.api){
-      @if(desktop.game().phase==='importing'){
+      @if(desktop.game().phase==='importing'&&desktop.game().progress?.background&&canPlay()&&desktop.game().project===project()){
+        <button class="game-toggle" [disabled]="desktop.gameBusy()||offline()||stale()||queue.busy()" (click)="desktop.play(project())"
+          title="Play a lighter copy while the full import continues"><gam-icon name="play"/>Quick Play</button>
+      }@else if(desktop.game().phase==='importing'){
         <button class="game-toggle importing" aria-controls="game-import" [attr.aria-expanded]="imports.expanded()"
           (click)="imports.toggle()" title="Toggle import details">
           <gam-icon [name]="desktop.game().progress?.paused?'pause':'clock'"/>
@@ -317,13 +316,20 @@
           <small class="folder-note">{{game()?'Godot root · read-only scan':files()?(files()?.cloud?'Project assets sync privately.':'Project assets stay on this device.'):webMember()?'Copper models are saved in My Creations.':pilot.active?'Previews stay here until you save a copy.':desktop.edition==='self-hosted'?'Link a synced folder or add a local folder.':desktop.browser?'Temporary previews · Cloud saving is off.':'Cloud saving is off. Link a synced folder to preview models.'}}</small>
         }
       }
-      <div class="row"><h2>Asset library</h2><span class="count">{{visible().length}}</span><span class="space"></span>
+      <div class="row library-title"><h2>Asset library</h2><span class="count">{{visible().length}}</span><span class="space"></span>
+        @if(files();as fs){
+          <button class="manage-library" (click)="projectPanel?.show()" aria-label="Manage asset library"
+            [title]="fs.problem()||'Manage originals, saved files and copies'" [attr.data-status]="fs.status()">Manage</button>
+        }
         <button aria-label="Collapse library" title="Collapse library" (click)="collapse()"><gam-icon name="chevron-left"/></button></div>
+      @if(supportingFiles().length){
+        <button class="other-files" (click)="projectPanel?.show(supportingFiles()[0].key)"><gam-icon name="layers"/>Other project files · {{supportingFiles().length}}</button>
+      }
       @if(webMember()){
         <button class="make-model" (click)="starterPanel?.open()"><gam-icon name="plus"/>Make a model</button>
       }
       <label class="search"><gam-icon name="search"/><input #search type="search" [value]="query()" placeholder="Search assets, clips, tags" (input)="query.set(search.value);list.scrollTop=0" aria-label="Search assets"><kbd>/</kbd></label>
-      <div class="filters">@for(option of portable()?filters.slice(0,2):filters;track option.key){
+      <div class="filters">@for(option of filters;track option.key){
         <button [class.active]="filter()===option.key" [attr.aria-pressed]="filter()===option.key" (click)="chooseFilter(option.key)">{{option.name}}</button>
       }</div>
       @if(collection().length||activeCategory()){
@@ -361,11 +367,12 @@
     <div class="scroll assets" #list>
       @for(item of visible();track item.id){
         @let chosen=item.id===key();
-        @let synced=projectRow(item.id);
+        @let storage=storageLabel(item);
         <div class="asset split-row" [class.model-row]="item.kind==='model'" [class.chosen]="chosen" [title]="item.path">
           <ng-container [ngTemplateOutlet]="assetPreview" [ngTemplateOutletContext]="{$implicit:item,root:list}"/>
           <div class="asset-label"><button class="name row-choice" [attr.aria-pressed]="chosen" (click)="activateAsset(item)"><b>{{displayName(item)}} @if(item.review?.label&&item.name!==item.review?.label){ · {{item.name}}}</b>
-            <small>@if(synced){<span class="queued">{{rowStatus(synced)}} · </span>}@if(queue.ids().has(item.id)){<span class="queued">Queued · </span>}{{reviewReason(item)||labels[item.kind]+' · '+size(item.bytes)}}</small></button>
+            @if(storage){<small class="storage-label">{{storage}}</small>}
+            <small>@if(queue.ids().has(item.id)){<span class="queued">Queued · </span>}{{reviewReason(item)||labels[item.kind]+' · '+size(item.bytes)}}</small></button>
             @if(chosen&&art()){
               <button class="skip-usage" (click)="focusModelTools()">Skip to model tools</button>
             }
@@ -634,7 +641,7 @@
       @if(files()&&!trying()&&!a.creation&&(a.kind==='model'||a.kind==='sound')){
         <section class="quick">
           @if(projectRow(a.id);as record){<button (click)="projectPanel?.show(record.entry.id)">{{rowStatus(record)}} · Details</button>}
-          @if(!a.id.startsWith('project:')){<button (click)="projectPanel?.review([a])">{{files()?.cloud?'Keep in cloud…':'Save to project…'}}</button>}
+          @if(!a.id.startsWith('project:')){<button (click)="projectPanel?.review(a)" [disabled]="!files()?.ready()"><gam-icon name="copy"/>Save details or copy…</button>}
         </section>
       }
       @if(a.tags?.length&&(!art()||mode()==='Modeling')){<section class="chips">@for(t of a.tags;track t){<button [class.on]="tagSet().includes(t)" (click)="tag(t)">{{t}}</button>}</section>}
@@ -744,8 +751,7 @@
       </div>
     }@else{<gam-icon name="database"/>{{portable()?(files()?.cloud?'Cloud project · '+files()?.status():files()?'Local project':'Preview only'):offline()?'Disconnected':stale()?'Scan failed':!doc()?.revision?'Scanning':'Local index up to date'}}}
     <span class="space"></span>
-    @let launchId=desktop.game().report?.project;
-    <pd-game-import #imports [name]="launchId===project()?projectTitle():projectNames().get(launchId||'')||'Game'"/>
+    <pd-game-import #imports [names]="projectNames()" [selected]="project()" [titleText]="projectTitle()"/>
     @if(!imports.active()){
       @if(doc()?.version){Godot {{doc()?.version}} <i></i>}{{demo()?'Sample project':portable()&&files()?projectTitle():doc()?.renderer}}
     }

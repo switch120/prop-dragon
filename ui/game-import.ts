@@ -4,9 +4,17 @@ import {Icon} from './icon';
 
 @Component({selector:'pd-game-import',imports:[Icon],templateUrl:'./game-import.html',styleUrl:'./game-import.css'})
 export class GameImport {
-  name=input.required<string>();
+  names=input.required<Map<string,string>>();
+  selected=input.required<string>();
+  titleText=input.required<string>();
+  projectName(id?:string){return id===this.selected()?this.titleText():this.names().get(id||'')||'Game';}
+  name=computed(()=>this.projectName(this.game().project));
   desktop=inject(Desktop);
-  game=this.desktop.game;
+  game=computed(()=>{
+    const job=this.desktop.game();
+    return job.parallel&&!job.progress?job.parallel:job;
+  });
+  secondary=computed(()=>this.desktop.game().progress?this.desktop.game().parallel:undefined);
   active=computed(()=>this.game().phase==='importing'||(this.game().phase==='stopping'&&!!this.game().progress));
   private collapsed=signal('');
   expanded=computed(()=>this.active()&&this.collapsed()!==this.game().report?.id);
@@ -24,6 +32,6 @@ export class GameImport {
   }
   stop(){
     const game=this.game();
-    if(game.phase==='importing'&&game.project)void this.desktop.play(game.project);
+    if(game.phase==='importing')void this.desktop.stopRun(game);
   }
 }

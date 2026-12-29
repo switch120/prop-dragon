@@ -9,7 +9,7 @@ const {memberWorkspace, service} = require('./native.cjs');
 const {preference,savePreference}=require('./provider.cjs');
 const {openingBounds,rememberSize,openingDisplay,rememberDisplay}=require('./window-size.cjs');
 const localOnly=require('./package.json').localOnly===true;
-const localActions=new Set(['resume','start','status','render','add','foundation','playGame','stopGame','backgroundImport','pauseImport','gameChanges','compare','export','recover','stop','provider','companion','readPaste']);
+const localActions=new Set(['resume','start','status','render','add','foundation','playGame','joinImport','stopGame','backgroundImport','pauseImport','gameChanges','compare','export','recover','stop','provider','companion','readPaste']);
 const canReadPaste=process.platform==='darwin'&&app.isPackaged;
 
 const root = app.isPackaged ? path.join(process.resourcesPath,'studio') : path.dirname(__dirname);
@@ -30,7 +30,13 @@ const withImports=status=>({...status,watching:imports.projects()});
 function gameStatus(status){
   if(unlocked&&win&&!win.isDestroyed()&&win.webContents.getURL()===url+'/')win.webContents.send('game-state',withImports(status));
 }
-const runner=require('./game-runner.cjs').gameRunner(gameStatus,{stage:(...args)=>createRequire(path.join(root,'package.json'))('./dist/api/sandbox-stage.js').stage(...args)});
+const {gameSessions,playDialog}=require('./game-runner.cjs');
+const runner=gameSessions(gameStatus,{
+  catalogRevision:async id=>{
+    const row=await getJSON('/api/projects').then(rows=>rows.find(p=>p.id===id)).catch(()=>null);
+    return row&&!row.failed?row.revision:undefined;
+  },
+  stage:(...args)=>createRequire(path.join(root,'package.json'))('./dist/api/sandbox-stage.js').stage(...args)});
 let native = createService();
 function createService(home=app.getPath('home')){
   return service(root,profile,home,19150,undefined,localOnly?undefined:dispatch);
@@ -201,7 +207,7 @@ function lockStudio(message) {
   copper.dock();
   imports.clear();
   runner.clear();
-  try{runner.stop();}catch{/* Lock the session even if Godot is offline. */}
+  try{runner.stopAll();}catch{/* Lock the session even if Godot is offline. */}
   // Replace the old workspace immediately. Both the notice and the resume
   // reply can enable login, so neither may arrive before cleanup finishes.
   const cleanup=Promise.all([syncing?.catch(()=>{}),auth.signOut().catch(()=>{
@@ -305,12 +311,10 @@ async function confirm(message,detail,button) {
     buttons:['Cancel',button],defaultId:0,cancelId:0})).response === 1;
 }
 
-async function confirmPlay(message,detail,button,cold){
-  const note=cold?'No import cache found. The first full import can take a long time.':'Play game reuses Godot’s cache when possible.';
-  const {response}=await dialog.showMessageBox(win,{type:'question',message,
-    detail:detail+'\n\n'+note+'\n\nQuick play imports a temporary copy with lighter textures (up to 1,024 px where supported) and a separate Godot save folder. It skips linked files and native plugins. Use Play game to check final graphics and performance.',
-    buttons:['Cancel',button,'Quick play'],defaultId:0,cancelId:0});
-  return response===2?'quick':response===1;
+async function confirmPlay(message,detail,button,cold,parallel=false){
+  const options=playDialog(message,detail,button,cold,parallel);
+  const {response}=await dialog.showMessageBox(win,options);
+  return options.buttons[response]==='Quick Play'?'quick':response===1;
 }
 
 async function idle() {
@@ -370,11 +374,11 @@ async function enableImports(id){
 async function pollImports(){
   const source=native,home=profile,window=win;
   const active=()=>source===native&&home===profile&&window===win&&usable()&&!closing&&win.webContents.getURL()===url+'/';
-  await imports.poll(()=>getJSON('/api/projects'),()=>active()&&!busy&&!accountWrites&&runner.state().phase==='idle',
+  await imports.poll(()=>getJSON('/api/projects'),()=>active()&&!busy&&!accountWrites&&runner.canPrepare(),
     async(id,entry)=>{
       if(entry.home!==home)throw Error();
       busy='playGame';
-      try{await runner.start(home,id,null,()=>active()&&folderIdentity(entry.root)===entry.folder,entry.root);}
+      try{await runner.prepare(home,id,()=>active()&&folderIdentity(entry.root)===entry.folder,entry.root);}
       finally{busy='';}
     },()=>gameStatus({...runner.state(),error:'Background imports suspended for this session. Check the folder and Godot installation.'}));
 }
@@ -414,6 +418,7 @@ const failures = {
   signOut:'Could not sign out. Try again.',
   foundation:'Could not create the local game.',
   backgroundImport:'Could not change background imports. Check the registered project folder.',
+  joinImport:'That import is no longer available. Check the project and try Play game.',
   playGame:'Could not launch the selected project. Check project.godot and Godot in Applications.',
   stopGame:'Could not stop Godot. Close the game window.',
   gameChanges:'Could not verify the approval, game files or backup. Refresh Feedback and check the selected project.',
@@ -438,7 +443,7 @@ async function reports() {
 
 let accountWrites=0;
 async function action(name,arg){
-  if(name==='playGame'&&accountWrites)throw new Friendly('Wait for account changes to finish before playing.');
+  if((name==='playGame'||name==='joinImport')&&accountWrites)throw new Friendly('Wait for account changes to finish before playing.');
   if(!accountChange(name,arg))return perform(name,arg);
   if(busy==='playGame'||runner.state().phase!=='idle')throw new Friendly('Finish or stop the import or game before changing accounts or settings.');
   accountWrites++;
@@ -446,10 +451,10 @@ async function action(name,arg){
 }
 async function perform(name, arg) {
   if(!closing&&name==='pauseImport'){
-    try{return withImports(runner.pause(arg));}catch{throw new Friendly('Could not pause or resume the import. Check its progress and try again.');}
+    try{return withImports(runner.control(arg.id,arg.paused?'pause':'resume'));}catch{throw new Friendly('Could not pause or resume the import. Check its progress and try again.');}
   }
   if(!closing&&name==='stopGame'){
-    try{return withImports(runner.stop());}catch{throw new Friendly(failures.stopGame);}
+    try{return withImports(runner.control(arg,'stop'));}catch{throw new Friendly(failures.stopGame);}
   }
   if(name==='readPaste'&&canReadPaste){
     const studio=win;
@@ -469,15 +474,16 @@ async function perform(name, arg) {
         if(arg.enabled)await enableImports(arg.project);
         else{
           imports.remove(arg.project);
-          const current=runner.state();
-          if(current.project===arg.project&&current.progress?.background)runner.stop();
+          runner.stopBackground(arg.project);
           gameStatus(runner.state());
         }
         return withImports(runner.state());
+      case 'joinImport':
+        return withImports(await runner.join(arg,confirm));
       case 'playGame': {
-        if(runner.state().progress?.background&&runner.state().project===arg)return withImports(await runner.join(arg,confirm));
         const source=native,home=profile,window=win;
-        if(runner.state().phase!=='idle')throw new Friendly('Stop the current game first.');
+        const job=runner.state();
+        if(job.phase!=='idle'&&!job.progress?.background)throw new Friendly('Stop the current game first.');
         await idle();
         return withImports(await runner.start(home,arg,confirmPlay,()=>source===native&&home===profile&&window===win&&
           !closing&&usable()&&win.webContents.getURL()===url+'/'));
@@ -659,7 +665,7 @@ else {
       void (async()=>{
         try{
           if(usable())await idle();
-          runner.stop();
+          runner.stopAll();
           closing=true;
           unlocked=false;
           await Promise.all([auth?.close(),native.stop()]);
