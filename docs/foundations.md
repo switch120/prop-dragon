@@ -97,6 +97,14 @@ Open [Community](community.md#reuse-before-generation) to try a starter in the c
 
 **Modern** is the default. The 3D scenes have textured ground, directional shadows, atmospheric depth and a landscape. The platformer has a layered illustrated background. Choose **8-bit** or ask for pixel art to use lower resolution rendering. This changes the visual treatment of the same starter assets. Use **Mute** to silence preview effects. Pickups, jumps and firing use separate WAV files. Each kit includes all three so you can reuse them even in modes that play only one.
 
+## Try a free prop lesson
+
+In a local workspace, open **Lesson**. When connected, open **Concepts** and choose **How Copper builds a prop · 0 credits**. Pick the mailbox, satellite or lunar seedling. Compare two models of the same design, rotate them together and try **Game size**. Choose the version you want to keep.
+
+In **Customize**, choose **Show parts** to see how Copper builds up a shape. Select a part and change its color. The GLB download always contains the assembled model. Save the editable recipe as well. To pick up where you left off, choose the same example and model, then **Reopen colors**. Closing the lesson discards unsaved changes.
+
+The lesson uses saved examples. It makes no provider requests and leaves the active project alone. A browser without WebGL 2 shows saved views and can download the original models.
+
 ## From concept art to a GLB
 
 1. Open **Concepts** in connected Web Studio or Desktop. Select a saved project or create one. Describe a single prop, its silhouette and materials. Use **Include project description** if Copper should see that context.

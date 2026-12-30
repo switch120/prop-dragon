@@ -61,6 +61,8 @@ summary{cursor:pointer;font-size:13px}
 .loop select{max-width:100%;min-width:108px}
 .loop select.geometry{width:170px}
 
+.lesson-start{display:inline-flex;gap:8px;align-items:center;min-height:42px;color:var(--copper);text-align:left}
+@media(max-width:690px){.lesson-start{order:1;flex-basis:100%;justify-content:center}}
 .workspace-page .body{flex:1}
 .workspace-page .layout{grid-template-columns:minmax(0,1fr) clamp(300px,26vw,390px)}
 .workspace-page .intro{max-width:520px;margin:8vh auto}

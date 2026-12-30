@@ -69,7 +69,44 @@ export class ConceptGallery {
     this.selected.set('');this.side.set('');this.page.set(0);this.error.set('');this.busy.set(false);
   }
   close(){this.visibleDialog.set(false);this.cancel();this.prompt.set('');this.key.set('');}
-  ngOnDestroy(){this.cancel();}
+  private lesson?:HTMLDialogElement;
+  async showLesson(trigger:HTMLButtonElement){
+    if(this.lesson?.open||document.querySelector('dialog:modal'))return;
+    const dialog=document.createElement('dialog');
+    dialog.setAttribute('aria-label','How Copper builds a prop');
+    dialog.style.cssText='width:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:var(--base);overflow:auto;overscroll-behavior:contain;scroll-padding-top:66px';
+    const back=document.createElement('button');
+    back.type='button';back.slot='back';
+    back.textContent=this.dialog().nativeElement.open?'← Back to Concepts':'← Back to Studio';
+    back.style.cssText='margin:0;padding:8px 10px;font-size:13px;min-height:42px;border-radius:9px;background:var(--raised);color:var(--copper)';
+    back.addEventListener('click',()=>dialog.close());
+    const host=document.createElement('div');
+    const content=host.attachShadow({mode:'open'});
+    const slot=document.createElement('slot');
+    slot.name='back';
+    content.append(slot,' Opening the saved example…');
+    host.append(back);dialog.append(host);
+    document.body.append(dialog);
+    this.lesson=dialog;
+    let dispose:(()=>void)|undefined;
+    dialog.addEventListener('close',()=>{
+      dispose?.();
+      dialog.remove();
+      if(this.lesson===dialog){
+        this.lesson=undefined;
+        if(trigger.isConnected)trigger.focus({preventScroll:true});
+      }
+    },{once:true});
+    dialog.showModal();
+    back.focus();
+    try{
+      const view=await import('./lesson/mount');
+      if(dialog.open)dispose=view.mountLesson(content);
+    }catch{
+      content.replaceChildren(slot,' The example could not open. Close it and try again.');
+    }
+  }
+  ngOnDestroy(){this.lesson?.close();this.cancel();}
   show(prompt=''){
     this.visibleDialog.set(true);
     this.refreshBalance();

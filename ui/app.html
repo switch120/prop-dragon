@@ -42,7 +42,9 @@
     <div class="mark"><img [src]="dragon" width="38" height="38" alt="Prop Dragon"></div>
     @for(tab of destinations;track tab.name){
       @if(tab.name==='Community'){
-        @if(bench.connected()){
+        @if(!bench.connected()){
+          <button #freeLesson class="destination" title="How Copper builds a prop · 0 credits" aria-label="Free prop lesson" aria-haspopup="dialog" (click)="bench.gallery().showLesson(freeLesson)"><gam-icon name="book-open"/><span>Lesson</span></button>
+        }@else{
           <button class="destination" [attr.aria-current]="frame.page()==='Concepts'?'page':null" aria-label="Concept art" title="Concept art" (click)="bench.startReference()"><gam-icon name="image"/><span>Concepts</span></button>
           <button class="destination" [attr.aria-current]="frame.page()==='Creations'?'page':null" aria-label="My Creations" title="My Creations" (click)="bench.show('My Creations')"><gam-icon name="layers"/><span>Creations</span>@if(placement.requests().length){<b class="request-dot" title="Game director requests">{{placement.requests().length}}</b>}</button>
         }
