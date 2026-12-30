@@ -10,7 +10,7 @@ type Evidence={take?:Take;animation:string[];rig:string[];refs:string[];cues:str
 type Section=Evidence & {node?:string;type:string;id:string;instance?:string;libraries?:string[]};
 export type GameSource={sections:Section[];field?:ReturnType<typeof fieldSource>};
 export type SceneUse={scene:string;node:string;depth:number};
-type Model={path:string;aliases:string[];gameLinks?:GameLinks;sceneUses?:SceneUse[]};
+type Model={path:string;aliases:string[];scriptRefs?:string[];gameLinks?:GameLinks;sceneUses?:SceneUse[]};
 
 function relative(path:string,value:string){
   if(value.startsWith('res://'))return value.slice(6);
@@ -163,6 +163,11 @@ export class GameIndex {
     for(const [path,source] of this.sources){
       if(path.endsWith('.gd')||path.endsWith('.tres')){
         const owners=new Set(source.sections.flatMap(row=>row.refs).map(ref=>paths.get(ref)).filter(Boolean));
+        // A literal path in a script is a lead even with multiple owners.
+        // Never turn it into a scene placement or an assertion of runtime use.
+        if(path.endsWith('.gd'))for(const model of owners){
+          if(model)(model.scriptRefs??=[]).push(path);
+        }
         if(owners.size===1)for(const row of source.sections)add([...owners][0]!,path,row);
         continue;
       }

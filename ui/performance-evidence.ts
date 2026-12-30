@@ -18,6 +18,8 @@ export function referenceEvidence(asset:Asset,native:boolean){
     const n=asset.uses.length;
     evidence.push(n+' direct file '+(n===1?'reference':'references'));
   }
+  const scripts=asset.scriptRefs?.length;
+  if(scripts)evidence.push(scripts+' script '+(scripts===1?'reference':'references'));
   const possible=asset.runtime?.length;
   if(possible)evidence.push(possible+' possible runtime '+(possible===1?'match':'matches'));
   if(asset.kind==='model')evidence.push('Scripted loads may be missing');

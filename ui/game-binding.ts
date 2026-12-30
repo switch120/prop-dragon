@@ -93,6 +93,9 @@ export async function prepareLinks(owner:string,id:string,game:GameIdentity,asse
   const prior=identity(owner,id);
   const review=readReview(before[1]),categories=readCategories(keys[2]);
   const redirect=new Map<string,string>();
+  // Capture the prior baselines before a confirmed legacy relink can create one.
+  const baselines=new Map(review.passes.flat().flatMap(r=>
+    r.kind==='model'&&r.asset.startsWith('file:')&&r.fileHash?[[r.id,r.fileHash] as const]:[]));
   const moves=await reconcile(assets,review,categories,hash,!rescan,redirect);
   const changed=prior&&(prior.root!==game.root||prior.config!==game.config);
   const paths=[...(changed?[prior.root+'/project.godot → '+game.root+'/project.godot']:[]),...moves];
@@ -112,5 +115,5 @@ export async function prepareLinks(owner:string,id:string,game:GameIdentity,asse
       throw e;
     }
   }
-  return {paths,commit,redirect};
+  return {paths,commit,redirect,baselines};
 }

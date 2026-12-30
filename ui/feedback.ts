@@ -26,7 +26,7 @@ export function matches(a:Asset,query:string){
     const path=a.id.startsWith('file:')?a.id.slice(5):a.path;
     return path.toLowerCase().replace(/^res:\/\//,'').startsWith(query.slice(6));
   }
-  return !query||[...a.sceneUses?.flatMap(p=>[p.scene,p.node])??[],a.name,a.path,a.review?.label,a.review?.context,...a.aliases,...a.uses,
+  return !query||[...a.scriptRefs??[],...a.sceneUses?.flatMap(p=>[p.scene,p.node])??[],a.name,a.path,a.review?.label,a.review?.context,...a.aliases,...a.uses,
     ...a.gameLinks?.animation.flatMap(r=>[r.name,r.source])??[],...a.gameLinks?.rig.flatMap(r=>[r.name,r.source])??[],
     ...a.gameLinks?.sounds.flatMap(r=>[r.name,r.cue,r.path])??[],
     ...a.tags??[],...a.facts?.clips??[],...a.runtime??[],...a.indirect??[],...a.shaders??[]]
@@ -37,8 +37,17 @@ export function feedback(a:Asset,capture:Capture):Feedback{
     version:String(a.version??a.mtime),fileHash:a.fileHash,format:a.wave,dependencies:{...a.referenceVersions},
     capture,use:capture.trigger||a.review?.context||'',note:'',state:'draft',updated:new Date().toISOString()};
 }
+// A stored hash alone is a baseline. Only a newly linked folder can confirm it.
+export function originalState(row:Feedback,a:Asset|undefined,baseline?:string){
+  if(!a)return 'missing';
+  if(row.asset!==a.id||row.path!==a.path||!row.fileHash||!a.fileHash||
+     !/^[a-f0-9]{64}$/.test(row.fileHash)||!/^[a-f0-9]{64}$/.test(a.fileHash))return 'unverified';
+  if(row.fileHash!==a.fileHash)return 'changed';
+  return baseline===row.fileHash?'matched':'saved';
+}
 export function conflict(row:Feedback,a?:Asset){
   if(!a||row.path!==a.path||row.asset!==a.id)return 'Source unavailable';
+  if(row.kind==='model'&&row.asset.startsWith('file:')&&originalState(row,a)==='unverified')return 'Source unverified';
   if(row.fileHash?row.fileHash!==a.fileHash:row.version!==String(a.version??a.mtime))return 'Source changed';
   const deps=a.referenceVersions??{};
   if(Object.keys(deps).length!==Object.keys(row.dependencies).length||

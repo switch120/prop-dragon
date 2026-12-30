@@ -87,9 +87,9 @@ button.tab:hover,button.subtle:hover{color:var(--ink);background:var(--raised)}
 .review-split{display:grid;grid-template-columns:clamp(296px,29%,480px) minmax(0,1fr);flex:1;min-height:0}
 .tickets{background:var(--base);display:flex;flex-direction:column;min-height:0;min-width:0;border-right:1px solid var(--line)}
 .list-head,.guide{padding:16px 20px;font-size:13px}
-.list-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line)}
+.list-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 10px;border-bottom:1px solid var(--line)}
 .list-head b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.list-head small{white-space:nowrap}
+.list-head small{color:var(--muted)}
 .ticket-list{flex:1;overflow:auto;min-height:0}
 .ticket-wrap{position:relative;border-bottom:1px solid #ffffff10}
 .ticket-wrap.highlight{background:linear-gradient(90deg,#ffaf781c,#ffaf7807);box-shadow:inset 3px 0 var(--copper)}
@@ -133,3 +133,8 @@ button.ticket:focus-visible{outline-offset:-3px}
 .inspector-body{margin:0;padding:0}
 .reconnect-note{border:1px solid var(--line);background:var(--raised);border-radius:8px;padding:12px;margin:8px 0}
 .reconnect-note p{margin:0 0 8px;color:var(--ink)}
+
+.reconnect-note.matched{border-color:var(--copper)}
+.reconnect-note details{font-size:12px;margin:8px 0}
+.reconnect-note summary{cursor:pointer}
+.reconnect-note code{display:block;overflow-wrap:anywhere;white-space:normal;user-select:text}

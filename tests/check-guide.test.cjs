@@ -89,3 +89,11 @@ test('model and comparison sizes use decimal units and preserve tiny sizes',()=>
   assert.equal(assetSize(1),'1 byte');
   assert.equal(assetSize(0),'0 bytes');
 });
+
+test('script references do not count as verified scene paths',()=>{
+ const {referenceEvidence}=logic('performance-evidence');
+ const text=referenceEvidence({kind:'model',uses:[],scriptRefs:['station.gd']},false);
+ assert.match(text,/No verified scene paths/);
+ assert.match(text,/1 script reference/);
+ assert.match(text,/Scripted loads may be missing/);
+});

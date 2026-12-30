@@ -177,3 +177,18 @@ test('scene test uses placed nodes only, handles nested cycles and keeps locatio
   assert.match(ctx.checks.geometry,/500,000 triangles/);
   assert.doesNotMatch(JSON.stringify(ctx),/level\.tscn|A\/Tree|tree\.glb/);
 });
+
+test('script references stay distinct from scene paths even with multiple models, comments and dynamic loads',()=>{
+  const i=fixture({
+    'level.gd':`var shell="res://a.glb"
+var second=preload("res://b.glb")
+var other=load("res://a.glb")
+# preload("res://c.glb")
+var built=load("res://"+name+".glb")`,
+    'items.gd':'var scene=preload("res://a.glb")'
+  });
+  const models=['a','b','c'].map(name=>({path:name+'.glb',aliases:[]}));
+  i.connect(models,new Set());
+  assert.deepEqual(models.map(m=>m.scriptRefs),[['level.gd','items.gd'],['level.gd'],undefined]);
+  assert.ok(models.every(m=>!m.sceneUses?.length));
+});

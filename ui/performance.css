@@ -157,3 +157,5 @@ li::marker,.record gam-icon{color:var(--copper)}
   .progress .primary{flex:1 0 100%}
 }
 .coverage .actions{flex-wrap:wrap}
+
+.usage{display:block;margin-top:5px;line-height:1.4;color:var(--ink)}

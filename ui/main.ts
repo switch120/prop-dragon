@@ -78,7 +78,7 @@ interface Project {
   id:string;name:string;revision:string;total:number;updated:string;
   version:string;renderer:string;failed:boolean;
 }
-type LinkedGame={id:string;dir?:Directory;stamp:string;game:GameInfo;catalog:Indexed[]};
+type LinkedGame={baselines:ReadonlyMap<string,string>;id:string;dir?:Directory;stamp:string;game:GameInfo;catalog:Indexed[]};
 type Snapshot = Project & {assets:Asset[];game?:GameInfo;catalog?:Indexed[]};
 type Report = {blender?:{verified:boolean;version:string;vertices:number;bones:string[];action:string;socket:string;elapsed_seconds:number;native_verified?:boolean},
   godot?:{renderer:string;version:string;driver:string;adapter:string;render_ms:number;width:number;height:number},
@@ -695,7 +695,8 @@ class Workspace implements OnDestroy {
     const old=this.folders.get(id);
     if(old)folder.retainImports(old,rescan);
     const assets=folder.assets(),selected=assets.find(m=>m.id===this.key()),current=this.doc()?.assets.find(m=>m.id===this.key());
-    this.trackGame({id,dir,stamp,game,catalog});
+    this.trackGame({id,dir,stamp,game,catalog,baselines:links.baselines});
+    if(!rescan)this.linkFailed.set(false);
     this.folders.set(id,folder);
     // Keep the current camera, selection and Copper draft through unrelated saves.
     if(rescan&&selected&&current&&selected.version===current.version&&selected.fileHash===current.fileHash){
@@ -715,23 +716,58 @@ class Workspace implements OnDestroy {
     old?.dispose();
     if(!rescan&&!returning)afterNextRender(()=>this.bench?.show('Project settings'),{injector:this.injector});
   }
-  private importingNewGame=false;
+  private folderRequest?:{scope:string;newProject:boolean};
+  connectingGame=signal(false);
+  linkFailed=linkedSignal(()=>{this.feedbackScope();return false;});
+  private async readGame(input:File[]|Directory,newProject:boolean){
+    const scope=this.feedbackScope();
+    try{
+      const dir=Array.isArray(input)?undefined:input;
+      const files=Array.isArray(input)?input:await gameFiles(input);
+      if(scope!==this.feedbackScope())return;
+      await this.applyGame(files,dir,false,newProject);
+    }catch{
+      if(scope!==this.feedbackScope())return;
+      this.failedGameRead(newProject);
+    }finally{this.connectingGame.set(false);}
+  }
+  private failedGameRead(newProject:boolean){
+    if(!newProject)this.linkFailed.set(true);
+    if(newProject||this.frame.page()!=='Feedback')
+      this.importError.set('Could not read the game. Choose the folder containing project.godot and check file access.');
+  }
   async pickGame(newProject=false){
+    if(this.connectingGame())return;
     if(this.desktop.api&&(newProject||['browser','workshop','creations'].includes(this.group()?.id||''))&&this.bench?.full()&&!this.newLocal()){this.importError.set('Project limit reached. Delete a project or change plans.');return;}
     if(this.desktop.api){await this.connect('add',newProject);return;}
-    this.importingNewGame=newProject;
+    const scope=this.feedbackScope();
     const choose=(window as any).showDirectoryPicker;
-    if(!choose){this.gameInput?.nativeElement.click();return;}
+    if(!choose){
+      if(this.gameInput){
+        this.folderRequest={scope,newProject};
+        this.connectingGame.set(true);
+        this.gameInput.nativeElement.click();
+      }
+      return;
+    }
+    this.connectingGame.set(true);
     try{
       const dir:Directory=await choose.call(window,{mode:'read'});
-      await this.applyGame(await gameFiles(dir),dir,false,newProject);
-    }catch(e){if(!(e instanceof DOMException&&e.name==='AbortError'))this.importError.set('Choose the game root containing project.godot. Check folder access.');}
+      if(scope===this.feedbackScope())await this.readGame(dir,newProject);
+    }catch(e){
+      if(scope===this.feedbackScope()&&!(e instanceof DOMException&&e.name==='AbortError'))this.failedGameRead(newProject);
+    }finally{this.connectingGame.set(false);}
+  }
+  cancelGamePicker(){
+    this.folderRequest=undefined;
+    this.connectingGame.set(false);
   }
   async importRoot(input:HTMLInputElement){
+    const request=this.folderRequest;
+    this.folderRequest=undefined;
     const files=Array.from(input.files??[]);input.value='';
-    if(!files.length)return;
-    try{await this.applyGame(files,undefined,false,this.importingNewGame);}
-    catch{this.importError.set('Choose the game root containing project.godot.');}
+    if(!files.length||request?.scope!==this.feedbackScope()){this.connectingGame.set(false);return;}
+    await this.readGame(files,request.newProject);
   }
   private async refreshGame(){
     const current=this.activeGame();

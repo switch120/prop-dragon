@@ -2,7 +2,7 @@
 .modes,header,fieldset,.row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .modes{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:3px;border-radius:8px;background:var(--base);padding:3px}
 button,select{border:1px solid var(--line);color:var(--ink);background:var(--raised);font-size:13px;padding:7px 10px;border-radius:6px}
-.modes button{background:transparent;border-color:transparent;font-size:12px;padding:7px 1px}
+.modes button{flex-direction:column;gap:1px;white-space:nowrap;background:transparent;border-color:transparent;font-size:12px;padding:7px 1px}
 button:not(:disabled):hover,button[aria-pressed=true]{border-color:var(--copper);color:var(--copper)}
 button:disabled{opacity:.52;cursor:default}
 dialog{box-sizing:border-box;width:min(900px,94vw);max-height:94dvh;padding:20px;overflow:auto;overscroll-behavior:contain}
@@ -18,3 +18,6 @@ fieldset{border:0;min-width:0;max-height:145px;overflow:auto;padding:0;margin:0}
 .stage{display:grid;place-items:center;background:#101316;border-radius:9px;overflow:hidden}
 img{display:block;width:100%;height:auto;max-height:48dvh;object-fit:contain}
 progress{width:100%;accent-color:var(--copper)}[role=alert]{color:#ffba94}
+
+.modes button small{display:block;margin:0;font-size:11px;color:var(--muted)}
+.modes button:disabled{opacity:1;color:var(--muted)}

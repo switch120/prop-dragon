@@ -73,9 +73,9 @@ export class BrowserLibrary {
       return {file,key:id+':'+version,title:file.name,category:'Game',tags:[path],
         cue:{id,name:file.name,version,kind:'sound',path,cueKeys:keys.get(path),bytes:file.size,mtime:file.lastModified,uses:[]}};
     });
-    const rows=this.assets().map(asset=>({path:asset.id.slice(5),aliases:[],asset,gameLinks:asset.gameLinks,sceneUses:asset.sceneUses}));
+    const rows=this.assets().map(asset=>({path:asset.id.slice(5),aliases:[],asset,scriptRefs:asset.scriptRefs,gameLinks:asset.gameLinks,sceneUses:asset.sceneUses}));
     index.connect(rows,new Set(this.gameSounds.map(s=>s.cue!.path)));
-    for(const row of rows){row.asset.gameLinks=row.gameLinks;row.asset.sceneUses=row.sceneUses;}
+    for(const row of rows){row.asset.gameLinks=row.gameLinks;row.asset.sceneUses=row.sceneUses;row.asset.scriptRefs=row.scriptRefs;}
     return first;
   }
   async link(files:File[],game=false){

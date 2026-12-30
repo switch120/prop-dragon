@@ -9,7 +9,7 @@ import {ListPlayer} from './list-player';
 import {afterNextRender,Injector,HostListener,effect,untracked,inject,Component,ElementRef,computed,input,linkedSignal,output,signal,viewChild} from '@angular/core';
 import {Icon} from './icon';
 import type {Asset} from './findings';
-import {blankReview,conflict,feedback,packet,readReview,restorePass,reason,type Capture,type Feedback,type Review} from './feedback';
+import {blankReview,conflict,originalState,feedback,packet,readReview,restorePass,reason,type Capture,type Feedback,type Review} from './feedback';
 import {throwProfile,matchesThrow,type ThrowProfile} from '../api/feedback-profiles';
 import {formatName} from '../api/wav';
 
@@ -49,10 +49,11 @@ export class FeedbackPanel {
     if(this.installed(row))return 'Applied';
     const status=this.status(row);
     if(status==='Folder disconnected'||status==='Source unavailable')return status;
+    if(status==='Source unverified')return 'Unverified';
     if(status)return status==='Refresh project first'?'Check project':'Out of date';
     if(row.state==='draft')return 'Draft';
     const p=this.previews()[row.id];
-    return !p?'Queued':p.decision==='pending'?'To review':p.decision==='approved'?'Approved':'Rejected';
+    return !p?(this.native()?'Queued':'Private reminder'):p.decision==='pending'?'To review':p.decision==='approved'?'Approved':'Rejected';
   }
   installed(row:Feedback){return this.installedTokens().includes(this.previews()[row.id]?.token);}
   eligible(row:Feedback){return this.installable()&&this.approved().includes(row)&&this.supported(row);}
@@ -78,6 +79,15 @@ export class FeedbackPanel {
   assets=input.required<Asset[]>();
   unavailable=input(false);
   folderMissing=input(false);
+  connecting=input(false);
+  linkFailed=input(false);
+  baselines=input<ReadonlyMap<string,string>>();
+  originalCheck(row:Feedback){
+    if(this.connecting())return 'checking';
+    if(this.linkFailed()||this.unavailable())return 'unverified';
+    if(this.disconnected(row))return 'disconnected';
+    return originalState(row,this.asset(row),this.baselines()?.get(row.id));
+  }
   reconnect=output<void>();
   disconnected(row:Feedback){
     return this.folderMissing()&&row.asset.startsWith('file:')&&!this.asset(row);
@@ -96,9 +106,16 @@ export class FeedbackPanel {
   formatName=formatName;
   reason=reason;
   index=computed(()=>new Map(this.assets().map(a=>[a.id,a])));
-  ready=computed(()=>this.unavailable()?[]:packet(this.project(),this.title(),this.review(),this.assets()).items);
+  ready=computed(()=>{
+    if(this.unavailable())return [];
+    const items=packet(this.project(),this.title(),this.review(),this.assets()).items;
+    return this.linkFailed()||this.connecting()?items.filter(row=>!row.asset.startsWith('file:')):items;
+  });
   asset(row:Feedback){return this.index().get(row.asset);}
-  status(row:Feedback){return this.disconnected(row)?'Folder disconnected':this.unavailable()?'Refresh project first':conflict(row,this.asset(row));}
+  status(row:Feedback){
+    if(row.asset.startsWith('file:')&&(this.linkFailed()||this.connecting()))return 'Source unverified';
+    return this.disconnected(row)?'Folder disconnected':this.unavailable()?'Refresh project first':conflict(row,this.asset(row));
+  }
 
   inspectChanges=output<void>();
   opening=output<void>();

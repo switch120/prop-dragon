@@ -9,6 +9,7 @@ export interface Asset {
   indirect?:string[];shaders?:string[];
   cueKeys?:string[];
   gameLinks?:import('../api/game-links').GameLinks;
+  scriptRefs?:string[];
   sceneUses?:import('../api/game-links').SceneUse[];
   facts?:{triangles:number;instances:number;textures:number;clips:string[];bones:number};
   geometryPending?:boolean;

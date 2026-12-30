@@ -29,3 +29,6 @@ select,input:not([type=file]){width:100%;min-width:0;display:block;color:var(--i
 .placements button[aria-pressed=true]{background:color-mix(in srgb,var(--mint) 9%,var(--raised));border-color:var(--mint)}
 .placements .use-kind{font-size:11px;color:var(--mint)}
 .placements code{grid-column:1/-1;font:12px/1.35 var(--mono);color:var(--ink)}
+
+.script-refs code{color:var(--ink);overflow-wrap:anywhere;user-select:text}
+.script-refs details code{display:block}

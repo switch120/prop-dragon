@@ -30,7 +30,7 @@
 
 <pd-foundation #foundry [activeFiles]="files()" [localPieces]="gameSources()" [bench]="bench" [names]="groupNames()" (opened)="rememberGame($event)" (saved)="foundationSaved($event)" (created)="attachFoundation($event)" (dismissedPreview)="restoreGameFocus()"/>
 <pd-device-art #deviceArt [owner]="feedbackOwner()" (use)="foundry.useDrawing($event)" (download)="downloadFile($event)"/>
-<input #gameFilesInput type="file" webkitdirectory multiple hidden (change)="importRoot(gameFilesInput)">
+<input #gameFilesInput type="file" webkitdirectory multiple hidden (change)="importRoot(gameFilesInput)" (cancel)="cancelGamePicker()">
 @let switchingBlocked=bench.busy()||(frame.page()==='Concepts'&&bench.gallery().busy());
 <div class="workspace" [class.browser]="desktop.browser" [attr.data-edition]="desktop.edition" [class.compact]="preferences.compact()" [class.focused]="full()">
   @if(desktop.hasUsage||webMember()){
@@ -126,6 +126,7 @@
   </nav>
 <div class="shell" [class.game-home]="!!gameHome()" [class.framed]="!!frame.page()" [class.studio]="separate()" [class.fold]="collapsed()&&!separate()" [class.full]="full()" [class.nopanel]="!separate()&&!details()">
 <pd-feedback #queue [verifyAsset]="verifyFeedbackAsset" (inspectChanges)="changes.open()" [native]="!portable()" [resolve]="resolveAsset" (opening)="stopForFeedback()" [revision]="doc()?.revision||''" [scope]="feedbackScope()" [project]="project()" [title]="projectTitle()" [assets]="assets()"
+  [baselines]="activeGame()?.baselines" [connecting]="connectingGame()" [linkFailed]="linkFailed()"
   [folderMissing]="!!canLinkRoot()&&!foundation()" (reconnect)="pickGame()" [unavailable]="offline()||stale()||!doc()||!!(desktop.hasAccount&&!desktop.member())" (visit)="visitFeedback($event)"/>
 <pd-workbench #bench (inspectChanges)="changes.open()" [projectKey]="projectKey()" [game]="game()" [title]="projectTitle()" [organizer]="organizer" [categories]="catalogCategories()" [catalogAssets]="catalogAssets()" (openAsset)="openCatalogAsset($event)"
   [syncMode]="desktop.browser?(activeGame()?.dir?'Watching while viewing models':'Snapshot · reselect to refresh'):'Watching for changes'"
@@ -412,7 +413,7 @@
           <div class="asset-label"><button class="name row-choice" [attr.aria-pressed]="chosen" (click)="activateAsset(item)"><b>{{displayName(item)}} @if(item.review?.label&&item.name!==item.review?.label){ · {{item.name}}}</b>
             @if(assetFolders().get(item.id);as parent){<span class="folder-label" dir="auto">{{parent}}</span>}
             @if(reminder?.title;as title){<span class="reminder-title" dir="auto" [title]="title"><gam-icon name="pen-line"/>{{title}}</span>}
-            <small>@if(synced){<span class="queued">{{rowStatus(synced)}} · </span>}@if(portable()&&item.id.startsWith('file:')?reminder:queue.ids().has(item.id)){<span class="queued">Queued · </span>}{{reviewReason(item)||labels[item.kind]+' · '+size(item.bytes)}}</small></button>
+            <small>@if(synced){<span class="queued">{{rowStatus(synced)}} · </span>}@if(portable()&&item.id.startsWith('file:')?reminder:queue.ids().has(item.id)){<span class="queued">{{portable()?'Reminder saved':'Queued'}} · </span>}{{reviewReason(item)||labels[item.kind]+' · '+size(item.bytes)}}</small></button>
             @if(chosen&&art()){
               <button class="skip-usage" (click)="focusModelTools()">Skip to model tools</button>
             }
@@ -461,7 +462,7 @@
       <div class="space"></div>
       @if(selected();as a){
         @if(a.kind==='model'||a.kind==='sound'){
-          @let local=portable()&&a.id.startsWith('file:');
+          @let local=portable();
           @let action=local?'Add private reminder':'Queue feedback';
           <button class="review-action" [class.reminder-action]="local" [attr.aria-label]="action" [title]="local?'Save a reminder on this device, free. Nothing is sent.':action" (click)="captureFeedback(queue,a)">
             <gam-icon name="pen-line"/><span>{{action}}</span>

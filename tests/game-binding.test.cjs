@@ -75,3 +75,33 @@ test('linked model backups require verified bytes even if metadata matches',()=>
  const legacy={...backup,items:[{...note,fileHash:undefined}]};
  assert.throws(()=>restorePass(JSON.stringify(legacy),'A',[exact]),/Unverified/);
 });
+
+test('a first save cannot certify a fresh read, and a relink compares only the saved file',async t=>{
+ const {originalState}=require('../ui/feedback.ts');
+ const data=fixture(t),prior=data.get(reviewKey('me','A')),same=model(),changed=model();
+ assert.equal(originalState(note,{...same,fileHash:hash}),'saved');
+ for(const [asset,actual,expected]of [[same,hash,'matched'],[changed,other,'changed']]){
+   const link=await prepareLinks('me','A',game,[asset],async()=>actual,false);
+   link.commit();
+   assert.equal(originalState(note,asset,link.baselines.get(note.id)),expected);
+   assert.equal(data.get(reviewKey('me','A')),prior);
+ }
+ assert.equal(originalState(note,undefined,hash),'missing');
+ assert.equal(originalState(note,{...west,fileHash:hash},hash),'unverified');
+ assert.equal(originalState(note,model(),hash),'unverified');
+ assert.equal(originalState({...note,fileHash:undefined},same,hash),'unverified');
+ assert.equal(originalState({...note,fileHash:'bad'},{...same,fileHash:'bad'},'bad'),'unverified');
+ assert.equal(conflict(note,model()),'Source unverified');
+ await assert.rejects(prepareLinks('me','A',game,[model()],async()=>{throw Error('Access lost')},false),/Access lost/);
+ assert.equal(data.get(reviewKey('me','A')),prior);
+});
+test('a confirmed legacy relink establishes a baseline only for the next reconnect',async t=>{
+ const {originalState}=require('../ui/feedback.ts');
+ const data=fixture(t),a=model(),key=reviewKey('me','A');
+ data.set(key,JSON.stringify({pass:0,passes:[[{...note,fileHash:undefined}]]}));
+ const plan=await prepareLinks('me','A',game,[a],async()=>hash,false);
+ assert.equal(plan.paths.length,1);
+ plan.commit();
+ const saved=readReview(data.get(key)).passes[0][0];
+ assert.equal(originalState(saved,a,plan.baselines.get(saved.id)),'saved');
+});

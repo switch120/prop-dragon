@@ -119,7 +119,7 @@
       @if(!cues().includes(target())){<small class="amber">Active cue outside filter. Select a result to switch.</small>}
       @if(retained()&&!audition()&&!pending()){<small>Queued B · {{retained()?.title}}. Reconnect the sound folder to compare again.</small>}
       @if(formatWarning()){<small class="amber">B has a different or unknown format. Verify before use.</small>}
-      <button class="review-action" [disabled]="!!pending()||!original()" (click)="recordFeedback()"><gam-icon name="pen-line"/>Queue feedback</button>
+      <button class="review-action" [disabled]="!!pending()||!original()" (click)="recordFeedback()"><gam-icon name="pen-line"/>{{desktop.browser?'Add private reminder':'Queue feedback'}}</button>
     </section>
   }
   <section class="assign">

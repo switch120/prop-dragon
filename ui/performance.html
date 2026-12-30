@@ -77,10 +77,11 @@
                 <ng-container [ngTemplateOutlet]="preview()" [ngTemplateOutletContext]="{$implicit:f.a,root:desk}"/>
                 <div>
                   <button class="link asset-name" [class.with-image]="f.a.kind!=='sound'" [title]="f.a.path" [attr.data-finding]="f.key" (click)="editable(f.a)?visit(f):review(f)">{{name(f.a)}}</button>
-                  <small>{{category(f.a)}} @if(hasNote(f)){ · <b>Feedback queued</b>}</small>
+                  <small>{{category(f.a)}} @if(hasNote(f)){ · <b>{{native()?'Feedback queued':'Reminder saved'}}</b>}</small>
                 </div>
               </div>
-              <div class="evidence">{{f.evidence}}<small>{{f.tip}}</small></div>
+              <div class="evidence">{{f.evidence}}<small>{{f.tip}}</small>
+                @if(f.a.kind==='model'){<small class="usage">{{references(f.a,native())}}</small>}</div>
               <ng-container [ngTemplateOutlet]="priority" [ngTemplateOutletContext]="{$implicit:f}"/>
               <button class="toggle" (click)="review(f)">Review steps</button>
               <button class="link quiet" (click)="resolve(f)">{{f.ack?'Reopen':'Mark reviewed'}}</button>
@@ -122,6 +123,9 @@
       </div>
       <div class="instruction">
         <h3>{{f.evidence}}</h3>
+        @if(f.a.kind==='model'&&v.level()!=='Technical'){
+          <small class="usage">{{references(f.a,native())}}</small>
+        }
         @if(v.level()==='Step by step'){
           <p>{{advice.reason}}</p>
           <ol><li>{{advice.first}}</li><li>{{advice.verify}}</li></ol>
@@ -141,8 +145,8 @@
             <pd-model-comparison (batchReview)="batchReview.emit()" [scope]="scope()" [asset]="f.a" [resolve]="urlFor()" [project]="project()" [native]="native()"/>
           }
           <button class="toggle" (click)="visit(f,true)"><gam-icon name="copper-chat"/>Ask Copper</button>
-          <button class="toggle" (click)="feedback.emit(f)"><gam-icon name="pen-line"/>Record feedback</button>
-          @if(hasNote(f)){<b role="status">Feedback queued</b>}
+          <button class="toggle" (click)="feedback.emit(f)"><gam-icon name="pen-line"/>{{native()?'Record feedback':'Add private reminder'}}</button>
+          @if(hasNote(f)){<b role="status">{{native()?'Feedback queued':'Reminder saved'}}</b>}
         </div>
         <small>Ask Copper opens a draft. Check the cost before sending. Feedback stays local until you choose to sync.</small>
       }

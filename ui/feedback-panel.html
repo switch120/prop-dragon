@@ -43,7 +43,7 @@
   }@else if(frame.page()==='Feedback'){
     <div class="review-bar lineup">
       <h2 id="feedback-title" tabindex="-1">Feedback</h2>
-      <button class="tab" [class.chosen]="!optimizationMode()" (click)="optimizationMode()&&toggleOptimizations()">Queue · {{queued().length}}</button>
+      <button class="tab" [class.chosen]="!optimizationMode()" (click)="optimizationMode()&&toggleOptimizations()">{{native()?'Queue':'Private reminders'}} · {{queued().length}}</button>
       <button class="tab" [class.chosen]="optimizationMode()" (click)="!optimizationMode()&&toggleOptimizations()">Optimizations @if(optimizations()?.set()?.items?.length){ · {{optimizations()?.set()?.items?.length}}}</button>
       @if(!optimizationMode()){
         <select aria-label="Review pass" [disabled]="busy()" (change)="select(+$any($event.target).value)">
@@ -82,7 +82,7 @@
       }
       <div class="review-split">
         <div class="tickets">
-          <div class="list-head"><b>{{title()}}</b><small>{{pending().length}} to review</small></div>
+          <div class="list-head"><b>{{title()}}</b><small>{{pending().length}} {{pending().length===1?'change':'changes'}} awaiting review</small></div>
           <div class="ticket-list" role="list" aria-label="Feedback items">
           @for(row of rows();track row.id){
             <div role="listitem" class="ticket-wrap" [class.highlight]="active()?.id===row.id">
@@ -96,7 +96,7 @@
                 <input type="checkbox" [attr.aria-label]="'Apply '+row.name" [checked]="selections().includes(row)" [disabled]="busy()" (change)="choose(row,$any($event.target).checked)">
               }
             </div>
-          }@empty{<p class="empty">Queue a model or sound to start a review.</p>}
+          }@empty{<p class="empty">{{native()?'Queue a model or sound to start a review.':'Add a private reminder to a model or sound.'}}</p>}
           </div>
           @if(installable()){
             <div class="guide">
@@ -123,7 +123,7 @@
                 @if(a&&row.state!=='removed'&&(!row.asset.startsWith('file:')||!status(row))){<button class="subtle" (click)="go(a,row)" [disabled]="busy()">Open asset</button>}
                 <button class="subtle" [disabled]="busy()" (click)="remove(row)">{{row.state==='removed'?'Undo removal':'Remove'}}</button>
               </div>
-              @if(row.state==='removed'){<p>This item was removed from the queue.</p>}
+              @if(row.state==='removed'){<p>{{native()?'This item was removed from the queue.':'Private reminder removed.'}}</p>}
               @else if(current();as editing){
                 @if(preview){<p>Saving a different note starts a new review. Your current comparison stays in local history.</p>}
                 <ng-container [ngTemplateOutlet]="editForm" [ngTemplateOutletContext]="{$implicit:editing}"/>
@@ -135,15 +135,29 @@
                 @if(row.capture.finding){<small>Project checks · {{row.capture.finding}}</small>}
                 @if(!native()){<small class="scope-note">Saved on this device · No feedback sent</small>}
                 <p class="review-note">{{row.note||'Add a note to describe the change.'}}</p>
-                @if(disconnected(row)){
-                  <div class="reconnect-note">
-                    <p>Your note is on this device. Reconnect the project folder to check this file.</p>
-                    <button class="primary" [disabled]="busy()" (click)="reconnect.emit()">Reconnect Godot folder</button>
-                  </div>
-                }@else if(status(row)&&!native()&&row.asset.startsWith('file:')){
-                  <div class="reconnect-note">
-                    <p role="alert">{{status(row)}}. Your note is safe here. Reconnect the original folder to verify this model.</p>
-                    <button class="primary" [disabled]="busy()" (click)="reconnect.emit()">Reconnect Godot folder</button>
+                @if(!native()&&row.kind==='model'&&row.asset.startsWith('file:')){
+                  @let check=originalCheck(row);
+                  <div class="reconnect-note" [class.matched]="check==='matched'">
+                    <p role="status">
+                      @switch(check){
+                        @case('checking'){Checking the folder and comparing file fingerprints…}
+                        @case('disconnected'){Folder disconnected. Your reminder is here. Reconnect to check this file.}
+                        @case('saved'){Fingerprint saved. Reconnect to verify this file against your reminder.}
+                        @case('matched'){<b>Original matches.</b> This file matched your saved SHA-256 fingerprint at reconnect.}
+                        @case('changed'){<b>Original changed.</b> This file differs from your saved fingerprint. Your reminder still refers to the earlier file.}
+                        @case('missing'){<b>Original missing.</b> This model wasn’t found at the saved path. Your reminder is safe.}
+                        @case('unverified'){<b>Original unverified.</b> Check access to the original folder containing project.godot. Your reminder is safe.}
+                      }
+                    </p>
+                    @if(row.fileHash&&check!=='checking'){
+                      <details><summary>File fingerprint · SHA-256</summary>
+                        <small>Saved</small><code>{{row.fileHash}}</code>
+                        @if(check==='changed'||check==='matched'){<small>At reconnect</small><code>{{a?.fileHash}}</code>}
+                      </details>
+                    }
+                    @if(check!=='checking'){
+                      <button [class.primary]="check!=='matched'" [disabled]="busy()" (click)="reconnect.emit()">{{check==='matched'?'Reconnect to check again':'Reconnect Godot folder'}}</button>
+                    }
                   </div>
                 }@else if(status(row)&&!installed(row)){<p role="alert">{{status(row)}}. Review the current asset before applying.</p>}
                 @if(preview){
@@ -166,12 +180,12 @@
                 }
               }
             </div>
-          }@empty{<div class="empty"><h3>Ready for a new review</h3><p>{{native()?'Choose Queue feedback on a model or a cue in Sound Studio.':'Choose Add private reminder on a linked model or Queue feedback for a cue in Sound Studio.'}}</p></div>}
+          }@empty{<div class="empty"><h3>Ready for a new review</h3><p>{{native()?'Choose Queue feedback on a model or a cue in Sound Studio.':'Choose Add private reminder on a model or a cue in Sound Studio.'}}</p></div>}
         </section>
       </div>
     }
   }@else if(current();as row){
-    <div class="lineup"><h2 id="feedback-title" tabindex="-1">Asset feedback</h2><button class="close" (click)="close()" aria-label="Close feedback"><gam-icon name="x"/></button></div>
+    <div class="lineup"><h2 id="feedback-title" tabindex="-1">{{native()?'Asset feedback':'Private reminder'}}</h2><button class="close" (click)="close()" aria-label="Close feedback"><gam-icon name="x"/></button></div>
     <ng-container [ngTemplateOutlet]="editForm" [ngTemplateOutletContext]="{$implicit:row}"/>
     @if(notice()){<p role="status">{{notice()}}</p>}
   }
@@ -196,14 +210,14 @@
       }
     </div>
     @if(status(row)){<p role="alert">{{status(row)}}. Reopen the current asset to review it again.</p>}
-    @if(!native()){<p class="scope-note">Drafts and queued notes stay in this browser. Queue feedback saves a reminder here without sending it.</p>}
-    <label>{{!native()&&row.asset.startsWith('file:')?'Reminder title':'Where or when?'}}<input maxlength="200" [placeholder]="!native()&&row.asset.startsWith('file:')?'Search for this title in Models':'e.g. First-person throw'"  [value]="row.use" (input)="edit(row,{use:$any($event.target).value})"></label>
+    @if(!native()){<p class="scope-note">Your draft and reminder stay on this device. Saving sends nothing.</p>}
+    <label>{{!native()?'Reminder title':'Where or when?'}}<input maxlength="200" [placeholder]="!native()&&row.asset.startsWith('file:')?'Search for this title in Models':'e.g. First-person throw'"  [value]="row.use" (input)="edit(row,{use:$any($event.target).value})"></label>
     <label>What should change or stay the same?
       <textarea autofocus rows="4" maxlength="3000" [value]="row.note" placeholder="Describe the adjustment and how to check it…" (input)="edit(row,{note:$any($event.target).value})"></textarea>
     </label>
-    <div class="lineup"><button (click)="showQueue()">{{frame.page()==='Feedback'?'Cancel':'View queue'}}</button>
+    <div class="lineup"><button (click)="showQueue()">{{frame.page()==='Feedback'?'Cancel':native()?'View queue':'View reminders'}}</button>
       @if(row.state==='draft'&&row.note&&!notice()){<small>Draft saved</small>}
-      <button class="primary" [disabled]="!row.note.trim()||!!status(row)" (click)="submit(row)">{{row.state==='draft'?'Queue feedback':'Save changes'}}</button>
+      <button class="primary" [disabled]="!row.note.trim()||!!status(row)" (click)="submit(row)">{{!native()?'Save private reminder':row.state==='draft'?'Queue feedback':'Save changes'}}</button>
     </div>
   </ng-template>
 </dialog>

@@ -21,6 +21,7 @@ export type Asset = {
   credit?: Credit;
   facts?:MeshFacts;
   gameLinks?:GameLinks;
+  scriptRefs?:string[];
   sceneUses?:import('./game-links').SceneUse[];
   cueKeys?:string[];
   runtime?:string[];

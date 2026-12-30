@@ -15,12 +15,23 @@
             </button>
           }
         </div>
-        <small>A nested path can show the same node in a parent scene. Scripted loads may be missing.</small>
+        <small>A nested path can show the same node in a parent scene.</small>
         @if(advanced()){<small>Desktop scene tests and the saved plan use the selected path.</small>}
       </div>
-    }@else if(advanced()){
-      <small>No scene paths found. Scripted loads may be missing.</small>
+    }@else{
+      <small>No verified scene paths.</small>
     }
+    @if(a.scriptRefs?.length){
+      <div class="script-refs">
+        <small>Referenced in <code>{{a.scriptRefs![0]}}</code></small>
+        @if(a.scriptRefs!.length>1){
+          <details><summary>{{a.scriptRefs!.length-1}} more script {{a.scriptRefs!.length===2?'reference':'references'}}</summary>
+            @for(path of a.scriptRefs!.slice(1);track path){<code>{{path}}</code>}
+          </details>
+        }
+      </div>
+    }
+    <small>Scripted loads may be missing. Check in game before replacing this model.</small>
     <div class="heading"><h3>Motion &amp; sound</h3><span class="badge">Sources</span></div>
     <pd-playtest [project]="project()" [model]="a" [placement]="placement()" [viewer]="viewer()" (pauseEditor)="pauseEditor.emit()"/>
     <div class="grid" role="group" aria-label="Model sources">
