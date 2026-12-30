@@ -1,6 +1,6 @@
 import {afterNextRender,Component,computed,effect,Injector,ElementRef,inject,input,signal,untracked,viewChild} from '@angular/core';
 import {DatePipe,DecimalPipe,JsonPipe} from '@angular/common';
-import {Desktop} from './desktop';
+import {Desktop,type PlaytestPreset} from './desktop';
 import {Icon} from './icon';
 import type {GameReport} from '../api/game-runs';
 
@@ -22,6 +22,16 @@ export class RunHistory {
   }
   project=input.required<string>();
   name=input.required<string>();
+  preset=signal<PlaytestPreset|null>(null);
+  presetLocked=computed(()=>this.desktop.gameBusy()||this.desktop.playing()&&!this.desktop.game().progress?.background);
+  async ngOnInit(){
+    this.preset.set(await this.desktop.playtestPreset(this.project())??null);
+  }
+  async choosePreset(value:PlaytestPreset){
+    if(this.presetLocked()||this.preset()===value)return;
+    const saved=await this.desktop.playtestPreset(this.project(),value);
+    if(saved)this.preset.set(saved);
+  }
   dialog=viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   rows=signal<Report[]>([]);
   open=signal(false);
@@ -43,7 +53,8 @@ export class RunHistory {
     return live?[live,...rows.filter(r=>r.id!==live.id)]:rows;
   });
   current=computed(()=>this.all().find(r=>r.id===this.selected())??this.all()[0]);
-  prior=computed(()=>this.rows().find(r=>!!r.quick===!!this.current()?.quick&&r.start<this.current()?.start&&r.samples&&['Exited','Stopped'].includes(r.outcome||'')));
+  prior=computed(()=>this.rows().find(r=>!!r.quick===!!this.current()?.quick&&
+    (r.preset??'standard')===(this.current()?.preset??'standard')&&r.start<this.current()?.start&&r.samples&&['Exited','Stopped'].includes(r.outcome||'')));
   maxFps=computed(()=>Math.max(1,...(this.current()?.series??[])));
   series=computed(()=>{
     const data=this.current()?.series??[];

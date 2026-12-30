@@ -27,6 +27,7 @@ if (process.isMainFrame && location.protocol==='file:') {
     companion:action=>run('companion',action),
     companionEvent:callback=>listen('companion',callback),
     ...(process.argv.includes('--pd-paste-text')?{readPaste:png=>run('readPaste',png)}:{}),
+    playtestPreset:request=>run('playtestPreset',request),
     playGame:project=>run('playGame',project),stopGame:id=>run('stopGame',id),
     joinImport:id=>run('joinImport',id),
     backgroundImport:request=>run('backgroundImport',request),

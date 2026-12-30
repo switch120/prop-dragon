@@ -9,7 +9,7 @@ const {memberWorkspace, service} = require('./native.cjs');
 const {preference,savePreference}=require('./provider.cjs');
 const {openingBounds,rememberSize,openingDisplay,rememberDisplay}=require('./window-size.cjs');
 const localOnly=require('./package.json').localOnly===true;
-const localActions=new Set(['resume','start','status','render','add','foundation','playGame','joinImport','stopGame','backgroundImport','pauseImport','gameChanges','compare','export','recover','stop','provider','companion','readPaste']);
+const localActions=new Set(['resume','start','status','render','add','foundation','playGame','playtestPreset','joinImport','stopGame','backgroundImport','pauseImport','gameChanges','compare','export','recover','stop','provider','companion','readPaste']);
 const canReadPaste=process.platform==='darwin'&&app.isPackaged;
 
 const root = app.isPackaged ? path.join(process.resourcesPath,'studio') : path.dirname(__dirname);
@@ -30,7 +30,7 @@ const withImports=status=>({...status,watching:imports.projects()});
 function gameStatus(status){
   if(unlocked&&win&&!win.isDestroyed()&&win.webContents.getURL()===url+'/')win.webContents.send('game-state',withImports(status));
 }
-const {gameSessions,playDialog}=require('./game-runner.cjs');
+const {gameSessions,playDialog,playtestPreset}=require('./game-runner.cjs');
 const runner=gameSessions(gameStatus,{
   catalogRevision:async id=>{
     const row=await getJSON('/api/projects').then(rows=>rows.find(p=>p.id===id)).catch(()=>null);
@@ -419,6 +419,7 @@ const failures = {
   foundation:'Could not create the local game.',
   backgroundImport:'Could not change background imports. Check the registered project folder.',
   joinImport:'That import is no longer available. Check the project and try Play game.',
+  playtestPreset:'Could not save the playtest preset. Check the project folder and try again.',
   playGame:'Could not launch the selected project. Check project.godot and Godot in Applications.',
   stopGame:'Could not stop Godot. Close the game window.',
   gameChanges:'Could not verify the approval, game files or backup. Refresh Feedback and check the selected project.',
@@ -466,6 +467,7 @@ async function perform(name, arg) {
   if(['workspace','cloud','member','members','consent','manage','saveProfile','remember','remembered','generation','saveGeneration','testRefill'].includes(name))return account(name,arg);
   if(name==='usage')return (await syncUsage())??await syncUsage();
   if (name === 'status') return {...await local.status(), reports:await reports(),provider:await preference(profile,!localOnly),busy,game:withImports(runner.state()),native:native.online(),version:app.getVersion()};
+  if(!closing&&name==='playtestPreset'&&arg.preset===undefined)return playtestPreset(profile,arg.project);
   if (busy || closing || !Object.hasOwn(failures,name)) throw new Friendly('Another task is running.');
   busy = name;
   try {
@@ -478,6 +480,11 @@ async function perform(name, arg) {
           gameStatus(runner.state());
         }
         return withImports(runner.state());
+      case 'playtestPreset': {
+        const job=runner.state();
+        if(job.phase!=='idle'&&!job.progress?.background)throw new Friendly('Stop the current game before changing presets.');
+        return await playtestPreset(profile,arg.project,arg.preset);
+      }
       case 'joinImport':
         return withImports(await runner.join(arg,confirm));
       case 'playGame': {

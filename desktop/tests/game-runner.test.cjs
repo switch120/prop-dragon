@@ -377,3 +377,88 @@ test('finishing background work first leaves the foreground preview intact and r
   children[2].emit('close',0);
   await start(async(m,d,b,cold)=>{assert.equal(cold,false);return false;});
 });
+
+const {playtestPreset}=require('../game-runner.cjs');
+function zedFixture(root){
+  fs.mkdirSync(join(root,'game'),{recursive:true});
+  fs.writeFileSync(join(root,'project.godot'),'[application]\nconfig/name="Broadcast Zed"\n');
+  fs.writeFileSync(join(root,'game','main.gd'),'open_routes = kind=="solo" and "--open-routes" in OS.get_cmdline_user_args()\n');
+}
+test('preset choices are scoped by registration and profile and accept no paths or extra flags',async t=>{
+  const {profile,root}=setup(t);
+  const gate=(arg,on=true,auth=true)=>permits('studio','boot','studio',on,'playtestPreset',arg,auth);
+  const allowed={project:id,preset:'open-routes'};
+  assert(gate(allowed)&&gate({project:id})&&gate({...allowed,preset:'standard'}));
+  for(const arg of [null,{...allowed,path:root},{...allowed,project:root},{...allowed,preset:'--editor'},{project:id,flags:[]}]){
+    assert(!gate(arg));
+  }
+  assert(!gate(allowed,false)&&!gate(allowed,true,false));
+  assert.equal(await playtestPreset(profile,id),null);
+  await assert.rejects(playtestPreset(profile,id,'open-routes'));
+  zedFixture(root);
+  const other='abcd000000001234',second=join(profile,'second');
+  fs.mkdirSync(second,{mode:0o700});
+  for(const home of [profile,second])fs.writeFileSync(join(home,'projects.json'),JSON.stringify({[id]:root,[other]:root}));
+  assert.equal(await playtestPreset(profile,id),'standard');
+  await assert.rejects(playtestPreset(profile,id,'--editor'));
+  await playtestPreset(profile,id,'open-routes');
+  assert.equal(await playtestPreset(profile,id),'open-routes');
+  assert.equal(await playtestPreset(profile,other),'standard');
+  assert.equal(await playtestPreset(second,id),'standard');
+  const pref=join(profile,'playtest-'+id+'.json');
+  assert.equal(fs.statSync(pref).mode&0o777,0o600);
+  fs.writeFileSync(pref,'{broken');
+  assert.equal(await playtestPreset(profile,id),'standard');
+  fs.unlinkSync(pref);
+  const outside=join(profile,'outside');
+  fs.writeFileSync(outside,JSON.stringify({root,preset:'open-routes'}),{mode:0o600});
+  fs.symlinkSync(outside,pref);
+  assert.equal(await playtestPreset(profile,id),'standard');
+  await playtestPreset(profile,id,'standard');
+  assert.equal(JSON.parse(fs.readFileSync(outside)).preset,'open-routes');
+  const script=join(root,'game','main.gd');
+  fs.renameSync(script,script+'.orig');fs.symlinkSync(script+'.orig',script);
+  assert.equal(await playtestPreset(profile,id),null);
+  await assert.rejects(playtestPreset(profile,id,'open-routes'));
+});
+
+for(const mode of ['full','quick','join'])test('Unlocked solo applies to gameplay only · '+mode,async t=>{
+  const {profile,root,runner,children,events,start}=setup(t,async(src,dst)=>zedFixture(dst));
+  zedFixture(root);
+  if(mode==='join'){
+    const bg=await runner.start(profile,id,null,()=>true,root);
+    assert(bg.progress.background&&!bg.report.preset);
+  }
+  await playtestPreset(profile,id,'open-routes');
+  const confirm=async(title,detail)=>{
+    assert.match(detail,/Unlocked solo.*15,000/);
+    return mode==='quick'?'quick':true;
+  };
+  const state=mode==='join'?await runner.join(id,confirm):await start(confirm);
+  if(mode==='quick')await once(events,'status');
+  assert.equal(state.report.preset,'open-routes');
+  const cwd=children[0].opts.cwd;
+  assert.equal(cwd===root,mode!=='quick');
+  assert.deepEqual(children[0].args,['--headless','--path',cwd,'--import']);
+  await playtestPreset(profile,id,'standard'); // Cannot change a confirmed launch.
+  const running=once(events,'status');
+  children[0].emit('close',0);await running;
+  assert.deepEqual(children[1].args,['--path',cwd,'--print-fps','--','--open-routes']);
+  children[1].emit('close',0);
+  assert.equal(JSON.parse(fs.readFileSync(join(profile,'game-runs',id,state.report.id+'.json'))).preset,'open-routes');
+  await start(async(title,detail)=>{assert.match(detail,/Standard/);return true;});
+  const next=once(events,'status');children[2].emit('close',0);await next;
+  assert.deepEqual(children[3].args,['--path',root,'--print-fps']);
+  children[3].emit('close',0);
+});
+test('a removed game handler blocks an already confirmed unlocked launch',async t=>{
+  const {profile,root,children,events,start}=setup(t);
+  zedFixture(root);
+  await playtestPreset(profile,id,'open-routes');
+  await start();
+  fs.writeFileSync(join(root,'game','main.gd'),'');
+  const done=once(events,'status');children[0].emit('close',0);
+  assert.match((await done)[0].error,/changed/);
+  assert.equal(children.length,1);
+  assert.equal(await playtestPreset(profile,id),null);
+});

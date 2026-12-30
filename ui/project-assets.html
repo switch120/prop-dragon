@@ -21,7 +21,9 @@
     <div class="explanation">
       <h3>Choose what to save</h3>
       <p>From <b>{{origin()}}</b> to <b>{{title()}} · {{s.cloud?'Private Cloud':'This device'}}</b></p>
-      <p>Details include names, tags, notes, previews, model data and review decisions. Copies also include the files and use extra storage. Originals stay in place. Later edits won’t update a copy.</p>
+      <p>Save details to organize tags, collections, notes and reviews without duplicating the files.</p>
+      @if(!s.cloud){<p>Copy a file only if you want to open it in Studio after the original moves or becomes unavailable. The copy uses extra space and won’t follow changes. Copying again replaces it.</p>}
+      @else{<p>Copies include the files and use extra storage. Originals stay in place. Later edits won’t update a copy.</p>}
       @if(s.cloud){<p>Selected details sync privately. Copper can use them when you ask. Folder paths, scripts and scenes stay on your device.</p>}
     </div>
     <div class="tools choosing">
@@ -30,8 +32,8 @@
       <strong aria-live="polite">{{chosen().length}} selected · {{fileSize(bytes())}} to copy</strong>
       <span class="space"></span>
       <button (click)="candidates.set(null)" [disabled]="!!activity()">Cancel</button>
-      <button [disabled]="!!activity()||!chosen().length" (click)="commit(false)">{{s.cloud?'Sync details only':'Save details only'}}</button>
-      <button class="primary" [disabled]="!!activity()||!chosen().length||restricted()" (click)="commit(true)"><gam-icon name="copy"/>{{s.cloud?'Copy files to Cloud':'Copy files to this device'}}</button>
+      <button [disabled]="!!activity()||!chosen().length" (click)="commit(false)" [class.primary]="!s.cloud">{{s.cloud?'Sync details only':'Save details only'}}</button>
+      <button [class.primary]="s.cloud" [disabled]="!!activity()||!chosen().length||restricted()" (click)="commit(true)"><gam-icon name="copy"/>{{s.cloud?'Copy files to Cloud':'Copy files to this device'}}</button>
       @if(restricted()){<small role="status">Some selections support details only. Deselect those files to copy the others.</small>}
     </div>
     @for(c of list;track c.asset.id){
@@ -45,10 +47,17 @@
     }
   }@else{
     @if(sources().length){
-      <p class="origin"><gam-icon name="folder"/><span><b>{{origin()}}</b> · Browse originals here. Save a separate copy only if you need one.</span></p>
+      <p class="origin"><gam-icon name="folder"/><span><b>{{origin()}}</b> · @if(!s.cloud&&origin()==='Game folder'){Browse and play directly from your game folder. Copy only if you need a file in Studio when the original is unavailable.}@else{Browse originals here. Save a separate copy only if you need one.}</span></p>
     }
     <div class="tools">
       <input type="search" aria-label="Search library" placeholder="Search names, paths and tags" [value]="query()" (input)="query.set($any($event.target).value)">
+      <select aria-label="Show assets" [value]="filter()" (change)="filter.set($any($event.target).value)">
+        <option value="">All assets ({{items().length}})</option>
+        <option value="model">Models</option>
+        <option value="sound">Sounds</option>
+        <option value="files">Saved files</option>
+        <option value="details">Saved details only</option>
+      </select>
       @if(collections().length||collection()){
         <select aria-label="Filter by collection" [value]="collection()" (change)="collection.set($any($event.target).value)">
           <option value="">All collections</option>
@@ -57,7 +66,7 @@
       }
       <button [disabled]="!!activity()" (click)="picker.click()"><gam-icon name="plus"/>Import files</button>
       <input hidden type="file" #picker multiple [accept]="accept" (change)="import(picker)">
-      @if(sources().length){<button class="primary" [disabled]="!!activity()||!s.ready()" (click)="review()"><gam-icon name="copy"/>Select originals…</button>}
+      @if(sources().length){<button [disabled]="!!activity()||!s.ready()" (click)="review()"><gam-icon name="copy"/>Select originals…</button>}
       @if(library.items().length){
         <select aria-label="Copy from Studio" (change)="studio($any($event.target).value);$any($event.target).selectedIndex=0">
           <option selected disabled>{{s.cloud?'Copy from Studio to Cloud…':'Copy from Studio'}}</option>
@@ -75,7 +84,7 @@
             <span><b>{{item.name}}</b><small>{{kind}} · {{fileSize(item.source?.bytes??row?.entry?.size??0)}} @if((row?.entry?.tags??item.source?.tags)?.join(', ');as tags){ · {{tags}}}</small></span>
             <span class="location">@if(item.source){<small>{{origin()}}</small>}@if(row){<small>{{availability(row,s)}}</small>}</span>
           </button>
-        }@empty{<p>{{query()||collection()?'No matching assets.':'Connect a game folder or import a file to start your library.'}}</p>}
+        }@empty{<p>{{query()||collection()||filter()?'No matching assets.':'Connect a game folder or import a file to start your library.'}}</p>}
       </section>
       @if(current();as item){
         <section class="details">
@@ -129,11 +138,13 @@
               }
               @if(r.version&&s.cloud){
                 <button (click)="versions(r)">Version history</button>
-                @for(v of history();track v.version){
-                  <p>v{{v.version}} · {{v.updated|date:'medium'}} · {{v.file?fileSize(v.size):'Details only'}} · {{v.tags.join(', ')}} {{v.review}}
-                  @if(v.version!==r.version){<button [disabled]="!!r.pending" (click)="restore(r,v)">Restore as new version</button>}</p>
+                @if(history().at(0)?.id===a.id){
+                  @for(v of history();track v.version){
+                    <p>v{{v.version}} · {{v.updated|date:'medium'}} · {{v.file?fileSize(v.size):'Details only'}} · {{v.tags.join(', ')}} {{v.review}}
+                    @if(v.version!==r.version){<button [disabled]="!!r.pending" (click)="restore(r,v)">Restore as new version</button>}</p>
+                  }
+                  @if(before();as n){<button (click)="versions(r,n)">Older versions</button>}
                 }
-                @if(before();as n){<button (click)="versions(r,n)">Older versions</button>}
               }
             }
           }

@@ -660,6 +660,20 @@ dialog.drive-browser[open]{width:100dvw;max-width:100dvw;height:100dvh;max-heigh
 @media(max-width:840px){.drive-browser .drive-grid{grid-template-columns:minmax(0,1fr);gap:12px}.drive-browser .cloud-rows{max-height:29dvh}.drive-detail{min-height:0;max-height:none}}
 header .game-toggle{flex:none;gap:7px;min-height:33px;padding:6px 12px;border-radius:7px;font-weight:650;font-size:13px;background:#1c332e;color:var(--mint);border:1px solid #32554b}
 @media(max-width:1020px){header:has(.game-toggle) .brand{display:none}}
+@media(max-width:1530px){
+  header:has(.preset){gap:10px;padding-inline:12px}
+  header:has(.preset) .line{display:none}
+  header:has(.preset) .render-tool{white-space:nowrap}
+}
+@media(max-width:1380px){header:has(.preset) .brand{display:none}}
+@media(max-width:1180px){
+  header:has(.preset) .render-tool span{display:none}
+  header:has(.preset) .render-tool{min-width:28px}
+}
+@media(max-width:1020px){
+  header:has(.preset) .status[aria-label] span:not(.led){display:none}
+  header:has(.preset) .register{padding-inline:7px}
+}
 header .game-toggle.importing{color:var(--copper);background:#352820;border-color:#614433}
 header .game-toggle.importing svg{fill:none}
 header .game-toggle.running{color:#ffad9c;background:#362322;border-color:#65413d}
@@ -669,6 +683,10 @@ header .game-toggle:hover:enabled{border-color:currentColor}
   header:has(.game-toggle){gap:10px;padding-inline:12px}
   header:has(.game-toggle) .tag,header:has(.game-toggle) .line{display:none}
   header:has(.game-toggle) .switch{min-width:146px;max-width:21vw}
+}
+@media(max-width:950px){
+  header:has(.preset){gap:7px;padding-inline:8px}
+  header:has(.preset) .game-toggle{padding-inline:8px}
 }
 
 .meet-copper{display:flex;align-items:flex-start;gap:12px;padding-bottom:18px;border-bottom:1px solid var(--line)}

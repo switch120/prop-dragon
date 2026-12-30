@@ -31,6 +31,7 @@ export type Report = {
   results:{backend:string;median:number;samples:number[];adapter?:string;gpu?:string}[];
 };
 export type ChatProvider='default'|'codex'|'openai';
+export type PlaytestPreset='standard'|'open-routes';
 type GameState={
   watching?:string[];parallel?:GameState;
   progress?:{background?:boolean;stage?:string;percent?:number;asset?:string;updatedMs?:number;cacheMs?:number;cold?:boolean;paused?:boolean;copying?:boolean};
@@ -51,6 +52,7 @@ interface DesktopBridge {
   workspace?(request:Record<string,unknown>):Reply<any>;
   cloud?(request:Record<string,unknown>):Reply<any>;
   member():Reply<Member>;
+  playtestPreset?(request:{project:string;preset?:PlaytestPreset}):Reply<PlaytestPreset|null>;
   playGame?(project:string):Reply<GameState>;
   stopGame?(id:string):Reply<GameState>;
   joinImport?(id:string):Reply<GameState>;
@@ -185,6 +187,17 @@ export class Desktop {
   gameBusy=signal(false);
   playing=computed(()=>this.game().phase!=='idle');
   private gameRevision=0;
+  async playtestPreset(project:string,preset?:PlaytestPreset){
+    const request=this.api?.playtestPreset;
+    if(!request||preset&&this.gameBusy())return;
+    if(preset)this.gameBusy.set(true);
+    try{
+      const {value,error}=await request({project,...(preset?{preset}:{})});
+      if(error)this.notice(error,true);
+      return value;
+    }catch{this.notice('Could not reach the playtest settings.',true);return;}
+    finally{if(preset)this.gameBusy.set(false);}
+  }
   async play(project:string){
     const api=this.api;
     if(!api?.playGame||!api.stopGame||this.gameBusy())return;

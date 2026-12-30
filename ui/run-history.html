@@ -1,3 +1,22 @@
+@if(preset();as choice){
+  <button class="preset" popovertarget="playtest-presets" [disabled]="presetLocked()" title="Playtest preset"
+    [class.unlocked]="choice==='open-routes'" [attr.aria-label]="'Playtest preset · '+(choice==='open-routes'?'Unlocked solo':'Standard')">
+    {{choice==='open-routes'?'Unlocked solo':'Standard'}}<gam-icon name="chevron-down"/>
+  </button>
+  <div popover id="playtest-presets" aria-label="Playtest presets">
+    <b>Playtest preset</b>
+    <small>Remembered for {{name()}} on this Mac.</small>
+    <button popovertarget="playtest-presets" popovertargetaction="hide" [disabled]="presetLocked()"
+      [attr.aria-pressed]="choice==='standard'" (click)="choosePreset('standard')">
+      <b>Standard</b><small>Normal progression and 500 starting credits.</small>
+    </button>
+    <button popovertarget="playtest-presets" popovertargetaction="hide" [disabled]="presetLocked()"
+      [attr.aria-pressed]="choice==='open-routes'" (click)="choosePreset('open-routes')">
+      <b>Unlocked solo</b><small>All gates open, all 10 guns and 15,000 credits on every solo start and rematch.</small>
+      <small>Unranked. Weapon mastery can still advance.</small>
+    </button>
+  </div>
+}
 <button class="history" title="Run history" aria-label="Run history" (click)="show()"><gam-icon name="activity"/>
   @if(active();as r){<span>{{desktop.game().phase!=='running'?'Run history':r.fps===undefined?'Live':r.fps+' FPS'}}</span>}@else{<span>Run history</span>}
 </button>
@@ -18,7 +37,7 @@
     <div class="runs">
       @for(run of all();track run.id){
         <button [attr.aria-current]="current().id===run.id" (click)="select(run.id)" [disabled]="sending()">
-          <b>{{run.quick?'Quick play · ':''}}{{run.start|date:'MMM d, y · h:mm:ss a'}}</b>
+          <b>{{run.preset==='open-routes'?'Unlocked solo · ':''}}{{run.quick?'Quick play · ':''}}{{run.start|date:'MMM d, y · h:mm:ss a'}}</b>
           @if(!run.outcome&&desktop.game().phase==='importing'){
             <small>{{desktop.game().progress?.paused?'Paused':'Importing'}} · {{run.importMs/1000|number:'1.1-1'}} s</small>
           }@else{<small>{{run.outcome||'Live'}} · {{run.playMs/1000|number:'1.1-1'}} s</small>}
@@ -33,6 +52,7 @@
           <h2>{{row.start|date:'MMM d · h:mm:ss a'}}</h2><small>{{row.outcome||desktop.game().phase}} @if(row.exit){ · {{row.exit}}}</small>
           <button (click)="download(row)"><gam-icon name="download"/>Export JSON</button>
         </div>
+        @if(row.preset){<small>Playtest preset · {{row.preset==='open-routes'?'Unlocked solo':'Standard'}}</small>}
         @if(row.quick){<small>Quick play · Temporary copy with lighter textures. Check final performance with Play game.</small>}
         @if(row.git;as git){
           <div class="revision"><b>{{git.branch}}</b> · <code [title]="git.commit">{{git.commit.slice(0,10)}}</code> · {{git.dirty?'Local changes at launch':'Clean at launch'}}</div>

@@ -94,6 +94,10 @@ Select a registered Godot project and choose **Play game** in the header. Confir
 
 ### Choosing a play mode
 
+**Playtest presets** appear beside Play game for supported Godot projects. Desktop remembers your choice in this Mac’s active profile, separately for each registered project. Standard uses normal progression. For Broadcast Zed, choose **Unlocked solo** to match its local launcher. Start or rematch a solo game for open gates, all ten guns and 15,000 credits. These runs are unranked but can earn weapon mastery. Hosted games and the range ignore this setting.
+
+The preset applies to Play game, Quick Play and Play when ready. Check it in the confirmation and in Run history. It does not enable background imports. Desktop passes only the known game option after Godot’s argument separator and only for gameplay. It never runs the project’s launcher script. The game implements the preset and controls saves.
+
 **Quick Play** is the default in the launch confirmation until Desktop verifies a successful full import for this project. A stopped or failed import and an existing cache directory alone do not mark the project ready. A clean full import records a local receipt for the catalog revision, project configuration, Godot binary and cache. Changing those inputs can make Quick Play the default again. Full Play still runs Godot’s incremental check.
 
 With background imports enabled, use **Quick Play** in the header to preview the same game while the full import continues. Each import has its own controls. Stopping the preview leaves the full import running. **Play when ready** instead waits for the original and launches it at full quality. Switching projects keeps those controls attached to their original project. With background imports off, choose **Play game** in the confirmation to build the full cache manually.

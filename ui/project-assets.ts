@@ -69,9 +69,14 @@ export class ProjectAssets{
   history=signal<Saved[]>([]);before=signal<number|null>(null);
   fileSize=fileSize;accept=accept+',.blend';availability=availability;
   collection=signal('');
+  filter=signal('');
   collections=computed(()=>[...new Set([...this.store().rows().values()].flatMap(r=>r.entry.collections||[]))].sort());
   rows=computed(()=>this.items().filter(({source,saved,name})=>{
     const entry=saved?.entry;
+    const filter=this.filter();
+    const file=!!(entry?.file||saved?.deviceFile);
+    if(filter==='files'&&!file||filter==='details'&&(!entry||file))return false;
+    if((filter==='model'||filter==='sound')&&filter!==(source?.kind??entry?.kind))return false;
     return (!this.collection()||entry?.collections?.includes(this.collection()))&&
       [name,source?.path,entry?.name,source?.kind??entry?.kind,...entry?.tags??source?.tags??[],...entry?.collections??[]]
         .join(' ').toLowerCase().includes(this.query().trim().toLowerCase());
@@ -80,7 +85,7 @@ export class ProjectAssets{
   sources=computed(()=>this.rows().filter(i=>i.source));
   displayName=displayName;
   show(id=''){
-    this.problem.set('');this.notice.set('');this.query.set('');this.collection.set('');this.candidates.set(null);
+    this.problem.set('');this.notice.set('');this.query.set('');this.collection.set('');this.filter.set('');this.candidates.set(null);
     this.pick(id||this.rows()[0]?.key||'');
     this.frame.open('Assets',this.sheet().nativeElement);
   }
@@ -170,7 +175,7 @@ export class ProjectAssets{
         try{this.pick((await store.import(file)).entry.id);}
         catch(e){failed.push(file.name+' · '+(e as Error).message);}
       }
-      this.query.set('');this.collection.set('');this.problem.set(failed.join(' · '));
+      this.query.set('');this.collection.set('');this.filter.set('');this.problem.set(failed.join(' · '));
     });
   }
   studio(id:string){
@@ -178,7 +183,10 @@ export class ProjectAssets{
     if(!item)return;
     if(!this.store().cloud&&!window.confirm('Copy “'+item.title+'” into “'+this.title()+'” on this device? The Studio original will stay in place.'))return;
     if(this.store().cloud&&!window.confirm('Copy “'+item.title+'” to the private Cloud project “'+this.title()+'”?\n\nThis includes any recording, video, microphone audio and notes. A separate version will upload now or when you reconnect. Removing the Studio take will not remove the Cloud copy.'))return;
-    void this.run('Saving a copy…',async store=>this.pick((await store.import(packStudio(item))).entry.id));
+    void this.run('Saving a copy…',async store=>{
+      const row=await store.import(packStudio(item));
+      this.query.set('');this.collection.set('');this.filter.set('');this.pick(row.entry.id);
+    });
   }
   edit(row:Cached,tags:string,groups:string,review:string,note:string){
     void this.run('Saving details…',async store=>{
@@ -215,7 +223,7 @@ export class ProjectAssets{
   versions(row:Cached,before=0){
     void this.run('Reading history…',async store=>{
       const page=await store.history(row.entry.id,before);
-      if(this.selection()!==row.entry.id)return;
+      if(store!==this.store()||this.current()?.saved?.entry.id!==row.entry.id)return;
       this.history.set([...(before?this.history():[]),...page.entries]);this.before.set(page.after);
     });
   }

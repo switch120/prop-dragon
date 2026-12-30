@@ -197,7 +197,7 @@
       @if(canPlay()){
         @for(key of [project()];track key){<pd-run-history [project]="key" [name]="projectTitle()"/>}
       }
-      <button class="render-tool" title="Create previews and a Blender file from a trusted GLB" (click)="desktop.run('render')" [disabled]="!!desktop.busy()||!desktop.ready('Blender')"><gam-icon name="box"/>Render GLB</button>
+      <button class="render-tool" aria-label="Render GLB" title="Create previews and a Blender file from a trusted GLB" (click)="desktop.run('render')" [disabled]="!!desktop.busy()||!desktop.ready('Blender')"><gam-icon name="box"/><span>Render GLB</span></button>
       <span class="line"></span>
     }
     @if(desktop.browser){
@@ -226,9 +226,9 @@
     @if(offline()&&desktop.api){
       <button class="status" [disabled]="!!desktop.busy()" (click)="connect('recover')"><span class="led off"></span>Reconnect</button>
     }@else if(desktop.state();as state){
-      <button class="status" aria-label="Local tools and performance" (click)="settings.open('Performance')">
+      <button class="status" title="Local tools and performance" aria-label="Local tools and performance" (click)="settings.open('Performance')">
         <span class="led" [class.off]="!state.blender||!state.godot||!state.python"></span>
-        {{state.blender&&state.godot&&state.python?'Local tools':'Check tools'}}<gam-icon name="chevron-down"/>
+        <span>{{state.blender&&state.godot&&state.python?'Local tools':'Check tools'}}</span><gam-icon name="chevron-down"/>
       </button>
     }
   </header>

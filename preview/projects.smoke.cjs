@@ -201,6 +201,11 @@ async function checkLocalLibrary(browser){
     await button(page,'Manage asset library').click();
     await library.locator('.entry').filter({hasText:'Beacon'}).waitFor();
     assert.equal(await library.locator('.entry').count(),1);
+    const show=library.getByLabel('Show assets');
+    await show.selectOption('sound');
+    await library.getByText('No matching assets.').waitFor();
+    await show.selectOption('model');
+    await library.locator('.entry').filter({hasText:'Beacon'}).waitFor();
     await shot('originals');
     await button(page,'Select originals…').click();
     assert(await button(page,'Copy files to this device').isDisabled());
@@ -214,10 +219,16 @@ async function checkLocalLibrary(browser){
     await button(library,'Save details only').click();
     await library.locator('.entry').filter({hasText:'Details only'}).waitFor();
     assert.deepEqual(await stored(),[0]);
+    await show.selectOption('files');
+    await library.getByText('No matching assets.').waitFor();
+    await show.selectOption('details');
+    await library.locator('.entry').filter({hasText:'Beacon'}).waitFor();
+    await show.selectOption('');
     await button(page,'Select originals…').click();
     await button(library,'Select all').click();
     await shot('choose-copies');
     await button(page,'Copy files to this device').click();
+    await show.selectOption('files');
     await library.locator('.entry').filter({hasText:'Local copy'}).waitFor();
     assert.deepEqual(await stored(),[glb.length]);
     assert.equal(await library.locator('.entry').count(),1);

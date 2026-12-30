@@ -241,3 +241,12 @@ test('review hints distinguish direct links, runtime bank access, indirect calle
   await put('game/mix.gd','var b=bank.streams.hurt # changed');
   assert.notEqual((await scan(root)).assets.find(a=>a.name==='Hurt').referenceVersions['game/mix.gd'],stamp);
 });
+
+test('concurrent script reads cannot change the catalog revision by reordering or truncating runtime matches',()=>{
+  const {runtimeMatches}=require('../dist/api/discovery.js');
+  const files=Array.from({length:12},(_,n)=>'script-'+String(n).padStart(2,'0')+'.gd');
+  const match=list=>runtimeMatches('assets/fit-radio.wav',new Map([['radio',new Set(list)],['fit-radio',new Set(['zed.gd'])]]));
+  const ordered=match(files);
+  assert.deepEqual(match([...files].reverse()),ordered);
+  assert.deepEqual(ordered,['zed.gd',...files.slice(0,9)]);
+});

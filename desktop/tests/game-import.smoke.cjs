@@ -33,14 +33,20 @@ async function run(){
     let state={phase:'idle'},emit,run=0;
     window.pushGame=changes=>{state={...state,...changes};emit(state);return {value:state};};
     window.dragon={
-      progress:()=>()=>{},settings:()=>()=>{},gameState:fn=>{emit=fn;return ()=>{};},
+      companion:async()=>({value:false}),progress:()=>()=>{},settings:()=>()=>{},gameState:fn=>{emit=fn;return ()=>{};},
       member:async()=>({value:{email:'artist@example.test',status:'active',plan:'Community'}}),
       remembered:async()=>({value:true}),generation:async()=>({value:null}),
       status:async()=>({value:{godot:true,native:true,game:state,reports:{}}}),
+      playtestPreset:async({project,preset})=>{
+        if(project!==id)throw Error('Wrong project');
+        const key='test-preset-'+project;
+        if(preset)localStorage.setItem(key,preset);
+        return {value:localStorage.getItem(key)||'standard'};
+      },
       playGame:async project=>{
         const parallel=state.progress?.background?state:undefined;
         return window.pushGame({phase:'importing',project,parallel,progress:{cold:true},report:{
-          project,quick:!!parallel,id:String(++run),start:Date.now(),importMs:615000,playMs:0,errors:0,warnings:0,issues:[],samples:0,series:[]}});
+          project,preset:localStorage.getItem('test-preset-'+project),quick:!!parallel,id:String(++run),start:Date.now(),importMs:615000,playMs:0,errors:0,warnings:0,issues:[],samples:0,series:[]}});
       },
       joinImport:async runId=>{
         if(runId!==state.report.id)throw Error('Wrong target');
@@ -64,8 +70,27 @@ async function run(){
   const advance=()=>page.evaluate(()=>window.pushGame({progress:{cold:true,stage:'Importing assets',asset:'concrete_floor.png',percent:42,cacheMs:611000}}));
   try{
     await page.goto('https://studio.test/');
+    await button('Playtest preset · Standard').click();
+    const menu=page.locator('#playtest-presets');
+    await menu.getByText(/15,000 credits/).waitFor();
+    if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'presets.png'});
+    await menu.getByRole('button',{name:/Unlocked solo/}).click();
+    const unlocked=button('Playtest preset · Unlocked solo');
+    await unlocked.waitFor();
+    await page.reload();
+    await unlocked.waitFor();
+    for(const width of [900,951,1024,1121,1181,1280,1321,1381,1531,1360]){
+      await page.setViewportSize({width,height:800});
+      await unlocked.click();
+      await menu.waitFor();
+      assert(await menu.evaluate(el=>el.getBoundingClientRect().left>=0&&el.getBoundingClientRect().right<=innerWidth));
+      if(process.env.SHOT&&width<=1121)await page.screenshot({path:process.env.SHOT+'preset-'+width+'.png'});
+      assert(await page.locator('header').filter({has:unlocked}).evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Header overflow at '+width);
+      await page.keyboard.press('Escape');
+    }
     await button('Play game').click();
     await panel.waitFor();
+    assert(await unlocked.isDisabled());
     assert.equal(await page.locator('dialog:modal').count(),0);
     assert.equal(await panel.locator('progress').getAttribute('value'),null);
     await advance();
@@ -114,6 +139,8 @@ async function run(){
     await panel.getByText(/game stays closed/).waitFor();
     assert.doesNotMatch(await panel.innerText(),/open automatically/);
     if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'background.png'});
+    await button('Quick Play').waitFor();
+    assert(await unlocked.isEnabled());
     await button('Quick Play').click();
     await button('Pause full import').click();
     await button('Resume full import').waitFor();
@@ -127,7 +154,11 @@ async function run(){
     await button('Play when ready').click();
     await panel.getByText(/will open automatically/).waitFor();
     await button('Stop import').click();
+    await unlocked.click();
+    await menu.getByRole('button',{name:/Standard/}).click();
+    await button('Playtest preset · Standard').waitFor();
     assert.deepEqual(errors,[]);
+    console.log('PASS · Playtest presets, reload, narrow headers and lock during launch');
     console.log('PASS · Nonblocking progress, collapse, pause, account lock, launch, stop and failure');
   }catch(e){console.error(errors,(await page.locator('body').innerText()).slice(0,850));throw e;}
   finally{await browser.close();}
