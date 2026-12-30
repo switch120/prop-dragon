@@ -249,7 +249,7 @@
     @for(view of [checksView()];track view){
       <gam-performance [urlFor]="resolveAsset" [native]="!portable()" [scope]="feedbackScope()" (measured)="measured($event)" [project]="project()" [view]="view" [game]="game()" [assets]="checkAssets()" [all]="findings()" [preview]="assetPreview"
         [(choices)]="findingChoices" [storageKey]="findingKey()" [queued]="queue.ready()" (inspect)="inspectCheck($event)"
-        (feedback)="queue.open($event.a,{finding:$event.title})"/>
+        (feedback)="findingFeedback(queue,$event.a,$event.title)"/>
     }
   }@else if(studio()){
     <div class="studio-desk">
@@ -366,7 +366,7 @@
       @if(webMember()){
         <button class="make-model" (click)="starterPanel?.open()"><gam-icon name="plus"/>Make a model</button>
       }
-      <label class="search"><gam-icon name="search"/><input #search type="search" [value]="query()" placeholder="Search names, paths, scenes, tags" aria-label="Search assets, clips, tags" (input)="query.set(search.value);list.scrollTop=0" aria-label="Search assets"><kbd>/</kbd></label>
+      <label class="search"><gam-icon name="search"/><input #search type="search" [value]="query()" [placeholder]="localReminders().size?'Search assets, scenes, reminders':'Search names, paths, scenes, tags'" (input)="query.set(search.value);list.scrollTop=0" aria-label="Search assets"><kbd>/</kbd></label>
       <div class="filters">@for(option of portable()?filters.slice(0,2):filters;track option.key){
         <button [class.active]="filter()===option.key" [attr.aria-pressed]="filter()===option.key" (click)="chooseFilter(option.key)">{{option.name}}</button>
       }</div>
@@ -406,11 +406,13 @@
       @for(item of visible();track item.id){
         @let chosen=item.id===key();
         @let synced=projectRow(item.id);
+        @let reminder=localReminders().get(item.id);
         <div class="asset split-row" [class.model-row]="item.kind==='model'" [class.chosen]="chosen" [title]="item.path">
           <ng-container [ngTemplateOutlet]="assetPreview" [ngTemplateOutletContext]="{$implicit:item,root:list}"/>
           <div class="asset-label"><button class="name row-choice" [attr.aria-pressed]="chosen" (click)="activateAsset(item)"><b>{{displayName(item)}} @if(item.review?.label&&item.name!==item.review?.label){ · {{item.name}}}</b>
             @if(assetFolders().get(item.id);as parent){<span class="folder-label" dir="auto">{{parent}}</span>}
-            <small>@if(synced){<span class="queued">{{rowStatus(synced)}} · </span>}@if(queue.ids().has(item.id)){<span class="queued">Queued · </span>}{{reviewReason(item)||labels[item.kind]+' · '+size(item.bytes)}}</small></button>
+            @if(reminder?.title;as title){<span class="reminder-title" dir="auto" [title]="title"><gam-icon name="pen-line"/>{{title}}</span>}
+            <small>@if(synced){<span class="queued">{{rowStatus(synced)}} · </span>}@if(portable()&&item.id.startsWith('file:')?reminder:queue.ids().has(item.id)){<span class="queued">Queued · </span>}{{reviewReason(item)||labels[item.kind]+' · '+size(item.bytes)}}</small></button>
             @if(chosen&&art()){
               <button class="skip-usage" (click)="focusModelTools()">Skip to model tools</button>
             }
@@ -459,8 +461,10 @@
       <div class="space"></div>
       @if(selected();as a){
         @if(a.kind==='model'||a.kind==='sound'){
-          <button class="review-action" aria-label="Queue feedback" title="Queue feedback" (click)="captureFeedback(queue,a)">
-            <gam-icon name="pen-line"/><span>Queue feedback</span>
+          @let local=portable()&&a.id.startsWith('file:');
+          @let action=local?'Add private reminder':'Queue feedback';
+          <button class="review-action" [class.reminder-action]="local" [attr.aria-label]="action" [title]="local?'Save a reminder on this device, free. Nothing is sent.':action" (click)="captureFeedback(queue,a)">
+            <gam-icon name="pen-line"/><span>{{action}}</span>
           </button>
         }
       }
@@ -469,6 +473,11 @@
       <button class="icon" [attr.aria-label]="full()?'Exit focus':'Focus preview'" [title]="full()?'Exit focus':'Focus preview'" (click)="full.set(!full())"><gam-icon [name]="full()?'shrink':'expand'"/></button>
     </div>
     @if(offline() || stale()){<div class="warn">Connection or scan failed. Showing the last available catalog.</div>}
+    @if(filteredSelection()){
+      <div class="filtered-selection" role="status">Current asset is outside these results.
+        <button (click)="revealSelection()">Show current asset</button>
+      </div>
+    }
     <div class="preview-stack">
     <div class="viewport">
       <div #surface class="surface" [hidden]="still() || selected()?.kind!=='model'" aria-label="Orbit the 3D model"></div>
@@ -662,7 +671,12 @@
                 <option value="+">New category…</option>
               </select>
             </label>
-            @if(categoryOverrides().has(a.id)){<small>Your choice stays on this device across scans.</small>}
+            @if(portable()&&a.id.startsWith('file:')){
+              <div class="category-shortcut">
+                <button type="button" aria-haspopup="dialog" (click)="startCategory(a,createCategory)"><gam-icon name="plus"/>New category</button>
+                <small>Free · On this device</small>
+              </div>
+            }@else if(categoryOverrides().has(a.id)){<small>Your choice stays on this device across scans.</small>}
             @else{<small>{{a.categoryByCopper?'Suggested by Copper':'From the catalog'}} · Change it here for Models and Checks.</small>}
             <dialog #createCategory class="install" aria-labelledby="category-title">
               <form (submit)="$event.preventDefault();addCategory(a,createCategory)">
@@ -959,7 +973,10 @@
         <button type="button" (click)="newGroup.close();foundry.show(projectName.value,undefined,undefined,undefined,newLocal()||!bench.connected())"><gam-icon name="mountain"/><span>Start a game<small>{{foundry.types.length}} game types · Editable Godot source</small></span></button>
         <button type="button" (click)="drawingFile.click()"><gam-icon name="plus"/><span>Use my artwork<small>Preview a copy locally without AI. Saving a cloud game uploads the artwork you use.</small></span></button>
         <input hidden type="file" accept=".png,.jpg,.jpeg,.webp" #drawingFile (change)="reviewPicture(drawingFile,newGroup)">
-        <button type="button" (click)="newGroup.close();pickGame(true)"><gam-icon name="folder-plus"/><span>Connect a Godot project<small>Choose the folder with project.godot</small></span></button>
+        <button type="button" (click)="newGroup.close();pickGame(true)"><gam-icon name="folder-plus"/><span>Connect a Godot project<small>{{bench.connected()&&!newLocal()?'New connection uses 1 cloud project slot. Files stay local.':'Choose the folder with project.godot'}}</small></span></button>
+      }
+      @if(atLimit&&desktop.browser&&cloudGroups().length){
+        <button type="button" (click)="newGroup.close();pickGame(true)"><gam-icon name="folder-plus"/><span>Connect a Godot project<small>Reopen a known game without using another slot</small></span></button>
       }
       @if(webMember()){<button type="button" (click)="newGroup.close();starterPanel?.open()"><gam-icon name="box"/>Make a prop with Copper</button>}
     </div>
@@ -968,6 +985,28 @@
     @if(importError()){<p role="alert">{{importError()}}</p>}
     <div class="row"><span class="space"></span><button type="button" (click)="newGroup.close()">Explore Studio</button>@if(!atLimit){<button class="web-action primary" [disabled]="creating()">Create project</button>}</div>
   </form>
+</dialog>
+<dialog #gameDialog class="install game-choice" aria-labelledby="game-choice-title">
+  @if(gameDecision();as choice){
+    <form method="dialog">
+      <h2 id="game-choice-title">{{choice.kind==='duplicate'?'Open existing project?':choice.kind==='different'?'Different Godot project':'Review folder links'}}</h2>
+      <strong>{{choice.name}}</strong>
+      <p>{{choice.detail}}</p>
+      @for(path of choice.paths;track path){<code>{{path}}</code>}
+      @if(choice.kind==='duplicate'&&bench.connected()){
+        <p>{{bench.capacity()}}. {{bench.full()?'No spare slot for a separate project.':'A separate project uses 1 more slot. Game files stay local.'}}</p>
+      }
+      <div class="row">
+        <button value="" autofocus>Cancel</button>
+        @if(choice.kind==='duplicate'){
+          <button value="separate" [disabled]="bench.full()">Create separate project</button>
+          <button value="open" class="web-action primary">Open existing project</button>
+        }@else if(choice.kind==='relink'){
+          <button value="relink" class="web-action primary">Relink and reconnect</button>
+        }
+      </div>
+    </form>
+  }
 </dialog>
 <dialog #drive class="install" aria-labelledby="drive-title">
   <h2 id="drive-title">Link a folder</h2>

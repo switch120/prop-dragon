@@ -98,12 +98,18 @@ export class BrowserLibrary {
     for(const entry of entries)this.folder.set(entry.asset.id,entry);
     return entries[0]?.asset;
   }
-  retainImports(old:BrowserLibrary){
+  async identify(id:string){
+    const entry=this.folder.get(id);
+    if(!entry)throw Error('Model no longer available');
+    return entry.asset.fileHash??=await digest(await entry.blob.arrayBuffer());
+  }
+  retainImports(old:BrowserLibrary,reuseModels=true){
     for(const [id,entry] of old.temporary)this.temporary.set(id,entry);
     old.temporary.clear();
+    if(!reuseModels)return;
     for(const [id,entry] of this.folder){
       const previous=old.folder.get(id);
-      if(previous&&previous.asset.version===entry.asset.version&&previous.asset.path===entry.asset.path){
+      if(previous&&previous.asset.fileHash===entry.asset.fileHash&&previous.asset.version===entry.asset.version&&previous.asset.path===entry.asset.path){
         entry.url=previous.url;
         entry.preview=previous.preview;
         entry.asset={...entry.asset,facts:previous.asset.facts,tags:previous.asset.tags,geometryPending:previous.asset.geometryPending};

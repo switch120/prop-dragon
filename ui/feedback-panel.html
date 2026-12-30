@@ -120,7 +120,7 @@
               </div>
               <div class="lineup file-actions">
                 <code>{{row.path}}</code>
-                @if(a&&row.state!=='removed'){<button class="subtle" (click)="go(a,row)" [disabled]="busy()">Open asset</button>}
+                @if(a&&row.state!=='removed'&&(!row.asset.startsWith('file:')||!status(row))){<button class="subtle" (click)="go(a,row)" [disabled]="busy()">Open asset</button>}
                 <button class="subtle" [disabled]="busy()" (click)="remove(row)">{{row.state==='removed'?'Undo removal':'Remove'}}</button>
               </div>
               @if(row.state==='removed'){<p>This item was removed from the queue.</p>}
@@ -138,6 +138,11 @@
                 @if(disconnected(row)){
                   <div class="reconnect-note">
                     <p>Your note is on this device. Reconnect the project folder to check this file.</p>
+                    <button class="primary" [disabled]="busy()" (click)="reconnect.emit()">Reconnect Godot folder</button>
+                  </div>
+                }@else if(status(row)&&!native()&&row.asset.startsWith('file:')){
+                  <div class="reconnect-note">
+                    <p role="alert">{{status(row)}}. Your note is safe here. Reconnect the original folder to verify this model.</p>
                     <button class="primary" [disabled]="busy()" (click)="reconnect.emit()">Reconnect Godot folder</button>
                   </div>
                 }@else if(status(row)&&!installed(row)){<p role="alert">{{status(row)}}. Review the current asset before applying.</p>}
@@ -161,7 +166,7 @@
                 }
               }
             </div>
-          }@empty{<div class="empty"><h3>Ready for a new review</h3><p>Choose Queue feedback on a model or a cue in Sound Studio.</p></div>}
+          }@empty{<div class="empty"><h3>Ready for a new review</h3><p>{{native()?'Choose Queue feedback on a model or a cue in Sound Studio.':'Choose Add private reminder on a linked model or Queue feedback for a cue in Sound Studio.'}}</p></div>}
         </section>
       </div>
     }
@@ -192,7 +197,7 @@
     </div>
     @if(status(row)){<p role="alert">{{status(row)}}. Reopen the current asset to review it again.</p>}
     @if(!native()){<p class="scope-note">Drafts and queued notes stay in this browser. Queue feedback saves a reminder here without sending it.</p>}
-    <label>Where or when?<input maxlength="200" placeholder="e.g. First-person throw" [value]="row.use" (input)="edit(row,{use:$any($event.target).value})"></label>
+    <label>{{!native()&&row.asset.startsWith('file:')?'Reminder title':'Where or when?'}}<input maxlength="200" [placeholder]="!native()&&row.asset.startsWith('file:')?'Search for this title in Models':'e.g. First-person throw'"  [value]="row.use" (input)="edit(row,{use:$any($event.target).value})"></label>
     <label>What should change or stay the same?
       <textarea autofocus rows="4" maxlength="3000" [value]="row.note" placeholder="Describe the adjustment and how to check it…" (input)="edit(row,{note:$any($event.target).value})"></textarea>
     </label>

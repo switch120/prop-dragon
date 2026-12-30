@@ -9,7 +9,7 @@ export type Capture={
   modelPath?:string;trigger?:string;backing?:string;gain?:number;
 };
 export type Feedback={
-  id:string;asset:string;name:string;path:string;kind:Asset['kind'];version:string;
+  fileHash?:string;id:string;asset:string;name:string;path:string;kind:Asset['kind'];version:string;
   dependencies:Record<string,string>;format?:WaveFormat;capture:Capture;
   use:string;note:string;removedDraft?:boolean;state:'draft'|'queued'|'removed';updated:string;
 };
@@ -34,12 +34,12 @@ export function matches(a:Asset,query:string){
 }
 export function feedback(a:Asset,capture:Capture):Feedback{
   return {id:crypto.randomUUID(),asset:a.id,name:displayName(a),kind:a.kind,path:a.path,
-    version:String(a.version??a.mtime),format:a.wave,dependencies:{...a.referenceVersions},
+    version:String(a.version??a.mtime),fileHash:a.fileHash,format:a.wave,dependencies:{...a.referenceVersions},
     capture,use:capture.trigger||a.review?.context||'',note:'',state:'draft',updated:new Date().toISOString()};
 }
 export function conflict(row:Feedback,a?:Asset){
   if(!a||row.path!==a.path||row.asset!==a.id)return 'Source unavailable';
-  if(row.version!==String(a.version??a.mtime))return 'Source changed';
+  if(row.fileHash?row.fileHash!==a.fileHash:row.version!==String(a.version??a.mtime))return 'Source changed';
   const deps=a.referenceVersions??{};
   if(Object.keys(deps).length!==Object.keys(row.dependencies).length||
     Object.entries(row.dependencies).some(([k,v])=>deps[k]!==v))return 'References changed';

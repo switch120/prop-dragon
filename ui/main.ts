@@ -15,6 +15,7 @@ import {ProjectChanges} from './project-changes';
 import {BugReport} from './bug-report';
 import {FeedbackModel} from './feedback-model';
 import {FeedbackPanel} from './feedback-panel';
+import {libraryReminders} from './library-reminders';
 import {distinguishingFolders,relativeResource} from './resource-paths';
 import {displayName,matches,reviewKey,reason} from './feedback';
 import {CreationSync} from './model-sync';
@@ -27,6 +28,7 @@ import {valid as validFoundation,catalog,modes,palettes} from './foundation';
 import {liveUpdates,memberRequest,updatesOnly,ownerPanel,billingIntent} from './pilot';
 import {Workbench,type ProjectBrief} from './workbench';
 import {GameOrganizer,type Indexed} from './game-organizer';
+import {type Decision,gameKey,identity,identifyGame,prepareLinks} from './game-binding';
 import {gameFiles,inspectGame,type Directory} from './browser-library';
 import type {GameInfo} from '../api/game-details';
 import {releaseContext} from '../api/release-targets';
@@ -98,13 +100,37 @@ class Workspace implements OnDestroy {
   pilot=new Pilot(this.desktop);
   webMember=account;
   @ViewChild(Studio) soundPanel?:Studio;
-  @ViewChild(FeedbackPanel) feedbackPanel?:FeedbackPanel;
+  private feedbackView=viewChild(FeedbackPanel);
+  get feedbackPanel(){return this.feedbackView();}
+  localReminders=computed(()=>{
+    const panel=this.feedbackPanel;
+    return libraryReminders(this.portable()&&panel?.scope()===this.feedbackScope()?panel.ready():[],this.query());
+  });
   feedbackOwner=computed(()=>account()?.memberId||this.desktop.member()?.id||'local');
   feedbackScope=computed(()=>reviewKey(this.feedbackOwner(),this.project()));
   displayName=displayName;
   reviewReason=reason;
   reviewOnly=signal(false);
-  captureFeedback(panel:FeedbackPanel,a:Asset){
+  private async identifyModel(a:Asset){
+    const project=this.project(),folder=this.folders.get(project),owner=this.feedbackOwner();
+    if(!folder||!this.activeGame()||!a.id.startsWith('file:'))return a;
+    try{
+      const fileHash=await folder.identify(a.id);
+      if(project!==this.project()||owner!==this.feedbackOwner()||this.folders.get(project)!==folder)return;
+      this.doc.update(doc=>doc&&({...doc,assets:doc.assets.map(row=>row.id===a.id?{...row,fileHash}:row)}));
+      return {...a,fileHash};
+    }catch{this.importError.set('Could not verify this model. Reconnect the original folder and try again.');return;}
+  }
+  async findingFeedback(panel:FeedbackPanel,asset:Asset,finding:string){
+    const checked=await this.identifyModel(asset);
+    if(checked)panel.open(checked,{finding});
+  }
+  async captureFeedback(panel:FeedbackPanel,a:Asset){
+    if(a.id.startsWith('file:')){
+      const checked=await this.identifyModel(a);
+      if(!checked||this.key()!==a.id)return;
+      a=checked;
+    }
     const clip=this.info()?.clips?.[this.clip()];
     const viewer=this.viewer();
     let thumbnail='';
@@ -535,6 +561,7 @@ class Workspace implements OnDestroy {
     if(active){this.building++;this.switchProject(this.desktop.browser?'cloud-browser':'workshop',true);}
     for(const id of ids){
       this.folders.get(id)?.dispose();this.folders.delete(id);
+      localStorage.removeItem(gameKey(this.feedbackOwner(),id));
       localStorage.removeItem(categoryKey(this.feedbackOwner(),id));
       this.checkViews.delete(reviewKey(this.feedbackOwner(),id));
       localStorage.removeItem(checksKey(id,this.desktop.browser?account()?.memberId:undefined));
@@ -581,27 +608,93 @@ class Workspace implements OnDestroy {
   }
   private refreshingGame=false;
   private gameTimer?:number;
+  gameDecision=signal<Decision|null>(null);
+  @ViewChild('gameDialog') gameDialog!:ElementRef<HTMLDialogElement>;
+  private askGame(decision:Decision){
+    const dialog=this.gameDialog.nativeElement;
+    if(dialog.open)return Promise.resolve('');
+    this.gameDecision.set(decision);
+    return new Promise<string>(resolve=>{
+      dialog.returnValue='';
+      dialog.addEventListener('close',()=>{
+        this.gameDecision.set(null);
+        resolve(dialog.returnValue);
+      },{once:true});
+      afterNextRender(()=>dialog.showModal(),{injector:this.injector});
+    });
+  }
   private async applyGame(files:File[],dir?:Directory,rescan=false,newProject=false){
     const stamp=JSON.stringify(files.map(f=>[f.webkitRelativePath,f.size,f.lastModified]));
     if(rescan&&stamp===this.activeGame()?.stamp)return;
-    const project=this.project(),group=this.group(),prior=this.activeGame();
+    const project=this.project(),group=this.group(),prior=this.activeGame(),owner=this.feedbackOwner();
+    const stale=()=>project!==this.project()||prior!==this.activeGame()||owner!==this.feedbackOwner();
     const inspected=await inspectGame(files);
     const folder=new BrowserLibrary();
     const first=await folder.linkGame(inspected),{game,catalog}=inspected;
-    if(project!==this.project()||prior!==this.activeGame()||
-      (rescan&&(this.separate()||this.layout()!=='preview'||document.querySelector('dialog[open]'))))return;
-    const reuse=!newProject&&group&&!['browser','workshop','creations'].includes(group.id);
-    const key=reuse?group.id:(await this.bench!.blank(game.name,undefined,!this.bench!.connected())).key;
+    const source=await identifyGame(files,game.name);
+    const interrupted=()=>rescan&&(this.separate()||this.layout()!=='preview'||document.querySelector('dialog[open]'));
+    if(stale()||interrupted())return;
+    const bench=this.bench!;
+    let key=!newProject&&group&&!['browser','workshop','creations'].includes(group.id)?group.id:'';
+    let name=game.name;
+    this.importError.set('');
+    if(!key){
+      const existing=this.briefs().filter(p=>!p.foundation&&p.key!=='workshop').find(p=>{
+        const known=identity(owner,'cloud-'+p.key);
+        return known?known.config===source.config||known.name===source.name&&known.root===source.root:p.name===name;
+      });
+      if(existing){
+        const choice=await this.askGame({kind:'duplicate',name:existing.name,
+          detail:'Open this project to keep its private reminders and categories. A separate project starts with an empty queue.'});
+        if(!choice||stale())return;
+        if(choice==='open')key=existing.key;
+        else{
+          let number=2;
+          do{name=game.name.slice(0,54)+' ('+(number++)+')';}while(this.briefs().some(p=>p.name===name));
+        }
+      }
+    }
+    const reuse=!!key;
+    if(!key){
+      if(bench.full()){
+        this.importError.set('No project slots available. Open an existing project to reconnect its folder.');
+        return;
+      }
+      key=(await bench.blank(name,undefined,!bench.connected())).key;
+      if(stale())return;
+    }
     const id='cloud-'+key;
-    const returning=reuse&&!prior&&!rescan&&(this.disconnectedRoot()||this.frame.page()==='Feedback');
+    const previousRoot=identity(owner,id);
+    if(previousRoot&&previousRoot.name!==source.name&&previousRoot.config!==source.config){
+      if(rescan)throw Error('Project changed');
+      await this.askGame({kind:'different',name:previousRoot.name,
+        detail:'This folder contains “'+source.name+'”. Choose the original folder or use New project for this game.',
+        paths:[previousRoot.root+'/project.godot → '+source.root+'/project.godot']});
+      return;
+    }
+    const links=await prepareLinks(owner,id,source,folder.assets(),a=>folder.identify(a.id),rescan);
+    if(stale()||interrupted())return;
+    if(links.paths.length){
+      if(rescan)throw Error('Project changed');
+      const answer=await this.askGame({kind:'relink',name:game.name,paths:links.paths,
+        detail:'Confirm this is the same game. Check the old and new paths before linking your local work. Older notes may only have file dates and sizes.'});
+      if(answer!=='relink'||stale())return;
+    }
+    if(reuse&&!this.groups().some(g=>g.id===key))return;
+    links.commit();
+    if(links.paths.length&&project===id){
+      this.categories.set(readCategories(this.categoryScope()));
+      this.feedbackPanel?.refreshLinks();
+    }
+    const returning=reuse&&!rescan&&(this.disconnectedRoot()||this.frame.page()==='Feedback'||newProject);
     const fromNote=returning&&this.frame.page()==='Feedback';
     const old=this.folders.get(id);
-    if(old)folder.retainImports(old);
+    if(old)folder.retainImports(old,rescan);
     const assets=folder.assets(),selected=assets.find(m=>m.id===this.key()),current=this.doc()?.assets.find(m=>m.id===this.key());
     this.trackGame({id,dir,stamp,game,catalog});
     this.folders.set(id,folder);
     // Keep the current camera, selection and Copper draft through unrelated saves.
-    if(rescan&&selected&&current&&selected.version===current.version){
+    if(rescan&&selected&&current&&selected.version===current.version&&selected.fileHash===current.fileHash){
       this.doc.update(doc=>doc&&({...doc,game,catalog,assets,total:assets.length}));
       old?.dispose();
       return;
@@ -618,7 +711,7 @@ class Workspace implements OnDestroy {
   }
   private importingNewGame=false;
   async pickGame(newProject=false){
-    if((newProject||['browser','workshop','creations'].includes(this.group()?.id||''))&&this.bench?.full()&&(!this.newLocal()||this.desktop.browser)){this.importError.set('Project limit reached. Delete a project or change plans.');return;}
+    if(this.desktop.api&&(newProject||['browser','workshop','creations'].includes(this.group()?.id||''))&&this.bench?.full()&&!this.newLocal()){this.importError.set('Project limit reached. Delete a project or change plans.');return;}
     if(this.desktop.api){await this.connect('add',newProject);return;}
     this.importingNewGame=newProject;
     const choose=(window as any).showDirectoryPicker;
@@ -1634,7 +1727,12 @@ class Workspace implements OnDestroy {
   private categoryScope=computed(()=>categoryKey(this.feedbackOwner(),this.project()));
   private categories=linkedSignal(()=>readCategories(this.categoryScope()));
   categorySaveFailed=linkedSignal(()=>{this.categoryScope();return false;});
-  categoryOverrides=computed(()=>this.categories().overrides);
+  categoryOverrides=computed(()=>{
+    const {overrides,proofs}=this.categories();
+    if(!proofs?.size)return overrides;
+    const assets=new Map(this.doc()?.assets.map(a=>[a.id,a.fileHash]));
+    return new Map([...overrides].filter(([id])=>!proofs.has(id)||assets.get(id)===proofs.get(id)?.hash));
+  });
   activeCategory=computed(()=>this.categories().active);
   hasMaps=computed(()=>this.collection().some(a=>assetCategory(a)==='Maps'));
   browseModels(){
@@ -1646,6 +1744,9 @@ class Workspace implements OnDestroy {
   editCategory(a:Asset,select:HTMLSelectElement,dialog:HTMLDialogElement){
     if(select.value!=='+'){this.setCategory(a,select.value);return;}
     select.value=this.categoryOverrides().get(a.id)||'';
+    this.startCategory(a,dialog);
+  }
+  startCategory(a:Asset,dialog:HTMLDialogElement){
     this.categoryTarget=JSON.stringify([this.categoryScope(),a.id]);
     this.newCategory.set('');dialog.showModal();
   }
@@ -1667,20 +1768,27 @@ class Workspace implements OnDestroy {
     const next=(returning?last:current)??(returning?current:last)??candidates[0];
     if(next&&next.id!==this.key())this.select(next,true);
   }
-  categoryFilter(active:string,overrides=this.categoryOverrides()){
-    const next={active,overrides};
+  categoryFilter(active:string,overrides=this.categories().overrides,proofs=this.categories().proofs){
+    const next={active,overrides,proofs};
     this.categories.set(next);
     this.categorySaveFailed.set(!saveCategories(this.categoryScope(),next));
     this.list.nativeElement.scrollTop=0;
   }
-  setCategory(a:Asset,value:string){
+  async setCategory(a:Asset,value:string){
     if(a.kind!=='model'||value&&!categoryName(value))return;
-    const overrides=new Map(this.categoryOverrides());
+    if(value&&a.id.startsWith('file:')){
+      const checked=await this.identifyModel(a);
+      if(!checked)return;
+      a=checked;
+    }
+    const overrides=new Map(this.categories().overrides),proofs=new Map(this.categories().proofs);
+    if(value&&a.fileHash)proofs.set(a.id,{hash:a.fileHash,size:a.bytes});
+    else proofs.delete(a.id);
     if(value)overrides.set(a.id,categoryName(value));
     else overrides.delete(a.id);
     const next=categoryName(value)||a.categoryHint||suggestedCategory(a);
     // Follow the edited model into its new group if the list was scoped.
-    this.categoryFilter(this.activeCategory()?next:'',overrides);
+    this.categoryFilter(this.activeCategory()?next:'',overrides,proofs);
     if(this.query()&&!this.visible().some(row=>row.id===a.id))this.query.set('');
   }
   // A single candidate is a local preview. It never replaces the scanned
@@ -1747,7 +1855,7 @@ class Workspace implements OnDestroy {
     if(this.separate())return [];
     const q=this.query().trim().toLowerCase(),kind=this.filter();
     return this.collection().filter(a=>this.typeMatch(a,kind)&&this.tagSet().every(t=>a.tags?.includes(t))
-      &&(!this.reviewOnly()||!!reason(a))&&(matches(a,q)||assetCategory(a).toLowerCase().includes(q)));
+      &&(!this.reviewOnly()||!!reason(a))&&(matches(a,q)||assetCategory(a).toLowerCase().includes(q)||this.localReminders().get(a.id)?.matched));
   });
   categoryOptions=computed(()=>{
     const choices=categoryCounts(this.categoryCandidates()),active=this.activeCategory();
@@ -1760,6 +1868,17 @@ class Workspace implements OnDestroy {
     return active?this.categoryCandidates().filter(a=>assetCategory(a)===active):this.categoryCandidates();
   });
   selected=computed(()=> this.assets().find(a=>a.id===this.key()));
+  filteredSelection=computed(()=>this.portable()&&this.selected()?.id.startsWith('file:')&&!this.visible().some(a=>a.id===this.key()));
+  revealSelection(){
+    const project=this.project(),id=this.key();
+    this.query.set('');this.reviewOnly.set(false);this.chooseFilter('');
+    if(this.activeCategory())this.categoryFilter('');
+    this.collapsed.set(false);
+    afterNextRender(()=>{
+      if(this.separate()||this.project()!==project||this.key()!==id)return;
+      this.list.nativeElement.querySelector<HTMLElement>('.asset.chosen .row-choice')?.focus();
+    },{injector:this.injector});
+  }
   demo=computed(()=>this.project()==='workshop');
   resolveAsset=(id:string,version:string)=>this.trial()?.project===this.project()&&this.trial()?.asset.id===id?this.trial()!.url:
     this.portable()?this.folder(this.project()).url(id):

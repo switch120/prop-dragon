@@ -1,4 +1,5 @@
 export interface Asset {
+  fileHash?:string;
   creation?:import('./revisions').CreationRef;
   id:string;name:string;path:string;kind:'model'|'sound'|'scene'|'procedural';
   bytes:number;mtime:number;version?:string;uses:string[];aliases:string[];runtime?:string[];

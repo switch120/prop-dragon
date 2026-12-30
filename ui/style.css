@@ -810,3 +810,27 @@ header .game-toggle:hover:enabled{border-color:currentColor}
 .device-entry b{color:var(--mint)}
 .device-entry small{color:var(--ink);margin-top:2px}
 .cloud-panel .picture-scope{font-size:13px;color:var(--muted)}
+/* Project reminders stay beside the selected model, including narrow previews. */
+.bar .reminder-action{background:#382b23}
+.bar .reminder-action:hover{background:#493429}
+.bar .reminder-action span{display:inline}
+.asset-label .reminder-title{color:var(--copper);font-size:12px;font-weight:550;line-height:1.3;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.reminder-title gam-icon svg{width:12px;height:12px;margin-inline-end:5px}
+.category-shortcut,.filtered-selection{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;font-size:12px}
+.category-shortcut{margin-top:5px}
+.category-shortcut small{margin:0;color:var(--muted)}
+.category-shortcut button,.filtered-selection button{color:var(--copper);font-weight:620;min-height:28px}
+.category-shortcut button:hover,.filtered-selection button:hover{text-decoration:underline}
+.category-shortcut gam-icon svg{width:14px;height:14px}
+.filtered-selection{background:#302723;padding:4px 14px;color:#f7d6bc}
+@container(max-width:500px){
+  .bar:has(.reminder-action){display:flex;flex-wrap:wrap;gap:0 5px;padding:5px 10px;height:auto;min-height:64px}
+  .bar:has(.reminder-action)>:is(gam-icon,.space){display:none}
+  .bar:has(.reminder-action) h1{flex:0 1 100%;min-width:0}
+  .bar:has(.reminder-action):has(.feedback-link) h1{flex-basis:calc(100% - 100px)}
+  .bar .reminder-action{margin-right:auto}
+}
+.install.game-choice{width:min(550px,92vw);overflow-wrap:anywhere}
+.game-choice h2{margin:0 0 12px}
+.game-choice code{display:block;padding:8px;background:var(--raised);margin:6px 0;font:12px var(--mono)}
+.game-choice .row{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;margin-top:20px}

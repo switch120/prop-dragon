@@ -79,7 +79,8 @@ export class FeedbackPanel {
   review=computed(()=>this.store().review);
   rows=computed(()=>this.review().passes[this.review().pass]);
   queued=computed(()=>this.rows().filter(r=>r.state==='queued'));
-  ids=computed(()=>new Set(this.queued().map(r=>r.asset)));
+  ids=computed(()=>new Set(this.queued().filter(r=>!r.asset.startsWith('file:')||!this.status(r)).map(r=>r.asset)));
+  refreshLinks(){this.store.set(load(this.scope()));}
   current=linkedSignal<Feedback|null>(()=>{this.scope();return null;});
   error=computed(()=>this.store().error);
   notice=linkedSignal(()=>{this.scope();return '';});
@@ -125,6 +126,7 @@ export class FeedbackPanel {
     },{injector:this.injector});
   }
   inspect(row:Feedback){
+    if(row.asset.startsWith('file:')&&this.status(row))return;
     try{
       const url=this.original(row)||this.resolve()(row.asset,row.version);
       this.player.transport.stop();this.source.set({row,url});
@@ -471,6 +473,7 @@ export class FeedbackPanel {
     if(row)this.focusRow(row,true);
   }
   go(asset:Asset,row:Feedback){
+    if(row.asset.startsWith('file:')&&this.status(row))return;
     this.lastAsset=row.id;
     this.sheet().nativeElement.close();this.visit.emit(asset);
   }
