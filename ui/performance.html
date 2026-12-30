@@ -138,7 +138,7 @@
         <div class="check-line choices">
           <button class="toggle" [attr.data-finding]="f.key" (click)="visit(f)"><gam-icon name="eye"/>Inspect {{f.a.kind}}</button>
           @if(f.a.kind==='model'){
-            <pd-model-comparison [scope]="scope()" [asset]="f.a" [resolve]="urlFor()" [project]="project()" [native]="native()"/>
+            <pd-model-comparison (batchReview)="batchReview.emit()" [scope]="scope()" [asset]="f.a" [resolve]="urlFor()" [project]="project()" [native]="native()"/>
           }
           <button class="toggle" (click)="visit(f,true)"><gam-icon name="copper-chat"/>Ask Copper</button>
           <button class="toggle" (click)="feedback.emit(f)"><gam-icon name="pen-line"/>Record feedback</button>

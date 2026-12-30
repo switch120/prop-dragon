@@ -247,7 +247,7 @@
   @if(importError()){<button role="alert" class="import-error" (click)="importError.set('')">{{importError()}} ×</button>}
   @if(performancePage()){
     @for(view of [checksView()];track view){
-      <gam-performance [urlFor]="resolveAsset" [native]="!portable()" [scope]="feedbackScope()" (measured)="measured($event)" [project]="project()" [view]="view" [game]="game()" [assets]="checkAssets()" [all]="findings()" [preview]="assetPreview"
+      <gam-performance (batchReview)="queue.openBatch()" [urlFor]="resolveAsset" [native]="!portable()" [scope]="feedbackScope()" (measured)="measured($event)" [project]="project()" [view]="view" [game]="game()" [assets]="checkAssets()" [all]="findings()" [preview]="assetPreview"
         [(choices)]="findingChoices" [storageKey]="findingKey()" [queued]="queue.ready()" (inspect)="inspectCheck($event)"
         (feedback)="findingFeedback(queue,$event.a,$event.title)"/>
     }
@@ -664,7 +664,7 @@
         }
         @if(mode()==='Modeling'){
           @if(!trying()){
-            <pd-model-comparison [scope]="feedbackScope()" [asset]="a" [resolve]="resolveAsset" [project]="project()" [native]="!portable()"/>
+            <pd-model-comparison (batchReview)="queue.openBatch()" [scope]="feedbackScope()" [asset]="a" [resolve]="resolveAsset" [project]="project()" [native]="!portable()"/>
           }
           <section class="category-editor">
             <label class="category-picker">Category

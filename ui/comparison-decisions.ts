@@ -1,6 +1,6 @@
 import type {Pair} from '../api/review-set';
 
-export type Choice='Needs attention'|'Prefer A'|'Prefer B';
+export type Choice='Needs attention'|'Flagged'|'Prefer A'|'Prefer B';
 export type Decision={choice:Choice;note:string;copy?:string;bytes?:number;updated?:number};
 type Fingerprints=Pick<Pair,'source'|'packed'|'digest'>;
 // Keep the original storage key. A new filename alone does not change the pair.
@@ -12,7 +12,7 @@ export function readDecision(raw:string|null):Decision|undefined{
   if(!raw)return;
   try{
     const v=JSON.parse(raw);
-    if(!['Needs attention','Prefer A','Prefer B'].includes(v?.choice)||typeof v.note!=='string'||v.note.length>3000)return;
+    if(!['Needs attention','Flagged','Prefer A','Prefer B'].includes(v?.choice)||typeof v.note!=='string'||v.note.length>3000)return;
     return {choice:v.choice,note:v.note,copy:typeof v.copy==='string'?v.copy.slice(0,255):undefined,
       bytes:Number.isSafeInteger(v.bytes)?v.bytes:undefined,updated:Number.isFinite(v.updated)?v.updated:undefined};
   }catch{return;}

@@ -48,6 +48,7 @@ export class PerformancePanel {
   urlFor=input.required<(id:string,version:string)=>string>();
   scope=input.required<string>();
   native=input(false);
+  batchReview=output<void>();
   measured=output<{asset:Asset;facts?:Asset['facts']}>();
   references=referenceEvidence;
   scanning=signal(false);progress=signal('');

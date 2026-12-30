@@ -56,6 +56,15 @@ export class FeedbackPanel {
   }
   installed(row:Feedback){return this.installedTokens().includes(this.previews()[row.id]?.token);}
   eligible(row:Feedback){return this.installable()&&this.approved().includes(row)&&this.supported(row);}
+  openBatch(){
+    this.open();
+    this.optimizationMode.set(true);
+    afterNextRender(()=>{
+      if(!this.optimizationMode())return;
+      this.optimizations()?.open.set(true);
+      this.sheet().nativeElement.querySelector<HTMLElement>('#feedback-title')?.focus();
+    },{injector:this.injector});
+  }
   toggleOptimizations(){
     if(this.optimizationMode()&&this.optimizations()?.back()===false)return;
     this.player.transport.stop();

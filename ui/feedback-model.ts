@@ -37,7 +37,7 @@ import {Icon} from './icon';
         </div>
       }
     }
-    @if(dimensions()){<small>{{v.textureError?'Some textures failed to load':v.imageSizes().join(' · ')||'No embedded textures'}}</small>}
+    @if(dimensions()){<small>{{v.textureError?'Some textures failed to load':v.imageSizes().length?'Texture dimensions · '+v.imageSizes().join(' · '):'No embedded textures'}}</small>}
     @else{<small>Drag to orbit · Scroll to zoom</small>}
   }@else if(error()){<p role="alert">Couldn’t open the 3D preview. Try opening the model again.</p>}
   @else{<p role="status">Opening {{label()}}…</p>}

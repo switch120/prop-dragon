@@ -1,4 +1,4 @@
-import {afterNextRender,Component,computed,ElementRef,inject,Injector,input,linkedSignal,viewChild} from '@angular/core';
+import {afterNextRender,Component,computed,ElementRef,inject,Injector,input,output,linkedSignal,viewChild} from '@angular/core';
 import {maxPacket} from '../api/motion-data';
 import type {Asset} from './findings';
 import {ComparisonHistory} from './comparison-history';
@@ -15,6 +15,7 @@ import {OptimizationQueue} from './optimization-queue';
       <button type="button" class="toggle" aria-haspopup="dialog" (click)="open()">
         <gam-icon name="layers"/>Compare a copy
       </button>
+      <button type="button" class="toggle batch" (click)="batchReview.emit()">Review a folder</button>
       <pd-comparison-history [scope]="scope()" [asset]="asset()" [resolve]="resolve()"/>
       @if(active()){
         <dialog #pairDialog class="pair-dialog" aria-label="Compare a copy"
@@ -28,7 +29,8 @@ import {OptimizationQueue} from './optimization-queue';
   styles:`
     :host{display:block;min-width:0}
     :host:empty{display:none}
-    .toggle{white-space:nowrap;font-weight:600;font-size:13px;color:var(--copper);background:var(--raised);padding:8px 11px;border-radius:7px;border:1px solid #393e46}
+    .toggle{vertical-align:middle;white-space:nowrap;font-weight:600;font-size:13px;color:var(--copper);background:var(--raised);padding:8px 11px;border-radius:7px;border:1px solid #393e46}
+    .batch{margin-left:6px}
     .toggle:hover{border-color:var(--copper)}
     .pair-dialog{width:min(1120px,96vw);max-height:94dvh;padding:0 16px;border:1px solid var(--line);border-radius:14px;color:var(--ink);background:var(--surface)}
     .pair-dialog:has(.comparing){height:92dvh}
@@ -36,6 +38,7 @@ import {OptimizationQueue} from './optimization-queue';
   `
 })
 export class ModelComparison {
+  batchReview=output<void>();
   scope=input.required<string>();
   project=input.required<string>();
   asset=input.required<Asset>();

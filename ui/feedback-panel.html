@@ -74,7 +74,7 @@
       <button class="dismiss subtle" (click)="close()" aria-label="Close feedback" title="Close feedback"><gam-icon name="x"/></button>
     </div>
     @for(key of [scope()+base()+enabled()];track key){
-      <div class="optimizations" [hidden]="!optimizationMode()"><pd-optimization-queue [scope]="scope()" [base]="base()" [native]="enabled()"/></div>
+      <div class="optimizations" [hidden]="!optimizationMode()"><pd-optimization-queue [workspace]="project()==='cloud-browser'||project()==='workshop'?'Workshop':title()" [scope]="scope()" [base]="base()" [native]="enabled()"/></div>
     }
     @if(!optimizationMode()){
       @if(notice()||batchProblem()){

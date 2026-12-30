@@ -5,23 +5,24 @@
   <div class="lineup"><button (click)="back()">{{direct()?'‹ Choose copy':'‹ Optimization reviews'}}</button><h2>{{p.name}}</h2>
     <button [attr.aria-pressed]="linked()" aria-label="Link views" (click)="linked.set(!linked())">{{linked()?'Views linked':'Link views'}}</button>
     <button class="close" (click)="close()">Esc ×</button></div>
-  <p>{{direct()?'Local comparison':set().game}} · {{p.file}} · {{p.caution}} @if(ready()){ · {{sizeChange(p)}}}</p>
+  <p>{{direct()?'Local comparison':workspace()+' · '+set().game}} · {{p.file}} · {{p.caution}} @if(ready()){ · {{sizeChange(p)}}}</p>
   <div class="pair">
    @for(side of ['a','b'];track side){
     <div><b>{{side==='a'?'A · Original':'B · Candidate'}}</b>
-      <small>{{size(side==='a'?p.bytes:p.optimized)}} @if(!direct()){· {{(side==='a'?p.originalTriangles:p.triangles).toLocaleString()}} triangles}</small>
+      <small>{{size(side==='a'?originalSize(p):p.optimized)}} @if(!direct()){· {{(side==='a'?p.originalTriangles:p.triangles).toLocaleString()}} triangles}</small>
       <pd-feedback-model [dimensions]="true" [label]="side==='a'?'A · Original':'B · Candidate'" [url]="side==='a'?view.a:view.b"/>
     </div>
    }
   </div>
-  @if(p.packed){<p>A includes the original’s external textures. Size compares GLB files only.</p>}
+  @if(p.packed){<p>A includes the original’s external textures. Sizes include packed textures.</p>}
   <div class="lineup measurement">
   @if(invalid()){
     <p role="alert">Couldn’t verify both models and textures. Check the files and choose another copy.</p>
   }@else if(ready()){
     <p>Check details in motion. Test frame times on the same route and device.</p>
   }
-  <details class="timing"><summary>Record an in-game test</summary>
+  <details class="timing" (toggle)="revealTiming($event,route)"><summary>Record an in-game test</summary>
+    <small>Enter your own measurements from the game.</small>
     <label>Route and device<input #route maxlength="90"></label>
     <label>Original (ms/frame)<input #original type="number" min="0.01" step="any"></label>
     <label>Copy (ms/frame)<input #copy type="number" min="0.01" step="any"></label>
@@ -32,19 +33,19 @@
   </div>
   <div class="decision">
     <label class="note">Private note <small>{{unsaved()?'Unsaved changes':'Autosaves on this device'}}</small>
-      <textarea #note aria-label="Optimization feedback" [disabled]="!ready()" rows="2" maxlength="3000"
+      <textarea #note aria-label="Optimization feedback" [disabled]="!ready()" rows="3" maxlength="3000"
         [value]="choices()[p.digest]?.note||''" (input)="edit(note.value)" placeholder="What should you check before replacing the original?"></textarea>
     </label>
     <div class="lineup summary">
-      <small class="reminder">A · Original {{size(p.bytes)}} &nbsp; / &nbsp; B · Candidate {{size(p.optimized)}}</small>
+      <small class="reminder">A · Original {{size(originalSize(p))}} &nbsp; / &nbsp; B · Candidate {{size(p.optimized)}}</small>
       @if(message()){<small [attr.role]="unsaved()?'alert':'status'">{{message()}}</small>}
       @if(unsaved()){<button (click)="retry()">Retry save</button>}
     </div>
   <div class="lineup">
     <button [disabled]="!ready()" [attr.aria-pressed]="status(p)==='Prefer A'" (click)="mark(p,'Prefer A',note.value)">Prefer A</button>
     <button [disabled]="!ready()" [attr.aria-pressed]="status(p)==='Prefer B'" (click)="mark(p,'Prefer B',note.value)">Prefer B</button>
-    <button [disabled]="!ready()" (click)="mark(p,'Needs attention',note.value)">Keep flagged</button>
-    @if(ready()){<a [href]="view.b" [download]="p.file.split('/').pop()?.slice(0,-4)+'-candidate.glb'">Download B</a>}<span>{{status(p)}}</span>
+    <button [disabled]="!ready()" [attr.aria-pressed]="status(p)==='Flagged'" (click)="mark(p,'Flagged',note.value)">Keep flagged</button>
+    @if(ready()){<a [href]="view.b" [download]="p.file.split('/').pop()?.slice(0,-4)+'-candidate.glb'">Download B</a>}<span>{{invalid()?'Check failed':status(p)}}</span>
   </div>
   </div>
 }@else{
@@ -60,30 +61,70 @@
      <button [disabled]="busy()" (click)="candidate.click()">Choose GLB copy</button>
    </div>
    <p>Your preference and note stay on this device. Neither changes the game. Choose the same copy to reopen both views. Download B saves a separate file. For prepared review folders use Feedback → Optimizations.</p>
- }@else if(!native()||!set().items.length){
-   <input #directory type="file" webkitdirectory multiple hidden (change)="choose(directory)">
-   <button (click)="directory.click()" [disabled]="busy()">Open optimization folder</button>
-   <small>Review Desktop pairs here privately. Files stay on this device.</small>
- }
- @if(set().items.length){
-  <section class="subject">
-   <div class="lineup"><button (click)="open.set(!open())" [attr.aria-expanded]="open()">{{open()?'Hide':'Review'}} optimizations · {{set().items.length}}</button>
-    <b>{{set().game}}</b><span>{{remaining()}} need attention</span></div>
-   @if(open()){
-    <p>Largest geometry reductions first. Compare the original and the smaller copy before choosing. Decisions stay local.</p>
-    @if(native()){
-     <input #localFolder type="file" webkitdirectory multiple hidden (change)="choose(localFolder)">
-     <button [disabled]="busy()" (click)="localFolder.click()">Open snapshot folder</button>
-    }
-    <div class="lineup"><input type="search" placeholder="Find a model" aria-label="Find optimization" [value]="query()" (input)="query.set($any($event.target).value)">
-      <label><input type="checkbox" [checked]="pending()" (change)="pending.set(!pending())"> Needs attention</label>
-      <button (click)="report()">Export decisions</button></div>
-    @for(p of rows();track p.digest){
-      <div class="lineup row"><div><b>{{p.name}}</b><small>{{p.caution}} · {{size(p.bytes)}} → {{size(p.optimized)}} · {{status(p)}}</small></div>
-       <button [disabled]="busy()" (click)="compare(p,anchor)">Compare A/B</button></div>
-    }@empty{<p>No reviews match this filter.</p>}
+ }@else{
+  @if(!preview()){
+   <div class="lineup">
+    <input #directory type="file" webkitdirectory multiple hidden (change)="choose(directory)">
+    <button class="primary folder" (click)="directory.click()" [disabled]="busy()">Open optimization folder</button>
+    <b>Workspace · {{workspace()}}</b>
+   </div>
+   <p>Open a prepared folder with index.json and the models. To resume, reopen it in this workspace on this device. Saved decisions return after the files match.</p>
+   @if(!native()){
+    <small>Workshop reviews use no project slot. A connected project keeps a separate review. Switch in Open project.</small>
    }
-  </section>
+  }
+  @if(message()||busy()){<p role="status">{{busy()?(progress()||'Checking files…'):message()}}</p>}
+  @if(set().items.length){
+   <section class="subject">
+    @if(preview()){
+     <h2>Export decisions · {{set().game}}</h2>
+     <p>Workspace · {{workspace()}} · Local JSON with file paths, decisions and file details. No models are included.</p>
+     <div class="lineup batch-filters">
+      <label><input type="radio" name="scope" [disabled]="busy()" [checked]="!full()" (change)="full.set(false);includeNotes.set(false)">Visible rows ({{rows().length}})</label>
+      <label><input type="radio" name="scope" [disabled]="busy()" [checked]="full()" (change)="full.set(true);includeNotes.set(false)">Full batch ({{set().items.length}})</label>
+     </div>
+     <label class="opt-in"><input type="checkbox" [disabled]="busy()||!noteCount()" [checked]="includeNotes()" (change)="includeNotes.set(!includeNotes())">Include private notes ({{noteCount()}})</label>
+     <small>{{includeNotes()?'Anyone with the file can read the notes shown below.':'Private notes stay out of this download.'}}</small>
+     @if(!exportable()){
+       <p role="alert">{{selected().length?'A file check failed. Reopen a corrected folder or select only verified rows.':'No visible rows. Choose the full batch or change the filter.'}}</p>
+     }
+     <div class="lineup batch-action">
+       <button class="primary" [disabled]="busy()||!exportable()" (click)="report()">Download JSON</button>
+       <button [disabled]="busy()" (click)="preview.set(false);includeNotes.set(false)">Cancel</button>
+       <small>{{selected().length}} of {{set().items.length}} rows · {{includeNotes()?noteCount():0}} notes</small>
+     </div>
+     @for(p of selected();track p.digest){
+       <div class="export-entry"><b>{{p.name}} · {{checks()[p.digest]?.ok?status(p):'Check failed'}}</b><small>{{p.file}}</small>
+        @if(includeNotes()&&choices()[p.digest]?.note){<p class="included">{{choices()[p.digest]?.note}}</p>}
+       </div>
+     }
+    }@else{
+     <div class="lineup">
+       <h2>{{set().game}} · {{set().items.length}} pairs</h2>
+       <span>{{set().items.length-remaining()}} decided · {{remaining()}} need attention</span>
+     </div>
+     @if(failed()){<p role="alert">{{failed()}} file checks failed. Previous choices are kept on this device. Reopen the corrected folder to restore them.</p>}
+     <div class="lineup batch-filters">
+      <input type="search" placeholder="Find a model" aria-label="Find optimization" [value]="query()" (input)="query.set($any($event.target).value)">
+      <label><input type="checkbox" [checked]="pending()" (change)="pending.set(!pending())">Needs attention</label>
+      <small>{{rows().length}} of {{set().items.length}} visible</small>
+      @if(pending()||query()){<button (click)="showAll()">Show all</button>}
+      <button class="export" [disabled]="busy()" (click)="previewExport()">Export decisions</button>
+     </div>
+     @for(p of rows();track p.digest){
+       @let check=checks()[p.digest];
+       <div class="lineup row"><div><b>{{p.name}}</b>
+        @if(check?.ok){
+         <small>{{p.caution}} · {{size(originalSize(p))}}{{p.packed?' packed':''}} → {{size(p.optimized)}} · {{status(p)}} · Files verified</small>
+        }@else if(check&&!check.ok){
+         <small class="problem">Check failed · {{check.reason}}</small>
+        }@else{<small>Checking files…</small>}
+       </div>
+       <button [disabled]="busy()||!check?.ok" (click)="compare(p,anchor)">Compare A/B</button></div>
+     }@empty{<p>No reviews match this filter.</p>}
+    }
+   </section>
+  }
  }
 }
-@if(!viewing()&&(message()||busy())){<p role="status">{{busy()?'Preparing comparison…':message()}}</p>}
+@if(direct()&&!viewing()&&(message()||busy())){<p role="status">{{busy()?'Preparing comparison…':message()}}</p>}
