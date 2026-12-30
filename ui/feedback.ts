@@ -80,6 +80,7 @@ export function restorePass(raw:string,project:string,assets:Asset[]):Feedback[]
   };
   return data.items.map((r:Feedback)=>{
     const a=index.get(r.asset);
+    if(a?.id.startsWith('file:')&&a.kind==='model'&&!r.fileHash)throw Error('Unverified linked model');
     if(!a||a.kind!==r.kind||!['model','sound'].includes(a.kind)||r.state!=='queued'||
        conflict(r,a)||!text(r.note).trim())throw Error('Missing or stale asset');
     const c=r.capture,capture:Capture={};

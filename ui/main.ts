@@ -121,6 +121,7 @@ class Workspace implements OnDestroy {
       return {...a,fileHash};
     }catch{this.importError.set('Could not verify this model. Reconnect the original folder and try again.');return;}
   }
+  verifyFeedbackAsset=(a:Asset)=>this.identifyModel(a);
   async findingFeedback(panel:FeedbackPanel,asset:Asset,finding:string){
     const checked=await this.identifyModel(asset);
     if(checked)panel.open(checked,{finding});
@@ -639,7 +640,8 @@ class Workspace implements OnDestroy {
     let name=game.name;
     this.importError.set('');
     if(!key){
-      const existing=this.briefs().filter(p=>!p.foundation&&p.key!=='workshop').find(p=>{
+      const existing=this.briefs().filter(p=>!p.foundation&&p.key!=='workshop')
+        .sort((a,b)=>Number(b.name===name)-Number(a.name===name)).find(p=>{
         const known=identity(owner,'cloud-'+p.key);
         return known?known.config===source.config||known.name===source.name&&known.root===source.root:p.name===name;
       });
@@ -686,8 +688,8 @@ class Workspace implements OnDestroy {
       this.categories.set(readCategories(this.categoryScope()));
       this.feedbackPanel?.refreshLinks();
     }
-    const returning=reuse&&!rescan&&(this.disconnectedRoot()||this.frame.page()==='Feedback'||newProject);
-    const fromNote=returning&&this.frame.page()==='Feedback';
+    const returning=reuse&&!rescan&&(this.disconnectedRoot()||this.frame.page()==='Feedback'||newProject||!!links.paths.length);
+    const fromNote=returning&&!newProject&&this.frame.page()==='Feedback';
     const old=this.folders.get(id);
     if(old)folder.retainImports(old,rescan);
     const assets=folder.assets(),selected=assets.find(m=>m.id===this.key()),current=this.doc()?.assets.find(m=>m.id===this.key());
@@ -704,7 +706,9 @@ class Workspace implements OnDestroy {
     if(returning&&this.preferences.restore()){
       try{last=localStorage.getItem('selection:'+id);}catch{/* Storage is optional. */}
     }
-    const previous=last?assets.find(a=>a.id===last):undefined;
+    if(newProject)this.navigate('Models');
+    const restored=last&&links.redirect.get(last)||last;
+    const previous=restored?assets.find(a=>a.id===restored):undefined;
     this.switchProject(id,true,fromNote?undefined:previous||selected||first);
     old?.dispose();
     if(!rescan&&!returning)afterNextRender(()=>this.bench?.show('Project settings'),{injector:this.injector});

@@ -28,7 +28,7 @@ type Match={asset:Asset;hash:string};
 
 // Never transfer a label merely because the filename, byte count and date match.
 // Only read models with saved local work, or same-size candidates for a missing one.
-export async function reconcile(assets:Asset[],review:Review,categories:Categories,hash:(a:Asset)=>Promise<string>,renames:boolean){
+export async function reconcile(assets:Asset[],review:Review,categories:Categories,hash:(a:Asset)=>Promise<string>,renames:boolean,redirect=new Map<string,string>()){
   const index=new Map(assets.map(a=>[a.id,a])),memo=new Map<string,string>();
   const moves=new Set<string>();
   const identify=async(a:Asset)=>{
@@ -55,7 +55,7 @@ export async function reconcile(assets:Asset[],review:Review,categories:Categori
   };
   const path=(old:string,a:Asset)=>moves.add(old+' → '+a.path);
   for(const row of review.passes.flat()){
-    if(!row.asset.startsWith('file:')||row.kind!=='model'||row.state==='removed')continue;
+    if(!row.asset.startsWith('file:')||row.kind!=='model')continue;
     const target=await match(row.asset,row.fileHash,Number(row.version.split('-')[0]));
     if(!target)continue;
     const {asset:a,hash:h}=target;
@@ -64,7 +64,7 @@ export async function reconcile(assets:Asset[],review:Review,categories:Categori
     if(!row.fileHash&&row.version!==a.version)continue;
     if(!row.fileHash||a.path!==row.path){
       if(!renames)continue;
-      path(row.path,a);
+      path(row.path,a);redirect.set(row.asset,a.id);
       Object.assign(row,{asset:a.id,path:a.path,name:a.name,version:a.version,fileHash:h});
     }
   }
@@ -77,7 +77,7 @@ export async function reconcile(assets:Asset[],review:Review,categories:Categori
     const {asset:a,hash:h}=target;
     if(saved&&a.id===id)continue;
     if(!renames||a.id!==id&&categories.overrides.has(a.id))continue;
-    path(id.slice(5),a);
+    path(id.slice(5),a);redirect.set(id,a.id);
     categories.overrides.delete(id);categories.overrides.set(a.id,label);
     proofs.delete(id);proofs.set(a.id,{hash:h,size:a.bytes});
   }
@@ -92,7 +92,8 @@ export async function prepareLinks(owner:string,id:string,game:GameIdentity,asse
   const before=keys.map(k=>localStorage.getItem(k));
   const prior=identity(owner,id);
   const review=readReview(before[1]),categories=readCategories(keys[2]);
-  const moves=await reconcile(assets,review,categories,hash,!rescan);
+  const redirect=new Map<string,string>();
+  const moves=await reconcile(assets,review,categories,hash,!rescan,redirect);
   const changed=prior&&(prior.root!==game.root||prior.config!==game.config);
   const paths=[...(changed?[prior.root+'/project.godot → '+game.root+'/project.godot']:[]),...moves];
   const after=[JSON.stringify(game),moves.length&&before[1]?JSON.stringify(review):before[1],
@@ -111,5 +112,5 @@ export async function prepareLinks(owner:string,id:string,game:GameIdentity,asse
       throw e;
     }
   }
-  return {paths,commit};
+  return {paths,commit,redirect};
 }

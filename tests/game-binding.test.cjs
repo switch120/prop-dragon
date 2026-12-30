@@ -53,3 +53,25 @@ test('a refresh never guesses which new model to adopt',async()=>{
  const moves=await reconcile([model('renamed.glb')],record,{active:'',overrides:new Map()},async()=>hash,false);
  assert.deepEqual(moves,[]);assert.deepEqual(record,review);
 });
+
+test('a verified move also maps the last selected ID, including a restorable note',async t=>{
+ const data=fixture(t);
+ data.set(reviewKey('me','A'),JSON.stringify({pass:0,passes:[[{...note,state:'removed'}]]}));
+ data.delete(categoryKey('me','A'));
+ const asset=model('moved.glb');
+ const plan=await prepareLinks('me','A',game,[asset],async()=>hash,false);
+ assert.equal(plan.redirect.get(blue.id),asset.id);
+ plan.commit();
+ const row=readReview(data.get(reviewKey('me','A'))).passes[0][0];
+ assert.equal(row.state,'removed');
+ assert.equal(conflict(row,asset),'');
+});
+test('linked model backups require verified bytes even if metadata matches',()=>{
+ const {packet,restorePass}=require('../ui/feedback.ts');
+ const exact={...blue,fileHash:hash};
+ const backup=packet('A','Bay',review,[exact]);
+ assert.equal(restorePass(JSON.stringify(backup),'A',[exact])[0].fileHash,hash);
+ assert.throws(()=>restorePass(JSON.stringify(backup),'A',[{...blue,fileHash:other}]));
+ const legacy={...backup,items:[{...note,fileHash:undefined}]};
+ assert.throws(()=>restorePass(JSON.stringify(legacy),'A',[exact]),/Unverified/);
+});

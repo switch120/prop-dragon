@@ -125,7 +125,7 @@
     </div>
   </nav>
 <div class="shell" [class.game-home]="!!gameHome()" [class.framed]="!!frame.page()" [class.studio]="separate()" [class.fold]="collapsed()&&!separate()" [class.full]="full()" [class.nopanel]="!separate()&&!details()">
-<pd-feedback #queue (inspectChanges)="changes.open()" [native]="!portable()" [resolve]="resolveAsset" (opening)="stopForFeedback()" [revision]="doc()?.revision||''" [scope]="feedbackScope()" [project]="project()" [title]="projectTitle()" [assets]="assets()"
+<pd-feedback #queue [verifyAsset]="verifyFeedbackAsset" (inspectChanges)="changes.open()" [native]="!portable()" [resolve]="resolveAsset" (opening)="stopForFeedback()" [revision]="doc()?.revision||''" [scope]="feedbackScope()" [project]="project()" [title]="projectTitle()" [assets]="assets()"
   [folderMissing]="!!canLinkRoot()&&!foundation()" (reconnect)="pickGame()" [unavailable]="offline()||stale()||!doc()||!!(desktop.hasAccount&&!desktop.member())" (visit)="visitFeedback($event)"/>
 <pd-workbench #bench (inspectChanges)="changes.open()" [projectKey]="projectKey()" [game]="game()" [title]="projectTitle()" [organizer]="organizer" [categories]="catalogCategories()" [catalogAssets]="catalogAssets()" (openAsset)="openCatalogAsset($event)"
   [syncMode]="desktop.browser?(activeGame()?.dir?'Watching while viewing models':'Snapshot · reselect to refresh'):'Watching for changes'"

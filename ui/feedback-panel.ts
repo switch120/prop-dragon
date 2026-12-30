@@ -477,20 +477,41 @@ export class FeedbackPanel {
     this.lastAsset=row.id;
     this.sheet().nativeElement.close();this.visit.emit(asset);
   }
+  verifyAsset=input.required<(a:Asset)=>Promise<Asset|undefined>>();
   async restore(input:HTMLInputElement){
     const file=input.files?.[0],scope=this.scope();
     input.value='';
-    if(!file||this.unavailable())return;
+    if(!file||this.unavailable()||this.busy())return;
+    this.busy.set(true);
     try{
       if(file.size>5*1024*1024)throw Error();
       const raw=await file.text();
       if(scope!==this.scope()||this.unavailable()||!this.sheet().nativeElement.open)return;
-      const rows=restorePass(raw,this.project(),this.assets());
+      // A fresh browser hasn't seen these reminders. Read only referenced
+      // local models, and recheck the project after each asynchronous read.
+      const data=JSON.parse(raw);
+      if(data?.project!==this.project()||data.schema!=='prop-dragon.feedback.v1'||!Array.isArray(data.items))throw Error();
+      const verified=new Map<string,Asset>();
+      for(const entry of data.items){
+        const asset=this.index().get(entry?.asset);
+        if(!asset?.id.startsWith('file:')||asset.kind!=='model'||verified.has(asset.id))continue;
+        if(!entry.fileHash){
+          this.notice.set('This older backup cannot verify the linked model. Keep the JSON and copy the reminder after checking the original file.');
+          return;
+        }
+        if(asset.path!==entry.path||!(/^[a-f0-9]{64}$/).test(entry.fileHash))throw Error();
+        const checked=await this.verifyAsset()(asset);
+        if(scope!==this.scope()||this.unavailable()||!this.sheet().nativeElement.open)return;
+        if(!checked||checked.fileHash!==entry.fileHash)throw Error();
+        verified.set(asset.id,checked);
+      }
+      const rows=restorePass(raw,this.project(),this.assets().map(a=>verified.get(a.id)??a));
       const passes=this.review().passes;
       if(this.save({pass:passes.length,passes:[...passes,rows]})){
         this.notice.set('Restored '+rows.length+' notes in a new pass.');
       }
-    }catch{this.notice.set('Could not restore this export. Check the project and source versions. Earlier passes are unchanged.');}
+    }catch{if(scope===this.scope())this.notice.set('Could not restore this export. Check the project and source versions. Earlier passes are unchanged.');}
+    finally{this.busy.set(false);}
   }
   download(){
     if(!this.ready().length)return;
