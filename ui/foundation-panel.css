@@ -15,6 +15,7 @@ button:enabled:hover,button[aria-pressed=true]{color:var(--copper);border-color:
   outline:3px solid var(--mint);outline-offset:2px;border-radius:6px
 }
 .jump-save.skip-usage{color:var(--mint);background:#192e2b;border-color:var(--mint);padding:10px 14px}
+.jump-save:focus{position:static;order:2;width:100%;margin-block:6px;scroll-margin-block:112px}
 .jump-save:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
 #save-status:focus{color:var(--ink);border-radius:5px}
 #save-status{padding:3px 5px;margin:-3px -5px}

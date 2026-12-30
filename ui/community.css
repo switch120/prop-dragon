@@ -78,9 +78,8 @@ summary{cursor:pointer;color:var(--copper);margin-top:10px;font-size:13px}
 .parts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .game-title,.genres{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
 .game-title h2:focus-visible,.genres button:focus-visible,.game-title .skip-usage:focus-visible{outline:3px solid var(--mint);outline-offset:2px;border-radius:6px}
-.game-title{position:relative}
 .game-title .skip-usage{background:#192e2b;color:var(--mint);padding:10px 14px}
-.game-title .skip-usage:focus{position:absolute;left:auto;right:0;top:calc(100% + 5px);box-shadow:0 4px 14px #090c11aa}
+.game-title .skip-usage:focus{position:static;max-width:100%;scroll-margin-block:72px}
 .genres{gap:4px;margin:12px 0 18px}
 .shelf{
   display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));align-content:start;grid-auto-rows:max-content;
