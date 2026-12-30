@@ -296,7 +296,10 @@ func sterling(p:Vector2,height:float,menu:=false):
 	if not menu and w.immunity>0.0 and w.dash<=0.0:
 		tint=Color(1.3,1.1,1.,.81+.16*sin(t*26))
 	glow(p-Vector2(0,height*.42),height*.92,height*.80,Color("ffaf4c28"))
-	draw_texture_rect(game.dragon.get_texture(),Rect2(origin,Vector2.ONE*side),false,tint)
+	var extent = Vector2.ONE * side
+	if game.dragon.direction > 0:
+		extent.x = -side
+	draw_texture_rect(game.dragon.get_texture(),Rect2(origin,extent),false,tint)
 
 func bolts():
 	for s in w.shots:

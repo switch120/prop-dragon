@@ -64,28 +64,31 @@ func pose(t:float, dt:float, face:float, run:float, airborne:bool, vy:float, fla
 	recoil = lerpf(recoil,breath,ease)
 	tucked = lerpf(tucked,dash,ease)
 	phase += dt*(12.0+speed*3.0)
+	# Keep the coiled tail behind the paws in either direction. The painter
+	# mirrors this view at the turn, without reflecting the rig or its bones.
+	var facing = -absf(direction)
 	var idle = sin(t*2.4)
 	var stride = sin(phase)*speed
 	var push = cos(phase)*speed
-	cam.size=1.34+1.32*fly+.22*speed
-	var wing = kick*34.0+fly*(6+17*sin(t*6))+speed*4*sin(phase+.8)
-	var head = 6*sin(t*1.1) if portrait else 0.0
+	cam.size=1.85+1.07*fly+.08*speed
+	var wing = kick*7.0+fly*(-14+18*sin(t*6))+speed*4*sin(phase+.8)
+	var head = 3*sin(t*1.1) if portrait else 0.0
 	loft = (1.0+sin(phase*2-.5))*0.016*speed
-	body.rotation.y = direction*1.19
-	body.rotation.x = .55*fly-.16*leap+.10*speed+.22*tucked
-	body.position = (body.basis.y-Vector3.UP)*.23 + Vector3(.015*direction,loft+.041*speed+.02*fly,0)
-	turn("Chest",-2*idle+6*speed+fly*9-6*leap+5*recoil)
-	turn("Neck",-2*idle+6*fly-8*recoil,-direction*3)
-	turn("Head",-8+idle*2+head-6*speed-43*fly+12*recoil,-8*direction+4*sin(t),3*cos(t*1.45))
+	body.rotation.y = facing*(.91+.17*fly)
+	body.rotation.x = .28*fly-.085*leap+.065*speed+.07*tucked
+	body.position = (body.basis.y-Vector3.UP)*.23 + Vector3(.015*facing,loft+.041*speed+.02*fly,0)
+	turn("Chest",-1.4*idle+4*speed+fly*4-4*leap+3*recoil)
+	turn("Neck",-idle-13*fly-4*recoil,-facing*5)
+	turn("Head",-3+idle*1.3+head-3*speed-3*fly+3*recoil,-3*facing+1.5*sin(t),1.2*cos(t*1.45))
 	for side in [-1,1]:
 		var suffix = ".L" if side==1 else ".R"
-		turn("Wing"+suffix,3-36*fly,side*(6+2*idle+wing*.18),-side*(3+wing))
-		turn("Sail"+suffix,-4*idle,side*wing*.24,-side*(wing*.36-8*kick))
-		turn("Fore"+suffix,side*stride*19+32*fly-14*leap+20*tucked)
-		turn("Hind"+suffix,-side*push*22+fly*12+5*speed)
-	turn("Coil",0,50*fly+speed*9,(-22+4*sin(t*3.25))*fly)
-	turn("Tail",12*fly-2*idle,3*idle+fly*52+speed*12,-3*speed-8*fly)
-	turn("Fan",15*fly,45*fly)
-	turn("Tail.Tip",12*fly-2*idle,6*sin(t*2.0)+38*fly+speed*21,-6-8*sin(t*2.6))
-	hot.position = Vector3(direction*.56,.02,.28)
+		turn("Wing"+suffix,2-22*fly,side*(5+idle-14*fly+wing*.04),-side*(2+wing))
+		turn("Sail"+suffix,-2*idle,side*wing*.08,-side*wing*.19)
+		turn("Fore"+suffix,side*stride*15+13*fly-7*leap+10*tucked)
+		turn("Hind"+suffix,-side*push*17+fly*9+4*speed)
+	turn("Coil",0,7+59*fly+2*cos(t*3),-14*fly)
+	turn("Tail",4*fly-2.5*idle,7+3*sin(t*3-.6)+46*fly,-3*fly)
+	turn("Fan",5*fly+3*cos(t*3),5+35*fly+3*sin(t*3-1.2))
+	turn("Tail.Tip",4*fly,6+5*sin(t*3-1.8)+27*fly,-3+7*cos(t*3))
+	hot.position = Vector3(facing*.56,.02,.28)
 	hot.light_energy = recoil*.65
