@@ -25,7 +25,7 @@ const trailCode=ts.transpileModule(readFileSync(join(__dirname,'../ui/trail-rout
 }).outputText;
 
 // Exercise the panel's actual signals and event handler without starting the renderer.
-function fixture(browser=true){
+function fixture(browser=true,artwork={}){
   const win=new EventTarget(),mod={},full=signal(false);
   const route={},storage=Object.create({
     getItem(key){return this[key]??null;},setItem(key,value){this[key]=value;},removeItem(key){delete this[key];}
@@ -39,6 +39,8 @@ function fixture(browser=true){
     if(name==='./foundation-guidance')return advice;
     if(name==='./foundation')return foundation;
     if(name==='./game-pieces')return pieces;
+    if(name==='./piece-library')return artwork;
+    if(name==='./piece-fit')return {prepareFits:async()=>({})};
     if(name==='./game-kits')return {gameKits:[game]};
     if(name==='./trail-route')return route;
     if(name==='./pilot')return {account:()=>({memberId:'alice'})};
@@ -315,6 +317,51 @@ test('failed saves retain the chosen assets and warn before closing until a retr
   assert.equal(panel.record().foundation.fits,1);
   assert.equal(panel.error(),'');
   expectGuard(false);
+});
+
+test('artwork transfer and game save failures explain what reached the project, including a stale revision',async()=>{
+  const art={storePieces:async()=>{throw Error('Offline');}};
+  const {panel,expectGuard}=fixture(true,art);
+  panel.activeFiles=()=>null;
+  panel.bench().syncAvailable=()=>true;
+  let revision=0,attempts=0,failure='';
+  panel.bench().saveBrief=async(key,rev,data)=>{
+    attempts++;
+    assert.equal(rev,revision?String(revision):'');
+    if(failure)throw Error(failure);
+    return {...data,key,rev:String(++revision)};
+  };
+  const save=async()=>{panel.save();await new Promise(resolve=>setImmediate(resolve));};
+  const moth='a'.repeat(64),finch='b'.repeat(64);
+  panel.show('Test flight');
+  panel.pieceMap.set(new Map([[moth,{file:{name:'Moth.png'}}],[finch,{file:{name:'Finch.png'}}]]));
+  panel.update({swaps:{pilot:moth}});
+  await save();
+  assert.equal(attempts,1); // reserved a private project only
+  assert.match(panel.error(),/Artwork transfer incomplete/);
+  assert.doesNotMatch(panel.error(),/already in/);
+  expectGuard(true);
+  art.storePieces=async()=>{};
+  failure='Temporarily unavailable.';
+  await save();
+  assert.match(panel.error(),/Moth.png.*already in.*private project.*game design.*retry Save changes/i);
+  assert.equal(panel.record().foundation,undefined);
+  failure='';
+  await save();
+  assert.equal(panel.record().foundation.swaps.pilot,moth);
+  panel.update({swaps:{pilot:finch}});
+  failure='Temporarily unavailable.';
+  await save();
+  assert.match(panel.error(),/Finch.png.*already in.*private project.*Moth.png.*retry Save changes/i);
+  assert.equal(panel.record().foundation.swaps.pilot,moth);
+  assert.equal(panel.recipe().swaps.pilot,finch);
+  expectGuard(true);
+  failure='Project changed. Reopen settings.';
+  await save();
+  assert.match(panel.error(),/Finch.png.*already in.*Project changed.*Download Godot ZIP.*reopen/i);
+  assert.doesNotMatch(panel.error(),/retry Save changes/i);
+  assert.equal(panel.record().rev,'2');
+  expectGuard(true);
 });
 
 test('partial requests preserve the current run and Undo until explicitly accepted',async()=>{

@@ -48,7 +48,7 @@ output{text-align:right;color:var(--copper)}
 .actions{margin-bottom:8px;flex-wrap:wrap}
 .undo{border:none;color:var(--copper);background:none;padding-left:0}
 .message{padding:0 22px 12px}
-.error{color:#ffa592}
+.error{color:#ffa592;overflow-wrap:anywhere}
 .footbar{position:sticky;bottom:0;background:#171a1e;border-top:1px solid var(--line);flex-wrap:wrap}
 .footbar p{flex:1;min-width:175px}
 .export-result{flex:1 0 100%;min-width:0;overflow-wrap:anywhere;font-size:13px;line-height:1.45;color:var(--mint)}

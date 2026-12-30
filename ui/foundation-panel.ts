@@ -676,6 +676,20 @@ export class FoundationPanel {
       this.note.set({copper:true,text:'Copper preview · '+brief(next)+' · '+catalog(next).map(a=>a.model).join(', ')});
     });
   }
+  private artworkSaveError(row:ProjectBrief|undefined,files:string[],failure:unknown){
+    const reason=failure instanceof Error?failure.message:'';
+    const where=this.local()?'local project':'private project';
+    const names=[...new Set(files)];
+    const stored=names.join(', ')+(names.length===1?' is':' are')+' already in your '+where+'. ';
+    // A stale revision cannot succeed on retry. Preserve the draft and avoid
+    // claiming to know which design the other editor saved.
+    if(/^(Local project changed|Project changed|Reopen the project)/.test(reason)){
+      return Error(stored+'Project changed. Use Download Godot ZIP to keep this preview, then reopen the project to check the latest design.');
+    }
+    const prior=Object.values(row?.foundation?.swaps??{}).map(hash=>this.pieceMap().get(hash)?.file.name);
+    const last=prior.length&&prior.every(Boolean)?'Last confirmed design used '+[...new Set(prior)].join(', ')+'. ':'';
+    return Error(stored+'We couldn’t confirm the game design was saved. '+last+'Keep this preview open and retry Save changes. '+reason);
+  }
   save(){
     if(this.pilot()||this.cloudSlotsFull()||this.busy())return;
     this.saving.set(true);
@@ -693,6 +707,7 @@ export class FoundationPanel {
       const progress=this.trail();
       let revision=row?.rev??'';
       const key=row?.key??this.playKey();
+      let storedFiles:string[]=[];
       if(foundation.swaps){
         this.guard();
         if(!this.local()&&!this.bench().syncAvailable())throw Error('This workspace cannot save private artwork yet. Download a Godot ZIP to keep a copy.');
@@ -707,10 +722,18 @@ export class FoundationPanel {
         }
         try{
           await (await import('./piece-library')).storePieces(this.scope,key,this.local(),bound,this.activeFiles());
-        }catch(e){throw Error('Artwork is not saved yet. Keep this preview open and retry Save. '+(e instanceof Error?e.message:''));}
+        }catch(e){throw Error('Artwork transfer incomplete. Keep this preview open and retry Save. '+(e instanceof Error?e.message:''));}
         this.guard();
+        storedFiles=Object.values(bound).map(piece=>piece.file.name);
       }
-      const saved=await this.bench().saveBrief(key,revision,data,this.local());
+      let saved:ProjectBrief;
+      try{
+        saved=await this.bench().saveBrief(key,revision,data,this.local());
+      }catch(e){
+        if(!storedFiles.length)throw e;
+        this.guard();
+        throw this.artworkSaveError(row,storedFiles,e);
+      }
       progress?.commit(foundation);
       this.startingRecipe=foundation;
       this.record.set(saved);this.saved.emit(saved);

@@ -7,6 +7,7 @@ import {StudioLibrary} from './studio-library';
 import {renderAsset} from './viewport';
 import {counts,describe,type Manifest} from './continuity';
 import {Icon} from './icon';
+import {DuplicateCreation} from './duplicate-creation';
 
 export type Part=[string,string,number,number,number,number,number,number];
 export type Revision={version:number;parts:Part[];surface?:string;note?:string;at?:number;restored?:number;checkpoint?:boolean;work?:Manifest};
@@ -19,9 +20,11 @@ export function cloudFile(r:{name:string;bytes:string;key?:string;revision?:Revi
   return file;
 }
 
-@Component({selector:'pd-revisions',imports:[DatePipe,Icon],templateUrl:'./revisions.html',styleUrl:'./revisions.css'})
+@Component({selector:'pd-revisions',imports:[DatePipe,Icon,DuplicateCreation],templateUrl:'./revisions.html',styleUrl:'./revisions.css'})
 export class Revisions{
   modelId=input.required<string>();
+  name=input.required<string>();
+  modelUrl=input.required<string>();
   library=inject(StudioLibrary);
   state=computed(()=>this.library.session(this.modelId()));
   issue=computed(()=>this.library.errors().get(this.modelId())||this.library.problem());
@@ -101,6 +104,33 @@ export class Revisions{
   axes=[{label:'Position',names:['X','Y','Z'],start:2,min:-10},{label:'Size',names:['Width','Height','Depth'],start:5,min:.01}];
   dirty=computed(()=>this.job()?.dirty()??false);
   fields=signal(false);
+  exportVersion=computed(()=>this.preview()?.version??this.start().version);
+  blocked=computed(()=>!this.job()||this.loading()||!!this.issue()||this.busy()||this.dirty()||!!this.conflict()||
+    this.start().version!==this.ref().revision.version);
+  async exportModel(){
+    const ref=this.ref(),url=this.modelUrl(),version=this.exportVersion();
+    if(this.blocked()||!url)return;
+    const name=this.name().replace(/\.glb$/i,'').replace(/[\\:\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g,'_')+'-v'+version+'.glb';
+    this.message.set('');
+    if(!this.preview()){
+      // The delivered blob belongs to ref, which can lag the sync job.
+      if(!url.startsWith('blob:'))return;
+      const link=document.createElement('a');
+      link.href=url;link.download=name;link.click();
+      return;
+    }
+    // Read exactly this immutable version without restoring or updating the model.
+    const current=()=>!this.lifetime.destroyed&&this.ref().key===ref.key&&this.preview()?.version===version;
+    this.pending.set(true);
+    try{
+      const result=await memberRequest({op:'history',key:ref.key,target:version});
+      if(!current())return;
+      if(result.key!==ref.key||result.revision?.version!==version||!result.bytes)throw Error();
+      this.download(cloudFile({...result,name}));
+    }catch{
+      if(current())this.message.set('Could not download v'+version+'. Reconnect and try again.');
+    }finally{this.pending.set(false);}
+  }
   constructor(){
     effect(()=>{
       const version=this.start().version;

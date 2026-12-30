@@ -470,11 +470,18 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal((await call(getOld)).bytes,glb({...previous,parts}).toString('base64'));
   assert.equal((await call({op:'restore'})).bytes,v2.bytes);
   assert.equal((await call(editV)).code,409);
+  // A version download is read-only, including after a later restore.
+  assert.equal((await call({...history,target:1})).bytes,glb(previous).toString('base64'));
+  assert.equal((await call({...history,target:2},second)).code,404);
+  assert.equal((await call({...history,target:0})).code,400);
+  assert.equal((await call({...history,target:1,after:1})).code,400);
+  assert.equal((await call({...history,target:3})).code,404);
   const revert={op:'rollback',key:old.key,base:2,target:1};
   assert.equal((await call(revert,second)).code,404);
   const duel=await Promise.all([call(revert),call(revert,desk,true)]);
   assert.deepEqual(duel.map(x=>x.code).sort(),[200,409]);
   assert.equal((await call(getOld,desk,true)).bytes,glb(previous).toString('base64'));
+  assert.equal((await call({...history,target:2})).bytes,v2.bytes);
   assert.deepEqual((await call(history)).rows.map(x=>x.version),[3,2,1]);
   assert.equal(calls,0);
   const first=model();

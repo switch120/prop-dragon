@@ -264,7 +264,7 @@
         }
         @else if(dirty()){Unsaved changes. A download won’t update your saved project.}
         @else{ {{local()?'Saved on this device.':'Saved to your cloud projects.'}} {{recipe().scenario==='trail'?'Checkpoints stay on this device.':'Reopening keeps your design and starts a new playtest.'}}}
-        @if(recipe().swaps&&dirty()&&!local()&&!cloudSlotsFull()){ Saving copies the selected files into this private cloud project.}
+        @if(recipe().swaps&&dirty()&&!local()&&!cloudSlotsFull()){ Saving uploads any new files to this private cloud project.}
       </p>
       @if(record()&&!recipe().swaps&&bench().desktop.api?.foundation){
         <button [disabled]="busy()||dirty()" (click)="createGame()" title="Save changes first. Creates a new folder and attaches it read-only.">Create local game</button>

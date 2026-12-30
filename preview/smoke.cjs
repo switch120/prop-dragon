@@ -111,7 +111,7 @@ async function run(){
       await button('Mesh').click();await page.locator('.art-actions button:disabled').waitFor();await button('Mesh').click();
       await button('Model').click();
       const download=page.waitForEvent('download');
-      await button('Save PNG').click();
+      await button('Download image (PNG)').click();
       assert.match((await download).suggestedFilename(),/png$/);
       await page.locator('header input[type=file]').setInputFiles(rig);
       await page.getByRole('heading',{name:'rig.glb'}).waitFor();

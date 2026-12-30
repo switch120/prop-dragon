@@ -1,5 +1,5 @@
 'use strict';
-// Version 1 is the immutable Copper design. Each later version claims the
+// Version 1 is the immutable design or named copy. Each later version claims the
 // next number atomically. No mutable pointer and no destructive rollback.
 const number=n=>Number.isSafeInteger(n)&&n>=1&&n<1000000000;
 const prefix=key=>'VERSION#'+key+'#';
@@ -11,19 +11,25 @@ const digest=h=>typeof h==='string'&&/^[a-f0-9]{64}$/.test(h);
 const validWork=w=>w&&Object.keys(w).length===3&&Number.isSafeInteger(w.bytes)&&w.bytes>0&&
   Array.isArray(w.hashes)&&w.hashes.length===Math.ceil(w.bytes/block)&&w.hashes.length<=240&&w.hashes.every(digest)&&
   Array.isArray(w.counts)&&w.counts.length===5&&w.counts.every(n=>Number.isInteger(n)&&n>=0&&n<=10000);
+function initial(model,key,origin){
+  return {version:1,parts:model.parts,surface:origin?.surface||'Copper',at:Number(key.split('#')[0]),
+    note:origin?'Copy of '+origin.title+' v'+origin.version:'Original model'};
+}
 function validVersion(r){
   const count=Object.keys(r).length;
   if(['putPieces','getPieces'].includes(r.op))return count===3&&Array.isArray(r.pieces)&&r.pieces.length>0&&
     r.pieces.length<=8&&r.pieces.every(r.op==='getPieces'?digest:s=>typeof s==='string'&&s.length>0&&s.length<=349528);
-  if(r.op==='history')return count===2||count===3&&(number(r.before)||number(r.after));
+  if(r.op==='history')return count===2||count===3&&(number(r.before)||number(r.after)||number(r.target));
   if(!number(r.base))return false;
+  if(r.op==='duplicate')return count===4&&typeof r.title==='string'&&r.title===r.title.trim()&&
+    /^[a-z0-9 -]{1,40}$/i.test(r.title)&&/[a-z0-9]/i.test(r.title);
   if(r.op==='rollback')return count===4&&number(r.target)&&r.target<r.base;
   const checkpoint='checkpoint' in r,files='work' in r;
   return r.op==='revise'&&count===5+Number(files)+Number(checkpoint)&&(!files||validWork(r.work))&&
     (!checkpoint||r.checkpoint===true)&&Array.isArray(r.parts)&&r.parts.length<=24&&
     typeof r.note==='string'&&r.note.length<=100&&!/[\p{Cc}\p{Cs}]/u.test(r.note);
 }
-async function versions({r,original,desktop,member,pk,db,QueryCommand,catalog,read,transaction,design,output,ok,fail,S}){
+async function versions({r,original,kind,reference,copied,desktop,member,pk,db,QueryCommand,catalog,read,transaction,design,output,ok,fail,S}){
   const piece=h=>catalog(pk,'PIECE#'+h);
   const size=async h=>Number((await read({...piece(h),ProjectionExpression:'octets'}))?.octets?.N);
   const missing=()=>fail(404,'Version files incomplete. Reopen My Creations and retry.');
@@ -67,8 +73,14 @@ async function versions({r,original,desktop,member,pk,db,QueryCommand,catalog,re
       ExpressionAttributeValues:{':p':S(pk),':a':S(stem+suffix(2)),':z':S(stem+suffix((before||1000000000)-1))}}));
     return result.Items.map(row=>JSON.parse(row.snapshot.S));
   };
-  const first={version:1,parts:root.parts,surface:'Copper',note:'Original model',at:Number(r.key.split('#')[0])};
+  const first=initial(root,r.key,copied&&JSON.parse(copied));
+  const snapshot=async n=>n===1?first:JSON.parse((await read(key(n)))?.snapshot?.S||'null');
   if(r.op==='history'){
+    if(r.target){
+      const revision=await snapshot(r.target);
+      if(!revision)return fail(404,'Version unavailable.');
+      return ok({key:r.key,revision,...output({model:{title:root.title,parts:revision.parts}})});
+    }
     if(r.after){
       const latest=(await list(1))[0]||first;
       return ok({rows:latest.version>r.after?[latest]:[],before:0});
@@ -84,9 +96,32 @@ async function versions({r,original,desktop,member,pk,db,QueryCommand,catalog,re
   if(r.op==='creation'||r.op==='restore')return ok(present(current));
   const conflict=()=>fail(409,'A newer version exists. Open version history to load it.');
   if(r.base!==current.version||r.base>=999999999)return conflict();
+  if(r.op==='duplicate'){
+    if(r.title.toLowerCase()===root.title.toLowerCase())return fail(400,'Choose a name different from the original.');
+    // Use the authenticated saved design. Never accept client geometry, a
+    // member ID, or an attachment manifest for a copy.
+    const model={title:r.title,parts:current.parts};
+    const origin={version:current.version,title:root.title,surface:desktop?'Desktop':'Web'};
+    const id=Date.now()+'#'+require('node:crypto').randomUUID();
+    const entry=catalog(pk,'ART#'+id);
+    const item={...entry.Key,title:S(model.title),design:S(JSON.stringify(model)),copied:S(JSON.stringify(origin)),
+      kind:S(kind==='concept'?'concept':'copy'),...(kind==='concept'?{reference:S(reference||original)}:{})};
+    // Reject a concurrent edit after the consistent read and before the copy.
+    try{
+      await transaction([member.check,
+        {ConditionCheck:{...key(current.version+1),ConditionExpression:'attribute_not_exists(pk)'}},
+        {Put:{TableName:entry.TableName,Item:item,ConditionExpression:'attribute_not_exists(pk)'}}]);
+    }catch(e){
+      if(e.name==='TransactionCanceledException'&&e.CancellationReasons?.[1]?.Code==='ConditionalCheckFailed')return conflict();
+      throw e;
+    }
+    const file=output({model});
+    return ok({key:id,revision:initial(model,id,origin),...file,
+      originalHash:require('node:crypto').createHash('sha256').update(file.bytes,'base64').digest('hex')});
+  }
   const next={version:r.base+1,at:Date.now(),surface:desktop?'Desktop':'Web'};
   if(r.op==='rollback'){
-    const target=r.target===1?first:JSON.parse((await read(key(r.target)))?.snapshot?.S||'null');
+    const target=await snapshot(r.target);
     if(!target)return fail(404,'Version unavailable.');
     next.parts=target.parts;next.work=target.work;
     next.note='Restored v'+r.target;

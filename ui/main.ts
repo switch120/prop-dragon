@@ -18,6 +18,7 @@ import {FeedbackPanel} from './feedback-panel';
 import {distinguishingFolders,relativeResource} from './resource-paths';
 import {displayName,matches,reviewKey,reason} from './feedback';
 import {CreationSync} from './model-sync';
+import {DuplicateOpener} from './duplicate-creation';
 import {cloudFile} from './revisions';
 import type {Source} from './game-pieces';
 import {skeleton,type Body} from './motion-library';
@@ -845,7 +846,7 @@ class Workspace implements OnDestroy {
   }
   saveLocalCopy(){
     const model=this.selected();
-    if(!this.portable()||model?.kind!=='model')return;
+    if(!this.portable()||model?.kind!=='model'||model.creation)return;
     const link=document.createElement('a');
     link.href=this.source();
     if(link.protocol!=='blob:')return;
@@ -1778,6 +1779,7 @@ class Workspace implements OnDestroy {
   private timer = this.desktop.browser?undefined:setInterval(()=>{void this.sync();void this.poll();},4000);
 
   constructor(){
+    inject(DuplicateOpener).open=result=>void this.openCreation('path' in result?{path:result.path}:cloudFile(result));
     // Focus the landing action once, after account loading. Never pull focus
     // back from someone already exploring the workspace.
     let landing:HTMLButtonElement|undefined;

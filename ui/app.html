@@ -464,7 +464,7 @@
           </button>
         }
       }
-      @if(portable()&&viewer()){<button class="icon" aria-label="Save PNG" title="Save PNG" (click)="saveImage()"><gam-icon name="download"/></button>}
+      @if(portable()&&viewer()){<button class="review-action" aria-label="Download image (PNG)" title="Download image (PNG)" (click)="saveImage()"><gam-icon name="download"/>PNG</button>}
       @if(!full()){<button class="icon details-toggle" (click)="toggleDetails()" [attr.aria-expanded]="details()" [title]="details()?'Hide details':'Show details'" aria-label="Toggle details"><gam-icon name="panel-right"/></button>}
       <button class="icon" [attr.aria-label]="full()?'Exit focus':'Focus preview'" [title]="full()?'Exit focus':'Focus preview'" (click)="full.set(!full())"><gam-icon [name]="full()?'shrink':'expand'"/></button>
     </div>
@@ -678,7 +678,7 @@
             </dialog>
           </section>
           <section class="quick">
-            @if(portable()){<button (click)="saveLocalCopy()">Save model</button>}
+            @if(portable()&&!a.creation){<button (click)="saveLocalCopy()" title="Download the original file without preview tints">Download GLB</button>}
             @if(pilot.active&&!files()){<button (click)="openCloud()"><gam-icon name="cloud"/>{{project().startsWith('drive-')?'Import to Prop Dragon…':'Cloud folder'}}</button>}
             <button (click)="ask('Discuss')"><gam-icon name="copper-chat"/> Ask Copper</button>
             @if(desktop.browser){<button (click)="install.showModal()">Blender on Desktop ↗</button>}
@@ -745,7 +745,7 @@
                 @empty{<p>No previewable textures in this model.</p>}
               </section>
             }
-            <art-tools [creation]="a.creation" [hidden]="still()||mode()==='Textures'" [viewer]="active" [mode]="mode()" [source]="a" [project]="project()" [clip]="clip()" [posed]="posed()" [playing]="playing()" (rest)="rest()"/>
+            <art-tools [modelUrl]="portable()?source():''" [creation]="a.creation" [hidden]="still()||mode()==='Textures'" [viewer]="active" [mode]="mode()" [source]="a" [project]="project()" [clip]="clip()" [posed]="posed()" [playing]="playing()" (rest)="rest()"/>
           }
         }
       }
@@ -1036,9 +1036,11 @@
     @if(isPicture(p.file)){
       <p>Your original stays intact. You choose whether to share a copy. Previewing here doesn’t publish your work or send it to AI.</p>
       @if(bench.connected()&&!foundation()?.local){<p class="picture-scope">The game preview runs on this device. Saving a cloud game copies the selected artwork to your private project.</p>}
+      <p id="picture-retention" class="picture-scope"><strong>Keep in library</strong> saves a copy in this browser for your account. Clearing site data can erase it. Keep your original file separately.</p>
       <div class="picture-actions">
         <button class="web-action primary" [disabled]="!!progress()" (click)="cloudPanel.close();foundry.useDrawing(p.file,foundation())">{{foundation()?'Try in '+foundation()!.name:'Use in a game'}}</button>
-        <button class="web-action" [disabled]="!!progress()" (click)="keepPicture(p.file,deviceArt)">Keep in library · this device</button>
+        <button class="web-action" aria-describedby="picture-retention" [disabled]="!!progress()" (click)="keepPicture(p.file,deviceArt)">Keep in library · this device</button>
+        <button class="web-action" [disabled]="!!progress()" (click)="downloadFile(p.file)"><gam-icon name="download"/>Download copy</button>
         @if(files();as projectStore){
           <button class="web-action" [disabled]="!!progress()" (click)="keepPicture(p.file,deviceArt,projectStore)">{{projectStore.cloud?'Upload to '+projectTitle()+' · Cloud':'Copy to '+projectTitle()+' · local'}}</button>
         }

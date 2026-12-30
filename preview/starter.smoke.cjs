@@ -281,7 +281,7 @@ async function run(){
     assert.ok(!ops.includes('model'));
     await button('Create model · 4 Agent + 5 Render').click();
     const download=page.waitForEvent('download');
-    await button('Save model').click();
+    await button('Download GLB').click();
     assert.deepEqual(readFileSync(await (await download).path()),bytes);
     member.usage.agent.remaining=56;
     member.usage.render.remaining=45;

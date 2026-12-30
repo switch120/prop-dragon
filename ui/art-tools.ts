@@ -21,6 +21,7 @@ export class ArtTools {
   playing=input.required<boolean>();
   rest=output<void>();
   creation=input<CreationRef>();
+  modelUrl=input('');
   meta=computed(()=>this.viewer().stats);
   material=signal(0);
   colors=signal<Record<number,string>>({});

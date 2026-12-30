@@ -96,11 +96,12 @@ async function workspace(r,actor,member,state,desktop=false){
   if(old&&!page.LastEvaluatedKey)items.push({key:legacy,title:JSON.parse(state.lastModel.S).title,kind:'original'});
   return ok({items,cursor:page.LastEvaluatedKey?.sk.S.slice(4)});
  }
- if(['reference','creation','history','revise','rollback','restore','getPieces','putPieces'].includes(r.op)){
-  const raw=r.key===legacy&&old?state.lastModel.S:(await read(art(actor.id,r.key)))?.design?.S;
+ if(['reference','creation','history','duplicate','revise','rollback','restore','getPieces','putPieces'].includes(r.op)){
+  const item=r.key===legacy&&old?{design:state.lastModel}:await read(art(actor.id,r.key));
+  const raw=item?.design?.S,reference=item?.reference?.S;
   if(!raw)return fail(404,'Creation unavailable.');
-  if(r.op==='reference')return ok({key:r.key,reference:JSON.parse(raw)});
-  return versions({r,original:raw,desktop,member,pk,db,QueryCommand,catalog,read,transaction,design,output,ok,fail:storageFail,S});
+  if(r.op==='reference')return ok({key:r.key,reference:JSON.parse(reference||raw)});
+  return versions({r,original:raw,kind:item.kind?.S,reference,copied:item.copied?.S,desktop,member,pk,db,QueryCommand,catalog,read,transaction,design,output,ok,fail:storageFail,S});
  }
  if(r.op==='saveCreator'){
   const {displayName,studioName,...details}=r.data;

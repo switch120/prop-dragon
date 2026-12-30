@@ -65,6 +65,10 @@ async function run(){
           return send({workspace:true,hashes});
         }
         if(data.op==='getPieces')return send({workspace:true,pieces:data.pieces.map(h=>chunks.get(h))});
+        if(data.op==='history'&&data.target){
+          const revision=versions[data.target-1];
+          return send({workspace:true,key:data.key,revision,name:'Copper lantern.glb',bytes:glb({...model,parts:revision.parts}).toString('base64')});
+        }
         if(data.op==='history'&&data.after){
           if(failProbe&&r.frame().page()===page){
             failProbe=false;
@@ -135,9 +139,13 @@ async function run(){
     await button('Open Copper lantern').click();
     await page.getByRole('heading',{name:'Copper lantern.glb'}).waitFor();
     const download=page.waitForEvent('download');
-    await button('Save model').click();
-    assert.deepEqual(readFileSync(await (await download).path()),bytes);
+    await button('Download GLB · v1').click();
+    const savedV1=await download;
+    assert.equal(savedV1.suggestedFilename(),'Copper lantern-v1.glb');
+    assert.deepEqual(readFileSync(await savedV1.path()),bytes);
     await button('Tint #61c9b8').click();
+    await page.getByText('Changes waiting to sync',{exact:true}).waitFor();
+    assert(await button('Download GLB · v1').isDisabled());
     await button('Position & size').click();
     const width=page.locator('pd-revisions').getByLabel('Width',{exact:true});
     await width.fill('1.44');await width.press('Tab');
@@ -147,16 +155,20 @@ async function run(){
     assert.equal(versions[1].parts[0][5],1.44);
     assert.equal(versions[1].note,'Autosave');
     const newFile=page.waitForEvent('download');
-    await button('Save model').click();
+    await button('Download GLB · v2').click();
     assert.deepEqual(readFileSync(await (await newFile).path()),glb({...model,parts:versions[1].parts}));
     await button('Version history').click();
     await button('Preview version 1').click();
     await button('Restore as v3').waitFor();
+    const original=page.waitForEvent('download');
+    await button('Download GLB · v1').click();
+    assert.deepEqual(readFileSync(await (await original).path()),bytes);
+    assert.equal(versions.length,2);
     if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/versions.png'});
     await button('Restore as v3').click();
     await page.getByText('Model version 3',{exact:true}).waitFor();
     const restored=page.waitForEvent('download');
-    await button('Save model').click();
+    await button('Download GLB · v3').click();
     assert.deepEqual(readFileSync(await (await restored).path()),bytes);
     await button('My Creations').click();
     await button('Open Copper lantern').click();
