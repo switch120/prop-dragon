@@ -50,7 +50,7 @@
               </div>
               <div class="actions">
                 <button #start class="start" aria-describedby="game-goal" (click)="playing()?stopGame():playing.set(true)"><gam-icon [name]="playing()?'square':'play'"/>{{playing()?'Stop':'Play'}}</button>
-                <button class="zip" (click)="playing.set(false);forkGame.emit(game)"><gam-icon name="copy"/>Customize a private copy</button>
+                <button class="zip" aria-label="Customize a private copy" (click)="playing.set(false);forkGame.emit(game)"><gam-icon name="copy"/><span>Customize<span class="copy-detail"> a private copy</span></span></button>
                 <a class="zip" [pdGameFile]="game" #zip="gameFile" aria-label="Download Godot ZIP"><gam-icon name="download"/><span class="zip-label">{{zip.loading()?'Preparing…':'Download Godot ZIP'}}</span><span class="zip-short">{{zip.loading()?'…':'ZIP'}}</span></a>
               </div>
             </section>

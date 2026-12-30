@@ -199,6 +199,10 @@ summary{cursor:pointer;color:var(--copper);margin-top:10px;font-size:13px}
 @media(max-width:820px),(pointer:coarse){.download-note button{min-height:44px}.download-note a{display:block;padding-block:6px}}
 
 .touch-help,.zip-short{display:none}
+/* Keep the touch controls above the footer while playing on a phone. */
+@media(max-width:960px),(max-height:540px){
+  .playing .copy-detail{display:none}
+}
 @media(max-width:480px) and (max-height:700px){
   .playing .zip-label{display:none}
   .playing .zip-short{display:inline}

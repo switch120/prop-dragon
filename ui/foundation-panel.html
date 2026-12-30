@@ -1,7 +1,7 @@
 <dialog #sheet (scroll)="pauseForEdit($event)" (pointerdown)="pauseForEdit($event)" aria-labelledby="foundation-title" (close)="close()" (cancel)="$event.preventDefault();requestClose(discard)">
   <div class="top">
     <gam-icon name="mountain"/><div><small>GODOT 4 · GAME PREVIEW</small>
-    <h2 id="foundation-title">{{record()?.name||(communityGame()?'Customize a private copy':'Start a playable game')}}</h2></div>
+    <h2 id="foundation-title">{{record()?.name||(communityGame()?'Private game copy':'Start a playable game')}}</h2></div>
     @if(!pilot()&&!library()){
       <button class="swap-top" [disabled]="busy()" (click)="pick(recipe().mode==='shooter'?2:0)">Swap artwork</button>
     }
