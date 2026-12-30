@@ -69,3 +69,11 @@ details input{margin:10px 0}
 .creation-grid>div{padding:12px;border:1px solid var(--line);background:var(--base);border-radius:12px}
 .creation-grid .first{grid-column:1/-1;display:grid;justify-items:center;gap:14px;text-align:center;padding:clamp(32px,12vh,150px) 18px}
 .first>gam-icon{color:var(--copper)}
+.creation-grid .creation{margin:0;border-color:transparent;background:transparent;padding:6px}
+.creation-grid .actions{margin:12px 6px 4px}
+.creation-grid .actions button{max-width:100%;overflow-wrap:anywhere}
+.earlier{margin-top:12px;border-color:transparent}
+.earlier-row{gap:8px;flex-wrap:wrap}
+.earlier-row span{flex:1;min-width:140px}
+.earlier-row button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.copper .quiet{margin-top:8px}

@@ -117,6 +117,9 @@
                 @if(a.file||r.deviceFile){
                   @if(a.kind!=='source'){<button class="primary" [disabled]="!!activity()" (click)="open(r)">{{item.source?'Open saved copy':a.kind==='model'?'Open model':'Open in Studio'}}</button>}
                   <button [disabled]="!!activity()" (click)="open(r,true)">Download</button>
+                  @if(canImport()&&a.kind==='model'&&(a.file?.name||r.deviceFile?.name||'').toLowerCase().endsWith('.glb')){
+                    <button [disabled]="!!activity()" (click)="open(r,false,true)">Import into Godot…</button>
+                  }
                   @if(s.cloud&&(!r.version||!a.file)&&!r.pending){<button (click)="keep(r)">Keep in cloud</button>}
                   @if(s.cloud&&r.version&&a.file){<button (click)="replacement.click()">New version</button><input hidden #replacement type="file" (change)="replace(r,replacement)">}
                 }@else{<p>{{s.cloud?'Only details synced. Copy the file from the device with the original.':'Details saved on this device. No file copy.'}}</p>}

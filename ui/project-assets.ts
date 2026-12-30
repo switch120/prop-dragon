@@ -64,6 +64,8 @@ export class ProjectAssets{
   viewSource=output<Asset>();
   opened=output<{row:Cached;file:File}>();
   ask=output<Entry>();
+  canImport=input(false);
+  place=output<import('./creation-import').Transfer>();
   sheet=viewChild.required<ElementRef<HTMLDialogElement>>('sheet');
   query=signal('');selection=signal('');problem=signal('');activity=signal('');notice=signal('');
   candidates=signal<Candidate[]|null>(null);
@@ -232,10 +234,13 @@ export class ProjectAssets{
   restore(row:Cached,version:Saved){
     void this.run('Restoring…',async store=>{await store.restore(row,version);this.history.set([]);});
   }
-  open(row:Cached,download=false){
+  open(row:Cached,download=false,place=false){
     void this.run('Opening…',async store=>{
       const file=row.entry.file?await store.file(row):row.deviceFile!;
-      if(download)downloadFile(file,file.name);
+      if(place){
+        if(store===this.store()&&this.canImport()&&store.rows().get(row.entry.id)?.token===row.token)
+          this.place.emit({action:'import',title:file.name.replace(/\.glb$/i,''),key:'library:'+row.entry.id,version:row.version||1,file});
+      }else if(download)downloadFile(file,file.name);
       else if(store===this.store())this.opened.emit({row,file});
     });
   }

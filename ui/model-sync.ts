@@ -10,6 +10,9 @@ type Task={checkpoint?:string;restore?:number;resolve?:Revision;discard?:boolean
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 const sameFiles=(a:Revision,b:Revision)=>same(a.work?.hashes,b.work?.hashes);
 const delay=1600;
+// Project-scoped creations stay in the current editor, including revisions
+// received after a remote change. Desktop does not need a global game mount.
+const delivery=(request:Record<string,unknown>)=>memberRequest({...request,...(window.dragon?.creationImport?{portable:true}:{})});
 
 // A change is safe to replay only when both devices agree on each changed
 // field. The linked studio archive is a unit, including media and references.
@@ -140,7 +143,7 @@ export class ModelSync {
         if(restore&&this.dirty())return;
         this.applying.set(true);
         const request=restore?{op:'rollback',target:restore,base:this.base().version}:{op:'creation'};
-        const result=await memberRequest({...request,key:this.key});
+        const result=await delivery({...request,key:this.key});
         if(!wasDirty&&this.dirty()){this.conflict.set(result.revision);return;}
         await this.receive(result,!!discard&&wasDirty);
         return;
@@ -162,7 +165,7 @@ export class ModelSync {
         const changed=!same(parts,head.parts)||!!files&&!same(files.hashes,head.work?.hashes);
         if(!checkpoint&&!changed){
           if(head!==base){
-            const latest=await memberRequest({op:'creation',key:this.key});
+            const latest=await delivery({op:'creation',key:this.key});
             if(latest.revision.version!==head.version||!prepared.unchanged()){this.conflict.set(latest.revision);return;}
             await this.receive(latest,true);
           }else await prepared.commit(base);
@@ -171,7 +174,7 @@ export class ModelSync {
         const note=checkpoint||(resolve?'Resolved edits':head!==base?'Combined edits':'Autosave');
         let result:Delivery;
         try{
-          result=await memberRequest({op:'revise',key:this.key,base:head.version,parts,note,
+          result=await delivery({op:'revise',key:this.key,base:head.version,parts,note,
             ...(checkpoint?{checkpoint:true}:{}),...(files?{work:files}:{})});
         }catch(e){
           if(!this.valid()||!(e instanceof Error)||!/newer version/i.test(e.message))throw e;

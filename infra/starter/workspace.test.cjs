@@ -65,3 +65,58 @@ test('Copper tunes illustrated objectives without clobbering protected style or 
  assert.deepEqual(tuned(input,JSON.stringify(values)).recipe,{...recipe,count:6});
  assert.throws(()=>tuned(input,JSON.stringify({...values,count:9})));
 });
+
+test('packaged workspace scopes model reads and assignment transactions to an owned project',async()=>{
+ const bundle=require('./template.cjs').Resources.Starter.Properties.Code.ZipFile;
+ const {randomUUID}=require('node:crypto');
+ const actor={id:randomUUID()},member={check:{ConditionCheck:{}}};
+ const project='pd-'+randomUUID(),other='pd-'+randomUUID();
+ const key=Date.now()+'#'+randomUUID(),sk='ART#'+key;
+ const row={sk:{S:sk},title:{S:'Lantern'},kind:{S:'concept'},design:{S:'{}'}};
+ const projects={projects:{S:JSON.stringify([{key:project},{key:other}])},revision:{S:randomUUID()}};
+ const transactions=[],queries=[],reads=[];
+ class Command{constructor(input){this.input=input;}}
+ class DynamoDBClient{
+   async send({input}){
+    if(input.TransactItems){transactions.push(input.TransactItems);return {};}
+    if(input.Key){
+      reads.push(input.Key);
+      return {Item:input.Key.sk.S==='PROJECTS1'?projects:input.Key.sk.S===sk?row:undefined};
+    }
+    queries.push(input);
+    return {Items:[row],LastEvaluatedKey:{sk:row.sk}};
+   }
+ }
+ const load=name=>name.endsWith('client-ssm')?{SSMClient:class{}}:name.endsWith('client-dynamodb')?
+   {DynamoDBClient,QueryCommand:Command,GetItemCommand:Command,TransactWriteItemsCommand:Command}:require(name);
+ const workspace=new Function('require','exports','process',bundle+';return workspace;')(load,{},{env:{CATALOG:'fixture'}});
+ const call=async r=>{const result=await workspace(r,actor,member);return {code:result.statusCode,...JSON.parse(result.body)};};
+ const bind={op:'assignCreation',key,project};
+ assert.equal((await call({...bind,project:'pd-'+randomUUID()})).code,404);
+ assert.equal((await call({...bind,key:Date.now()+'#'+randomUUID()})).code,404);
+ assert.equal((await call(bind)).code,200);
+ assert.equal(transactions[0].length,3);
+ assert.equal(transactions[0][0],member.check);
+ assert.equal(transactions[0][1].ConditionCheck.Key.sk.S,'PROJECTS1');
+ const write=transactions[0][2].Update;
+ assert.equal(write.Key.pk.S,'HOSTED#'+actor.id);assert.equal(write.Key.sk.S,sk);
+ assert.match(write.ConditionExpression,/attribute_not_exists/);
+ row.project=write.ExpressionAttributeValues[':game'];
+ assert.equal((await call({...bind,project:other})).code,409);
+ assert.equal((await call({...bind,op:'reference',project:other})).code,404);
+ assert.equal((await call({...bind,op:'creation',project:other})).code,404);
+ assert.equal((await call({...bind,op:'reference'})).code,200);
+ const list=project=>call({op:'library',project});
+ const filtered=await list(other);
+ assert.equal(filtered.cursor,key);assert.deepEqual(filtered.items,[]);
+ assert.equal(queries[0].ExpressionAttributeValues[':game'].S,other);
+ assert.equal(queries[0].ExpressionAttributeValues[':p'].S,'HOSTED#'+actor.id);
+ assert.match(queries[0].FilterExpression,/:game/);
+ assert.equal((await list(project)).items[0].project,project);
+ assert.equal((await list('unassigned')).items.length,0);
+ projects.projects.S=JSON.stringify([{key:other}]);
+ assert.deepEqual((await list('unassigned')).items,[{key,title:'Lantern',kind:'concept'}]);
+ assert.equal((await call({...bind,project:other})).code,200);
+ assert.equal(transactions[1][2].Update.ExpressionAttributeValues[':old'].S,project);
+ assert.ok(reads.every(k=>k.pk.S==='HOSTED#'+actor.id));
+});

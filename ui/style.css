@@ -609,7 +609,7 @@ body:has(.workspace.browser){min-width:0}
 
 /* Keep the rail and project header in place while a tool owns the work area. */
 pd-settings{display:contents}
-.shell.framed>:not(header,footer,pd-project-assets,pd-workbench,pd-feedback,pd-settings,dialog,.import-error){display:none!important}
+.shell.framed>:not(header,footer,pd-creation-import,pd-project-assets,pd-workbench,pd-feedback,pd-settings,dialog,.import-error){display:none!important}
 .shell.framed>header{grid-row:1}
 .shell.framed>footer{grid-row:3}
 .shell.framed dialog.workspace-page[open]{
@@ -764,3 +764,11 @@ header .game-toggle:hover:enabled{border-color:currentColor}
   .bar:has(.feedback-link) .space{display:none}
   .bar:has(.feedback-link) .feedback-link{justify-self:start}
 }
+.resume-import{color:var(--copper);font-size:13px;font-weight:600;padding:6px 8px;border-radius:7px;background:#352920}
+.import-queue{color:var(--ink);font-size:14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;margin:0 0 16px;overflow-wrap:anywhere}
+.import-queue>div{padding:12px 16px;border-left:3px solid var(--copper)}
+.import-queue>div+div{border-top:1px solid var(--line)}
+.import-queue button{padding:6px 10px;color:var(--copper);border:1px solid var(--line);border-radius:6px;background:var(--raised);margin:4px}
+.import-queue p{margin:6px 0;color:var(--muted)}
+.destination:has(.request-dot){position:relative}
+.request-dot{position:absolute;top:1px;right:3px;color:#17191c;font-size:11px;padding:1px 5px;background:var(--copper);border-radius:20px}

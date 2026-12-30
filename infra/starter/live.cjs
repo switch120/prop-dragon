@@ -8,7 +8,7 @@ function change(r,result){
     if(r.action==='commit'&&!JSON.parse(result.body).conflict)return {kind:'assets',key:r.key};
   }
   if(['saveCreator','saveProject','deleteProject'].includes(r.op))return {kind:'projects'};
-  if(['model','concept','revise','rollback'].includes(r.op))return {kind:'creations'};
+  if(['model','concept','assignCreation','revise','rollback'].includes(r.op))return {kind:'creations'};
   if(['generateArt','approveArt'].includes(r.op))return {kind:'gallery',key:r.key};
 }
 async function publish(id,notice){

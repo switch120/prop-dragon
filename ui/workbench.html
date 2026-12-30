@@ -1,4 +1,4 @@
-<pd-concepts [bench]="self" (inspect)="sheet.close();sculpted.emit($event)"/>
+<pd-concepts [bench]="self" (inspect)="inspect($event)"/>
 <dialog #review aria-labelledby="ref-title">
   <div class="work-head"><div><small>ORIGINAL FORM STUDY</small><h2 id="ref-title">{{concept()?.title||'Opening sheet…'}}</h2></div>
     <button class="close" aria-label="Close reference" (click)="review.close()"><gam-icon name="x"/></button>
@@ -13,39 +13,69 @@
 <dialog #sheet aria-labelledby="tools-title" (cancel)="busy()?$event.preventDefault():null">
   <div class="work-head">
     <div class="crest"><gam-icon [name]="mode()==='My Creations'?'boxes':mode()==='Project settings'?'folder':'user-round'"/></div>
-    <div><small>{{mode()==='My Creations'?'PRIVATE LIBRARY':mode()==='Project settings'?'WORKSPACE':'YOUR ACCOUNT'}}</small><h2 id="tools-title">{{mode()}}</h2></div>
+    <div><small>{{mode()==='My Creations'?'PROJECT LIBRARY':mode()==='Project settings'?'WORKSPACE':'YOUR ACCOUNT'}}</small><h2 id="tools-title">{{mode()}}</h2></div>
     <button class="close" aria-label="Close panel" [disabled]="busy()" (click)="sheet.close()"><gam-icon name="x"/></button>
   </div>
   <div class="body scroll">
   @if(mode()==='My Creations'){
-    <p>Your account library across all projects. Open a model in Studio to edit it or check version history. Opening is free.</p>
-    <div class="actions"><input type="search" aria-label="Search creations" placeholder="Search your models" [value]="query()" (input)="query.set($any($event.target).value)">
-      <button title="Refresh creations" aria-label="Refresh creations" [disabled]="busy()" (click)="list()"><gam-icon name="refresh-cw"/></button>
-      @if(connected()){<button [disabled]="busy()" (click)="startReference()">Concepts for {{title()}}</button>}
-      @if(desktop.browser){<button class="primary" [disabled]="busy()" (click)="sheet.close();create.emit()"><gam-icon name="plus"/>New model</button>}
-    </div>
-    <div class="creation-grid">
-    @for(item of filtered();track item.key){
-      <div>
-      <button class="creation" [attr.aria-label]="'Open '+item.title" [disabled]="busy()" (click)="open(item)">
-        <span class="tile"><gam-icon name="box"/></span>
-        <span class="name"><strong>{{item.title}}</strong><span>GLB · Latest version · {{date(item)?(date(item)|date:'MMM d, y · h:mm a'):'Original creation'}}</span></span>
-        <b>Open in Studio</b><gam-icon name="chevron-right"/>
-      </button>
-      @if(item.kind==='concept'){<button class="quiet" [disabled]="busy()" (click)="startReference(undefined,item)">View original reference · {{item.title}}</button>}
+    <ng-content/>
+    @if(!hasProject()){
+      <div class="first">
+        <h2>Choose a game for My Creations</h2>
+        <p>Select a saved project or choose New project. You can create models before linking a Godot folder.</p>
       </div>
-    }@empty{ @if(!busy()&&!error()){
-      @if(query()){<p class="empty">No matching models on this page.</p>}
-      @else{
-        <div class="first"><gam-icon name="box"/><h2>Start your first model</h2>
-          <p>Describe a prop in Concepts, choose an image and build a mesh from it.</p>
-          <button class="primary" (click)="startReference()">Open Concepts for {{title()}}</button>
+    }@else{
+      <h3>Made for {{title()}}</h3>
+      <p>Review models built for this game. Save a GLB to reuse it in another project.</p>
+      <div class="actions"><input type="search" aria-label="Search creations" placeholder="Search this game’s models" [value]="query()" (input)="query.set($any($event.target).value)">
+        <button title="Refresh creations" aria-label="Refresh creations" [disabled]="busy()" (click)="list()"><gam-icon name="refresh-cw"/></button>
+        @if(!onDevice()){<button [disabled]="busy()" (click)="startReference()">Concepts for {{title()}}</button>}
+        <button class="primary" [disabled]="busy()" (click)="newModel()"><gam-icon name="plus"/>New model</button>
+      </div>
+      @if(quickOpen()){
+        <div class="copper">
+          <strong>Copper · Quick model for {{title()}}</strong>
+          <label>Describe your prop<textarea rows="4" maxlength="1100" [disabled]="busy()" [value]="prompt()" (input)="prompt.set($any($event.target).value)" placeholder="A battered field radio with a warm backlit dial"></textarea></label>
+          @if(context()){<button class="quiet" [disabled]="busy()||prompt().length>=1080" (click)="prompt.set(contextPrompt(prompt(),context(),1100))">Add game context</button>}
+          <p>Build an editable model from simple shapes. OpenAI receives the text above. The model saves to your account. Only include details you want to share.</p>
+          <p>{{price().text}}</p>
+          <div class="actions">
+            <button class="primary" [disabled]="busy()||price().short||prompt().trim().length<3" (click)="makeQuick()">Create model · 4 Agent + 5 Render</button>
+            <button [disabled]="busy()" (click)="quickOpen.set(false)">Cancel</button>
+          </div>
         </div>
       }
-    } }
-    </div>
-    @if(cursor){<button class="quiet" [disabled]="busy()" (click)="list(true)">Load more models</button>}
-    <p class="hint"><gam-icon name="lock-keyhole"/>Open the latest saved version on either device. Use Version history to restore earlier work. Project assets and their review decisions sync in Cloud projects.</p>
+      <div class="creation-grid">
+      @for(item of filtered();track item.key){
+        <div>
+          <button class="creation" [attr.aria-label]="'Open '+item.title" [disabled]="busy()" (click)="open(item)">
+            <span class="tile"><gam-icon name="box"/></span>
+            <span class="name"><strong>{{item.title}}</strong>@if(item.mesh?.summary){<span>{{item.mesh?.summary}}</span>}<span>{{item.mesh?'Concept mesh':'Quick model · Latest version'}} · {{date(item)?(date(item)|date:'MMM d, y · h:mm a'):'Original creation'}}</span></span>
+            <b>Open in Studio</b><gam-icon name="chevron-right"/>
+          </button>
+          <div class="actions">
+            <button [disabled]="busy()" (click)="open(item,'save')">Save locally…</button>
+            @if(canImport()){
+              <button class="primary" [disabled]="busy()" (click)="open(item,'import')">{{pendingImport()?'Review request…':'Import into Godot…'}}</button>
+            }
+            @if(item.kind==='concept'){<button class="quiet" [disabled]="busy()" (click)="startReference(undefined,item)">View reference</button>}
+          </div>
+        </div>
+      }@empty{ @if(!busy()&&!error()&&!quickOpen()){
+        @if(query()){<p class="empty">No matching models for {{title()}}.</p>}
+        @else{
+          <div class="first"><gam-icon name="box"/><h2>Start your first model</h2>
+            <p>Choose New model and describe a prop for {{title()}}. You can add game context to the prompt before sending it.</p>
+          </div>
+        }
+      } }
+      </div>
+      <p class="hint"><gam-icon name="lock-keyhole"/>
+        Quick models and revisions stay in your private account. {{sharedCreations()?'New project assignments sync across devices.':'This device remembers which quick models belong here.'}}
+        @if(!canImport()&&!desktop.browser){ Link a Godot folder in Project settings to import directly.}
+      </p>
+      <button class="quiet earlier" [disabled]="busy()" (click)="show('Project settings',true)">Find earlier models in Project settings</button>
+    }
   }@else if(!ready()){
     @if(!busy()){<button (click)="show(mode())">Retry</button>}
   }@else if(mode()==='Creator profile'){
@@ -71,6 +101,25 @@
       <button (click)="inspectChanges.emit()" [disabled]="busy()"><gam-icon name="file-code"/>Changes</button>
       @if(connected()&&target()&&!target()?.local){<button (click)="startReference()">Concept art</button>}
     </div>
+    @if(connected()&&hasProject()){
+      <details [open]="earlier()!==null">
+        <summary>Earlier creations without a project</summary>
+        <p>Choose which older quick models belong to {{title()}}. Each keeps its versions and conversation. No game files change.</p>
+        @if(!sharedCreations()){<p>Assignments are saved on this device.</p>}
+        @if(earlier();as models){
+          @for(item of models;track item.key){
+            <div class="file earlier-row">
+              <span>{{item.title}} · {{date(item)?(date(item)|date:'MMM d, y · h:mm a'):'Original creation'}}</span>
+              @if(assigning()===item.key){
+                <button [disabled]="busy()" (click)="assigning.set('')">Cancel</button>
+                <button class="primary" [disabled]="busy()" (click)="assign(item)">Assign to {{title()}}</button>
+              }@else{<button [disabled]="busy()" (click)="assigning.set(item.key)">Assign…</button>}
+            </div>
+          }@empty{<p>No models are waiting for a project.</p>}
+          <button [disabled]="busy()" (click)="show('My Creations')">Open My Creations</button>
+        }@else{<button [disabled]="busy()" (click)="list(true)">Find earlier models</button>}
+      </details>
+    }
     @let ai=organizer();
     <div class="root">
       <div><strong>{{game()?.name||'Connect a Godot game'}}</strong>

@@ -27,6 +27,7 @@ function permits(page,boot,studio,online,action,arg,authenticated) {
     const w=header.readUInt32BE(16),h=header.readUInt32BE(20);
     return header.subarray(0,16).toString('hex')==='89504e470d0a1a0a0000000d49484452'&&w>0&&h>0&&w<=8192&&h<=8192&&w*h<=24000000;
   }
+  if(action==='creationImport')return online&&require('./creation-import.cjs').valid(arg);
   if(action==='assetHistory')return online&&require('./asset-history.cjs').validHistoryRequest(arg);
   if(action==='consent'||action==='remember')return typeof arg==='boolean';
   if(action==='playGame')return online&&typeof arg==='string'&&/^[0-9a-f]{16}$/.test(arg);
@@ -47,7 +48,7 @@ function permits(page,boot,studio,online,action,arg,authenticated) {
   if(action==='foundation')return online&&!!arg&&Object.keys(arg).length===2&&typeof arg.name==='string'&&
     !!arg.name.trim()&&arg.name.length<=80&&(arg.recipe?.v===1||arg.recipe?.v===2||
       arg.recipe?.v===3&&Object.hasOwn(starterModes,arg.recipe.mode)&&starterModes[arg.recipe.mode].includes(arg.recipe.scenario))&&JSON.stringify(arg).length<1024;
-  if(action==='workspace')return online&&!!arg&&['library','creation','history','rollback','revise','getPieces','projectChat','projectSync','putPieces','editFolder','editFiles','workspace','saveCreator','saveProject','organize','tune','kits','concept','reference','generateArt','gallery','artwork','approveArt','deleteProject','meshy','community','reportBug'].includes(arg.op)&&JSON.stringify(arg).length<=(arg.op==='community'?410000:['putPieces','projectSync'].includes(arg.op)?2900000:arg.op==='generateArt'?(arg.type==='judge'?385000:195000):arg.op==='revise'?24000:12000);
+  if(action==='workspace')return online&&!!arg&&['library','assignCreation','creation','history','rollback','revise','getPieces','projectChat','projectSync','putPieces','editFolder','editFiles','workspace','saveCreator','saveProject','organize','tune','kits','concept','reference','generateArt','gallery','artwork','approveArt','deleteProject','meshy','community','reportBug'].includes(arg.op)&&JSON.stringify(arg).length<=(arg.op==='community'?410000:['putPieces','projectSync'].includes(arg.op)?2900000:arg.op==='generateArt'?(arg.type==='judge'?385000:195000):arg.op==='revise'?24000:12000);
   if(action==='cloud')return online&&arg&&typeof arg==='object'&&
     ['list','create','begin','write','read','remove','driveStart','driveFinish','driveGet','driveClose'].includes(arg.op)
     &&JSON.stringify(arg).length<=4250000;

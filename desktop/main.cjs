@@ -9,9 +9,10 @@ const {memberWorkspace, service} = require('./native.cjs');
 const {preference,savePreference}=require('./provider.cjs');
 const {openingBounds,rememberSize,openingDisplay,rememberDisplay}=require('./window-size.cjs');
 const localOnly=require('./package.json').localOnly===true;
-const localActions=new Set(['resume','start','status','render','add','assetHistory','foundation','playGame','playtestPreset','joinImport','stopGame','backgroundImport','pauseImport','gameChanges','compare','export','recover','stop','provider','companion','readPaste']);
+const localActions=new Set(['resume','start','status','render','add','creationImport','assetHistory','foundation','playGame','playtestPreset','joinImport','stopGame','backgroundImport','pauseImport','gameChanges','compare','export','recover','stop','provider','companion','readPaste']);
 const {createHistory,HistoryError}=require('./asset-history.cjs');
 const history=createHistory();
+const creationImport=require('./creation-import.cjs').importer();
 const canReadPaste=process.platform==='darwin'&&app.isPackaged;
 
 const root = app.isPackaged ? path.join(process.resourcesPath,'studio') : path.dirname(__dirname);
@@ -136,6 +137,29 @@ function historyContext(background=false){
     }
   };
 }
+async function importAction(arg){
+  const ctx=historyContext();
+  const exclusive=!['status','inspect'].includes(arg.action);
+  if(!ctx.active()||exclusive&&(busy||accountWrites))throw new Friendly('Wait for the current task to finish.');
+  const check=async()=>{
+    if(!ctx.active()||runner.state().phase!=='idle')throw new Friendly('Close the game and let any running import finish before changing game files.');
+    await idle();
+    if(!ctx.active())throw new Friendly('The workspace changed. Reopen My Creations.');
+  };
+  if(exclusive)busy='creationImport';
+  try{
+    if(['undo','apply'].includes(arg.action))await check();
+    return await creationImport.run({...ctx,appData:app.getPath('userData'),idle:check,
+      async choose(name){
+        const pick=await dialog.showSaveDialog(win,{title:'Save a portable model outside the game folder',
+          defaultPath:path.join(app.getPath('downloads'),name),filters:[{name:'glTF model',extensions:['glb']}]});
+        if(!pick.canceled)return pick.filePath;
+      }},arg);
+  }catch(e){
+    if(e instanceof Friendly)throw e;
+    throw new Friendly(e instanceof Error&&!e.code&&e.message?e.message.slice(0,400):'Check the linked game folder and available space, then try again.');
+  }finally{if(exclusive)busy='';}
+}
 async function historyAction(arg){
   const ctx=historyContext();
   const exclusive=['restore','save','limit','clear'].includes(arg.action);
@@ -242,6 +266,7 @@ async function openStudio(restore,remember) {
 
 // Lock immediately, even if the provider is unreachable or a local process is busy.
 function lockStudio(message) {
+  creationImport.reset();
   if(locking||!unlocked)return locking;
   unlocked=false;
   copper.dock();
@@ -271,10 +296,11 @@ async function account(command,arg) {
           return {opened:true};
         }catch{throw new Friendly('Check your edits folder. Use regular files up to 60 MiB total and finish saving before attaching.');}
       }
-      const result=await auth.workspace(arg);
+      const {portable,...request}=arg;
+      const result=await auth.workspace(request);
       if(source!==native||!usable())throw new Friendly('Workspace closed.');
       if(arg.op==='organize'||arg.op==='tune'||arg.op==='concept')win.webContents.send('usage-changed');
-      if(!['creation','revise','rollback'].includes(arg.op))return result;
+      if(portable===true||!['creation','revise','rollback'].includes(arg.op))return result;
       try{return await require('./native.cjs').keepCreation(home,result);}
       catch{throw new Friendly('Cloud version available. Could not update the local copy. Check disk space and local file changes, then reopen My Creations.');}
     }
@@ -486,12 +512,14 @@ let accountWrites=0;
 async function action(name,arg){
   if((name==='playGame'||name==='joinImport')&&accountWrites)throw new Friendly('Wait for account changes to finish before playing.');
   if(!accountChange(name,arg))return perform(name,arg);
+  if(busy==='creationImport')throw new Friendly('Finish the model import before changing accounts.');
   if(busy==='assetHistory')throw new Friendly('Finish the history action before changing accounts.');
   if(busy==='playGame'||runner.state().phase!=='idle')throw new Friendly('Finish or stop the import or game before changing accounts or settings.');
   accountWrites++;
   try{return await perform(name,arg);}finally{accountWrites--;}
 }
 async function perform(name, arg) {
+  if(name==='creationImport')return importAction(arg);
   if(name==='assetHistory')return historyAction(arg);
   if(!closing&&name==='pauseImport'){
     try{return withImports(runner.control(arg.id,arg.paused?'pause':'resume'));}catch{throw new Friendly('Could not pause or resume the import. Check its progress and try again.');}

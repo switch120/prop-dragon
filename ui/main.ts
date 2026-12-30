@@ -7,6 +7,7 @@ import type {MatchedPair} from './hybrid-library';
 import {GameMotion} from './game-motion';
 import {motionAdvice} from '../api/motion-advice';
 import {Tour} from './tour';
+import {CreationImport} from './creation-import';
 import {GameImport} from './game-import';
 import {RunHistory} from './run-history';
 import {AssetHistory} from './asset-history';
@@ -82,7 +83,7 @@ type Tool='animation'|'rig'|'sound';
 
 @Component({selector:'gam-root',
   host:{'[style.--copper-portrait]':'portrait'},
-  imports:[Companion,HybridPanel,NgTemplateOutlet,ProjectChanges,BugReport,Tour,RunHistory,GameImport,FeedbackModel,AssetHistory,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,GameMotion,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
+  imports:[CreationImport,Companion,HybridPanel,NgTemplateOutlet,ProjectChanges,BugReport,Tour,RunHistory,GameImport,FeedbackModel,AssetHistory,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,GameMotion,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
 class Workspace implements OnDestroy {
   frame=inject(WorkspaceFrame);
   preview=inject(ListPlayer);
@@ -367,7 +368,10 @@ class Workspace implements OnDestroy {
   copperContext=computed(()=>[this.releaseSummary(),this.projectDetails()].filter(Boolean).join(' | ').slice(0,950));
   private projectDetails=computed(()=>{
     const project=this.projectBrief();
-    if(!project)return '';
+    if(!project){
+      const game=this.game();
+      return game?[game.name,game.description?.slice(0,180),game.version?'Godot '+game.version:'',game.renderer].filter(Boolean).join(' | '):'';
+    }
     const rows=[...this.files()?.rows().values()||[]].map(r=>r.entry);
     const focus=this.contextFocus()||this.projectRow(this.key())?.entry.id;
     const summary=rows.sort((a,b)=>Number(b.id===focus)-Number(a.id===focus)).slice(0,10)
@@ -571,40 +575,26 @@ class Workspace implements OnDestroy {
       }
     }finally{this.refreshingGame=false;}
   }
-  async openCreation(result:File|{path:string}){
-    if(result instanceof File)return this.openGenerated(result,false);
+  async openGenerated(file:File){
+    const scope=this.projectKey(),group=this.group(),owner=this.feedbackOwner();
+    if(!group||['browser','workshop','creations'].includes(group.id))return;
+    const id='cloud-'+group.id;
     try{
-      const r=await fetch('/api/copper/creations',{method:'POST',headers:{'Content-Type':'application/json','X-Copper-Action':'studio'},body:'{}'});
-      if(!r.ok)throw Error();
-      const doc:Snapshot=await r.json();
-      const asset=doc.assets.find(a=>a.path===result.path||a.aliases.includes(result.path));
-      if(!asset)throw Error();
-      this.projects.update(all=>[...all.filter(p=>p.id!==doc.id),{...doc,total:doc.assets.length}]);
-      this.switchProject(doc.id,true);
-      this.doc.set(doc);this.loadMap();this.inspect(asset);this.details.set(true);
-      void this.refreshTags();
-    }catch{this.importError.set('Could not index this model. Reopen it from My Creations.');}
-  }
-  async openGenerated(file:File,created=true){
-    if(created&&this.files()){
-      const store=this.files()!,group=this.group()!;
-      try{
-        const row=await store.save({...fromFile(file),source:'studio'},file);
-        if(this.files()!==store)return;
-        const id='cloud-'+group.id;
-        const asset=await this.folder(id).import(file,row.entry.id);
-        if(this.files()===store){this.switchProject(id,true,asset);this.details.set(true);}
-        return;
-      }catch(e){this.importError.set('Saved in My Creations. Project copy failed. '+(e as Error).message);return;}
-    }
-    const id='cloud-browser';
-    try {
       const asset=await this.folder(id).import(file);
+      if(this.projectKey()!==scope||this.feedbackOwner()!==owner)return;
+      this.frame.leave();
       this.switchProject(id,true,asset);
       this.details.set(true);
-    }catch{
-      this.importError.set('Model saved. Reload Studio and reopen it from My Creations.');
-    }
+    }catch(e){this.importError.set(e instanceof Error?e.message:'Reopen the model from My Creations.');}
+  }
+  importScope=computed(()=>JSON.stringify([this.feedbackOwner(),this.projectKey()]));
+  importTarget=computed(()=>{
+    const mounts=this.mounts().filter(row=>/^[a-f0-9]{16}$/.test(row.id));
+    return mounts.find(m=>m.id===this.project())?.id||(mounts.length===1?mounts[0].id:'');
+  });
+  discussImport(q:Question){
+    if(!this.importTarget()||q.project!==this.importTarget())return q.done('The destination changed. Reopen My Creations.');
+    this.prepareQuestion({...q,project:this.project()});
   }
   progress=signal('');
   transferError=signal('');
@@ -975,7 +965,7 @@ class Workspace implements OnDestroy {
   cancelConnect(){this.pilot.cancel();this.panel.nativeElement.close();}
   disconnectDrive(){this.clearDriveFile();this.remoteRows.set([]);void this.pilot.disconnect();}
   groups=computed(()=>{
-    const groups=this.tree.list(this.projects(),this.desktop.browser).map(g=>({...g}));
+    const groups=this.tree.list(this.projects().filter(m=>m.id!=='creations'),this.desktop.browser).map(g=>({...g}));
     const rows=this.briefs();
     for(const row of rows){
       const existing=groups.find(g=>this.sharedKey(g.id)===row.key);
@@ -1431,6 +1421,7 @@ class Workspace implements OnDestroy {
     if(this.desktop.browser)return 'cloud-browser';
     if(!this.preferences.restore())return 'workshop';
     const id=localStorage.getItem('project')||'workshop';
+    if(id==='creations')return 'workshop';
     if(!id.startsWith('cloud-'))return id;
     this.restoreLocal=id.slice(6);
     return 'workshop';
@@ -1793,7 +1784,7 @@ class Workspace implements OnDestroy {
     try {
       const [projects,report]=await Promise.all([this.read<Project[]>('projects'),this.read<Report>('projects/workshop/report')]);
       if (this.epoch!==epoch) return;
-      this.projects.set(projects);this.report.set(report);
+      this.projects.set(projects.filter(p=>p.id!=='creations'));this.report.set(report);
       if(this.portable()){
         this.offline.set(false);
         return;

@@ -59,3 +59,14 @@ test('an unopened linked GLB reports known source size without claiming a failed
   assert.deepEqual(rules({...unopened,geometryPending:false}),['size','unknown']);
   assert.deepEqual(rules({...unopened,bytes:2048}),[]);
 });
+
+test('runtime world advice is low priority and omits the local builder path from chat',()=>{
+  const entry={...model,kind:'scene',bytes:200,runtimeWorld:{nodes:1,script:'private/director.gd'}};
+  const reports=findings([entry],{});
+  assert.equal(reports.length,1);
+  const [finding]=reports;
+  assert.equal(finding.rule,'world');
+  assert.equal(finding.priority,'Low');
+  assert.match(guidance(finding).technical,/Marker3D/);
+  for(const level of levels)assert.doesNotMatch(checkQuestion(finding,level),/private|director.gd/);
+});

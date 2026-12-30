@@ -5,6 +5,13 @@ export type Level=typeof levels[number];
 
 type Guidance={reason:string;first:string;verify:string;technical:string;record:string};
 const guide:Record<Rule,Guidance>={
+  world:{
+    reason:'The entry scene has few saved nodes. Scripted rooms can be difficult to target from the editor. This check does not measure load time.',
+    first:'Find the script that builds the room. Try a named attachment point or turn one fixed area into a reusable scene in a test copy.',
+    verify:'Check placement after transitions, destruction and restarts. Compare startup and map switching before changing the rest.',
+    technical:'Trace the builder and its parent world. Compare a small PackedScene or Marker3D with the original. Measure time to first input, peak memory and switch latency. Verify server collision, navigation and dynamic spawns.',
+    record:'Which placements need stable targets and what changed in play?'
+  },
   empty:{
     reason:'The file is empty. The game may have nothing to load.',
     first:'Find the original export or a backup. Restore it in a copy of the project.',
@@ -82,7 +89,7 @@ export function checkQuestion(f:Finding,level:Level){
     level==='Quick review'?'Give me a short practical checklist.':'Include measurements, a control case and a stopping criterion.';
   const g=guidance(f);
   const evidence=f.reference?(f.a.runtime?.length||0)+' possible runtime matches, no direct reference':
-    f.rule==='paths'?'Similar names and a shared caller':f.evidence;
+    f.rule==='paths'?'Similar names and a shared caller':f.rule==='world'?'Few saved nodes and a script that may build a world at runtime':f.evidence;
   const trace=f.a.kind==='sound'?'Check the playback stream or bank mapping during the expected trigger in normal play.':'Trace the resource at runtime in the relevant scene.';
   const task=f.reference?
     'Only trace whether this exact resource is used. Give one read-only verification. '+trace+' No file changes, deletion, substitutions or optimization. Preserve uncertain sources.':

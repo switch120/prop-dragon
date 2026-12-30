@@ -74,8 +74,8 @@ const {validRecipe,tune,tuned,legacy,artId,validWorkspace:baseWorkspace,validBat
 const validWorkspace=r=>projectOps.includes(r.op)?projectRequest(r):baseWorkspace(r)||artId(r.key)&&validVersion(r);
 const art=(id,key)=>catalog('HOSTED#'+id,'ART#'+key);
 const {renderReceipt}=require('./render-receipt.cjs');
-const archive=(id,key,model,kind,providerModel)=>({Put:{TableName:CATALOG,Item:{
- ...art(id,key).Key,design:S(model),kind:S(kind),title:S(JSON.parse(model).title),
+const archive=(id,key,model,kind,providerModel,project)=>({Put:{TableName:CATALOG,Item:{
+ ...art(id,key).Key,...(project?{project:S(project)}:{}),design:S(model),kind:S(kind),title:S(JSON.parse(model).title),
  ...(providerModel?{render:S(JSON.stringify(renderReceipt('design',JSON.parse(model),providerModel)))}:{})}}});
 async function workspace(r,actor,member,state,desktop=false){
  const pk='HOSTED#'+actor.id,ok=data=>respond(200,{workspace:true,...data});
@@ -87,17 +87,47 @@ async function workspace(r,actor,member,state,desktop=false){
     ...(r.cursor?{ExclusiveStartKey:catalog(pk,'KIT#'+r.cursor).Key}:{})}));
   return ok({kits:page.Items.map(x=>JSON.parse(x.kit.S)),cursor:page.LastEvaluatedKey?.sk.S.slice(4)});
  }
+ // The verified actor owns both partitions. Project deletion detaches
+ // creations without rewriting or deleting the member's models or history.
+ const linked=r.project&&await loadProjects(pk);
+ const owns=key=>linked.projects.some(p=>p.key===key);
+ if(linked&&r.project!=='unassigned'&&!owns(r.project))return fail(404,'Choose a saved project.');
  if(r.op==='library'){
+  const scoped=r.project&&r.project!=='unassigned';
   const page=await db.send(new QueryCommand({TableName:CATALOG,ConsistentRead:true,
-   KeyConditionExpression:'pk=:p AND begins_with(sk,:s)',ExpressionAttributeValues:{':p':S(pk),':s':S('ART#')},
-   ScanIndexForward:false,ProjectionExpression:'sk,title,kind',Limit:30,
+   KeyConditionExpression:'pk=:p AND begins_with(sk,:s)',ExpressionAttributeValues:{':p':S(pk),':s':S('ART#'),...(scoped?{':game':S(r.project)}:{})},
+   ExpressionAttributeNames:{'#game':'project'},ProjectionExpression:'sk,title,kind,#game',
+   ...(scoped?{FilterExpression:'#game=:game'}:{}),ScanIndexForward:false,Limit:30,
    ...(r.cursor?{ExclusiveStartKey:art(actor.id,r.cursor).Key}:{})}));
-  const items=page.Items.map(x=>({key:x.sk.S.slice(4),title:x.title.S,kind:x.kind.S}));
-  if(old&&!page.LastEvaluatedKey)items.push({key:legacy,title:JSON.parse(state.lastModel.S).title,kind:'original'});
+  // DynamoDB advances the cursor even when its filter yields an empty page.
+  const items=page.Items.filter(x=>!r.project||(scoped?x.project?.S===r.project:!owns(x.project?.S)))
+    .map(x=>({key:x.sk.S.slice(4),title:x.title.S,kind:x.kind.S,...(r.project==='unassigned'?{}:{project:x.project?.S})}));
+  if(old&&!scoped&&!page.LastEvaluatedKey)items.push({key:legacy,title:JSON.parse(state.lastModel.S).title,kind:'original'});
   return ok({items,cursor:page.LastEvaluatedKey?.sk.S.slice(4)});
  }
+ if(r.op==='assignCreation'){
+  const addr=art(actor.id,r.key),row=await read(addr);
+  if(!row&&!(r.key===legacy&&old))return fail(404,'Creation unavailable.');
+  if(row?.project?.S===r.project)return ok({project:r.project});
+  if(owns(row?.project?.S))return fail(409,'Creation already assigned.');
+  const changes=[member.check,guard(linked.key,linked.prior)];
+  if(!row){
+    // Materialize the very first pre-library model and its pointer atomically,
+    // retaining the key referenced by its immutable revision rows.
+    changes.push(archive(actor.id,legacy,state.lastModel.S,'original',undefined,r.project),
+     {Update:{...catalog(pk,'SETTLED1'),UpdateExpression:'SET artKey=:k,revision=:new',
+      ConditionExpression:'attribute_not_exists(artKey) AND revision=:old',
+      ExpressionAttributeValues:{':old':state.revision,':new':S(require('node:crypto').randomUUID()),':k':S(legacy)}}});
+  }else changes.push({Update:{...addr,UpdateExpression:'SET #game=:game',ExpressionAttributeNames:{'#game':'project'},
+     ConditionExpression:'attribute_exists(pk) AND '+(row.project?'#game=:old':'attribute_not_exists(#game)'),
+     ExpressionAttributeValues:{':game':S(r.project),...(row.project?{':old':row.project}:{})}}});
+  await transaction(changes);
+  return ok({project:r.project});
+ }
  if(['reference','creation','history','revise','rollback','restore','getPieces','putPieces'].includes(r.op)){
-  const raw=r.key===legacy&&old?state.lastModel.S:(await read(art(actor.id,r.key)))?.design?.S;
+  const row=r.key===legacy&&old?state:await read(art(actor.id,r.key));
+  if(r.project&&row?.project?.S!==r.project)return fail(404,'Creation unavailable.');
+  const raw=r.key===legacy&&old?state.lastModel.S:row?.design?.S;
   if(!raw)return fail(404,'Creation unavailable.');
   if(r.op==='reference')return ok({key:r.key,reference:JSON.parse(raw)});
   return versions({r,original:raw,desktop,member,pk,db,QueryCommand,catalog,read,transaction,design,output,ok,fail:storageFail,S});
@@ -194,7 +224,7 @@ async function projectsRoute(r,actor,member,desktop,ok){
   const deleted=markers.map(x=>x.sk.S.slice(8));
   for(const marker of markers)if(!marker.cleaned)await purge(pk,marker.sk.S.slice(8),member);
   return ok({projects,communityMode:communityMode(),billingMode:billing.mode(member),
-    creator:member.creator,limit,deleted,projectSync:1,eventHost:process.env.EVENT_HOST});
+    creator:member.creator,limit,deleted,creationSync:1,projectSync:1,eventHost:process.env.EVENT_HOST});
  }
  if(r.op==='deleteProject'){
   const marker=grave(pk,r.key);
@@ -351,6 +381,7 @@ async function worker(event){
   delete job.progress;
   const summary={...job,status,...(job.paired&&result?{winner:result.winner}:{}),...(error?{error}:{})};
   if(status==='ready')summary.render=renderReceipt(job.type,result,providerModel);
+  if(status==='ready'&&job.type==='mesh')summary.title=result.title;
   const item={...addr.Key,phase:S(status),study:S(JSON.stringify(summary))};
   if(status==='ready'){
    if(job.type==='image'){
@@ -434,7 +465,8 @@ function valid(r,desktop){
   if(r.op==='join'||r.op==='account'||r.op==='restore')return Object.keys(r).length===1;
   if(r.op==='updates')return typeof r.enabled==='boolean'&&Object.keys(r).length===2;
   return ['model','concept','chat'].includes(r.op)&&uuid(r.id)&&typeof r.prompt==='string'&&r.prompt.trim().length>=3&&Buffer.byteLength(r.prompt)<=5000&&
-    !/[\x00-\x08\x0b-\x1f]/.test(r.prompt)&&(r.op!=='chat'?['custom','tree','potion','lantern']:['custom','deep']).includes(r.kind)&&Object.keys(r).length===4;
+    !/[\x00-\x08\x0b-\x1f]/.test(r.prompt)&&(r.op!=='chat'?['custom','tree','potion','lantern']:['custom','deep']).includes(r.kind)&&
+    (Object.keys(r).length===4||Object.keys(r).length===5&&r.op!=='chat'&&projectId(r.project)&&r.project!=='workshop');
 }
 function prepare(r,desktop){
   if(desktop)return {prompt:r.prompt,instructions:r.instructions,images:r.images,schema:schemas[r.task==='performance'?'discuss':r.task]};
@@ -541,6 +573,10 @@ async function billed(actor,member,desktop,r,study){
     if(!state?.lastModel)return fail(404,'No model saved.');
     const latest=await workspace({op:'restore',key:state.artKey?.S||legacy},actor,member,state);
     return latest.statusCode===200?respond(200,{...profile(),...JSON.parse(latest.body)}):latest;
+  }
+  if(r.project&&(r.op==='model'||concept)){
+    const {projects}=await loadProjects('HOSTED#'+actor.id);
+    if(!projects.some(p=>p.key===r.project))return fail(404,'Choose a saved project.');
   }
   if(!study&&state?.requestId?.S===r.id){
     if((desktop&&!batch&&!concept)||!state.last)return fail(409,'This request was already settled.');
@@ -666,7 +702,7 @@ async function billed(actor,member,desktop,r,study){
   const writes=[],artKey=model?now+'#'+r.id:state?.artKey?.S;
   if(model){
     if(state?.lastModel&&!state.artKey)writes.push(archive(actor.id,legacy,state.lastModel.S,'original'));
-    writes.push(archive(actor.id,artKey,JSON.stringify(data),concept?'concept':r.kind,price.model));
+    writes.push(archive(actor.id,artKey,JSON.stringify(data),concept?'concept':r.kind,price.model,r.project));
   }
   const item={...key.Key,...(artKey?{artKey:S(artKey)}:{}),counters:S(JSON.stringify(counters)),requestId:S(r.id),revision:S(r.id),
     ...(desktop&&!batch&&!concept?{}:{last:S(JSON.stringify(result))}),...(model?{lastModel:S(JSON.stringify(data))}:state?.lastModel?{lastModel:state.lastModel}:{})};

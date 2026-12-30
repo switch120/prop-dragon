@@ -299,10 +299,12 @@ export class ConceptGallery {
   }
   export(open=false){
     void this.task(async()=>{
+      const run=this.generation,key=this.key();
       const spec=this.mesh()!,weathered=this.weathered(),name=spec.title.replace(/[^a-zA-Z0-9 _-]/g,'').trim().slice(0,60)||'Copper model';
       const blob=await (await import('./sculpture')).exportMesh(spec,weathered,this.meshMode());
       const file=new File([blob],name+(weathered?'-weathered':'')+'.glb',{type:blob.type});
-      if(open){this.inspect.emit({file,key:this.key()});this.dialog().nativeElement.close();}
+      if(run!==this.generation||key!==this.bench().projectKey()||!this.dialog().nativeElement.open)return;
+      if(open){this.inspect.emit({file,key});this.dialog().nativeElement.close();}
       else downloadFile(file,file.name);
     });
   }

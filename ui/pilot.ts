@@ -69,7 +69,9 @@ export function refreshAccount(afterBilling=false):Promise<void>|undefined{
 export async function starter(request:Request):Promise<Account & {answer?:string;bytes?:string;name?:string;key?:string;revision?:import('./revisions').Revision}>{
   if(!config?.starter)throw Error('Cloud service unavailable.');
   const data=['model','chat'].includes(String(request.op))?{...request,provider:'propdragon-v1'}:request;
+  const owner=account()?.memberId;
   const result=await web(data,config.starter+'/starter');
+  if(owner!==account()?.memberId||owner&&owner!==result.memberId)throw Error('Account changed. Refresh Studio.');
   const {bytes,answer,name,key,revision,workspace,originalHash,...profile}=result;
   account.set(profile);
   return result;
@@ -278,7 +280,7 @@ export class Pilot {
   constructor(private desktop:Desktop){this.driveEnabled=this.hosted||!!desktop.api?.cloud;}
   signOut(){
     if(!config)return;
-    bearer='';refresh='';this.token='';initial=undefined;
+    bearer='';refresh='';this.token='';initial=undefined;account.set(undefined);
     location.replace(config.domain+'/logout?'+new URLSearchParams({client_id:config.client,logout_uri:config.origin+'/studio'}));
   }
   async request(body:Request){

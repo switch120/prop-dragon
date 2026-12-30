@@ -24,6 +24,7 @@ export type Asset = {
   sceneUses?:import('./game-links').SceneUse[];
   cueKeys?:string[];
   runtime?:string[];
+  runtimeWorld?:{nodes:number;script:string};
   review?:ReviewHint;
   wave?:WaveFormat;
   referenceVersions?:Record<string,string>;
@@ -41,7 +42,7 @@ const sensitive = /(?:^|[-_. ])(?:secrets?|credentials?|passwords?|api[-_]?keys?
 const sourceTypes = new Set(['.gd', '.tscn', '.tres']);
 const soundTypes = new Set(['.wav', '.ogg', '.mp3']);
 type Entry = { path: string; ext: string; stat: Stats };
-type Analysis = {bindings?:[string,number][]; gameSource:GameSource; help:boolean;raw:boolean; bias?:number;shared?:boolean;procedural: boolean; refs: string[]; hints:string[] };
+type Analysis = {smallScene?:{nodes:number;script:string};buildsWorld?:boolean;bindings?:[string,number][]; gameSource:GameSource; help:boolean;raw:boolean; bias?:number;shared?:boolean;procedural: boolean; refs: string[]; hints:string[] };
 type Cached = { stamp: string; hash?: string; wave?:WaveFormat; analysis?: Analysis; facts?:MeshFacts };
 // Store digests and extracted references, never project source or binary contents.
 const cache = new Map<string, Cached>();
@@ -172,7 +173,25 @@ function analyze(source: string, path: string): Analysis {
     || /\.\s*(?:add_surface_from_arrays|surface_add_vertex|add_vertex)\s*\(/.test(code);
   const bias=Number(code.match(/\.lod_bias\s*=\s*(\d+(?:\.\d*)?)\s*$/m)?.[1]);
   const shared=/\.mesh\s*=\s*\w+\.mesh\b/.test(code);
-  return { bindings:path.endsWith('.gd')?actionEvidence(source):undefined,gameSource:gameSource(path,source), ...controls(code),bias:bias>0&&bias<=128?bias:undefined,shared,procedural, refs: [...refs],hints:[...hints] };
+  // A sparse entry scene alone is often just a menu. Require a 3D root,
+  // its actual script binding and evidence of world construction in that file.
+  let smallScene:Analysis['smallScene'];
+  if(path.endsWith('.tscn')){
+    const nodes=source.match(/^[ \t]*\[node\b[^\r\n]*/gm)??[];
+    if(nodes.length&&nodes.length<=3&&/\btype="Node3D"/.test(nodes[0]!)&&!nodes.some(n=>/\btype="Marker3D"/.test(n))){
+      const root=source.slice(source.indexOf(nodes[0]!)).split(/\n[ \t]*\[/,1)[0];
+      const id=root.match(/^\s*script\s*=\s*ExtResource\("([^"]+)"\)/m)?.[1];
+      if(id)for(const row of source.matchAll(/^[ \t]*\[ext_resource\s+[^\r\n]+/gm)){
+        const ref=row[0].match(/\bpath="res:\/\/([^"]+\.gd)"/)?.[1];
+        if(ref&&refs.has(ref)&&row[0].match(/\bid="([^"]+)"/)?.[1]===id)smallScene={nodes:nodes.length,script:ref};
+      }
+    }
+  }
+  const buildsWorld=path.endsWith('.gd')&&/\badd_child\s*\(/.test(code)&&
+    /\.\s*(?:new|instantiate)\s*\(/.test(code)&&
+    (/\b(?:World3D|GridMap|MultiMeshInstance3D)\s*\.\s*new\s*\(/.test(code)||
+      /\b(?:build|generate|prepare|create|spawn)_(?:maps?|levels?|world|terrain|rooms?|chunks?)\s*\(/i.test(code));
+  return {smallScene,buildsWorld, bindings:path.endsWith('.gd')?actionEvidence(source):undefined,gameSource:gameSource(path,source), ...controls(code),bias:bias>0&&bias<=128?bias:undefined,shared,procedural, refs: [...refs],hints:[...hints] };
 }
 
 async function detail(root: string, entry: Entry, hash:boolean) {
@@ -360,7 +379,9 @@ export async function scan(root: string,creations=false) {
         if(json)creation=JSON.parse(json);
       }catch(e){if(!transient(e)&&!(e instanceof SyntaxError))throw e;}
     }
+    const entryScene=kind==='scene'&&settings.main==='res://'+path?details.get(path)?.analysis?.smallScene:undefined;
     assets.push({
+      ...(entryScene&&details.get(entryScene.script)?.analysis?.buildsWorld?{runtimeWorld:entryScene}:{}),
       ...(creation?{creation}:{}),
       ...(lodHints.length?{lodHints}:{}),
       id: assetId(path),

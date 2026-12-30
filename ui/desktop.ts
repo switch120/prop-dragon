@@ -55,6 +55,7 @@ interface DesktopBridge {
   workspace?(request:Record<string,unknown>):Reply<any>;
   cloud?(request:Record<string,unknown>):Reply<any>;
   member():Reply<Member>;
+  creationImport?(request:import('./creation-import').ImportRequest):Reply<import('./creation-import').ImportReply>;
   assetHistory?(request:import('./history-types').HistoryRequest):Reply<import('./history-types').HistoryState>;
   playtestPreset?(request:{project:string;preset?:PlaytestChange}):Reply<PlaytestSettings>;
   playGame?(project:string):Reply<GameState>;

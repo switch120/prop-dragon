@@ -208,7 +208,7 @@
           <label><span [class.copper-by]="image&&!comparison()">{{comparison()?'Blend these two designs':image?'Ask Copper for a revision':'Describe your asset'}}</span>
             <textarea maxlength="900" rows="4" [disabled]="busy()" [value]="prompt()" (input)="prompt.set($any($event.target).value)" [placeholder]="image?'Keep the silhouette. Use worn brass and a soft amber lens.':'A mountain rescue robot with swept fins and oversized copper boots'"></textarea>
           </label>
-          @if(project()?.description){<button class="link" (click)="prompt.set((prompt()+' '+project()!.description).trim().slice(0,900))">+ Include project description</button>}
+          @if(bench().context()&&key()===bench().projectKey()){<button class="link" [disabled]="busy()||prompt().length>=880" (click)="prompt.set(bench().contextPrompt(prompt(),bench().context(),900))">+ Add game context to prompt</button>}
           @if(!c){
             <pd-reuse-match [brief]="prompt()" [version]="project()?.foundation?.v" [theme]="project()?.foundation?.theme||'forest'"/>
             @if(duplicate();as old){<button [disabled]="busy()" (click)="select(old.id);prompt.set('')">Open matching saved concept · 0 credits</button>}

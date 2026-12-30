@@ -86,6 +86,8 @@ The profile is in `~/Library/Application Support/Prop Dragon/native`. Keep it pr
 
 ## Keep local asset versions
 
+Open **Creations** for the selected project to [save a model locally or review a Copper import](creation-import.md). The same review handles requests from a project-bound Copper plugin.
+
 Open **Asset library → History** to protect individual files, all models or every supported model and sound in a registered Godot project. You can also open **History** on an asset. Capture starts off and remembers your choices. The default limit is 3 GiB across projects in your Desktop profile, with at least 10 GiB kept free. [Review versions, manage space and restore files](asset-history.md).
 
 ## Apply reviewed edits
