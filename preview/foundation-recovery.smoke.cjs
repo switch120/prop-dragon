@@ -152,10 +152,14 @@ async function run(){
     await button('Fox').click();
     await panel.locator('.option img').first().waitFor();
     await choice('Fox',true).waitFor();
-    const shuffle=button('Shuffle');
+    const shuffle=button('Shuffle'),layout=panel.getByText(/^Layout [0-9]+$/);
+    const originalLayout=await layout.innerText();
     await shuffle.press('Enter');
+    await panel.getByText(originalLayout,{exact:true}).waitFor({state:'hidden'});
     await button('Undo last change').press('Enter');
     await panel.locator('.undo').waitFor({state:'hidden'});
+    assert.equal(await layout.innerText(),originalLayout);
+    assert.equal(await choice('Fox',true).count(),1);
     assert(await shuffle.evaluate(el=>el===document.activeElement),'Undo restores the editing control');
     await button('8-bit style').focus();
     await page.keyboard.press('Tab');

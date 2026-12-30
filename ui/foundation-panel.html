@@ -177,7 +177,7 @@
                   <button (click)="note.set(null)">Keep my game</button>
                 </div>
               }
-              @else if(previous();as prev){<button class="undo" (click)="undo(prev,draft)">Undo last change</button>}
+              @else if(previous()){<button class="undo" (click)="undo(draft)">Undo last change</button>}
               <button class="to-game" [class.community]="communityGame()" (click)="returnToGame()">Back to preview</button>
             </div>
           }
@@ -226,7 +226,7 @@
         @if(!pilot()){
           @if(!communityGame()){<ng-container *ngTemplateOutlet="tune"/>}
         }
-        @if(!note()?.copper&&previous();as prev){<button class="undo" (click)="undo(prev,shuffle)">Undo last change</button>}
+        @if(!note()?.copper&&previous()){<button class="undo" (click)="undo(shuffle)">Undo last change</button>}
       </fieldset>
     </div>
   }

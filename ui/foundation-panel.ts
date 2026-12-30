@@ -554,7 +554,9 @@ export class FoundationPanel {
     const next={...this.recipe(),...change};
     if(!sameRecipe(this.recipe(),next))this.replaceRecipe(next);
   }
-  undo(previous:Recipe,fallback:HTMLElement){
+  undo(fallback:HTMLElement){
+    const previous=this.previous();
+    if(!previous||this.busy())return;
     // A Copper response returns to its text field. Manual changes return to
     // the original editor control, or Shuffle if that control was replaced.
     const control=this.editControl;
@@ -567,8 +569,8 @@ export class FoundationPanel {
   replaceRecipe(next:Recipe,choice=true){
     if(!valid(next)||this.pilot()&&(illustrated(next.mode)||next.mode==='shooter'||next.mode==='platform'))return;
     const from=this.recipe();
-    const active=document.activeElement;
-    this.editControl=active instanceof HTMLElement&&this.dialog().nativeElement.contains(active)&&
+    const sheet=this.dialog().nativeElement,active=sheet.ownerDocument?.activeElement;
+    this.editControl=active&&active instanceof HTMLElement&&sheet.contains(active)&&
       active.matches('button[aria-pressed],input[type=range],select,.section button')?active:undefined;
     // Replacing a focused canvas can remove it without dispatching blur.
     if(!sameScene(from,next)){
