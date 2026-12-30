@@ -177,8 +177,8 @@
                   <button (click)="note.set(null)">Keep my game</button>
                 </div>
               }
-              @else if(previous();as prev){<button class="undo" (click)="replaceRecipe(prev,false);previous.set(null)">Undo last change</button>}
-              <button class="to-game" [class.community]="communityGame()&&!record()" (click)="returnToGame()">Back to preview</button>
+              @else if(previous();as prev){<button class="undo" (click)="undo(prev,draft)">Undo last change</button>}
+              <button class="to-game" [class.community]="communityGame()" (click)="returnToGame()">Back to preview</button>
             </div>
           }
         }
@@ -191,7 +191,7 @@
           </div>
         }
         </ng-template>
-        @if(communityGame()&&!record()){
+        @if(communityGame()){
           <p class="guide">Your copy is private. @if(illustrated(r.mode)){@if(r.mode==='depth'){Speed changes your hero only. Enemy speed is fixed.}@else if(r.scenario==='cinder'){Road speed also changes how fast you use fuel.}@else{Change the whole scene with style or color.}}@else{Describe the setting, pace and goal, or ask for a different starter asset.}</p>
           <ng-container *ngTemplateOutlet="tune"/>
         }
@@ -222,11 +222,11 @@
             <div class="section"><span>Short for this route</span><button (click)="update({seconds:pace})">Use {{pace}} seconds</button></div>
           }
         }
-        <div class="section"><span>Layout {{r.seed}}</span><button (click)="update({seed:r.seed%99999+1})"><gam-icon name="refresh-cw"/>Shuffle</button></div>
+        <div class="section"><span>Layout {{r.seed}}</span><button #shuffle (click)="update({seed:r.seed%99999+1})"><gam-icon name="refresh-cw"/>Shuffle</button></div>
         @if(!pilot()){
-          @if(!communityGame()||record()){<ng-container *ngTemplateOutlet="tune"/>}
+          @if(!communityGame()){<ng-container *ngTemplateOutlet="tune"/>}
         }
-        @if(!note()?.copper&&previous();as prev){<button class="undo" (click)="replaceRecipe(prev,false);previous.set(null)">Undo last change</button>}
+        @if(!note()?.copper&&previous();as prev){<button class="undo" (click)="undo(prev,shuffle)">Undo last change</button>}
       </fieldset>
     </div>
   }

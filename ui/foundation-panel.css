@@ -11,7 +11,7 @@ button,input,select,textarea{font:inherit;padding:8px 10px;border-radius:8px;bor
 button{font-weight:600;font-size:13px}
 button:disabled,button[aria-disabled=true]{opacity:.55;cursor:default}
 button:enabled:hover,button[aria-pressed=true]{color:var(--copper);border-color:var(--copper)}
-#foundation-title:focus-visible,#save-status:focus-visible,.error:focus-visible,button[aria-pressed]:focus-visible,.undo:focus-visible{
+#foundation-title:focus-visible,#save-status:focus-visible,.error:focus-visible,button[aria-pressed]:focus-visible,.undo:focus-visible,fieldset :is(button,select,textarea,input):focus-visible{
   outline:3px solid var(--mint);outline-offset:2px;border-radius:6px
 }
 .jump-save.skip-usage{color:var(--mint);background:#192e2b;border-color:var(--mint);padding:10px 14px}

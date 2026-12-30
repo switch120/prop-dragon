@@ -141,6 +141,8 @@ async function run(){
       await button('Undo last change').click();
       await choice('Scout',true).waitFor();
       assert.equal(await reply.count(),0);
+      assert(await panel.locator('textarea').evaluate(el=>el===document.activeElement),
+        'Undo on a Copper reply returns to its request');
     }
     await panel.locator('textarea').fill('');
     assert.equal(member.usage.agent.remaining,60);
@@ -150,15 +152,30 @@ async function run(){
     await button('Fox').click();
     await panel.locator('.option img').first().waitFor();
     await choice('Fox',true).waitFor();
+    const shuffle=button('Shuffle');
+    await shuffle.press('Enter');
+    await button('Undo last change').press('Enter');
+    await panel.locator('.undo').waitFor({state:'hidden'});
+    assert(await shuffle.evaluate(el=>el===document.activeElement),'Undo restores the editing control');
     await button('8-bit style').focus();
     await page.keyboard.press('Tab');
     await panel.locator('.jump-save:focus').waitFor();
     await page.keyboard.press('Enter');
     assert(await button('Save game').evaluate(el=>el===document.activeElement));
     assert.equal(project,undefined,'Jump to Save must not save the game');
+    await panel.evaluate(el=>el.scrollTop=0);
+    const position=()=>panel.evaluate(el=>({
+      scroll:el.scrollTop,top:el.querySelector('canvas').getBoundingClientRect().top
+    }));
+    const beforeSave=await position();
     await page.keyboard.press('Enter');
     await button('Saved').waitFor();
     await panel.locator('#save-status:focus').waitFor();
+    assert.deepEqual(await position(),beforeSave,'Focusing the sticky save result must not move the preview');
+    assert(await panel.locator('#save-status').evaluate(el=>{
+      const b=el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
+    }),'Save confirmation should be visible');
     const alert=panel.getByRole('alert');
     assert.deepEqual(await alert.allTextContents(),[],'Saving a game should also save the local asset inventory');
     const files=unzipSync(await download('Download Godot ZIP'));

@@ -228,8 +228,18 @@ export class FoundationPanel {
   private saveStatus=viewChild<ElementRef<HTMLElement>>('saveStatus');
   private saveError=viewChild<ElementRef<HTMLElement>>('saveError');
   private saving=signal(false);
+  private editControl?:HTMLElement;
+  private undoFocus=signal<HTMLElement|null>(null);
   jumpToSave(){
-    this.saveAction()?.nativeElement.focus();
+    const save=this.saveAction()?.nativeElement;
+    if(save)this.focusResult(save);
+  }
+  // Native focus can scroll even when the sticky footer is already visible.
+  // On small screens the footer is in flow and may actually need revealing.
+  private focusResult(target:HTMLElement){
+    target.focus({preventScroll:true});
+    const box=target.getBoundingClientRect(),dialog=this.dialog().nativeElement.getBoundingClientRect();
+    if(box.top<dialog.top||box.bottom>dialog.bottom)target.scrollIntoView({block:'nearest'});
   }
   jumpToSettings(sheet:HTMLDialogElement){
     const fields=sheet.querySelector('fieldset');
@@ -427,7 +437,18 @@ export class FoundationPanel {
       const target=(this.saveError()??this.saveStatus())?.nativeElement;
       if(!target||!this.dialog().nativeElement.open)return;
       const active=document.activeElement;
-      if(active===document.body||active===this.saveAction()?.nativeElement)target.focus();
+      if(active!==document.body&&active!==this.saveAction()?.nativeElement)return;
+      if(this.saveError()){
+        target.focus({preventScroll:true});
+        this.reveal(target);
+      }else this.focusResult(target);
+    });
+    afterRenderEffect(()=>{
+      const target=this.undoFocus();
+      if(!target)return;
+      this.undoFocus.set(null);
+      target.focus({preventScroll:true});
+      this.reveal(target);
     });
     effect(cleanup=>{
       const r=this.pictureSet();
@@ -499,6 +520,7 @@ export class FoundationPanel {
   show(name:string,row?:ProjectBrief,preview?:Recipe,pilot?:PrivateModel,local=!this.bench().connected()||!!row?.local,drawing?:File){
     this.scope=this.owner();this.loaded=false;this.sources.set([]);this.pieceMap.set(new Map());this.fitCache.clear();
     this.lastChoice.set(null);this.tips.set(false);this.dismissed.set(new Set());this.played.set(null);this.playing.set(false);
+    this.editControl=undefined;
     this.startingName='';this.communityGame.set(false);this.local.set(local);
     this.pilot.set(pilot);this.releaseFiles();this.library.set(false);
     this.error.set('');this.note.set(null);this.prompt.set('');this.appliedPrompt.set('');this.previous.set(null);
@@ -521,11 +543,22 @@ export class FoundationPanel {
     const next={...this.recipe(),...change};
     if(!sameRecipe(this.recipe(),next))this.replaceRecipe(next);
   }
+  undo(previous:Recipe,fallback:HTMLElement){
+    // A Copper response returns to its text field. Manual changes return to
+    // the original editor control, or Shuffle if that control was replaced.
+    const control=this.editControl;
+    this.undoFocus.set(!this.note()?.copper&&control?.isConnected?control:fallback);
+    this.replaceRecipe(previous,false);
+    this.previous.set(null);
+  }
   // A saved kit or undo snapshot can omit pixel. Applying it as a patch
   // would keep the style from whichever recipe happened to be open.
   replaceRecipe(next:Recipe,choice=true){
     if(!valid(next)||this.pilot()&&(illustrated(next.mode)||next.mode==='shooter'||next.mode==='platform'))return;
     const from=this.recipe();
+    const active=document.activeElement;
+    this.editControl=active instanceof HTMLElement&&this.dialog().nativeElement.contains(active)&&
+      active.matches('button[aria-pressed],input[type=range],select,.section button')?active:undefined;
     // Replacing a focused canvas can remove it without dispatching blur.
     if(!sameScene(from,next)){
       this.played.set(null);this.playing.set(false);this.phase.set('opening');this.status.set('');
@@ -669,7 +702,6 @@ export class FoundationPanel {
       this.startingRecipe=foundation;
       this.record.set(saved);this.saved.emit(saved);
       await this.inventory({project:saved.key,id:saved.rev,name,recipe:foundation,updated:Date.now()});
-      this.note.set({text:'Game saved. Play here or download an editable copy for Godot.'});
     });
   }
   // ZIP buttons retain focus via aria-disabled. run() also blocks duplicate activations.
