@@ -32,7 +32,7 @@ export class Painter{
     relic:load(imageUrl(relics))};
   private dragon:HTMLImageElement;
   readonly ready:Promise<void[]>;
-  constructor(private c:CanvasRenderingContext2D,private calm:boolean,sterling=false){
+  constructor(private c:CanvasRenderingContext2D,private calm:boolean,private sterling=false){
     this.dragon=load(imageUrl(sterling?silver:flight));
     this.ready=Promise.all([...Object.values(this.art),this.dragon].map(image=>image.decode()));
   }
@@ -184,11 +184,14 @@ export class Painter{
     }
     const row=g.grounded?(Math.abs(g.vx)>20?1:0):(g.vy>0?3:2);
     const frame=Math.floor((row===3 && g.flap>0?(.47-g.flap)*16:row===0?t*3:g.time*(row===1?18:7)))%8;
-    const side=(row>=2?2.92:1.8)*219/.87;
+    // Keep world scale independent of sprite resolution. Both sheets have eight square cells per row.
+    const cell=this.dragon.naturalWidth/8;
+    const span=row>=2?2.92:(this.sterling?1.85:1.8);
+    const side=span*219/.87;
     c.translate(x,y);c.scale(g.face,1);
     if(g.immunity>0)c.globalAlpha=.72;
     if(g.dash>0)this.glow(-128,-90,155,'#b8ffffbd');
-    c.drawImage(this.dragon,320*frame,320*row,320,320,-side/2,-side/2-108,side,side);
+    c.drawImage(this.dragon,cell*frame,cell*row,cell,cell,-side/2,-side/2-108,side,side);
     c.restore();
   }
 }

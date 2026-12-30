@@ -70,7 +70,7 @@ footer{font-size:12px;color:#abbacf}
 @media(max-height:520px) and (orientation:landscape){
   dialog{width:min(98vw,780px);min-width:0;overflow:hidden}
   .view{background:#070f1c}
-  canvas{margin:auto;width:auto;max-width:100%;height:min(calc(97dvh - 154px),54vw)}
+  canvas{margin:auto;width:min(100%,calc((97dvh - 154px)*16/9),96vw);height:auto}
   p,footer{display:none}
   .report{min-height:38px;flex-wrap:nowrap}
   .report b{flex:none}

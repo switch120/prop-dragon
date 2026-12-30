@@ -35,7 +35,7 @@ test('Sterling ZIP contains only the editable game, reusable scenery and local s
   assert(glb.equals(lib.exports.sterlingModel()));
   // Keep the reusable model allowlisted independently of its name and metadata.
   assert.equal(require('node:crypto').createHash('sha256').update(glb).digest('hex'),
-    '6af4a17710e7d946bbd02bc6985ccbc73a781165997bc90bc3f387ba43e9db30');
+    '8e73dd267307725d6ba6bb6c5e3f4b4b263aea4947876c441f379711cb6e495d');
   const model=JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)));
   assert.equal(model.nodes[0].name,'Sterling');
   assert.equal(model.skins[0].joints.length,16);
@@ -44,4 +44,32 @@ test('Sterling ZIP contains only the editable game, reusable scenery and local s
   assert.deepEqual(Object.keys(files).sort(),inventory.sort());
   assert.match(text('project.godot'),/Sterling's First Flight/);
   assert.match(text('scripts/sterling.gd'),/extends SubViewport/);
+});
+
+test('Sterling clips loop, keep a neutral head and preserve the original rig and mesh',()=>{
+  const glb=Buffer.from(lib.exports.sterlingModel());
+  const length=glb.readUInt32LE(12);
+  const model=JSON.parse(glb.toString('utf8',20,20+length));
+  for(const clip of model.animations){
+    assert.equal(clip.channels.length,16);
+    for(const channel of clip.channels){
+      const bone=model.nodes[channel.target.node].name;
+      const keys=model.accessors[clip.samplers[channel.sampler].output];
+      assert.equal(channel.target.path,'rotation');
+      assert.equal(keys.type,'VEC4');
+      const view=model.bufferViews[keys.bufferView];
+      const start=28+length+(view.byteOffset||0)+(keys.byteOffset||0);
+      const end=start+16*keys.count;
+      assert.deepEqual(glb.subarray(start,start+16),glb.subarray(end-16,end));
+      for(let i=start;i<end;i+=16){
+        const q=[0,4,8,12].map(offset=>glb.readFloatLE(i+offset));
+        assert(Math.abs(Math.hypot(...q)-1)<1e-6);
+        if(bone==='Head')assert(2*Math.acos(Math.min(1,Math.abs(q[3])))<9*Math.PI/180,clip.name);
+      }
+      glb.fill(0,start,end);
+    }
+  }
+  // Original export with only the rotation keyframes masked.
+  assert.equal(require('node:crypto').createHash('sha256').update(glb).digest('hex'),
+    'cd6d5996d113228f722ce2d803a8aa985f0cfc725d7379b54904a049d789d400');
 });
