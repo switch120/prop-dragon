@@ -25,7 +25,7 @@ A foundation gives a creator a running project with reusable assets. The first v
 
 ### Foundations 3.0
 
-Start with **Community → Games**. Play an example directly or choose **Fork this game** for a private, editable recipe. All 22 Community starters use generator 3. Lantern Trail opens into a connected region. The two 2.5D games advance during play. The other 19 add a second stage after the first win. Earlier saved games remain playable under their original rules. A new client, Desktop handoff and Starter validator must all support the version before saving these recipes in a hosted workspace.
+Start with **Community → Games**. Play an example directly or choose **Customize a private copy** for a private, editable recipe. All 22 Community starters use generator 3. Lantern Trail opens into a connected region. The two 2.5D games advance during play. The other 19 add a second stage after the first win. Earlier saved games remain playable under their original rules. A new client, Desktop handoff and Starter validator must all support the version before saving these recipes in a hosted workspace.
 
 The opening camera, scenery and actor gestures help introduce the first objective. Test the first successful move, an immediate second input, restart and the transition out of the opening. Compare Studio and the exported game with reduced motion enabled. A gesture must never delay an action or change the outcome.
 

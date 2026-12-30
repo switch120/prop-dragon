@@ -196,12 +196,12 @@ module.exports=async function games(page,download=async(button,name)=>{
       // Let software WebGL finish its last frame before the compositor reads
       // it back. Exercise the real pause path after the active input checks.
       if(!fourth&&mode!=='platform'){
-        await get('Fork this game').focus();
+        await get('Customize a private copy').focus();
         await hud.filter({hasText:'Click to play'}).waitFor();
       }
       await page.screenshot({path:join(process.env.SHOTS,title+'-play.png')});
     }
-    await get('Fork this game').click();
+    await get('Customize a private copy').click();
     await game.waitFor({state:'detached'});
     assert.equal(await panel.getByPlaceholder('Name your game').inputValue(),title+' remix');
     assert.equal(await panel.getByLabel('Game type').inputValue(),mode);

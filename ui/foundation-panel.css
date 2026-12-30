@@ -141,6 +141,12 @@ dialog:not(.discard){scroll-padding-bottom:100px}
 .colors .swatch{display:flex;white-space:normal;overflow-wrap:anywhere;text-align:center;flex-direction:column;justify-content:flex-start;min-width:0;gap:5px;font-size:12px;line-height:1.15}
 .swatch span{display:flex;width:100%}
 .actions button{padding:8px;font-size:12px}
+.local-edit{display:flex;align-items:center;gap:10px;margin:0 0 8px}
+.local-edit button{flex:none;color:var(--mint);border-color:#468878;background:#173b35}
+.local-edit button:disabled{opacity:.8}
+.local-edit button:hover:enabled{color:#102821;background:var(--mint);border-color:var(--mint)}
+#local-tune{font-size:12px;line-height:1.35;margin:0}
+.online-edit{margin:12px 0;padding-top:12px;border-top:1px solid var(--line)}
 #tune-cost{margin:6px 0}
 @media(max-width:990px){
   .asset-row,.asset-row.single{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px}

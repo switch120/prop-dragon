@@ -90,6 +90,7 @@
             <p role="alert" class="error">{{usageError()}} {{u?'Showing the last synced balance.':'Try again when connected.'}}</p>
           }
           @if(u){
+            <ng-content select="[projectCapacity]"/>
             <pd-membership [current]="desktop.usage()?.plan||webAccount()?.plan||'Community'" [desktop]="desktop.hasUsage"
               [billingMode]="billingMode()" [desktopEmail]="desktop.member()?.email" [syncMessage]="usageError()?'':desktop.planMessage()"/>
             @if(u.bonus.remaining && (desktop.usage()?.plan||webAccount()?.plan)==='Community'){
@@ -163,7 +164,7 @@
               <p>The beta includes the starter collection. Hosted Community downloads and paid credit refills are paused.</p>
             </details>
             }
-            <p class="pilot-note">Only compute paid for by Prop Dragon draws credits. Web and Desktop share the same balance. Your provider’s limits and fees still apply.</p>
+            <p class="pilot-note">Web and Desktop share your included credits. At zero, you can still play and edit locally for free. Meshy and other providers you connect may charge separately.</p>
           }
         </section>
       }@else if(page()==='Account'){

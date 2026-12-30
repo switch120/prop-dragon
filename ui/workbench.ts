@@ -57,7 +57,14 @@ export class Workbench {
     const current=plans.findIndex(p=>p.name===(account()?.plan||this.desktop.usage()?.plan||this.desktop.member()?.plan));
     return plans.find((p,i)=>i>current&&(p.projects===null||p.projects>Math.max(limit,this.count())));
   });
-  capacity=computed(()=>this.count()+(this.count()===1?' cloud project':' cloud projects')+(this.limit()===null?' · Unlimited':' · '+this.limit()+' included'));
+  capacity=computed(()=>{
+    if(this.projectListState()==='offline')return 'Cloud project count unavailable offline';
+    if(this.projectListState()!=='ready'||this.checkingLimit())return 'Checking cloud projects…';
+    const used=this.count(),limit=this.limit();
+    if(limit===null)return used+(used===1?' cloud project':' cloud projects')+' · Unlimited';
+    const plan=account()?.plan||this.desktop.usage()?.plan||this.desktop.member()?.plan;
+    return (plan==='Community'?'Free plan · ':'')+used+' of '+limit+(limit===1?' cloud project':' cloud projects')+' used';
+  });
   target=computed(()=>this.projects().find(p=>p.key===this.projectKey()&&p.key!=='workshop'));
   onDevice=computed(()=>!this.connected()||!!this.target()?.local||
     (!this.target()&&!this.desktop.browser&&this.projectKey()!=='workshop'));

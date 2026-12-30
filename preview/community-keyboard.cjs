@@ -53,7 +53,7 @@ module.exports=async function keyboard(page,download){
   await press('Escape');
   await playFocused();
   await selected('Shooter','Umbra Station');
-  for(const name of ['Fork this game','Download Godot ZIP']){
+  for(const name of ['Customize a private copy','Download Godot ZIP']){
     await press('Tab');
     assert(await get(name).evaluate(el=>el===document.activeElement),name);
   }

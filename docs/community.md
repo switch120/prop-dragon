@@ -8,7 +8,7 @@ Fly as Sterling, Copper’s brother. Choose **Play as Copper** for a guest fligh
 
 Aethercode created Sterling from its own character artwork using a paid Meshy API generation. [Meshy’s ownership guidance](https://help.meshy.ai/en/articles/16102098-can-i-use-meshy-assets-commercially) covers distribution of API outputs. Aethercode optimized, rigged and animated this model and permits reuse under the terms in the starter. The standalone GLB and the one in the ZIP are identical. This permission applies to Sterling only and does not extend to Copper.
 
-Under **Game foundations**, choose from 22 first-party projects in nine categories. Play runs inside the detail view, Fork this game opens an editable private copy and Download Godot ZIP includes the project, source, art, sound effects and credits. Use the individual GLB, SVG, PNG or WAV downloads to take just one part. Desktop forks start locally. No sharing step is part of a fork.
+Under **Game foundations**, choose from 22 first-party projects in nine categories. Play runs inside the detail view, Customize a private copy opens a free preview that uses a cloud project slot only when saved to Cloud and Download Godot ZIP includes the project, source, art, sound effects and credits. Use the individual GLB, SVG, PNG or WAV downloads to take just one part. Desktop forks start locally. No sharing step is part of a fork.
 
 The [22 Foundations 3.0 games](foundations.md#foundations-30) include an open world under Adventure and two **2.5D** games. Move through the sun door in Embervault or walk right along the pier in Tidebreak to progress. For the other 19, win the opening and press E for the next stage. See the [stage playtest](foundations.md#stage-two-playtest) for controls and alternative paths.
 

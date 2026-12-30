@@ -54,7 +54,7 @@ async function verify(engine){
       await score.filter({hasText:'2 mail'}).waitFor();
       await checkLayout(hub,'play-'+width);
       await button(pad,'Interact').tap();
-      await button(hub,'Fork this game').tap();
+      await button(hub,'Customize a private copy').tap();
       await preview.locator('.score').filter({hasText:'2 mail'}).waitFor();
       await checkLayout(preview,'preview-'+width);
       if(width>height){
@@ -126,7 +126,7 @@ async function verify(engine){
     await button(pad,'Reset').tap();
     await score.filter({hasText:/0 \/ 6/}).waitFor();
     assert.equal(await button(pad,'Next stage').count(),0);
-    await button(hub,'Fork this game').tap();
+    await button(hub,'Customize a private copy').tap();
     const fork=page.locator('pd-foundation dialog[open]');
     await fork.locator('.score').filter({hasText:'Beam progress 0 / 6'}).waitFor();
     assert(await fork.locator('.score').evaluate(el=>el.getBoundingClientRect().top>=el.closest('.stage').querySelector('canvas').getBoundingClientRect().bottom));

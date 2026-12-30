@@ -134,7 +134,19 @@
   <pd-project-assets [store]="fs" [title]="projectTitle()" [project]="project()" [assets]="assets()" [portable]="portable()"
     [resolve]="resolveAsset" (opened)="openProjectFile($event)" (ask)="askAbout($event)"/>
 }
+<ng-template #cloudCapacity>
+  @if(bench.connected()&&bench.projectListState()==='ready'&&!bench.checkingLimit()){
+    <div class="cloud-capacity">
+      <strong>{{bench.capacity()}}</strong>
+      @if(bench.limit()!==null){
+        <span>@if(bench.full()){You can still open saved projects. Download another game as a Godot ZIP without upgrading.}
+          @else{Previews use no slots. At the limit, you can still open saved projects and download new games as Godot ZIPs.}</span>
+      }
+    </div>
+  }
+</ng-template>
 <pd-settings #settings [billingMode]="bench.billingMode()" (replay)="tour.start()" (aiMetrics)="metrics?.open()">
+  <ng-container projectCapacity [ngTemplateOutlet]="cloudCapacity"/>
   <details class="workshop-checks">
     <summary>Workshop sample checks</summary>
     @if(report();as r){
@@ -811,6 +823,7 @@
       <h2 id="open-title">Open project</h2><div class="space"></div>
       <button aria-label="Close project list" (click)="projectList.close()"><gam-icon name="x"/></button>
     </div>
+    <ng-container [ngTemplateOutlet]="cloudCapacity"/>
     @if(savedProjects().length>5||projectSearch()){
       <input type="search" aria-label="Find a project" placeholder="Find a project" [value]="projectSearch()" (input)="projectSearch.set($any($event.target).value)">
     }
@@ -861,7 +874,7 @@
       <div class="meet-copper">
         <span class="copper-avatar" aria-hidden="true"></span>
         <div><h2 id="new-title">Hi, I’m Copper.</h2>
-        <p>Play a Community game, make a private copy or start your own game with me.</p>
+        <p>Play and customize all {{foundry.starterCount}} starter games for free, or start your own game with me.</p>
         <div class="row"><button type="button" autofocus class="web-action primary" (click)="newGroup.close();tour.start()">Take the tour</button>
           <button type="button" (click)="newGroup.close()">Skip tour</button></div></div>
       </div>
@@ -923,7 +936,7 @@
           </div>
         </section>
       }@else{
-        <p>{{bench.capacity()}}</p>
+        <p class="new-capacity">{{bench.capacity()}}</p>
         @if(bench.limit()===2 && bench.count()===1 && !newLocal()){
           <p>Your second cloud project is included. Creating it won’t replace your first or start a paid plan.</p>
         }
@@ -941,7 +954,7 @@
     }
     @let atLimit=bench.full()&&!newLocal();
     <div class="starts">
-      <button type="button" (click)="newGroup.close();browseGames()"><gam-icon name="users-round"/><span>Browse {{foundry.starterCount}} starter games<small>{{atLimit?'Play in Community · Download a Godot ZIP':'Play in Community · Make a private copy'}}</small></span></button>
+      <button type="button" (click)="newGroup.close();browseGames()"><gam-icon name="users-round"/><span>Browse {{foundry.starterCount}} starter games<small>{{atLimit?'Play in Community · Download a Godot ZIP':'Customize a private copy · Preview for free'}}</small></span></button>
       @if(!atLimit){
         <button type="button" (click)="newGroup.close();foundry.show(projectName.value,undefined,undefined,undefined,newLocal()||!bench.connected())"><gam-icon name="mountain"/><span>Start a game<small>{{foundry.types.length}} game types · Editable Godot source</small></span></button>
         <button type="button" (click)="drawingFile.click()"><gam-icon name="plus"/><span>Use my artwork<small>Preview a copy locally without AI. Saving a cloud game uploads the artwork you use.</small></span></button>

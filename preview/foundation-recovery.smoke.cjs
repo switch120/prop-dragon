@@ -74,6 +74,9 @@ async function run(){
 
     await page.goto(studio);
     await button('Continue with email').click();
+    // Use the workspace quota even when the test account differs from the default plan.
+    await page.locator('dialog.install[open]').getByText(/Free plan · 0 of 1 cloud project used/).waitFor();
+    await page.getByText(/Play and customize all 22 starter games for free/).waitFor();
     await button(/Start a game/).click();
     const choice=(name,pressed)=>panel.getByRole('button',{name,exact:true,pressed});
     const tips=button('Copper tips · Free');
@@ -230,6 +233,12 @@ async function run(){
     await revisit();
     const shortcut=button('Continue '+title);
     await shortcut.waitFor();
+    await page.locator('.open-project gam-icon:last-child').click();
+    const summary=page.locator('.project-list[open] .cloud-capacity');
+    await summary.waitFor();
+    assert.match(await summary.innerText(),/Free plan · 2 of 2 cloud projects used/);
+    assert.match(await summary.innerText(),/open saved projects.*Godot ZIP/);
+    await button('Close project list').click();
     assert.match(await shortcut.innerText(),/Saved design · New playtest/);
     await page.locator('.last-game').getByRole('heading',{name:title}).waitFor();
     assert.match(await page.locator('.last-parts').innerText(),/Fox/);
@@ -273,6 +282,9 @@ async function run(){
     await choice('Fox',true).waitFor();
     await panel.locator('textarea').fill('Use Runner');
     assert(await button('Copper AI · 2 Agent credits').isDisabled());
+    assert(await button('Try locally · free').isEnabled());
+    assert.match(await panel.locator('#local-tune').innerText(),/zero credits/);
+    assert.match(await panel.locator('#tune-cost').innerText(),/OpenAI/);
     assert.match(await panel.locator('#tune-cost').innerText(),/Need 2 Agent more/);
     await button('Try locally · free').click();
     await choice('Runner',true).waitFor();
@@ -290,7 +302,7 @@ async function run(){
     await button('Play').click();
     await page.locator('pd-community canvas:focus').waitFor();
     await page.keyboard.press('Escape');
-    await button('Fork this game').click();
+    await button('Customize a private copy').click();
     await panel.getByText(/This preview won’t replace it/).waitFor();
     assert(await button('Save game').isDisabled());
     await panel.getByRole('heading',{name:'Compare styles'}).waitFor();

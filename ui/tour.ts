@@ -2,7 +2,7 @@ import {Component, ElementRef, HostListener, signal, viewChild} from '@angular/c
 
 const stops=[
   ['New project','Start with a playable game','Browse starter games, start a game from scratch or connect your Godot folder. Use Save game to keep your changes.'],
-  ['Community','Play a starter game','Open Games and choose a title. Select Play to try it for free. Choose Fork this game for a private copy you can change with Copper.'],
+  ['Community','Play a starter game','Open Games and choose a title. Select Play to try it for free. Choose “Customize a private copy” to try changes for free. Saving a new cloud game uses one project slot.'],
   ['Copper Cloud','Make a prop together','Describe an object you need, like a brass lantern for a foggy dock. Check the credit cost before you make it.'],
   ['Concept art','Try out a look','Describe the mood or sketch an idea. Use a concept as a reference before building the model.'],
   ['Models','Inspect your assets','Choose a model to see it up close. Rotate the view and check the details before bringing it into your game.'],

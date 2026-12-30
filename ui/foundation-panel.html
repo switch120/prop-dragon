@@ -1,7 +1,7 @@
 <dialog #sheet (scroll)="pauseForEdit($event)" (pointerdown)="pauseForEdit($event)" aria-labelledby="foundation-title" (close)="close()" (cancel)="$event.preventDefault();requestClose(discard)">
   <div class="top">
     <gam-icon name="mountain"/><div><small>GODOT 4 · GAME PREVIEW</small>
-    <h2 id="foundation-title">{{record()?.name||(communityGame()?'Fork this game':'Start a playable game')}}</h2></div>
+    <h2 id="foundation-title">{{record()?.name||(communityGame()?'Customize a private copy':'Start a playable game')}}</h2></div>
     @if(!pilot()&&!library()){
       <button class="swap-top" [disabled]="busy()" (click)="pick(recipe().mode==='shooter'?2:0)">Swap artwork</button>
     }
@@ -154,9 +154,9 @@
           @if(r.swaps){<small>Ask for a swap, palette or style for free. Lighting effects aren’t available.</small>}
           <textarea #draft maxlength="400" [rows]="communityGame()?4:2" [value]="prompt()" (input)="editPrompt($any($event.target).value)" [placeholder]="advice().example"></textarea>
         </label>
-        <div class="actions">
+        <div class="local-edit">
           <button [disabled]="prompt().trim().length<3" aria-describedby="local-tune" (click)="ask(false)">Try locally · free</button>
-          @if(bench().connected()){<button [disabled]="prompt().trim().length<3||agentCost().short" aria-describedby="tune-cost" (click)="ask(true)">Copper AI · 2 Agent credits</button>}
+          <p id="local-tune">On this device. Works even at zero credits.</p>
         </div>
         @if(note();as message){
           @if(message.copper){
@@ -176,11 +176,13 @@
             </div>
           }
         }
+        <p>Try {{advice().options}}@if(!artwork){ or “use {{advice().other}}”}. You can undo a change.</p>
         @if(bench().connected()){
-          <p id="tune-cost">Copper AI sends your words and game settings to OpenAI. No artwork or filenames are attached. Names you type are included. {{agentCost().text}}</p>
+          <div class="online-edit">
+            <button [disabled]="prompt().trim().length<3||agentCost().short" aria-describedby="tune-cost" (click)="ask(true)">Copper AI · 2 Agent credits</button>
+            <p id="tune-cost">Copper AI sends your words and game settings to OpenAI. No artwork or filenames are attached. Names you type are included. {{agentCost().text}}</p>
+          </div>
         }
-        <p id="local-tune">Try locally uses this device only. You can undo a change.</p>
-        <p>Try {{advice().options}}@if(!artwork){ or “use {{advice().other}}”}.</p>
         </ng-template>
         @if(communityGame()&&!record()){
           <p class="guide">Your copy is private. @if(illustrated(r.mode)){@if(r.mode==='depth'){Speed changes your hero only. Enemy speed is fixed.}@else if(r.scenario==='cinder'){Road speed also changes how fast you use fuel.}@else{Change the whole scene with style or color.}}@else{Describe the setting, pace and goal, or ask for a different starter asset.}</p>
@@ -246,7 +248,7 @@
           @if(!local()&&bench().projectListState()==='ready'&&bench().limit()!==null){
             &ngsp;@if(bench().limit()===1){Your plan includes one cloud project. Editing it is included. A second game needs its own slot.}
             @else if(bench().limit()===2){
-              @if(bench().count()===0){Your plan includes two cloud projects. You can save another game for free.}
+              @if(bench().count()===0){Your plan includes two cloud projects. After saving this one, you can save another game for free.}
               @else{This is your second included cloud project. Saving won’t replace your first or start a paid plan.}
             }
             @else{Saving uses 1 of {{bench().limit()}} included cloud slots.}
