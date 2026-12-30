@@ -352,6 +352,12 @@ async function run(){
         Object.defineProperty(window,'showDirectoryPicker',{value:async()=>dir,configurable:true});
       },{body:bytes.toString('base64'),assets:['project.godot','lantern.glb','player.gd'].map(name=>[name,name.endsWith('.glb')?'':readFileSync(dir+'/'+name,'utf8'),require('node:fs').statSync(dir+'/'+name).mtime.getTime()])});
       await button('Refresh folder').click();
+      // The second picker chose the same game under a different folder name.
+      const links=page.getByRole('dialog',{name:'Review folder links'});
+      await links.waitFor();
+      assert.match(await links.innerText(),/pd-game-[^/]+\/project\.godot → Firefly\/project\.godot/);
+      await links.getByRole('button',{name:'Relink and reconnect'}).click();
+      await button('Project settings').click();
       await page.getByText('Watching while viewing models',{exact:false}).waitFor();
       await button('Close panel').click();
       const category=page.getByLabel('Asset category',{exact:true});
