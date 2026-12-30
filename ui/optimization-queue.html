@@ -4,35 +4,47 @@
   <div class="comparison">
   <div class="lineup"><button (click)="back()">{{direct()?'‹ Choose copy':'‹ Optimization reviews'}}</button><h2>{{p.name}}</h2>
     <button [attr.aria-pressed]="linked()" aria-label="Link views" (click)="linked.set(!linked())">{{linked()?'Views linked':'Link views'}}</button>
-    <button class="close" (click)="direct()?dismiss.emit():back()">Esc ×</button></div>
-  <p>{{direct()?'Local comparison':set().game}} · {{p.file}} · {{p.caution}} · {{savings(p)>0?savings(p)+'% smaller':savings(p)<0?-savings(p)+'% larger':'similar size'}}</p>
+    <button class="close" (click)="close()">Esc ×</button></div>
+  <p>{{direct()?'Local comparison':set().game}} · {{p.file}} · {{p.caution}} @if(ready()){ · {{sizeChange(p)}}}</p>
   <div class="pair">
    @for(side of ['a','b'];track side){
-    <div><b>{{side==='a'?'A · Original':'B · Optimized copy'}}</b>
+    <div><b>{{side==='a'?'A · Original':'B · Candidate'}}</b>
       <small>{{size(side==='a'?p.bytes:p.optimized)}} @if(!direct()){· {{(side==='a'?p.originalTriangles:p.triangles).toLocaleString()}} triangles}</small>
-      <pd-feedback-model [dimensions]="true" [label]="side==='a'?'A · Original':'B · Optimized copy'" [url]="side==='a'?view.a:view.b" (ready)="loaded.set(loaded()+1)"/>
+      <pd-feedback-model [dimensions]="true" [label]="side==='a'?'A · Original':'B · Candidate'" [url]="side==='a'?view.a:view.b"/>
     </div>
    }
   </div>
   @if(p.packed){<p>A includes the original’s external textures. Size compares GLB files only.</p>}
-  <p>Check seams, thin details and movement up close and at gameplay distance. Test the same route in-game before replacing anything. Preferences leave game files unchanged.</p>
+  <div class="lineup measurement">
+  @if(invalid()){
+    <p role="alert">Couldn’t verify both models and textures. Check the files and choose another copy.</p>
+  }@else if(ready()){
+    <p>Check details in motion. Test frame times on the same route and device.</p>
+  }
   <details class="timing"><summary>Record an in-game test</summary>
     <label>Route and device<input #route maxlength="90"></label>
     <label>Original (ms/frame)<input #original type="number" min="0.01" step="any"></label>
     <label>Copy (ms/frame)<input #copy type="number" min="0.01" step="any"></label>
-    <button (click)="addTiming(note,route,original,copy)">Add to note</button>
-    <small>Use the same camera path, settings and frame cap. Choose a preference below to save this note.</small>
+    <button [disabled]="!ready()" (click)="addTiming(note,route,original,copy)">Add to note</button>
+    <small>Use the same camera path, settings and frame cap. Add to note saves the results on this device.</small>
   </details>
-  <textarea #note aria-label="Optimization feedback" rows="2" maxlength="3000" [value]="choices()[p.digest]?.note||''" placeholder="Record issues or changes needed before replacing the original"></textarea>
+  </div>
   </div>
   <div class="decision">
-  @if(message()){<small role="status">{{message()}}</small>}
-  <small class="reminder">A · Original {{size(p.bytes)}} &nbsp; / &nbsp; B · Optimized copy {{size(p.optimized)}}</small>
+    <label class="note">Private note <small>{{unsaved()?'Unsaved changes':'Autosaves on this device'}}</small>
+      <textarea #note aria-label="Optimization feedback" [disabled]="!ready()" rows="2" maxlength="3000"
+        [value]="choices()[p.digest]?.note||''" (input)="edit(note.value)" placeholder="What should you check before replacing the original?"></textarea>
+    </label>
+    <div class="lineup summary">
+      <small class="reminder">A · Original {{size(p.bytes)}} &nbsp; / &nbsp; B · Candidate {{size(p.optimized)}}</small>
+      @if(message()){<small [attr.role]="unsaved()?'alert':'status'">{{message()}}</small>}
+      @if(unsaved()){<button (click)="retry()">Retry save</button>}
+    </div>
   <div class="lineup">
-    <button [disabled]="loaded()!==2" [attr.aria-pressed]="status(p)==='Prefer A'" (click)="mark(p,'Prefer A',note.value)">Prefer A</button>
-    <button [disabled]="loaded()!==2" [attr.aria-pressed]="status(p)==='Prefer B'" (click)="mark(p,'Prefer B',note.value)">Prefer B</button>
-    <button (click)="mark(p,'Needs attention',note.value)">Keep flagged</button>
-    @if(loaded()===2){<a [href]="view.b" [download]="p.file.split('/').pop()?.slice(0,-4)+'-optimized.glb'">Save B</a>}<span>{{status(p)}}</span>
+    <button [disabled]="!ready()" [attr.aria-pressed]="status(p)==='Prefer A'" (click)="mark(p,'Prefer A',note.value)">Prefer A</button>
+    <button [disabled]="!ready()" [attr.aria-pressed]="status(p)==='Prefer B'" (click)="mark(p,'Prefer B',note.value)">Prefer B</button>
+    <button [disabled]="!ready()" (click)="mark(p,'Needs attention',note.value)">Keep flagged</button>
+    @if(ready()){<a [href]="view.b" [download]="p.file.split('/').pop()?.slice(0,-4)+'-candidate.glb'">Download B</a>}<span>{{status(p)}}</span>
   </div>
   </div>
 }@else{
@@ -47,7 +59,7 @@
      <input type="file" #candidate hidden accept=".glb" (change)="candidate.files?.[0]&&startDirect(candidate.files![0]);candidate.value=''">
      <button [disabled]="busy()" (click)="candidate.click()">Choose GLB copy</button>
    </div>
-   <p>Save B to keep the copy. To reopen a decision, return to this finding and select the same copy. For prepared review folders use Feedback → Optimizations.</p>
+   <p>Your preference and note stay on this device. Neither changes the game. Choose the same copy to reopen both views. Download B saves a separate file. For prepared review folders use Feedback → Optimizations.</p>
  }@else if(!native()||!set().items.length){
    <input #directory type="file" webkitdirectory multiple hidden (change)="choose(directory)">
    <button (click)="directory.click()" [disabled]="busy()">Open optimization folder</button>

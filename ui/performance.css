@@ -156,7 +156,4 @@ li::marker,.record gam-icon{color:var(--copper)}
   .choices button,.progress button{padding:9px 6px;font-size:12px}
   .progress .primary{flex:1 0 100%}
 }
-.pair-dialog{width:min(1120px,96vw);max-height:94dvh;padding:0 16px;border:1px solid var(--line);border-radius:14px;color:var(--ink);background:var(--surface)}
-.pair-dialog:has(.comparing){height:92dvh}
-.pair-dialog::backdrop{background:#06090dd9}
 .coverage .actions{flex-wrap:wrap}

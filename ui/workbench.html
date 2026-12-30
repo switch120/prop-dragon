@@ -79,6 +79,9 @@
           @if(desktop.browser){<p>Project details sync. The folder and your feedback stay on this device. Only files you choose to save to Cloud are copied.</p>}
         }@else{<p>Choose the root folder containing <code>project.godot</code>. Game files stay on your device.</p>}
       </div>
+      @if(game()&&desktop.browser){
+        @if(firstModel();as model){<button [disabled]="busy()" (click)="openAsset.emit(model.id)">Browse models</button>}
+      }
       @if(desktop.browser||desktop.api){<button [disabled]="busy()" (click)="sheet.close();add.emit()"><gam-icon name="folder-plus"/>{{game()&&desktop.browser?'Refresh folder':'Add Godot root'}}</button>}
     </div>
     @if(game();as g){

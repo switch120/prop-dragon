@@ -690,10 +690,13 @@ header .game-toggle:hover:enabled{border-color:currentColor}
 
 .project-list[open]{display:flex;flex-direction:column;gap:16px;width:min(520px,94vw);max-height:85dvh;padding:clamp(14px,4vw,24px)}
 .project-list h2{font-size:21px}
+.project-list .local-game{display:grid;justify-items:start;gap:5px}
+.project-list .local-game .web-action{color:var(--copper)}
+.inspector>pd-model-comparison{margin:12px 19px 0;flex:none}
 .cloud-capacity{display:grid;gap:3px;font-size:13px;line-height:1.45;color:var(--muted)}
 .cloud-capacity strong,.install .new-capacity{font-weight:650;color:var(--mint)}
 .usage .cloud-capacity{margin:10px 0 0}
-.project-list .row>button:not(.register){color:var(--muted);width:32px;height:32px;border-radius:7px}
+.project-list .row:not(.project-list-footer)>button:not(.register){color:var(--muted);width:32px;height:32px;border-radius:7px}
 .project-list input{background:var(--base);border:1px solid #444b54;padding:10px 12px;border-radius:8px;width:100%}
 .project-list p{color:var(--muted)}
 .project-list .retry-list{color:var(--copper);text-decoration:underline}
@@ -708,7 +711,7 @@ header .game-toggle:hover:enabled{border-color:currentColor}
 .project-entry strong{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:610}
 .project-entry gam-icon{color:var(--muted)}
 .project-entry small{color:var(--mint)}
-.project-entry button:hover:enabled,.project-list .row>button:not(.register):hover{background:#30363d;color:var(--ink)}
+.project-entry button:hover:enabled,.project-list .row:not(.project-list-footer)>button:not(.register):hover{background:#30363d;color:var(--ink)}
 .project-entry button:disabled{opacity:.5;cursor:wait}
 .project-entry .resume-game{background:#3b2d24;color:var(--copper);font-size:13px;font-weight:650}
 .project-entry .resume-game gam-icon,.project-entry button>gam-icon:first-child{color:var(--copper)}

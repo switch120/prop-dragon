@@ -360,6 +360,30 @@ async function run(){
       await button('Project settings').click();
       await page.getByText('Watching while viewing models',{exact:false}).waitFor();
       await button('Close panel').click();
+      // A model with no dense-geometry warning still supports a local comparison.
+      const localCopy=glb(fitted('lantern','{"body":"4080CC","trim":"005354","accent":"FCE598","height":1.1}'));
+      const comparison=page.getByRole('dialog',{name:'Compare a copy'});
+      const compare=async name=>{
+        await button('Compare a copy').click();
+        await comparison.locator('input[type=file]').setInputFiles({name,mimeType:'model/gltf-binary',buffer:localCopy});
+        await comparison.getByRole('link',{name:'Download B'}).waitFor();
+      };
+      await compare('trial.glb');
+      const privateNote=comparison.getByLabel('Optimization feedback');
+      await privateNote.fill('Check trim.');
+      await button('Prefer B').click();
+      await comparison.getByText(/Saved on this device/).waitFor();
+      await privateNote.fill('Check trim and silhouette.');
+      await page.keyboard.press('Escape');
+      await comparison.waitFor({state:'hidden'});
+      const record=page.locator('pd-comparison-history details').filter({hasText:'trial.glb'});
+      await record.locator('summary').click();
+      await record.getByText('Check trim and silhouette.',{exact:true}).waitFor();
+      await compare('renamed.glb');
+      assert.equal(await privateNote.inputValue(),'Check trim and silhouette.');
+      assert.equal(await button('Prefer B').getAttribute('aria-pressed'),'true');
+      await page.keyboard.press('Escape');
+      await comparison.waitFor({state:'hidden'});
       const category=page.getByLabel('Asset category',{exact:true});
       await category.locator('option').filter({hasText:'Suggested · Light Sources'}).waitFor({state:'attached'});
       await category.selectOption('+');

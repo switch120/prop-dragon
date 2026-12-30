@@ -14,6 +14,8 @@ import {WorkspaceFrame} from './frame';
 import {ProjectChanges} from './project-changes';
 import {BugReport} from './bug-report';
 import {FeedbackModel} from './feedback-model';
+import {ModelComparison} from './model-comparison';
+import {assetSize} from './asset-size';
 import {FeedbackPanel} from './feedback-panel';
 import {libraryReminders} from './library-reminders';
 import {distinguishingFolders,relativeResource} from './resource-paths';
@@ -87,7 +89,7 @@ type Tool='animation'|'rig'|'sound';
 
 @Component({selector:'gam-root',
   host:{'[style.--copper-portrait]':'portrait'},
-  imports:[DeviceArt,Companion,HybridPanel,NgTemplateOutlet,ProjectChanges,BugReport,Tour,RunHistory,FeedbackModel,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,GameMotion,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
+  imports:[DeviceArt,Companion,HybridPanel,NgTemplateOutlet,ProjectChanges,BugReport,Tour,RunHistory,FeedbackModel,ModelComparison,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,GameMotion,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
 class Workspace implements OnDestroy {
   frame=inject(WorkspaceFrame);
   preview=inject(ListPlayer);
@@ -2133,7 +2135,8 @@ class Workspace implements OnDestroy {
     this.tagSet.set([]);this.filter.set(f);this.list.nativeElement.scrollTop=0;
     if(f&&this.activeCategory()&&!this.collection().some(a=>a.kind===f&&assetCategory(a)===this.activeCategory()))this.categoryFilter('');
   }
-  size(n:number){return n>=1048576?(n/1048576).toFixed(2)+' MB':Math.max(1,Math.round(n/1024))+' KB';}
+  readonly size=assetSize;
+  storageSize(n:number){return !n?'0 MiB':n>=1048576?(n/1048576).toFixed(2)+' MiB':Math.max(1,Math.round(n/1024))+' KiB';}
   fileName(p:string){return p.split('/').pop()!;}
   select(a:Asset,fromList=false){
     this.contextFocus.set('');

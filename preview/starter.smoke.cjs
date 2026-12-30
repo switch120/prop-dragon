@@ -530,7 +530,7 @@ async function run(){
       await queue.getByRole('button',{name:'Compare A/B'}).first().click();
       await page.setViewportSize({width:1050,height:710});
       await queue.getByLabel('Optimization feedback').fill('Compare at gameplay distance');
-      await queue.locator('.decision .reminder').filter({hasText:/Original.*MB.*Optimized copy.*MB/}).waitFor();
+      await queue.locator('.decision .reminder').filter({hasText:/Original.*(?:MB|KB|bytes).*Candidate.*(?:MB|KB|bytes)/}).waitFor();
       await queue.locator('.decision a').waitFor({timeout:30000});
       const decision=queue.locator('.decision');
       assert(await decision.evaluate(el=>{

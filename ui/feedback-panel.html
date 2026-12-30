@@ -1,4 +1,4 @@
-<dialog #sheet (close)="!sheet.open&&resetView()" [class.reviewing]="frame.page()==='Feedback'&&!preparing()&&!error()" aria-labelledby="feedback-title">
+<dialog #sheet (cancel)="optimizations()?.guardExit($event)" (close)="!sheet.open&&resetView()" [class.reviewing]="frame.page()==='Feedback'&&!preparing()&&!error()" aria-labelledby="feedback-title">
   @if(error()){<p role="alert">{{error()}}</p>}
   @else if(preparing()){
     <div class="lineup trail"><button (click)="back()" [disabled]="busy()"><gam-icon name="chevron-left"/>Feedback</button>

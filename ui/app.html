@@ -663,6 +663,9 @@
             <small>Local candidate · Game references belong to the original. Studio links are separate.</small></section>
         }
         @if(mode()==='Modeling'){
+          @if(!trying()){
+            <pd-model-comparison [scope]="feedbackScope()" [asset]="a" [resolve]="resolveAsset" [project]="project()" [native]="!portable()"/>
+          }
           <section class="category-editor">
             <label class="category-picker">Category
               <select #categorySelect aria-label="Asset category" (change)="editCategory(a,categorySelect,createCategory)">
@@ -838,6 +841,22 @@
       <button aria-label="Close project list" (click)="projectList.close()"><gam-icon name="x"/></button>
     </div>
     <ng-container [ngTemplateOutlet]="cloudCapacity"/>
+    @if(desktop.browser||desktop.api){
+      <div class="local-game">
+        <button type="button" class="web-action" [disabled]="switchingBlocked" aria-describedby="local-game-details"
+          (click)="projectList.close();newLocal.set(!desktop.browser);pickGame(true)">
+          <gam-icon name="folder-plus"/>Open local Godot folder
+        </button>
+        <small id="local-game-details">
+          @if(desktop.browser&&bench.connected()){
+            @if(bench.checkingLimit()){Checking project slots.}
+            @else if(bench.full()){Reconnect a saved project. No slots are available for a new one.}
+            @else{A new connection uses 1 cloud project slot. Reconnecting uses no extra slot.}
+            Project details sync. Game files stay on this device.
+          }@else{Choose the folder with project.godot. This project stays on this device.}
+        </small>
+      </div>
+    }
     @if(savedProjects().length>5||projectSearch()){
       <input type="search" aria-label="Find a project" placeholder="Find a project" [value]="projectSearch()" (input)="projectSearch.set($any($event.target).value)">
     }
@@ -1196,7 +1215,7 @@
         }@empty{<p>Save a sound, animation or rig in Studio first.</p>}
       </div>
     }@else if(pilot.catalog();as catalog){
-      <div class="row"><small>{{catalog.usage.stored?size(catalog.usage.stored):'0 MB'}} of {{size(catalog.limits.storage)}} used across projects</small>
+      <div class="row"><small>{{storageSize(catalog.usage.stored)}} of {{storageSize(catalog.limits.storage)}} used across projects</small>
         <span class="space"></span><button class="web-action" [disabled]="!!progress()" (click)="refreshCloud()">Refresh</button></div>
       @if(!remote()){
         <p>Make this project available on your other devices. Only the project name and files you explicitly save will sync. Local folders and tags stay on this device.</p>

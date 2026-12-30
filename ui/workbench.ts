@@ -104,6 +104,7 @@ export class Workbench {
   filtered=computed(()=>this.items().filter(i=>i.title.toLowerCase().includes(this.query().toLowerCase().trim())));
   catalogAssets=input<ReadonlyMap<string,Asset>>(new Map());
   openAsset=output<string>();
+  firstModel=computed(()=>this.organizer().entries().find(a=>this.catalogAssets().get(a.id)?.kind==='model'));
   catalogFolders=computed(()=>distinguishingFolders(this.organizer().entries().map(a=>this.catalogAssets().get(a.id)??a)));
   results=computed(()=>{
     const query=this.query().toLowerCase().trim();

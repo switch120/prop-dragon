@@ -1,27 +1,33 @@
 import {maxPacket} from '../api/motion-data';
 import type {Asset} from './findings';
-import {Component,computed,input,signal,output,viewChildren,effect} from '@angular/core';
+import {Component,HostListener,computed,input,signal,output,viewChildren,effect} from '@angular/core';
 import {reviewSet,type Pair,type ReviewSet} from '../api/review-set';
 import {FeedbackModel} from './feedback-model';
 import {digest} from './feedback-compare';
+import {assetSize} from './asset-size';
+import {decisionKey,readDecision,type Choice,type Decision} from './comparison-decisions';
+import {comparisonRevision} from './comparison-history';
 
-type Choice='Needs attention'|'Prefer A'|'Prefer B';
-type RecordRow={choice:Choice;note:string};
-type Active={pair:Pair;a:string;b:string};
+type Active={pair:Pair;a:string;b:string;copy?:string};
 @Component({selector:'pd-optimization-queue',host:{'[class.comparing]':'!!viewing()'},imports:[FeedbackModel],templateUrl:'./optimization-queue.html',
  styleUrls:['./feedback-panel.css','./optimization-queue.css']})
 export class OptimizationQueue{
  base=input.required<string>();scope=input.required<string>();native=input(false);
- set=signal<ReviewSet>({game:'',items:[]});choices=signal<Record<string,RecordRow>>({});
+ set=signal<ReviewSet>({game:'',items:[]});choices=signal<Record<string,Decision>>({});
  open=signal(false);query=signal('');pending=signal(true);message=signal('');busy=signal(false);
  viewing=signal<Active|null>(null);private files?:Map<string,File>;private seq=0;
  remaining=computed(()=>this.set().items.filter(x=>this.status(x)==='Needs attention').length);
  rows=computed(()=>this.set().items.filter(x=>(!this.pending()||this.status(x)==='Needs attention')&&
    [x.name,x.file,x.caution].join(' ').toLowerCase().includes(this.query().trim().toLowerCase())));
  status(x:Pair){return this.choices()[x.digest]?.choice??'Needs attention';}
- size(n:number){return (n/1000000).toFixed(2)+' MB';}
- savings(p:Pair){return Math.round(100*(1-p.optimized/p.bytes));}
- key(p:Pair){return JSON.stringify(['optimization/1',this.scope(),p.source,p.packed,p.digest]);}
+ size=assetSize;
+ sizeChange(p:Pair){
+   const percent=100*(1-p.optimized/p.bytes);
+   const amount=Math.round(Math.abs(percent));
+   if(amount===0)return 'similar size';
+   return percent>0?(amount===100?'over 99':amount)+'% smaller':amount+'% larger';
+ }
+ key(p:Pair){return decisionKey(this.scope(),p);}
  direct=input<Asset|null>(null);
  project=input('');
  resolve=input<(id:string,version:string)=>string>();
@@ -53,8 +59,13 @@ export class OptimizationQueue{
      if(original.size>max||original.size!==asset.bytes)throw new Error('The model changed. Scan the project again.');
      const source=await digest(await original.arrayBuffer());
      let copy:Blob;
-     if(file)copy=file;
-     else{
+     if(file){
+       const header=new DataView(await file.slice(0,20).arrayBuffer());
+       if(header.byteLength!==20||header.getUint32(0,true)!==0x46546c67||header.getUint32(4,true)!==2||
+          header.getUint32(8,true)!==file.size||header.getUint32(16,true)!==0x4e4f534a||header.getUint32(12,true)>file.size-20)
+         throw Error('Couldn’t read this GLB. Choose a complete GLB with embedded textures.');
+       copy=file;
+     }else{
        if(!this.native())return;
        const path='/api/copper/'+encodeURIComponent(this.project())+'/'+encodeURIComponent(asset.id)+'/local-copy';
        const response=await fetch(path,{method:'POST',signal,headers:{'Content-Type':'application/json','X-Copper-Action':'studio'},
@@ -68,15 +79,15 @@ export class OptimizationQueue{
      const pair:Pair={name:asset.name,file:asset.path,source,digest:stamp,dependencies:{},bytes:original.size,
        optimized:copy.size,triangles:0,originalTriangles:0,joints:0,clips:[],caution:file?'B · '+file.name:'Local mesh trial'};
      this.choices.set(this.saved(pair));
-     this.viewing.set({pair,a:URL.createObjectURL(original),b:URL.createObjectURL(copy)});
+     this.viewing.set({pair,copy:file?.name??'Local mesh trial',a:URL.createObjectURL(original),b:URL.createObjectURL(copy)});
    }catch(err){
      if(!signal.aborted)this.message.set(err instanceof Error?err.message:'Could not compare these files.');
    }finally{this.busy.set(false);}
  }
- private saved(pair:Pair):Record<string,RecordRow>{
+ private saved(pair:Pair):Record<string,Decision>{
    try{
-     const value=JSON.parse(localStorage.getItem(this.key(pair))||'null');
-     if(value&&['Prefer A','Prefer B','Needs attention'].includes(value.choice)&&typeof value.note==='string')return {[pair.digest]:value};
+     const value=readDecision(localStorage.getItem(this.key(pair)));
+     if(value)return {[pair.digest]:value};
    }catch{/* A damaged preference should not block a comparison. */}
    return {};
  }
@@ -90,7 +101,7 @@ export class OptimizationQueue{
  load(raw:string){
    const data=reviewSet(raw);
    data.items.sort((a,b)=>a.triangles/a.originalTriangles-b.triangles/b.originalTriangles||a.name.localeCompare(b.name));
-   const saved:Record<string,RecordRow>={};
+   const saved:Record<string,Decision>={};
    for(const pair of data.items){
      Object.assign(saved,this.saved(pair));
    }
@@ -132,7 +143,31 @@ export class OptimizationQueue{
    }catch{this.message.set('Review folder incomplete or files changed. Rebuild the pair before reviewing.');}
    finally{this.busy.set(false);}
  }
- loaded=signal(0);
+ invalid=computed(()=>this.previews().some(p=>p.error()||p.viewer()?.textureError||p.viewer()?.stats.triangles===0));
+ ready=computed(()=>!this.invalid()&&this.previews().length===2&&this.previews().every(p=>!!p.viewer()));
+ unsaved=signal<Decision|null>(null);
+ private changed=false;
+ guardExit(event:Event){if(!this.canLeave())event.preventDefault();}
+ canLeave(){
+   return !this.unsaved()||confirm('Your latest change could not be saved on this device. Discard it and leave?');
+ }
+ close(){
+   if(!this.direct())this.back();
+   else if(this.canLeave())this.dismiss.emit();
+ }
+ @HostListener('window:beforeunload',['$event'])
+ beforeUnload(event:BeforeUnloadEvent){
+   if(this.unsaved()){event.preventDefault();event.returnValue=true;}
+ }
+ edit(note:string){
+   const pair=this.viewing()?.pair;
+   if(!pair||!this.ready())return;
+   this.mark(pair,this.unsaved()?.choice??this.status(pair),note,true);
+ }
+ retry(){
+   const pair=this.viewing()?.pair,change=this.unsaved();
+   if(pair&&change)this.mark(pair,change.choice,change.note);
+ }
  addTiming(note:HTMLTextAreaElement,route:HTMLInputElement,a:HTMLInputElement,b:HTMLInputElement){
    if(!route.value.trim()||![a,b].every(f=>f.validity.valid&&Number.isFinite(f.valueAsNumber)&&f.valueAsNumber>0)){
      this.message.set('Enter a route and positive frame times for both versions.');return;
@@ -140,15 +175,22 @@ export class OptimizationQueue{
    const row=route.value.trim()+' · A '+a.valueAsNumber+' ms/frame · B '+b.valueAsNumber+' ms/frame';
    const text=[note.value,row].filter(Boolean).join('\n');
    if(text.length>note.maxLength){this.message.set('Shorten the note to fit these results.');return;}
-   note.value=text;this.message.set('Choose a preference or Keep flagged to save the note.');note.focus();
+   note.value=text;this.edit(text);note.focus();
  }
- mark(pair:Pair,choice:Choice,note:string){
-   const next={choice,note};
+ mark(pair:Pair,choice:Choice,note:string,writing=false){
+   const active=this.viewing();
+   if(!this.ready()||active?.pair!==pair)return;
+   const next={choice,note,copy:active.copy??pair.name,bytes:pair.bytes,updated:Date.now()};
    try{
      localStorage.setItem(this.key(pair),JSON.stringify(next));
      this.choices.update(m=>({...m,[pair.digest]:next}));
-     this.message.set('Saved on this device. Both game files and copies are unchanged.');
-   }catch{this.message.set('Storage unavailable. Decision could not be saved.');}
+     this.changed=true;
+     this.unsaved.set(null);
+     this.message.set(writing?'Note saved on this device.':'Saved on this device. Game files and copies are unchanged.');
+   }catch{
+     this.unsaved.set(next);
+     this.message.set('Storage unavailable. Latest changes are unsaved. Retry or copy the note before leaving.');
+   }
  }
  report(){
    const items=this.set().items.map(p=>({...p,choice:this.status(p),note:this.choices()[p.digest]?.note??''}));
@@ -157,10 +199,17 @@ export class OptimizationQueue{
    a.download='optimization-decisions.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
  }
  back(){
+   if(!this.canLeave())return false;
+   this.release();
+   return true;
+ }
+ private release(){
    this.seq++;
+   if(this.changed){comparisonRevision.update(n=>n+1);this.changed=false;}
+   this.unsaved.set(null);
    const pair=this.viewing();
    if(pair?.a.startsWith("blob:")){URL.revokeObjectURL(pair.a);URL.revokeObjectURL(pair.b);}
-   this.viewing.set(null);this.loaded.set(0);this.message.set('');
+   this.viewing.set(null);this.message.set('');
  }
- ngOnDestroy(){this.stop.abort();this.back();}
+ ngOnDestroy(){this.stop.abort();this.release();}
 }
