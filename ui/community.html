@@ -15,7 +15,16 @@
       <section class="games" [class.playing]="playing()" (keydown.escape)="stopGame($event)">
         <div class="game-title"><h2 #gamesHeading tabindex="-1">Game foundations</h2><small>Free to play and reuse · 0 credits</small>
           @if(!playing()){
-            <label class="title-search"><gam-icon name="search"/><input type="search" aria-label="Search all game titles" placeholder="Search all games" [value]="titleQuery()" (input)="searchTitles($any($event.target).value)"></label>
+            <label class="title-search"><gam-icon name="search"/><input #titleSearch type="search" aria-label="Search all game titles" placeholder="Search all games" [value]="titleQuery()" (input)="searchTitles(titleSearch.value)"></label>
+            @if(titleQuery().trim()){
+              @if(games().length===1){
+                <button class="skip-usage" aria-describedby="game-goal" (click)="playing.set(true)">Play {{game.title}}</button>
+              }@else if(games().length){
+                <button class="skip-usage" (click)="focusResults()">Jump to {{games().length}} results</button>
+              }@else{
+                <button class="skip-usage" (click)="filterGames(null);titleSearch.focus()">Clear search</button>
+              }
+            }
           }
         </div>
         <div class="genres" role="group" aria-label="Filter games">
@@ -65,7 +74,7 @@
                 </div>
                 <pd-game-controls [canvas]="stage" [recipe]="game.recipe" [phase]="phase()"/>
               </div>
-              <p class="play-help"><span>Click once to resume or use Tab · </span>R to reset · Esc to stop</p>
+              <p class="play-help"><span>Tab back to the game or click to resume · </span>R to reset · Esc to stop</p>
             }
             <p class="game-help">Preview for free. Saving a new cloud game uses one project slot. The ZIP includes all art and sounds. Unzip it, import <b>project.godot</b> in Godot 4.8 and press F5.</p>
             <h3>Assets from {{game.title}}</h3>

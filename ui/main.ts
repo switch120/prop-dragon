@@ -30,7 +30,7 @@ import {gameFiles,inspectGame,type Directory} from './browser-library';
 import type {GameInfo} from '../api/game-details';
 import {releaseContext} from '../api/release-targets';
 import { bootstrapApplication } from '@angular/platform-browser';
-import { untracked, Component, signal, effect, inject, computed, viewChild, ViewChild, ElementRef, OnDestroy, HostListener, afterNextRender, Injector, linkedSignal } from '@angular/core';
+import { untracked, Component, signal, effect, inject, computed, viewChild, ViewChild, ElementRef, OnDestroy, HostListener, afterNextRender, afterRenderEffect, Injector, linkedSignal } from '@angular/core';
 import { DecimalPipe,NgTemplateOutlet } from '@angular/common';
 import {accept,category,icons as fileIcons,packStudio,unpackStudio,uploadFile} from './asset-transfer';
 import {assetCategory,categoryCounts,categoryKey,categoryName,classify,modelCategories,readCategories,saveCategories,scanGroups,suggestedCategory,tagCounts} from './asset-categories';
@@ -448,6 +448,16 @@ class Workspace implements OnDestroy {
     if(!recent||!recipe||this.recentGame()!==recent.game.key)return;
     return {...recent,recipe,parts:catalog(recipe),palette:palettes[recipe.theme],genre:modes[recipe.mode][0]};
   });
+  private resumeGame=viewChild<ElementRef<HTMLButtonElement>>('resumeGame');
+  private editGame=viewChild<ElementRef<HTMLButtonElement>>('editGame');
+  restoreGameFocus(){
+    // A first save or Continue can remove the opener. Chromium may still
+    // report the last control in the closed dialog until its next layout.
+    const active=document.activeElement;
+    if(active!==document.body&&!active?.closest('pd-foundation dialog:not([open])'))return;
+    if(document.querySelector('dialog:modal'))return;
+    (this.resumeGame()??this.editGame())?.nativeElement.focus();
+  }
   gamePictures=signal<Record<string,string>>({});
   savedPartNames=signal<Record<string,string>>({});
   gamePartNames=computed(()=>{
@@ -1768,6 +1778,16 @@ class Workspace implements OnDestroy {
   private timer = this.desktop.browser?undefined:setInterval(()=>{void this.sync();void this.poll();},4000);
 
   constructor(){
+    // Focus the landing action once, after account loading. Never pull focus
+    // back from someone already exploring the workspace.
+    let landing:HTMLButtonElement|undefined;
+    afterRenderEffect(()=>{
+      const button=this.resumeGame()?.nativeElement;
+      if(!button){landing=undefined;return;}
+      if(landing===button||this.bench?.busy())return;
+      landing=button;
+      this.restoreGameFocus();
+    });
     effect(cleanup=>{
       const home=this.gameHome(),owner=this.feedbackOwner();
       this.gamePictures.set({});this.savedPartNames.set({});

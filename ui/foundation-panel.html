@@ -1,7 +1,7 @@
-<dialog #sheet (scroll)="pauseForEdit($event)" (pointerdown)="pauseForEdit($event)" aria-labelledby="foundation-title" (close)="close()" (cancel)="$event.preventDefault();requestClose(discard)">
+<dialog #sheet (scroll)="pauseForEdit($event)" (pointerdown)="pauseForEdit($event)" aria-labelledby="foundation-title" (close)="close();dismissedPreview.emit()" (cancel)="$event.preventDefault();requestClose(discard)">
   <div class="top">
     <gam-icon name="mountain"/><div><small>GODOT 4 · GAME PREVIEW</small>
-    <h2 id="foundation-title">{{record()?.name||(communityGame()?'Private game copy':'Start a playable game')}}</h2></div>
+    <h2 id="foundation-title" tabindex="-1" autofocus>{{record()?.name||(communityGame()?'Private game copy':'Start a playable game')}}</h2></div>
     @if(!pilot()&&!library()){
       <button class="swap-top" [disabled]="busy()" (click)="pick(recipe().mode==='shooter'?2:0)">Swap artwork</button>
     }
@@ -22,11 +22,17 @@
   }@else if(open()){
     @let r=recipe();
     @let artwork=illustrated(r.mode);
+    <ng-template #saveJump>
+      @if(!pilot()&&!busy()&&dirty()&&name().trim()&&!cloudSlotsFull()){
+        <button class="skip-usage jump-save" (click)="jumpToSave()">Jump to Save</button>
+      }
+    </ng-template>
     <ng-template #styles>
       <div class="styles" role="group" aria-label="Visual style">
         <button [disabled]="busy()" [attr.aria-pressed]="!r.pixel" (click)="compareStyle(false)">Modern</button>
         <button [disabled]="busy()" [attr.aria-pressed]="!!r.pixel" (click)="compareStyle(true)">8-bit style</button>
       </div>
+      <ng-container *ngTemplateOutlet="saveJump"/>
     </ng-template>
     <div class="columns">
       <div>
@@ -34,7 +40,7 @@
           <div class="stage">
             <div class="playfield">
             @for(current of [scene()]; track current){
-              <canvas #canvas width="960" height="540" tabindex="0" aria-label="Play game preview" aria-describedby="play-score play-help" (focus)="focusGame(canvas)" (blur)="blurGame()" (click)="canvas.focus({preventScroll:true})"></canvas>
+              <canvas #canvas width="960" height="540" aria-label="Play game preview" aria-describedby="play-score play-help" (focus)="focusGame(canvas)" (blur)="blurGame(canvas)" (click)="activateGame(canvas)"></canvas>
             }
             @if(r.mode==='shooter'){<b class="aim" [style.color]="status().includes('SHOOT')?'#7affaa':'white'">+</b>}
             </div>
@@ -42,9 +48,9 @@
               @let direct=firstAction(r);
               @let startHint=direct||keyboardStart(r);
               <span class="score" id="play-score">{{score()}}@if(status()&&!playing()&&startHint){
-                <span class="input-hint"> · {{paused()?'Click once to resume':startHint}}</span>
+                <span class="input-hint"> · {{paused()?'Select Resume to keep playing.':startHint}}</span>
               }</span>
-              <button class="play-toggle" (mousedown)="$event.preventDefault()" (click)="togglePlay()">
+              <button class="play-toggle" aria-describedby="play-score play-help" (mousedown)="$event.preventDefault()" (click)="togglePlay()">
                 @if(!paused()&&!playing()&&direct){
                   <span class="keyboard-help">Enable keyboard</span><span class="touch-help">Start</span> (no turn)
                 }@else{ {{paused()?'Resume':playing()?'Pause':'Play preview'}} }
@@ -146,7 +152,7 @@
       </div>
       <fieldset tabindex="-1" [disabled]="busy()">
         @if(!record()&&!pilot()){
-          <label>Project name<input autofocus maxlength="64" placeholder="Name your game" [value]="name()" (input)="name.set($any($event.target).value)"></label>
+          <label>Project name<input maxlength="64" placeholder="Name your game" [value]="name()" (input)="name.set($any($event.target).value)"></label>
         }
         <ng-template #tune>
         <label class="ask"><span class="copper-by">{{communityGame()?'Tell Copper what to change':'Change your game with Copper'}}</span>
@@ -176,6 +182,7 @@
             </div>
           }
         }
+        @if(note()?.copper&&!note()?.proposal){<ng-container *ngTemplateOutlet="saveJump"/>}
         <p>Try {{advice().options}}@if(!artwork){ or “use {{advice().other}}”}. You can undo a change.</p>
         @if(bench().connected()){
           <div class="online-edit">
@@ -223,7 +230,7 @@
       </fieldset>
     </div>
   }
-  @if(error()){<p class="message error" role="alert">{{error()}}</p>}
+  @if(error()){<p #saveError class="message error" role="alert" tabindex="-1">{{error()}}</p>}
   @if(!note()?.copper&&note();as message){<p class="message" role="status">{{message.text}}</p>}
   @if(open()&&!library()){
     <div class="footbar">
@@ -234,7 +241,7 @@
         <p>Private preview only. Download a playable copy with your fitted model. Nothing is saved to your project or shared.</p>
         <button class="primary" [attr.aria-disabled]="busy()" (click)="download()">Download Godot ZIP</button>
       }@else{
-      <p role="status">
+      <p #saveStatus id="save-status" role="status" tabindex="-1">
         @if(cloudSlotsFull()){
           @if(bench().checkingLimit()){Checking your cloud project limit.}
           @else if(bench().limit()===1){Your one cloud project is in use. This preview won’t replace it or start a paid plan.}
@@ -262,7 +269,7 @@
         <button [disabled]="busy()||dirty()" (click)="createGame()" title="Save changes first. Creates a new folder and attaches it read-only.">Create local game</button>
       }
       @if(record()||recipe().swaps||communityGame()||cloudSlotsFull()){<button [attr.aria-disabled]="busy()" (click)="download()"><gam-icon name="download"/>Download Godot ZIP</button>}
-      <button class="primary" [disabled]="busy()||!dirty()||!name().trim()||cloudSlotsFull()" (click)="save()">{{busy()?'Working…':!record()?'Save game':dirty()?'Save changes':'Saved'}}</button>}
+      <button #saveAction class="primary" aria-describedby="save-status" [disabled]="busy()||!dirty()||!name().trim()||cloudSlotsFull()" (click)="save()">{{busy()?'Working…':!record()?'Save game':dirty()?'Save changes':'Saved'}}</button>}
     </div>
   }
 </dialog>

@@ -2,7 +2,7 @@ import {assign,compatible,label,matchPiece,type Piece,type Source,type Binding,t
 import {roles} from './foundation';
 import type {ProjectFiles} from './project-files';
 import {estimate} from './credit-estimate';
-import {GameControls} from './game-controls';
+import {activateGame,GameControls} from './game-controls';
 import {TrailProgress} from './trail-route';
 import {Component,HostListener,ElementRef,computed,effect,signal,viewChild,input,output,afterRenderEffect,untracked} from '@angular/core';
 import {NgTemplateOutlet} from '@angular/common';
@@ -31,6 +31,7 @@ export class FoundationPanel {
   local=signal(false);
   names=input.required<string[]>();
   opened=output<string>();
+  dismissedPreview=output<void>();
   saved=output<ProjectBrief>();
   created=output<{project:ProjectBrief;folder:string}>();
   activeFiles=input<ProjectFiles|null>(null);
@@ -223,6 +224,13 @@ export class FoundationPanel {
     if(game)this.switchGame({...game.recipe});
   }
   starterCount=gameKits.length;
+  private saveAction=viewChild<ElementRef<HTMLButtonElement>>('saveAction');
+  private saveStatus=viewChild<ElementRef<HTMLElement>>('saveStatus');
+  private saveError=viewChild<ElementRef<HTMLElement>>('saveError');
+  private saving=signal(false);
+  jumpToSave(){
+    this.saveAction()?.nativeElement.focus();
+  }
   jumpToSettings(sheet:HTMLDialogElement){
     const fields=sheet.querySelector('fieldset');
     fields?.focus({preventScroll:true});
@@ -273,20 +281,24 @@ export class FoundationPanel {
   paused=computed(()=>!!this.played()&&this.played()===this.canvas()?.nativeElement&&!this.playing());
   score=computed(()=>{
     const text=this.status();
-    if(!this.paused())return text;
+    if(!this.paused())return text.replace(/^Click to play · /,'Select Play preview · ');
     return 'Paused'+(text.startsWith('Paused')?'':' · '+text.replace(/^(Click|Tap) to play · /,''));
   });
+  activateGame=activateGame;
   focusGame(el:HTMLCanvasElement){
     this.played.set(el);this.playing.set(true);
   }
-  blurGame(){this.playing.set(false);}
+  blurGame(el:HTMLCanvasElement){
+    el.removeAttribute('tabindex');
+    this.playing.set(false);
+  }
   @HostListener('window:blur')
   pauseGame(){this.canvas()?.nativeElement.blur();}
   togglePlay(){
     const game=this.canvas()?.nativeElement;
     if(!game)return;
     if(document.activeElement===game)game.blur();
-    else game.focus({preventScroll:true});
+    else activateGame(game);
   }
   // Every Foundation engine advances only while its canvas has focus. Scrolling
   // a dialog (or clicking a button in Safari) doesn't always transfer focus.
@@ -407,6 +419,16 @@ export class FoundationPanel {
     void this.run(async()=>downloadFile(await getAsset(this.owner(),hash),path.split('/').pop()!));
   }
   constructor(){
+    // Saving disables its button. Focus the result once it renders unless
+    // the creator moved to another control while waiting.
+    afterRenderEffect(()=>{
+      if(!this.saving()||this.busy())return;
+      this.saving.set(false);
+      const target=(this.saveError()??this.saveStatus())?.nativeElement;
+      if(!target||!this.dialog().nativeElement.open)return;
+      const active=document.activeElement;
+      if(active===document.body||active===this.saveAction()?.nativeElement)target.focus();
+    });
     effect(cleanup=>{
       const r=this.pictureSet();
       this.pictures.set({});
@@ -609,7 +631,8 @@ export class FoundationPanel {
     });
   }
   save(){
-    if(this.pilot()||this.cloudSlotsFull())return;
+    if(this.pilot()||this.cloudSlotsFull()||this.busy())return;
+    this.saving.set(true);
     void this.run(async()=>{
       const row=this.record(),name=this.name().trim(),foundation=this.recipe();
       if(!name||(!row&&this.names().some(n=>n.toLowerCase()===name.toLowerCase())))throw Error('Choose a unique project name.');

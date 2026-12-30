@@ -26,6 +26,35 @@ module.exports=async function keyboard(page,download){
     }),'Play should be visible without scrolling');
   };
 
+  // Search shortcuts do not start a game on focus or bypass the genre buttons.
+  const titleSearch=hub.getByRole('searchbox',{name:'Search all game titles'});
+  const shortcut=async(query,name)=>{
+    await titleSearch.fill(query);
+    await press('Tab');
+    assert(await get(name).evaluate(el=>{
+      const box=el.getBoundingClientRect();
+      return el===document.activeElement&&getComputedStyle(el).outlineStyle!=='none'&&
+        el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+    }),name+' should have visible keyboard focus');
+    assert.equal(await hub.locator('.player canvas').count(),0);
+  };
+  await shortcut('missing title','Clear search');
+  await press('Enter');
+  assert.equal(await titleSearch.inputValue(),'');
+  assert(await titleSearch.evaluate(el=>el===document.activeElement));
+  await shortcut('Cloud','Jump to 2 results');
+  await press('Enter');
+  await hub.locator('.shelf button:first-child:focus').waitFor();
+  await shortcut('Kindlefall','Play Kindlefall');
+  await press('Tab');
+  assert(await get('All 22').evaluate(el=>el===document.activeElement));
+  await press('Shift+Tab');
+  await press('Enter');
+  await hub.locator('.player canvas[aria-label="Play Kindlefall"]:focus').waitFor();
+  await press('Escape');
+  await playFocused();
+  await get('All 22').click();
+
   // Reproduce the old-card click in a single task, regardless of frame timing.
   await get('Adventure').click();
   await get('Sunspoke Rally').waitFor();

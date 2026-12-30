@@ -224,6 +224,9 @@ export class Community implements OnDestroy{
     this.filter.set(null);
     this.refreshShelf();
   }
+  focusResults(){
+    this.shelfView()?.nativeElement.querySelector<HTMLButtonElement>('button')?.focus();
+  }
   openGames(){
     if(this.saving())return;
     this.changePage('Games');

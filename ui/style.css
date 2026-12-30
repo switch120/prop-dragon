@@ -24,6 +24,7 @@ button,select,input { font:inherit; color:inherit; border:0; background:transpar
 button,select {cursor:pointer}
 button { padding:0; display:inline-flex; align-items:center; justify-content:center; gap:7px; }
 button:hover { color:var(--ink); }
+input::placeholder,textarea::placeholder {color:var(--muted);opacity:1}
 button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible {outline:2px solid var(--copper);outline-offset:-2px}
 button.primary:focus-visible,.pilot-login button:focus-visible,.pilot-login a:focus-visible,.pilot-login summary:focus-visible{
   outline:3px solid #96f4dd;outline-offset:2px;box-shadow:0 0 0 2px #101418
@@ -172,7 +173,7 @@ small,.mono,.lib-base,footer {color:var(--muted);font-size:12px}
 .continue-game gam-icon:first-child {padding:8px;color:#281b16;background:var(--copper);border-radius:50%}
 .continue-game gam-icon:last-child {margin-left:auto}
 .continue-game:hover:enabled {background:#493429}
-.continue-game:focus-visible {outline-offset:-3px}
+.continue-game:focus-visible {outline:3px solid var(--mint);outline-offset:-4px}
 .continue-game:disabled {opacity:.55;cursor:default}
 .bar,.bottom {height:57px;flex:none;padding:0 18px;background:#171a1e}
 .bar {border-bottom:1px solid var(--line);gap:9px}

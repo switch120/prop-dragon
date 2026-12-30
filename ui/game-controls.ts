@@ -1,6 +1,13 @@
 import {Component,computed,input} from '@angular/core';
 import {type PlayPhase,type Recipe} from './foundation';
 
+// In the editor only Play, a board click or a game control may give the
+// engine focus. The Community player already has its own tab stop.
+export function activateGame(canvas:HTMLCanvasElement){
+  if(!canvas.hasAttribute('tabindex'))canvas.tabIndex=-1;
+  canvas.focus({preventScroll:true});
+}
+
 // Send the same key events as the keyboard, scoped to this one preview.
 // Pointer capture keeps a held control paired with its release outside the pad.
 @Component({
@@ -74,7 +81,7 @@ export class GameControls {
     if(event.button!==0)return;
     event.preventDefault();
     const el=this.canvas();
-    el.focus({preventScroll:true});
+    activateGame(el);
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     this.held.set(event.pointerId,{el,code});
     this.key(el,code,true);
@@ -88,7 +95,7 @@ export class GameControls {
   activate(event:MouseEvent,code:string){
     if(event.detail!==0)return;
     const el=this.canvas();
-    el.focus({preventScroll:true});
+    activateGame(el);
     this.key(el,code,true);this.key(el,code,false);
   }
 }

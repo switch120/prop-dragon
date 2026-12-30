@@ -644,7 +644,7 @@ async function run(){
       if(process.env.REUSE_SHOT)await page.screenshot({path:process.env.REUSE_SHOT});
       await button('Try as foundation pilot').click();
       const game=page.locator('pd-foundation dialog[aria-labelledby="foundation-title"]');
-      await game.locator('.score').filter({hasText:'Click to play'}).waitFor();
+      await game.locator('.score').filter({hasText:'Select Play preview'}).waitFor();
       assert.equal(await game.getByText('Save changes').count(),0);
       const {unzipSync}=require('three/examples/jsm/libs/fflate.module.js');
       const copy=page.waitForEvent('download');

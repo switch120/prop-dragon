@@ -28,7 +28,7 @@
 @if(webMember()?.usage?.owner||!desktop.browser){<gam-metrics/>}
 @if(webMember()?.usage?.owner){<pd-invitations/>}
 
-<pd-foundation #foundry [activeFiles]="files()" [localPieces]="gameSources()" [bench]="bench" [names]="groupNames()" (opened)="rememberGame($event)" (saved)="foundationSaved($event)" (created)="attachFoundation($event)"/>
+<pd-foundation #foundry [activeFiles]="files()" [localPieces]="gameSources()" [bench]="bench" [names]="groupNames()" (opened)="rememberGame($event)" (saved)="foundationSaved($event)" (created)="attachFoundation($event)" (dismissedPreview)="restoreGameFocus()"/>
 <pd-device-art #deviceArt [owner]="feedbackOwner()" (use)="foundry.useDrawing($event)" (download)="downloadFile($event)"/>
 <input #gameFilesInput type="file" webkitdirectory multiple hidden (change)="importRoot(gameFilesInput)">
 @let switchingBlocked=bench.busy()||(frame.page()==='Concepts'&&bench.gallery().busy());
@@ -298,7 +298,7 @@
           <h1 id="last-title">{{home.game.name}}</h1>
           <p>{{home.genre}} · {{home.palette[0]}} · {{home.recipe.pixel?'8-bit':'Modern'}}</p>
           <p class="last-parts">{{gamePartNames()}}</p>
-          <button class="continue-game" [attr.aria-label]="'Continue '+home.game.name" aria-describedby="resume-detail"
+          <button #resumeGame class="continue-game" [attr.aria-label]="'Continue '+home.game.name" aria-describedby="resume-detail"
             [disabled]="switchingBlocked" (click)="chooseGroup(home.id);foundry.show(home.game.name,home.game)">
             <gam-icon name="play"/><span>Continue {{home.game.name}}
               <small id="resume-detail">{{!bench.connected()||home.game.local?'On this device':'Cloud project'}} · {{home.recipe.scenario==='trail'?'Checkpoints on this device':'Saved design · New playtest'}}</small>
@@ -317,7 +317,7 @@
         @if(projectVisible()){<span class="dot"></span>}@else{<gam-icon name="chevron-right"/>}
       </button>
       @if(foundation();as row){
-        <button class="foundation-open" (click)="foundry.show(row.name,row)"><gam-icon name="play"/>Play &amp; edit game<gam-icon name="chevron-right"/></button>
+        <button #editGame class="foundation-open" (click)="foundry.show(row.name,row)"><gam-icon name="play"/>Play &amp; edit game<gam-icon name="chevron-right"/></button>
       }
       @if(group();as g){
         <div class="sources scroll">

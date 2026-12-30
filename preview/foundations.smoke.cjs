@@ -76,7 +76,7 @@ async function run(){
     await panel.getByText('Save a foundation to keep its assets here.').waitFor();
     await button('Back to preview').click();
     await panel.getByPlaceholder('Name your game').fill('Cloud Pavilion');
-    await score.filter({hasText:'Click to play'}).waitFor();
+    await score.filter({hasText:'Select Play preview'}).waitFor();
     if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/project.png'});
     await button('Save game').click();
     await button('Download Godot ZIP').waitFor();

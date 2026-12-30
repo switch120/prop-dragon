@@ -287,7 +287,7 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
       break;
     }
     case 'burrow':{
-      heading='PLANT EVERY ACORN';hint=touch?'Use the arrows to walk and push':focused?'Arrows  Walk & push   ·   U  Undo':'Click the game, then use arrows to push';
+      heading='PLANT EVERY ACORN';hint=touch?'Use the arrows to walk and push':'Arrows  Walk & push   ·   U  Undo';
       if(voyage){
         heading='ACORNS  '+s.score+' / '+b.n+'      LATCHES  '+(Number(!!(s.latches&1))+Number(!!(s.latches&2)))+' / 2';
         const stage=s.latches&1?1:0;
@@ -484,7 +484,7 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
     }
     case 'cinder':{
       heading='HULL  '+s.life+' / 3      FUEL  '+Math.max(0,Math.ceil(s.reserve))+'%';
-      hint=s.active?'Dodge fires   ·   Take blue cans   ·   ↓ Brake':(touch?'Use ← → to steer':focused?'← →  Steer to start':'Click the game to start')+'   ·   Collect blue fuel cans';
+      hint=s.active?'Dodge fires   ·   Take blue cans   ·   ↓ Brake':(touch?'Use ← → to steer':'← →  Steer to start')+'   ·   Collect blue fuel cans';
       if(voyage){
         c.fillStyle='#0508237d';c.fillRect(0,0,960,540);
         glow(217,258,327,'#f4983f7a');glow(772,263,304,'#203e944e');
@@ -574,7 +574,7 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
       const storm=ice&&phase>=(frost?6:8);
       heading=(ice?'WARMTH':'OXYGEN')+'  '+Math.max(0,Math.ceil(s.reserve))+'%    /    '+(ice?'PACK  '+s.bag+' of 2':'PEARLS  '+s.bag);
       hint=ice?(s.bag?'Return to fire or collect a second log':'Walk over logs   ·   Pines shelter you'):'Collect pearls   ·   Return to bell   ·   Dodge jellies';
-      if(!s.active)hint=(touch?'Use the arrows to move':focused?'Arrows or WASD to start':'Click the game to start')+'   ·   '+(ice?'Walk over logs, then return to fire':'Avoid jellies, bring pearls to bell');
+      if(!s.active)hint=(touch?'Use the arrows to move':'Arrows or WASD to start')+'   ·   '+(ice?'Walk over logs, then return to fire':'Avoid jellies, bring pearls to bell');
       if(frost){
         c.fillStyle=storm?'#020c36b5':'#0c1b538c';c.fillRect(0,0,960,540);
         hint=s.hut===-1?'Walk over logs   ·   Deliver to the fire or build a shelter with E':'Deliver logs to camp   ·   Rest at the lean-to';
@@ -721,7 +721,7 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
     for(let i=start;i<end-5;i+=8)line(i,59,i+5,53,3,gold);
   }
   const cleared=s.score>=s.goal&&(!s.night||s.reserve>0);
-  const msg=s.done?(cleared?'Complete!':'Try again') :!focused&&s.active?'Paused · Click to resume':s.note||hint;
+  const msg=s.done?(cleared?'Complete!':'Try again') :!focused&&s.active?'Paused':s.note||hint;
   const w=Math.max(260,Math.min(880,msg.length*11.7+36));
   if(g==='batter'&&s.night&&!s.done&&focused){
     const ready=s.charge===3,cost=ready?'1 jar':'Needs full jar',lane=s.focus+1;

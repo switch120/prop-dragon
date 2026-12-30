@@ -106,7 +106,7 @@ async function run(){
     await shot('compare');
     // Let the queued scroll event pause play before deliberately resuming it.
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
-    await canvas.evaluate(el=>el.focus({preventScroll:true}));
+    await panel.locator('.play-toggle').evaluate(el=>el.click());
     await panel.locator('canvas:focus').waitFor();
     const before=await rover.boundingBox();
     assert(await rover.evaluate(el=>{
@@ -150,8 +150,15 @@ async function run(){
     await button('Fox').click();
     await panel.locator('.option img').first().waitFor();
     await choice('Fox',true).waitFor();
-    await button('Save game').click();
+    await button('8-bit style').focus();
+    await page.keyboard.press('Tab');
+    await panel.locator('.jump-save:focus').waitFor();
+    await page.keyboard.press('Enter');
+    assert(await button('Save game').evaluate(el=>el===document.activeElement));
+    assert.equal(project,undefined,'Jump to Save must not save the game');
+    await page.keyboard.press('Enter');
     await button('Saved').waitFor();
+    await panel.locator('#save-status:focus').waitFor();
     const alert=panel.getByRole('alert');
     assert.deepEqual(await alert.allTextContents(),[],'Saving a game should also save the local asset inventory');
     const files=unzipSync(await download('Download Godot ZIP'));
@@ -233,6 +240,7 @@ async function run(){
     await revisit();
     const shortcut=button('Continue '+title);
     await shortcut.waitFor();
+    await page.locator('.last-game .continue-game:focus').waitFor();
     await page.locator('.open-project gam-icon:last-child').click();
     const summary=page.locator('.project-list[open] .cloud-capacity');
     await summary.waitFor();
@@ -254,8 +262,9 @@ async function run(){
     await button('Open model tools').click();
     await page.locator('main').waitFor();
     await page.locator('.last-game').waitFor({state:'hidden'});
-    await shortcut.click();
+    await shortcut.press('Enter');
     await page.getByRole('button',{name:'Fox',exact:true,pressed:true}).waitFor();
+    await panel.locator('#foundation-title:focus').waitFor();
     assert.equal(await panel.locator('h2').innerText(),title);
     await button('Close game preview').click();
     await shortcut.waitFor({state:'hidden'});
@@ -310,13 +319,29 @@ async function run(){
     const type=panel.getByRole('combobox',{name:/Game type/});
     await type.selectOption('depth');
     const score=panel.locator('.score');
-    await score.filter({hasText:/Click to play.*Vault/}).waitFor();
+    await score.filter({hasText:/Select Play preview.*Vault/}).waitFor();
     await panel.getByText(/imps close in/).waitFor();
     await panel.evaluate(el=>el.scrollTop=0);
     await shot('embervault');
     assert(await panel.locator('.artwork-note').evaluate(el=>
       el.getBoundingClientRect().bottom<=el.closest('dialog').querySelector('.footbar').getBoundingClientRect().top),
       'The swap guidance must be readable above the save bar');
+    // Traversing the editor must not give the game a turn or start its clock.
+    const idle=await score.innerText();
+    await button('Close game preview').focus();
+    await page.keyboard.press('Tab');
+    await panel.locator('.play-toggle:focus').waitFor();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await panel.locator('.play-toggle:focus').waitFor();
+    assert.equal(await score.innerText(),idle);
+    assert.equal(await button('Play preview').count(),1);
+    await page.keyboard.press('Space');
+    await panel.locator('canvas:focus').waitFor();
+    await button('Pause').waitFor();
+    await page.keyboard.press('Tab');
+    await score.filter({hasText:/Paused.*Vault/}).waitFor();
+    await panel.locator('.play-toggle:focus').waitFor();
     await canvas.click();
     await page.keyboard.down('d');
     await page.waitForTimeout(950);
