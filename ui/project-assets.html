@@ -11,6 +11,7 @@
         <button [disabled]="!!activity()" (click)="evict()">Clear downloaded copies on this device</button>
         <p>Choose Sync details only to save space. Deleting a project in settings also frees its private versions.</p>
       </details>}
+    @if(hasHistory()){<button (click)="openHistory.emit(undefined)"><gam-icon name="clock"/>Project history</button>}
     <button aria-label="Refresh asset library" (click)="s.refresh()" [disabled]="!!s.progress()"><gam-icon name="refresh-cw"/>{{s.status()}}</button>
     <button aria-label="Close asset library" (click)="frame.leave()"><gam-icon name="x"/></button>
   </header>
@@ -95,6 +96,7 @@
               <small>{{a.path}}</small>
               <p>{{a.uses.length}} {{a.uses.length===1?'reference':'references'}} @if(a.facts;as f){ · {{f.triangles}} triangles · {{f.bones}} bones · {{f.textures}} textures}</p>
               <button class="primary" (click)="viewSource.emit(a)">Open original</button>
+              @if(hasHistory()){<button (click)="openHistory.emit(a.id)"><gam-icon name="clock"/>History</button>}
               <button [disabled]="!!activity()||!s.ready()" (click)="review(a)"><gam-icon name="copy"/>Save details or copy…</button>
             </div>
           }

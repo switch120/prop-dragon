@@ -40,13 +40,29 @@ async function run(){
       playtestPreset:async({project,preset})=>{
         if(project!==id)throw Error('Wrong project');
         const key='test-preset-'+project;
-        if(preset)localStorage.setItem(key,preset);
-        return {value:localStorage.getItem(key)||'standard'};
+        const settings=JSON.parse(localStorage.getItem(key)||'null')||{
+          selected:'standard',limited:false,missing:false,
+          options:[{id:'o-1',label:'Open routes',flag:'--open-routes',source:'game/main.gd',line:274,note:'Start with 15,000 credits.'}],
+          presets:[{id:'standard',name:'Standard',options:[],available:true},{id:'o-1',name:'Open routes',options:['o-1'],available:true}]};
+        if(preset){
+          if(preset.action==='save'){
+            const id=preset.id||'p-1';
+            settings.presets=settings.presets.filter(p=>p.id!==id);
+            settings.presets.push({id,name:preset.name,options:preset.options,available:true});
+            settings.selected=id;
+          }else if(preset.action==='select')settings.selected=preset.id;
+          else if(preset.action==='delete'){
+            settings.presets=settings.presets.filter(p=>p.id!==preset.id);
+            if(settings.selected===preset.id)settings.selected='standard';
+          }
+          localStorage.setItem(key,JSON.stringify(settings));
+        }
+        return {value:settings};
       },
       playGame:async project=>{
         const parallel=state.progress?.background?state:undefined;
         return window.pushGame({phase:'importing',project,parallel,progress:{cold:true},report:{
-          project,preset:localStorage.getItem('test-preset-'+project),quick:!!parallel,id:String(++run),start:Date.now(),importMs:615000,playMs:0,errors:0,warnings:0,issues:[],samples:0,series:[]}});
+          project,preset:JSON.parse(localStorage.getItem('test-preset-'+project)||'null')?.selected,quick:!!parallel,id:String(++run),start:Date.now(),importMs:615000,playMs:0,errors:0,warnings:0,issues:[],samples:0,series:[]}});
       },
       joinImport:async runId=>{
         if(runId!==state.report.id)throw Error('Wrong target');
@@ -72,9 +88,16 @@ async function run(){
     await page.goto('https://studio.test/');
     await button('Playtest preset · Standard').click();
     const menu=page.locator('#playtest-presets');
-    await menu.getByText(/15,000 credits/).waitFor();
+    await menu.getByText('--open-routes',{exact:true}).waitFor();
+    await button('Manage presets…').click();
+    const manager=page.getByRole('dialog',{name:'Playtest presets'});
+    await manager.getByText(/15,000 credits/).waitFor();
+    await manager.getByText(/main.gd · line 274/).waitFor();
+    await manager.getByRole('textbox',{name:'Preset name'}).fill('Unlocked solo');
+    assert(await button('Save and select').isDisabled());
+    await manager.getByRole('checkbox',{name:/Open routes/}).check();
     if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'presets.png'});
-    await menu.getByRole('button',{name:/Unlocked solo/}).click();
+    await button('Save and select').click();
     const unlocked=button('Playtest preset · Unlocked solo');
     await unlocked.waitFor();
     await page.reload();
@@ -155,7 +178,19 @@ async function run(){
     await panel.getByText(/will open automatically/).waitFor();
     await button('Stop import').click();
     await unlocked.click();
+    await button('Manage presets…').click();
+    await manager.getByRole('textbox',{name:'Preset name'}).fill('Routes test');
+    await button('Save and select').click();
+    await button('Playtest preset · Routes test').click();
     await menu.getByRole('button',{name:/Standard/}).click();
+    await button('Playtest preset · Standard').click();
+    await menu.getByRole('button',{name:/Routes test/}).click();
+    await button('Playtest preset · Routes test').click();
+    await button('Manage presets…').click();
+    await button('Delete preset').click();
+    await button('Confirm delete').click();
+    await button('Delete preset').waitFor({state:'detached'});
+    await button('Close preset manager').click();
     await button('Playtest preset · Standard').waitFor();
     assert.deepEqual(errors,[]);
     console.log('PASS · Playtest presets, reload, narrow headers and lock during launch');

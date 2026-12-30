@@ -1,0 +1,71 @@
+:host{display:contents}
+dialog{width:min(990px,95vw);padding:0;max-height:92dvh;overflow:hidden;color:var(--ink);font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+dialog[open]{display:flex;flex-direction:column}
+.heading,.actions,.asset-heading,.stamp,.budget,.tools,.file,.versions-head,.warning{display:flex;gap:10px;align-items:center}
+.actions,.stamp,.versions-head{flex-wrap:wrap}
+.heading{padding:16px 22px;background:var(--panel);border-bottom:1px solid var(--line)}
+.heading>gam-icon,summary,.caution,.progress{color:var(--copper)}
+.grow{flex:1;min-width:0}
+h2{font-size:19px;letter-spacing:-.45px;margin:0}
+p,small{display:block;font-size:13px;color:var(--muted);line-height:1.5}
+b,label{font-weight:620;font-size:14px}
+.progress,.summary,summary,.stamp span{font-size:13px}
+button,select,input{font-size:13px;line-height:1.4;color:var(--ink);background:var(--raised);border:1px solid #414850;padding:7px 10px;border-radius:7px;max-width:100%;min-width:0}
+button{font-weight:550}
+button:hover:enabled,button[aria-pressed=true]{color:var(--copper);border-color:var(--copper)}
+button:disabled{opacity:.5;cursor:default}
+button.primary{background:var(--copper);color:#321e0f}
+button.primary:hover:enabled{background:#ffcca6;color:#321e0f}
+.warning,.notice{font-size:13px;padding:10px 22px;color:var(--copper);background:#372822}
+.notice{background:#18332c}
+.ok,.notice{color:var(--mint)}
+.layout{display:grid;grid-template-columns:minmax(310px,35%) minmax(0,1fr);height:min(610px,75dvh);min-height:0}
+aside,.contents,.files{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+aside{padding:20px 22px;background:var(--panel);border-right:1px solid var(--line)}
+aside select{width:100%;margin-top:9px}
+.storage,details{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.budget{gap:7px;margin-top:13px}
+.budget input{width:65px;flex:auto}
+.budget label,.budget button{flex:none;font-size:13px}
+.meter{width:100%;height:7px;background:#42494f;overflow:hidden;border-radius:5px;margin:12px 0 8px}
+.meter i{display:block;height:100%;background:var(--mint)}
+summary{cursor:pointer}
+.catalog{display:flex;flex-direction:column;min-height:0}
+.tools{padding:18px 20px 14px}
+.tools input{flex:1;background:var(--base)}
+.files{padding:0 14px 18px}
+.file{padding-right:8px;border-bottom:1px solid var(--line)}
+.asset-link{padding:12px 9px;text-align:left;gap:12px;border:0;background:none;font-weight:400}
+.asset-link small{font-size:12px}
+.asset-link:hover:enabled{background:var(--raised)}
+.asset-link gam-icon{color:var(--muted)}
+.summary{text-align:right;text-transform:capitalize;color:var(--muted)}
+.summary small{text-transform:none}
+.toggle{flex:none;padding:3px;width:36px;height:22px;background:#444c56;border:0;justify-content:flex-start;border-radius:14px}
+.toggle i{width:16px;height:16px;background:#d7dee7;border-radius:50%}
+.toggle[aria-checked=true]{background:var(--mint);justify-content:flex-end}
+.toggle[aria-checked=true] i{background:#143830}
+.toggle:hover:enabled{outline:1px solid var(--ink);outline-offset:2px}
+.contents{padding:18px 26px 22px;min-height:0}
+.asset-heading{margin-top:20px}
+.versions-head{margin-top:22px;padding:12px 0;border-top:1px solid var(--line)}
+article{margin-left:6px;border-left:1px solid #4a525d;padding:4px 0 22px 19px}
+article:last-child{padding-bottom:6px}
+.stamp{position:relative}
+.stamp i{position:absolute;left:-25px;width:11px;height:11px;border-radius:50%;background:#656e79;border:2px solid var(--surface)}
+.stamp i.pinned,article:first-of-type .stamp i{background:var(--mint)}
+.actions{gap:7px;margin:10px 0}
+.actions input{flex:1}
+article small,.label{margin-top:4px}
+.label{color:var(--ink)}
+.empty{display:grid;justify-items:center;gap:8px;text-align:center;padding:46px 20px;color:var(--muted)}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:20px;--comparison-height:clamp(195px,37vh,370px)}
+.pair.single{grid-template-columns:1fr}
+.pair audio{margin-top:16px}
+@media(max-width:910px){
+  .contents,.heading{padding:14px 18px}
+  .layout{grid-template-columns:290px minmax(0,1fr)}
+  aside{padding:15px}
+  .tools{padding:13px}
+  .actions button{padding-inline:8px}
+}

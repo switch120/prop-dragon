@@ -1,6 +1,9 @@
 <pd-bug-report #bug/>
 <pd-changes #changes [queue]="queue" [files]="files()" (assets)="projectPanel?.show()"/>
 <pd-tour #tour/>
+@if(hasHistory()){
+  @for(id of [project()];track id){<pd-asset-history [project]="id" [title]="projectTitle()"/>}
+}
 
 <ng-template #assetPreview let-item let-root="root">
   @let saved=projectRow(item.id)?.entry?.preview;
@@ -130,7 +133,7 @@
   [syncMode]="desktop.browser?(activeGame()?.dir?'Watching while viewing models':'Snapshot · reselect to refresh'):'Watching for changes'"
   (deleted)="cleanProjects([$event])" (cleanup)="cleanProjects($event)" (sculpted)="inspectSculpture($event)" (opened)="openCreation($event)" (changed)="updateBriefs($event)" (checks)="navigate('Project checks')" (add)="pickGame()" (create)="starterPanel?.open()"/>
 @if(files();as fs){
-  <pd-project-assets [store]="fs" [title]="projectTitle()" [project]="project()" [items]="libraryItems()" [origin]="assetOrigin()" (viewSource)="inspect($event)" [portable]="portable()"
+  <pd-project-assets [hasHistory]="hasHistory()" (openHistory)="historyPanel?.show($event)" [store]="fs" [title]="projectTitle()" [project]="project()" [items]="libraryItems()" [origin]="assetOrigin()" (viewSource)="inspect($event)" [portable]="portable()"
     [resolve]="resolveAsset" (opened)="openProjectFile($event)" (ask)="askAbout($event)"/>
 }
 <pd-settings #settings [billingMode]="bench.billingMode()" (replay)="tour.start()" (aiMetrics)="metrics?.open()">
@@ -320,6 +323,9 @@
         @if(files();as fs){
           <button class="manage-library" (click)="projectPanel?.show()" aria-label="Manage asset library"
             [title]="fs.problem()||'Manage originals, saved files and copies'" [attr.data-status]="fs.status()">Manage</button>
+        }
+        @if(hasHistory()){
+          <button class="manage-library library-history" aria-label="Project asset history" title="Automatic asset history" (click)="historyPanel?.show()"><gam-icon name="clock"/><span>History</span></button>
         }
         <button aria-label="Collapse library" title="Collapse library" (click)="collapse()"><gam-icon name="chevron-left"/></button></div>
       @if(supportingFiles().length){
@@ -638,10 +644,12 @@
         <pd-model-sounds [project]="project()" [model]="a" [assets]="assets()" [joints]="info()?.boneNames??[]" [local]="portable()?folder(project()).gameSounds:undefined" (openStudio)="openTool('sound',a.id,$event)"/>
       }
       <div class="detail-content" [hidden]="art()&&mode()==='Sounds'">
-      @if(files()&&!trying()&&!a.creation&&(a.kind==='model'||a.kind==='sound')){
+      @let historySource=hasHistory()&&!a.id.startsWith('project:')&&!a.id.startsWith('trial:');
+      @if((files()||historySource)&&!trying()&&!a.creation&&(a.kind==='model'||a.kind==='sound')){
         <section class="quick">
+          @if(historySource){<button (click)="historyPanel?.show(a.id)" aria-label="Asset history"><gam-icon name="clock"/>History</button>}
           @if(projectRow(a.id);as record){<button (click)="projectPanel?.show(record.entry.id)">{{rowStatus(record)}} · Details</button>}
-          @if(!a.id.startsWith('project:')){<button (click)="projectPanel?.review(a)" [disabled]="!files()?.ready()"><gam-icon name="copy"/>Save details or copy…</button>}
+          @if(files()&&!a.id.startsWith('project:')){<button (click)="projectPanel?.review(a)" [disabled]="!files()?.ready()"><gam-icon name="copy"/>Save details or copy…</button>}
         </section>
       }
       @if(a.tags?.length&&(!art()||mode()==='Modeling')){<section class="chips">@for(t of a.tags;track t){<button [class.on]="tagSet().includes(t)" (click)="tag(t)">{{t}}</button>}</section>}

@@ -1,0 +1,200 @@
+<dialog #dialog aria-labelledby="history-title" (close)="close()">
+  @let s=state();
+  <div class="heading">
+    <gam-icon name="clock"/>
+    <div class="grow"><h2 id="history-title">Asset history</h2><small>{{title()}} · This Mac only</small></div>
+    @if(s&&s.scope!=='off'){
+      <span class="progress" [class.ok]="!s.paused&&!s.issue">
+        {{s.paused?'Paused':s.issue?'Check history':protectedCount()+' of '+enabled().length+' protected'}}
+      </span>
+      <button [disabled]="busy()" (click)="run({action:'pause',enabled:!s.paused})">
+        <gam-icon [name]="s.paused?'play':'pause'"/>{{s.paused?'Resume':'Pause'}}
+      </button>
+    }
+    <button aria-label="Close asset history" (click)="dialog.close()"><gam-icon name="x"/></button>
+  </div>
+  @if(statusError()||error()||s?.issue){
+    <div class="warning" role="alert"><span class="grow">{{statusError()||error()||s?.issue}}</span>
+      <button [disabled]="busy()" (click)="run({action:'status'})">Refresh</button>
+    </div>
+  }
+  @if(s&&s.scope!=='off'&&!s.paused&&desktop.playing()){
+    <div class="notice" role="status">New versions will be captured after the game or import finishes.</div>
+  }
+  @if(notice()){<div class="notice" role="status">{{notice()}}</div>}
+  @if(s){
+    @if(!selected()){
+      <div class="layout">
+        <aside>
+          <label for="coverage">Automatic history</label>
+          <select id="coverage" [value]="scope()" [disabled]="busy()" (change)="draftScope.set($any($event.target).value)">
+            <option value="off">Off</option>
+            <option value="selected">Selected assets</option>
+            <option value="models">All models</option>
+            <option value="all">Entire project · Models and sounds</option>
+          </select>
+          @if(scope()==='off'){
+            <p>Turn on a file in the list to start saving versions, or choose the entire project. Turning history off keeps saved versions.</p>
+          }@else if(scope()==='selected'){
+            <p>Use the switches in the list to choose individual files. Desktop saves a version when a file changes.</p>
+          }@else{
+            <p>{{scope()==='models'?'All current and future GLB models.':'Current and future GLB models and WAV, MP3 and OGG sounds.'}}
+              @if(scope()!==s.scope){Applying this scope resets individual choices.}
+            </p>
+            <p>Originals total <b>{{fileSize(firstSave())}}</b>. Identical files share space.</p>
+          }
+          @if(scope()!==s.scope){
+            <div class="actions">
+              <button class="primary" [disabled]="busy()" (click)="run({action:'scope',scope:scope()})">Apply coverage</button>
+              <button [disabled]="busy()" (click)="draftScope.set(null)">Cancel</button>
+            </div>
+          }
+          <div class="storage">
+            <b>Storage across projects</b>
+            <div class="meter" aria-hidden="true"><i [style.width.%]="s.used*100/s.limit"></i></div>
+            <small>{{fileSize(s.used)}} of {{fileSize(s.limit)}} used · {{fileSize(s.pinned)}} pinned</small>
+            <div class="budget">
+              <label for="history-limit">Limit in GiB</label>
+              <input id="history-limit" type="number" step="1" min="1" max="100" [value]="limit()" [disabled]="busy()"
+                (input)="draftLimit.set($any($event.target).valueAsNumber)">
+              <button [disabled]="busy()||!validLimit()||limit()===s.limit/1073741824" (click)="run({action:'limit',gib:limit()})">Apply limit</button>
+            </div>
+            @if(!validLimit()){<small class="caution">Enter a whole number from 1 to 100.</small>}
+            <p>Keep {{s.reserve/1073741824}} GiB free on this Mac. {{fileSize(s.free)}} free now.</p>
+            @if(!s.needed&&scope()!==s.scope&&firstSave()){
+              <p [class.caution]="firstSave()>room()">{{fileSize(room())}} available for history.
+                @if(firstSave()>room()){Some files may have to wait for space.}
+              </p>
+            }
+            @if(s.needed){
+              <p [class.caution]="s.needed>room()">{{fileSize(s.needed)}} pending · {{fileSize(room())}} available for history.</p>
+            }
+          </div>
+          <details><summary>How versions are kept</summary>
+            <p>Desktop saves the first stable file, then captures changes while running. Changes between sessions may be missed.</p>
+            <p>To free space, turn off tracking for a file, open its history and choose Clear saved history.</p>
+            <p>Keep the latest and up to 10 earlier versions per file for 30 days as space allows. Pins stay until unpinned and count toward the limit.</p>
+          </details>
+        </aside>
+        <div class="catalog">
+          <div class="tools">
+            <input type="search" aria-label="Search asset history" placeholder="Search files and folders" [value]="query()" (input)="query.set($any($event.target).value)">
+            <select aria-label="Filter asset history" [value]="filter()" (change)="filter.set($any($event.target).value)">
+              <option value="">All assets ({{s.items.length}})</option>
+              <option value="enabled">Enabled</option>
+              <option value="saved">Saved versions</option>
+              <option value="pending">Pending</option>
+              <option value="missing">Missing originals</option>
+              <option value="skipped">Skipped</option>
+            </select>
+          </div>
+          <div class="files scroll">
+            @for(i of rows();track i.id){
+              <div class="file">
+                <button class="asset-link grow" [disabled]="busy()" (click)="select(i.id)" [attr.aria-label]="'History for '+i.path">
+                  <gam-icon [name]="i.kind==='model'?'box':'audio-lines'"/>
+                  <span class="grow"><b>{{name(i)}}</b><small>{{i.path}}</small>
+                    @if(i.reason){<small class="caution">{{i.reason}}</small>}
+                  </span>
+                  <span class="summary"><span [class.ok]="i.state==='protected'">{{i.state==='off'?fileSize(i.bytes):i.state}}</span>
+                    @if(i.count){<small>{{i.count}} {{i.count===1?'version':'versions'}}</small>}
+                  </span>
+                </button>
+                <button class="toggle" role="switch" [attr.aria-label]="'Track '+i.path" [attr.aria-checked]="i.enabled"
+                  [disabled]="busy()||i.state==='missing'" (click)="toggle(i)"><i></i></button>
+              </div>
+            }@empty{<p class="empty">No matching files.</p>}
+          </div>
+        </div>
+      </div>
+    }@else{
+      <div class="contents scroll">
+        @if(previews().length){
+          <button (click)="clearPreviews()"><gam-icon name="chevron-left"/>All versions</button>
+          <div class="pair" [class.single]="previews().length===1">
+            @for(p of previews();track p.url){
+              <div>
+                <b>{{p.revision.label||name(item()!)}}</b>
+                <small>{{p.revision.time|date:'medium'}} · {{fileSize(p.revision.bytes)}}</small>
+                @if(item()?.kind==='model'){
+                  <pd-feedback-model [label]="'Saved model '+(p.revision.time|date:'medium')" [url]="p.url" [dimensions]="true"/>
+                }@else{
+                  <audio controls [src]="p.url" [attr.aria-label]="'Saved audio '+(p.revision.time|date:'medium')"></audio>
+                }
+              </div>
+            }
+          </div>
+          @if(previews().length>1&&item()?.kind==='model'){<p>Views linked · Drag either model to orbit both.</p>}
+        }@else{
+          <button [disabled]="busy()" (click)="select()"><gam-icon name="chevron-left"/>Project history</button>
+          @if(item();as i){
+            <div class="asset-heading">
+              <div class="grow"><h2>{{name(i)}}</h2><small>{{i.path}} · {{fileSize(i.bytes)}}</small></div>
+              @if(i.state!=='missing'){
+                <b>Automatic history</b>
+                <button class="toggle" role="switch" aria-label="Track this asset" [attr.aria-checked]="i.enabled" [disabled]="busy()" (click)="toggle(i)"><i></i></button>
+              }
+            </div>
+            @if(i.state==='missing'){<p class="caution">Original unavailable. Use Save as to recover a saved file.</p>}
+            @else if(i.reason){<p class="caution">{{i.reason}}</p>}
+            @else if(!i.enabled){<p>Turn on automatic history to keep a first version and capture future changes on this Mac.</p>}
+            @else if(s.paused){<p>Capture is paused for this project.</p>}
+            @else if(i.state==='pending'){<p role="status">Waiting to save the latest changes.</p>}
+            @else if(i.state==='protected'){<p class="ok">Protected · The current file is saved.</p>}
+            @if(s.revisions.length){
+              <div class="versions-head"><b>{{s.revisions.length}} saved {{s.revisions.length===1?'version':'versions'}}</b>
+                <small>Newest first · Pin a version to keep it.</small>
+              </div>
+              @if(!i.enabled||i.state==='missing'){
+                <div class="actions">
+                  <button [disabled]="busy()||hasPins()" (click)="run({action:'clear',asset:i.id})">Clear saved history…</button>
+                  <small>{{hasPins()?'Unpin all versions to clear this history.':'Removes saved versions from this Mac. The game file stays in place.'}}</small>
+                </div>
+              }
+              @for(v of s.revisions;track v.id){
+                <article>
+                  <div class="stamp">
+                    <i [class.pinned]="v.pin"></i>
+                    <b>{{v.time|date:'medium'}}</b>
+                    @if(v.pin){<span class="ok">Pinned</span>}
+                    @if(v.restored){<span>Restored</span>}
+                    <small>{{fileSize(v.bytes)}}</small>
+                  </div>
+                  @if(editing()===v.id){
+                    <div class="actions">
+                      <input #label aria-label="Version label" placeholder="Name this version" [value]="v.label||''" maxlength="80">
+                      <button [disabled]="busy()" (click)="run({action:'label',revision:v.id,label:label.value.trim()})">Save label</button>
+                      <button [disabled]="busy()" (click)="editing.set('')">Cancel</button>
+                    </div>
+                  }@else if(v.label){<p class="label">{{v.label}}</p>}
+                  @if(v.facts;as f){
+                    <small>{{f.triangles.toLocaleString()}} {{f.triangles===1?'triangle':'triangles'}} · {{f.textures}} {{f.textures===1?'texture':'textures'}} · {{f.bones}} {{f.bones===1?'bone':'bones'}} · {{f.clips.length}} {{f.clips.length===1?'clip':'clips'}}</small>
+                  }
+                  <div class="actions">
+                    <button [disabled]="busy()" (click)="preview(v)"><gam-icon name="eye"/>{{compare()&&compare()!==v.id?'Compare':'Preview'}}</button>
+                    @if(s.revisions.length>1&&(!compare()||compare()===v.id)){
+                      <button [disabled]="busy()" [attr.aria-pressed]="compare()===v.id" (click)="compare.set(compare()?'':v.id)">{{compare()?'Cancel comparison':'Compare with…'}}</button>
+                    }
+                    <button [disabled]="busy()" [attr.aria-pressed]="v.pin" (click)="run({action:'pin',revision:v.id,enabled:!v.pin})"><gam-icon name="bookmark"/>{{v.pin?'Unpin':'Pin'}}</button>
+                    <button [disabled]="busy()" (click)="editing.set(v.id)">{{v.label?'Edit label':'Add label'}}</button>
+                    <button [disabled]="busy()" (click)="run({action:'save',revision:v.id})"><gam-icon name="download"/>Save as…</button>
+                    @if(i.state!=='missing'){
+                      <button [disabled]="busy()||desktop.playing()||desktop.gameBusy()"
+                        [title]="desktop.playing()?'Stop play or finish the import to restore':'Review before replacing the game file'"
+                        (click)="run({action:'restore',revision:v.id})">Restore to game…</button>
+                    }
+                  </div>
+                  @if(compare()===v.id){<small>Choose Compare on another version.</small>}
+                </article>
+              }
+            }@else if(!busy()){
+              <div class="empty"><gam-icon name="clock"/><b>No saved versions yet</b>
+                <small>History stores files separately. Originals stay in your game.</small>
+              </div>
+            }
+          }@else if(!busy()){<p>This asset is no longer in the project.</p>}
+        }
+      </div>
+    }
+  }@else if(busy()){<p class="empty" role="status">Reading history…</p>}
+</dialog>

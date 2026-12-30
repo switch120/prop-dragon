@@ -1,40 +1,32 @@
 # Automatic asset history on Desktop
 
-**Design for review.** Desktop does not capture this history yet. The proposal keeps the game file as the working original. Open an asset and choose **History** to see what changed, compare revisions or recover a file. A project setting controls coverage and shows the estimated space before you enable it.
+Open a registered Godot project and choose **History** beside **Asset library**. On narrower windows use the clock button. History starts off. Switching on history never grants permission to run the project or syncs files to Cloud.
 
-## A model changes
+## Choose what to protect
 
-1. With history enabled, Desktop saves the first stable file in the background. The asset shows **Protected** only after that file is recoverable. The initial scan can be paused. Play and browsing stay available.
-2. An artist exports the model twice during a save. Desktop waits for writes to settle and saves one revision if the final bytes differ. An unchanged file, a new tag, or a Godot reimport costs no new file space.
-3. **History** shows the current game file and earlier revisions with timestamps, file sizes, previews, and changes to triangles, textures, bones and animations when available. Label or pin a revision. Compare two models at the same camera angle or audition sounds at matched volume.
-4. **Save as…** recovers a separate file. **Restore to game…** previews the target and changes. After confirmation, preserve the current file, verify the original is still the one reviewed, then replace it atomically and record the restore as a new revision. Cancel if the source changed, storage is insufficient or the game is busy. Let the usual import service refresh a restored file.
+- **One asset** — inspect a model or sound, open **History** and turn on tracking. You can also use switches in the searchable project list. The first switch moves an inactive project to **Selected assets**.
+- **All models** — select this scope and choose **Apply coverage**. This includes future GLB models.
+- **Entire project** — choose **Entire project · Models and sounds** and **Apply coverage**. This protects the catalog’s GLB, WAV, OGG and MP3 files, including new files. Exclude individual paths with their switches. Applying a new all-model or entire-project scope resets individual choices.
+- **Pause** holds capture for this project across restarts. **Off** stops tracking and retains saved versions under the retention policy. Project switching does not transfer someone else’s history or stop watching other enabled projects.
 
-A **local copy** is a separate working file for Studio when the original becomes unavailable. Keep this action in the asset’s secondary menu. **Save details only** covers organization without saving file bytes. Existing Cloud history covers versions explicitly synced there. Turning on local history never grants import trust or uploads anything.
+The project library indexes regular files up to 256 MiB. The history service skips links, hidden folders, nested projects, scripts, engine caches and generated previews. A separate texture or other dependency outside a GLB is outside that file’s history. A project-wide selection covers supported assets, not the whole repository.
 
-## Storage choices
+The first stable file becomes recoverable when it shows **Protected**. Desktop checks the local catalog while the app is running and waits for two stable observations before recording changes. Play and imports take priority. Multiple quick exports can collapse to one version. Desktop can only save the file it sees when you reopen or resume. A tag, timestamp change or engine reimport alone adds no revision. After a rename, check both paths under History. The original remains under **Missing originals**.
 
-Start with automatic capture **off**. Offer **Selected assets**, **All models** and **Models and sounds**. Show the projected first save, actual bytes used, space remaining, pinned bytes and a list of skipped items. Recommend **3 GiB per Desktop profile shared across projects**, adjustable, with an independent **10 GiB minimum free disk space**. These are proposed settings.
+## Review and recover
 
-For a catalog with 70 models and 282 sounds, a first save takes about 1,709 MiB after removing identical files. A median model is 23.6 MiB. The largest is 84.2 MiB. Counts below assume no other projects, enough free disk, and revisions distributed across assets. They exclude preview and index overhead.
+Choose an asset and open **Preview** or **Compare with…**, then choose a second version. Model previews share camera movement. Sound versions have separate playback. You can add a label or pin a version to keep it. Labels alone do not extend retention.
 
-| Total budget | Space left after first save | More median model revisions |
-|---|---:|---:|
-| 1 GiB | Short by 685 MiB | Select fewer files |
-| 2 GiB | 339 MiB | 14 |
-| 3 GiB | 1,363 MiB | 57 |
-| 5 GiB | 3,411 MiB | 144 |
+**Save as…** recovers a new file outside registered game folders and the Desktop profile. Use it when the original is missing. **Restore to game…** shows a native confirmation with the path and selected revision. Finish any game or import first. Desktop saves the current original before replacing it, checks for a concurrent edit, verifies the saved bytes, and records the restore as a new version. If the original changes during confirmation, reopen History and review it again.
 
-The first save is essential for files edited outside Desktop. By the time a watcher reports an overwrite, the previous bytes may already be gone. A lower-cost option is protecting just actively edited models. For example, the ten largest models in this sample total about 504 MiB.
+A separate local library copy remains an optional standalone file for Studio. Saving details only records organization and review metadata. Neither action enables automatic history. Cloud version history remains separate.
 
-- Count unique stored bytes once per profile, including pinned content, previews and temporary work. Reserve space before starting. Use a streaming Desktop store outside game folders so the current 64 MiB library transfer limit does not exclude larger models. Propose a 256 MiB individual limit with explicit exceptions.
-- Keep the latest protected version of every tracked path. Keep up to ten earlier automatic revisions per asset for 30 days. Keep pins until unpinned, inside the budget. Prune superseded, unpinned versions oldest first when needed. Show the retention rules before enabling history and preview removals before lowering the budget.
-- If protected files or the disk reserve leave too little space, pause new captures. Show **History paused** with the missing space and actions to free space or narrow coverage. Never delete originals, pins or the only protected version to make room. Switching off capture retains history until explicit removal. This local history shares the disk’s failure risk.
+## Storage
 
-## Capture and verification
+The default **3 GiB** limit covers the unique file content stored by this Desktop profile across projects. Choose a whole number from **1 to 100 GiB** and **Apply limit**. Desktop previews any required removals before lowering the limit. If the limit cannot hold all latest files and pins, choose a larger limit or clear unneeded history.
 
-Use the existing catalog to identify changed files, then verify bytes independently. Start with self-contained GLB, WAV, OGG and MP3 files in registered local folders. Exclude engine caches, generated previews, scripts, symlinks, credentials and Quick Play copies. Keep a separate timeline for each project and path, even when files share content. Treat renames as moves only when identity is unambiguous.
+Desktop checks for at least **10 GiB free** after a capture. If space runs short, automatic capture waits and retries. No space is preallocated. Identical files share bytes within a profile while keeping separate timelines. Large files can use independent copy-on-write clones on macOS, so the logical file sizes can exceed the physical space newly used. A small private index stores labels, timestamps and model details.
 
-- Wait for stable file metadata across two checks, then stream and hash through a verified file handle. Recheck the file, folder identity and active profile before committing the manifest. Retry on concurrent writes. Never consider an offline volume a mass deletion.
-- Coalesce rapid edits, throttle while playing or importing, and reconcile on reopen. Display gaps where Desktop was closed or paused. Only the last observable file can be recovered after several offline edits.
-- For deletions keep the last protected file available under **Missing originals**. For Git branch changes group the changes into a single event. Keep automatic capture independent of Cloud project switches and cancel pending work on profile changes.
-- Test restart, interrupted captures, duplicates, source replacement, profile separation, missing drives, files over 64 MiB, full storage, pins, pruning, recovery and restore conflicts. Verify no game writes before a confirmed restore and no new imports from history storage.
+The latest version of each asset stays available. Desktop keeps up to ten earlier unpinned versions per asset for up to 30 days, removing older versions sooner if space is needed. Pins count against the limit and stay until unpinned. To free space, switch off tracking for an asset, remove any pins and choose **Clear saved history…**. Confirm the asset in the native dialog. This permanently removes only that asset’s local timeline. Shared bytes remain while another timeline references them.
+
+Keep a separate backup for disk failure. Local history is stored on the same Mac.

@@ -31,7 +31,10 @@ export type Report = {
   results:{backend:string;median:number;samples:number[];adapter?:string;gpu?:string}[];
 };
 export type ChatProvider='default'|'codex'|'openai';
-export type PlaytestPreset='standard'|'open-routes';
+export type PlaytestPreset={id:string;name:string;options:string[];available:boolean};
+export type PlaytestSettings={selected:string;presets:PlaytestPreset[];limited:boolean;missing:boolean;
+  options:{id:string;flag:string;label:string;source:string;line:number;note?:string}[]};
+export type PlaytestChange={action:'select'|'delete';id:string}|{action:'save';id?:string;name:string;options:string[]};
 type GameState={
   watching?:string[];parallel?:GameState;
   progress?:{background?:boolean;stage?:string;percent?:number;asset?:string;updatedMs?:number;cacheMs?:number;cold?:boolean;paused?:boolean;copying?:boolean};
@@ -52,7 +55,8 @@ interface DesktopBridge {
   workspace?(request:Record<string,unknown>):Reply<any>;
   cloud?(request:Record<string,unknown>):Reply<any>;
   member():Reply<Member>;
-  playtestPreset?(request:{project:string;preset?:PlaytestPreset}):Reply<PlaytestPreset|null>;
+  assetHistory?(request:import('./history-types').HistoryRequest):Reply<import('./history-types').HistoryState>;
+  playtestPreset?(request:{project:string;preset?:PlaytestChange}):Reply<PlaytestSettings>;
   playGame?(project:string):Reply<GameState>;
   stopGame?(id:string):Reply<GameState>;
   joinImport?(id:string):Reply<GameState>;
@@ -187,7 +191,7 @@ export class Desktop {
   gameBusy=signal(false);
   playing=computed(()=>this.game().phase!=='idle');
   private gameRevision=0;
-  async playtestPreset(project:string,preset?:PlaytestPreset){
+  async playtestPreset(project:string,preset?:PlaytestChange){
     const request=this.api?.playtestPreset;
     if(!request||preset&&this.gameBusy())return;
     if(preset)this.gameBusy.set(true);

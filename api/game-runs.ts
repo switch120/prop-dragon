@@ -9,7 +9,8 @@ const key=z.string().regex(/^\d{13}-[0-9a-f-]{36}$/);
 const nonnegative=z.number().nonnegative();
 const fps=nonnegative.max(100000);
 const report=z.object({
-  project:z.string(),id:key,start:nonnegative,quick:z.literal(true).optional(),preset:z.enum(['standard','open-routes']).optional(),
+  project:z.string(),id:key,start:nonnegative,quick:z.literal(true).optional(),preset:z.string().regex(/^(?:[a-zA-Z][a-zA-Z0-9_-]{0,47}|~[a-f0-9]{24})$/).optional(),
+  presetName:z.string().max(48).optional(),
   git:z.object({branch:z.string().max(150),commit:z.string().max(64),dirty:z.boolean()}).optional(),
   outcome:z.enum(['Interrupted','Stopped','Failed','Exited']),exit:z.string().max(20).optional(),
   importMs:nonnegative,playMs:nonnegative,firstSampleMs:nonnegative.optional(),lowAtMs:nonnegative.optional(),

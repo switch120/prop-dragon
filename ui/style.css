@@ -635,6 +635,10 @@ pd-settings{display:contents}
 .library .other-files{font-size:12px;color:var(--muted);padding-block:6px;gap:6px}
 .library .other-files:hover{color:var(--copper)}
 .library-title .manage-library:hover{background:#382b23}
+.library-history{gap:4px}
+.library-history svg{width:14px;height:14px}
+@container(max-width:356px){.library-history span{display:none}}
+@container(max-width:308px){.library-title:has(.library-history) .count{display:none}}
 .library .asset-label .storage-label{color:var(--mint)}
 @container(max-width:264px){.library-title .count{display:none}}
 dialog.drive-browser[open]{width:100dvw;max-width:100dvw;height:100dvh;max-height:100dvh;inset:0;margin:0;border-radius:0;border:none;padding:clamp(16px,3vw,40px);background:var(--surface);overflow:auto}

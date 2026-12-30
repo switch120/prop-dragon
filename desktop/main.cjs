@@ -9,7 +9,9 @@ const {memberWorkspace, service} = require('./native.cjs');
 const {preference,savePreference}=require('./provider.cjs');
 const {openingBounds,rememberSize,openingDisplay,rememberDisplay}=require('./window-size.cjs');
 const localOnly=require('./package.json').localOnly===true;
-const localActions=new Set(['resume','start','status','render','add','foundation','playGame','playtestPreset','joinImport','stopGame','backgroundImport','pauseImport','gameChanges','compare','export','recover','stop','provider','companion','readPaste']);
+const localActions=new Set(['resume','start','status','render','add','assetHistory','foundation','playGame','playtestPreset','joinImport','stopGame','backgroundImport','pauseImport','gameChanges','compare','export','recover','stop','provider','companion','readPaste']);
+const {createHistory,HistoryError}=require('./asset-history.cjs');
+const history=createHistory();
 const canReadPaste=process.platform==='darwin'&&app.isPackaged;
 
 const root = app.isPackaged ? path.join(process.resourcesPath,'studio') : path.dirname(__dirname);
@@ -116,6 +118,39 @@ function configureSession(store) {
   });
 }
 
+function historyContext(background=false){
+  const home=profile,source=native,studio=win;
+  const active=()=>home===profile&&source===native&&win===studio&&!closing&&!locking&&usable()&&
+    !studio.isDestroyed()&&studio.webContents.getURL()===url+'/';
+  return {home,active,
+    yieldWork:()=>background&&(!!busy||!!accountWrites||runner.state().phase!=='idle'),
+    catalog:(id,since)=>getJSON('/api/projects/'+id+(since?'?since='+encodeURIComponent(since):'')),
+    confirm:(message,detail,button)=>active()?confirm(message,detail,button):false,
+    async savePath(name){
+      if(!active())return;
+      const extension=path.extname(name);
+      const pick=await dialog.showSaveDialog(studio,{title:'Save a separate version outside the game folder',
+        defaultPath:path.join(app.getPath('downloads'),path.basename(name,extension)+' - recovered'+extension),
+        filters:[{name:'Asset',extensions:[extension.slice(1)]}]});
+      if(!pick.canceled&&active())return pick.filePath;
+    }
+  };
+}
+async function historyAction(arg){
+  const ctx=historyContext();
+  const exclusive=['restore','save','limit','clear'].includes(arg.action);
+  if(!ctx.active()||exclusive&&(busy||accountWrites))throw new Friendly('Wait for the current task to finish.');
+  if(arg.action==='restore'&&runner.state().phase!=='idle')throw new Friendly('Stop the import or game before restoring an asset.');
+  if(exclusive)busy='assetHistory';
+  try{
+    if(arg.action==='restore')await idle();
+    return await history.request(ctx,arg);
+  }catch(e){
+    if(e instanceof Friendly)throw e;
+    throw new Friendly(e instanceof HistoryError?e.message:'Unable to access history. Check the original folder and available disk space.');
+  }finally{if(exclusive)busy='';}
+}
+
 function watchReviews() {
   let prior, reading = false;
   async function poll() {
@@ -133,7 +168,12 @@ function watchReviews() {
     finally { reading = false; }
   }
   const timer = setInterval(poll,6000);
-  win.once('closed',()=>clearInterval(timer));
+  // No import trust is needed to archive files. This poll never starts Godot.
+  const captures=setInterval(()=>{
+    const ctx=historyContext(true);
+    if(ctx.active()&&!ctx.yieldWork())void history.poll(ctx).catch(()=>{ /* History reports access errors on open. */ });
+  },3000);
+  win.once('closed',()=>{clearInterval(timer);clearInterval(captures);});
 }
 
 async function showStartup(message) {
@@ -446,11 +486,13 @@ let accountWrites=0;
 async function action(name,arg){
   if((name==='playGame'||name==='joinImport')&&accountWrites)throw new Friendly('Wait for account changes to finish before playing.');
   if(!accountChange(name,arg))return perform(name,arg);
+  if(busy==='assetHistory')throw new Friendly('Finish the history action before changing accounts.');
   if(busy==='playGame'||runner.state().phase!=='idle')throw new Friendly('Finish or stop the import or game before changing accounts or settings.');
   accountWrites++;
   try{return await perform(name,arg);}finally{accountWrites--;}
 }
 async function perform(name, arg) {
+  if(name==='assetHistory')return historyAction(arg);
   if(!closing&&name==='pauseImport'){
     try{return withImports(runner.control(arg.id,arg.paused?'pause':'resume'));}catch{throw new Friendly('Could not pause or resume the import. Check its progress and try again.');}
   }
@@ -483,7 +525,9 @@ async function perform(name, arg) {
       case 'playtestPreset': {
         const job=runner.state();
         if(job.phase!=='idle'&&!job.progress?.background)throw new Friendly('Stop the current game before changing presets.');
-        return await playtestPreset(profile,arg.project,arg.preset);
+        const home=profile,source=native,window=win;
+        return await playtestPreset(home,arg.project,arg.preset,()=>home===profile&&source===native&&window===win&&
+          !closing&&usable()&&win.webContents.getURL()===url+'/');
       }
       case 'joinImport':
         return withImports(await runner.join(arg,confirm));

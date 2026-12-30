@@ -45,3 +45,25 @@ dialog button.primary:hover{background:#ffc096}
 .scale{display:flex;flex-direction:column;justify-content:space-between;padding-block:5px;text-align:right;font:11px var(--mono);color:var(--muted)}
 .consent,.answer{scroll-margin:16px}
 .report>*{flex-shrink:0}
+.preset span{overflow:hidden;text-overflow:ellipsis;max-width:96px}
+#playtest-presets .choices{max-height:calc(100dvh - 270px);overflow:auto;overflow-wrap:anywhere}
+#playtest-presets .manage{color:var(--copper);background:none;text-align:center;padding:6px}
+.manager{width:min(620px,94vw);height:fit-content;max-height:85vh;text-align:left;white-space:normal;font-size:14px}
+.manager .top small{max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.editor{overflow:auto;display:grid;gap:12px;padding:18px 22px}
+.editor label{display:grid;gap:6px;font-size:13px}
+.editor :is(input[type=text],select){background:var(--raised);color:var(--ink);border:1px solid #414952;padding:9px 11px;border-radius:7px;width:100%;font:inherit}
+.editor .option,.manager .empty{background:var(--raised);padding:13px;border:1px solid transparent;border-radius:9px;overflow-wrap:anywhere}
+.editor .option{grid-template-columns:auto 1fr;gap:10px;align-items:start;cursor:pointer}
+.editor .option:has(:checked){background:#1c332e;border-color:#468574}
+.option input{accent-color:var(--mint);margin:4px 0}
+.editor code{font:12px var(--mono);color:var(--mint)}
+.editor small{display:block;line-height:1.45}
+.editor .option code{margin-inline-start:8px}
+.editor [role=alert]{padding:0}
+.editor .option small,.editor .empty small{margin:5px 0}
+.scan,.controls{display:flex;gap:10px;align-items:center}
+.scan gam-icon{color:var(--copper)}
+.scan button,.controls button.primary{margin-left:auto}
+.controls{padding:15px 22px;border-top:1px solid var(--line);justify-content:flex-end}
+.runs button b{overflow-wrap:anywhere}

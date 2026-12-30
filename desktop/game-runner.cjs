@@ -109,43 +109,13 @@ function receipt(home,project){
   return privateFile(home,'full-import-'+project+'.json');
 }
 
-// The game implements the preset. Check for a known handler, never execute
-// launch scripts or interpret project/renderer data as Godot arguments.
-async function supportsOpenRoutes(root,config){
-  if(!/^[ \t]*config\/name[ \t]*=[ \t]*"Broadcast Zed"[ \t]*\r?$/m.test(config.toString()))return false;
-  const file=join(root,'game','main.gd');
-  try{
-    const stat=await lstat(file);
-    if(!stat.isFile()||stat.nlink!==1||stat.size>1024*1024||await realpath(file)!==file)return false;
-    return /"--open-routes"\s+in\s+OS\.get_cmdline_user_args\(\)/.test(await readFile(file,'utf8'));
-  }catch{return false;}
+const {presets,launchPreset,verifyPreset}=require('./playtest-presets.cjs');
+async function playtestPreset(home,project,change,active){
+  const {root}=await registered(home,project);
+  return presets(privateFile(home,'playtest-'+project+'.json'),root,change,active);
 }
-async function playtestPreset(home,project,choice,game){
-  const {root,config}=game??await registered(home,project);
-  if(!await supportsOpenRoutes(root,config)){
-    if(choice!==undefined)throw Error();
-    return null;
-  }
-  const path=privateFile(home,'playtest-'+project+'.json');
-  if(choice!==undefined){
-    if(!['standard','open-routes'].includes(choice))throw Error();
-    const temp=join(home,'.'+randomUUID());
-    fs.writeFileSync(temp,JSON.stringify({root,preset:choice}),{flag:'wx',mode:0o600});
-    try{fs.renameSync(temp,path);}finally{fs.rmSync(temp,{force:true});}
-    return choice;
-  }
-  try{
-    const stat=fs.lstatSync(path);
-    if(stat.isFile()&&stat.nlink===1&&stat.size<=8192&&stat.uid===process.getuid()&&!(stat.mode&0o077)){
-      const saved=JSON.parse(fs.readFileSync(path,'utf8'));
-      if(saved.root===root&&saved.preset==='open-routes')return 'open-routes';
-    }
-  }catch{/* A new project or unreadable preference always uses normal play. */}
-  return 'standard';
-}
-function presetNote(preset){
-  if(!preset)return '';
-  return preset==='open-routes'?'\n\nUnlocked solo · All gates open, all 10 guns and 15,000 credits. Unranked. Weapon mastery can still advance.':'\n\nStandard · Normal game progression.';
+async function currentPreset(home,project,root){
+  return launchPreset(await presets(privateFile(home,'playtest-'+project+'.json'),root));
 }
 function cacheKey(root,config,catalog){
   if(!catalog)return;
@@ -261,7 +231,7 @@ function gameRunner(notify,{launch=spawn,available=()=>access(engine,constants.X
   function startPhase(current,phase){
     const root=current.copy||current.root;
     const args=phase==='importing'?['--headless','--path',root,'--import']:['--path',root,'--print-fps'];
-    if(phase==='running'&&current.report.preset==='open-routes')args.push('--','--open-routes');
+    if(phase==='running'&&current.preset.flags.length)args.push('--',...current.preset.flags);
     if(phase==='importing')recordImport(current,false);
     const child=launch(engine,args,{cwd:root,shell:false,stdio:['ignore','pipe','pipe'],env:{
       HOME:process.env.HOME,PATH:'/usr/bin:/bin:/usr/sbin:/sbin',TMPDIR:process.env.TMPDIR,LANG:'en_US.UTF-8'
@@ -289,7 +259,7 @@ function gameRunner(notify,{launch=spawn,available=()=>access(engine,constants.X
         const next=await registered(current.home,current.project);
         if(task!==current)return;
         if(!current.active()||next.root!==current.root||!next.config.equals(current.config))throw Error();
-        if(current.report.preset==='open-routes'&&!await supportsOpenRoutes(root,current.config))throw Error();
+        await verifyPreset(root,current.preset);
         if(current.copy&&(current.report.errors||await realpath(root)!==root)){
           return finish(current,'Quick play could not import this project. Use Play game for the full project.');
         }
@@ -334,9 +304,9 @@ function gameRunner(notify,{launch=spawn,available=()=>access(engine,constants.X
       if(task||!active())throw Error();
       const cold=!ready(home,project,root,config,catalog);
       if(backgroundRoot&&backgroundRoot!==root)throw Error();
-      const preset=backgroundRoot?null:await playtestPreset(home,project,undefined,{root,config});
+      const preset=backgroundRoot?null:await currentPreset(home,project,root);
       if(task||!active())throw Error();
-      const choice=backgroundRoot||await confirm('Play this project in Godot?',root+presetNote(preset)+'\n\nOnly run projects you trust. Godot will import assets, update its cache and run project code on this Mac. Only applied changes will play. A private report records performance, diagnostic locations and local Git status when available.','Play game',cold);
+      const choice=backgroundRoot||await confirm('Play this project in Godot?',root+preset.note+'\n\nOnly run projects you trust. Godot will import assets, update its cache and run project code on this Mac. Only applied changes will play. A private report records performance, diagnostic locations and local Git status when available.','Play game',cold);
       if(!choice)return state();
       const quick=choice==='quick';
       if(quick&&!stage)throw Error();
@@ -345,8 +315,8 @@ function gameRunner(notify,{launch=spawn,available=()=>access(engine,constants.X
       const next=await registered(home,project);
       if(task||!active()||root!==next.root||!config.equals(next.config))throw Error();
       const start=Date.now();
-      const current={home,project,root,config,active,start,cold,catalog,pausedMs:0,background:!!backgroundRoot,report:{
-        id:start+'-'+randomUUID(),start,...(git?{git}:{}),...(quick?{quick:true}:{}),...(preset?{preset}:{}),series:[],stride:1,below30:0,below60:0,
+      const current={home,project,root,config,active,start,cold,catalog,preset,pausedMs:0,background:!!backgroundRoot,report:{
+        id:start+'-'+randomUUID(),start,...(git?{git}:{}),...(quick?{quick:true}:{}),...preset?.report,series:[],stride:1,below30:0,below60:0,
         project,importMs:0,playMs:0,samples:0,recent:[],warnings:0,errors:0,issues:[]
       }};
       task=current;
@@ -370,11 +340,12 @@ function gameRunner(notify,{launch=spawn,available=()=>access(engine,constants.X
     async join(project,confirm){
       const current=task;
       if(!current?.background||current.project!==project||current.phase!=='importing')throw Error();
-      const preset=await playtestPreset(current.home,project,undefined,current);
+      const preset=await currentPreset(current.home,project,current.root);
       if(task!==current||!current.active()||!current.background||current.phase!=='importing')throw Error();
-      if(!await confirm('Play when the import finishes?',current.root+presetNote(preset)+'\n\nGodot will run this project on this Mac. A private run report includes performance, diagnostic locations and local Git status.','Play when ready'))return state();
+      if(!await confirm('Play when the import finishes?',current.root+preset.note+'\n\nGodot will run this project on this Mac. A private run report includes performance, diagnostic locations and local Git status.','Play when ready'))return state();
       if(task!==current||!current.active()||!current.background||current.phase!=='importing')throw Error();
-      if(preset)current.report.preset=preset;
+      current.preset=preset;
+      Object.assign(current.report,preset.report);
       current.background=false;
       checkpoint(current);
       notify(state());

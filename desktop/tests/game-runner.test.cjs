@@ -379,6 +379,8 @@ test('finishing background work first leaves the foreground preview intact and r
 });
 
 const {playtestPreset}=require('../game-runner.cjs');
+const select=id=>({action:'select',id});
+const onlyOption=async profile=>(await playtestPreset(profile,id)).options[0].id;
 function zedFixture(root){
   fs.mkdirSync(join(root,'game'),{recursive:true});
   fs.writeFileSync(join(root,'project.godot'),'[application]\nconfig/name="Broadcast Zed"\n');
@@ -387,39 +389,41 @@ function zedFixture(root){
 test('preset choices are scoped by registration and profile and accept no paths or extra flags',async t=>{
   const {profile,root}=setup(t);
   const gate=(arg,on=true,auth=true)=>permits('studio','boot','studio',on,'playtestPreset',arg,auth);
-  const allowed={project:id,preset:'open-routes'};
-  assert(gate(allowed)&&gate({project:id})&&gate({...allowed,preset:'standard'}));
-  for(const arg of [null,{...allowed,path:root},{...allowed,project:root},{...allowed,preset:'--editor'},{project:id,flags:[]}]){
+  const allowed={project:id,preset:select('o-'+'f'.repeat(24))};
+  assert(gate(allowed)&&gate({project:id})&&gate({...allowed,preset:select('standard')}));
+  for(const arg of [null,{...allowed,path:root},{...allowed,project:root},{...allowed,preset:'--editor'},{project:id,flags:[]},
+    {...allowed,preset:select('--editor')},{...allowed,preset:{...allowed.preset,flags:[]}},
+    {...allowed,preset:{action:'save',name:'Fake',options:['--foo']}}]){
     assert(!gate(arg));
   }
   assert(!gate(allowed,false)&&!gate(allowed,true,false));
-  assert.equal(await playtestPreset(profile,id),null);
-  await assert.rejects(playtestPreset(profile,id,'open-routes'));
+  assert.equal((await playtestPreset(profile,id)).options.length,0);
+  await assert.rejects(playtestPreset(profile,id,allowed.preset));
   zedFixture(root);
   const other='abcd000000001234',second=join(profile,'second');
   fs.mkdirSync(second,{mode:0o700});
   for(const home of [profile,second])fs.writeFileSync(join(home,'projects.json'),JSON.stringify({[id]:root,[other]:root}));
-  assert.equal(await playtestPreset(profile,id),'standard');
-  await assert.rejects(playtestPreset(profile,id,'--editor'));
-  await playtestPreset(profile,id,'open-routes');
-  assert.equal(await playtestPreset(profile,id),'open-routes');
-  assert.equal(await playtestPreset(profile,other),'standard');
-  assert.equal(await playtestPreset(second,id),'standard');
+  assert.equal((await playtestPreset(profile,id)).selected,'standard');
+  await assert.rejects(playtestPreset(profile,id,select('--editor')));
+  await playtestPreset(profile,id,{action:'save',name:'Unlocked solo',options:[await onlyOption(profile)]});
+  assert.notEqual((await playtestPreset(profile,id)).selected,'standard');
+  assert.equal((await playtestPreset(profile,other)).selected,'standard');
+  assert.equal((await playtestPreset(second,id)).selected,'standard');
   const pref=join(profile,'playtest-'+id+'.json');
   assert.equal(fs.statSync(pref).mode&0o777,0o600);
   fs.writeFileSync(pref,'{broken');
-  assert.equal(await playtestPreset(profile,id),'standard');
+  assert.equal((await playtestPreset(profile,id)).selected,'standard');
   fs.unlinkSync(pref);
   const outside=join(profile,'outside');
   fs.writeFileSync(outside,JSON.stringify({root,preset:'open-routes'}),{mode:0o600});
   fs.symlinkSync(outside,pref);
-  assert.equal(await playtestPreset(profile,id),'standard');
-  await playtestPreset(profile,id,'standard');
+  assert.equal((await playtestPreset(profile,id)).selected,'standard');
+  await playtestPreset(profile,id,select('standard'));
   assert.equal(JSON.parse(fs.readFileSync(outside)).preset,'open-routes');
   const script=join(root,'game','main.gd');
   fs.renameSync(script,script+'.orig');fs.symlinkSync(script+'.orig',script);
-  assert.equal(await playtestPreset(profile,id),null);
-  await assert.rejects(playtestPreset(profile,id,'open-routes'));
+  assert.equal((await playtestPreset(profile,id)).options.length,0);
+  await assert.rejects(playtestPreset(profile,id,allowed.preset));
 });
 
 for(const mode of ['full','quick','join'])test('Unlocked solo applies to gameplay only · '+mode,async t=>{
@@ -429,9 +433,9 @@ for(const mode of ['full','quick','join'])test('Unlocked solo applies to gamepla
     const bg=await runner.start(profile,id,null,()=>true,root);
     assert(bg.progress.background&&!bg.report.preset);
   }
-  await playtestPreset(profile,id,'open-routes');
+  await playtestPreset(profile,id,{action:'save',name:'Unlocked solo',options:[await onlyOption(profile)]});
   const confirm=async(title,detail)=>{
-    assert.match(detail,/Unlocked solo.*15,000/);
+    assert.match(detail,/Unlocked solo.*--open-routes/);
     return mode==='quick'?'quick':true;
   };
   const state=mode==='join'?await runner.join(id,confirm):await start(confirm);
@@ -440,7 +444,7 @@ for(const mode of ['full','quick','join'])test('Unlocked solo applies to gamepla
   const cwd=children[0].opts.cwd;
   assert.equal(cwd===root,mode!=='quick');
   assert.deepEqual(children[0].args,['--headless','--path',cwd,'--import']);
-  await playtestPreset(profile,id,'standard'); // Cannot change a confirmed launch.
+  await playtestPreset(profile,id,select('standard')); // Cannot change a confirmed launch.
   const running=once(events,'status');
   children[0].emit('close',0);await running;
   assert.deepEqual(children[1].args,['--path',cwd,'--print-fps','--','--open-routes']);
@@ -454,11 +458,112 @@ for(const mode of ['full','quick','join'])test('Unlocked solo applies to gamepla
 test('a removed game handler blocks an already confirmed unlocked launch',async t=>{
   const {profile,root,children,events,start}=setup(t);
   zedFixture(root);
-  await playtestPreset(profile,id,'open-routes');
+  await playtestPreset(profile,id,{action:'save',name:'Unlocked solo',options:[await onlyOption(profile)]});
   await start();
   fs.writeFileSync(join(root,'game','main.gd'),'');
   const done=once(events,'status');children[0].emit('close',0);
   assert.match((await done)[0].error,/changed/);
   assert.equal(children.length,1);
-  assert.equal(await playtestPreset(profile,id),null);
+  assert.equal((await playtestPreset(profile,id)).options.length,0);
+});
+
+test('the old preference becomes an editable preset and survives adding another',async t=>{
+  const {profile,root}=setup(t);
+  zedFixture(root);
+  const pref=join(profile,'playtest-'+id+'.json');
+  fs.writeFileSync(pref,JSON.stringify({root,preset:'open-routes'}),{mode:0o600});
+  const initial=await playtestPreset(profile,id);
+  assert.equal(initial.presets.find(p=>p.id===initial.selected).name,'Unlocked solo');
+  await playtestPreset(profile,id,{action:'save',name:'Solo review',options:[initial.options[0].id]});
+  const saved=await playtestPreset(profile,id,select(initial.selected));
+  assert.equal(saved.presets.find(p=>p.id===saved.selected).name,'Unlocked solo');
+  assert.equal(JSON.parse(fs.readFileSync(pref)).custom.length,2);
+});
+
+test('any Godot project can detect, review, combine, edit and remove local user switches',async t=>{
+  const {root,profile,start,events,children}=setup(t);
+  const script=join(root,'level.gd');
+  fs.writeFileSync(script,[
+    'func test():',
+    '    var options := OS.get_cmdline_user_args()',
+    '    var demo = options.has("--demo")',
+    '    if "--easy" in options:',
+    '        pass',
+    "    return OS.get_cmdline_user_args().has('--no-hud')",
+    '# "--comment" in OS.get_cmdline_user_args()',
+    'var note = """',
+    '"--docstring" in OS.get_cmdline_user_args()',
+    '"""',
+    'if "--editor" in OS.get_cmdline_args():',
+    'if "--flag=5" in OS.get_cmdline_user_args():',
+    'if "--bad;foo" in OS.get_cmdline_user_args():',
+    'var other = "--unknown"',
+    'func other_fn():',
+    '    if "--elsewhere" in options:'
+  ].join('\n'));
+  fs.writeFileSync(join(root,'README.md'),'Run --easy for easier puzzles.\nUse --invented too.');
+  fs.mkdirSync(join(root,'.godot'));
+  fs.writeFileSync(join(root,'.godot','cache.gd'),'"--cache" in OS.get_cmdline_user_args()');
+  fs.writeFileSync(join(root,'play.command'),'echo "--shell" in OS.get_cmdline_user_args()');
+  const initial=await playtestPreset(profile,id);
+  assert.deepEqual(initial.options.map(o=>o.flag),['--demo','--easy','--no-hud']);
+  assert.equal(initial.options[1].line,4);
+  assert.match(initial.options[1].note,/easier puzzles/);
+  assert.equal(initial.selected,'standard');
+  const options=initial.options.slice(0,2).map(o=>o.id);
+  const request={action:'save',name:'Fast review',options};
+  await assert.rejects(playtestPreset(profile,id,request,()=>false));
+  await assert.rejects(playtestPreset(profile,id,{...request,options:['o-'+'0'.repeat(24)]}));
+  const saved=await playtestPreset(profile,id,request);
+  await assert.rejects(playtestPreset(profile,id,request));
+  const picked=(await playtestPreset(profile,id)).presets.find(p=>p.id===saved.selected);
+  assert.deepEqual(picked.options,options);
+  assert.equal(picked.name,'Fast review');
+  const run=await start(async(m,d)=>{assert.match(d,/Fast review · --demo --easy/);return true;});
+  assert.equal(run.report.presetName,picked.name);
+  const running=once(events,'status');children[0].emit('close',0);await running;
+  assert.deepEqual(children[1].args,['--path',root,'--print-fps','--','--demo','--easy']);
+  children[1].emit('close',0);
+  const changed=await playtestPreset(profile,id,{...request,id:picked.id,name:'Demo',options:options.slice(0,1)});
+  assert.equal(changed.selected,picked.id);
+  assert.notEqual((await start()).report.preset,run.report.preset);
+  children[2].emit('close',1);
+  fs.writeFileSync(script,'');
+  const stale=await playtestPreset(profile,id);
+  assert(stale.missing);
+  assert.equal(stale.selected,'standard');
+  assert(!stale.presets.find(p=>p.id===picked.id).available);
+  await assert.rejects(playtestPreset(profile,id,select(picked.id)));
+  assert.equal((await playtestPreset(profile,id,{action:'delete',id:picked.id})).presets.length,1);
+});
+
+test('Copper follows GDScript argument iterators only inside their own loop and match arms',async t=>{
+  const {root,profile}=setup(t);
+  fs.writeFileSync(join(root,'options.gd'),[
+    'func read_options():',
+    '  for arg in OS.get_cmdline_user_args():',
+    "    if arg == '--skip-intro':",
+    '      pass',
+    '    elif "--new-game" == arg:',
+    '      pass',
+    '    elif arg == "--load=" + file:',
+    '      pass',
+    '    match arg:',
+    '      "--sandbox":',
+    '        match game_type:',
+    '          "--not-a-user-flag": pass',
+    '      "--training": pass',
+    '      "--difficulty=123": pass',
+    '      _: pass',
+    '    match another:',
+    '      "--irrelevant": pass',
+    '  if arg == "--out-of-scope": pass',
+    '  for arg in OS.get_cmdline_args():',
+    '    if arg == "--editor": pass',
+    '  var flags = OS.get_cmdline_user_args()',
+    '  for value: String in flags:',
+    '    if value == "--extra-life" and single_player: pass'
+  ].join('\n'));
+  const info=await playtestPreset(profile,id);
+  assert.deepEqual(info.options.map(o=>o.flag),['--skip-intro','--new-game','--sandbox','--training','--extra-life']);
 });

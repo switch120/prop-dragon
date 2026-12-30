@@ -84,6 +84,10 @@ The profile is in `~/Library/Application Support/Prop Dragon/native`. Keep it pr
 - To route discussion and performance advice to a locally signed-in ChatGPT Codex CLI, set `codex` in `settings.json` to a supported model ID. This worker uses the local CLI login and separate temporary queue. Check the provider in App settings. It receives a text summary, has no API key and does not fall back to API billing. Visual reviews use the OpenAI API.
 - Each installation has its own catalog, drafts, chats, metrics and spending limits. If sharing a key, account for usage across installations. Copying project registrations does not migrate the database. Back up the whole native directory with the application closed.
 
+## Keep local asset versions
+
+Open **Asset library → History** to protect individual files, all models or every supported model and sound in a registered Godot project. You can also open **History** on an asset. Capture starts off and remembers your choices. The default limit is 3 GiB across projects in your Desktop profile, with at least 10 GiB kept free. [Review versions, manage space and restore files](asset-history.md).
+
 ## Apply reviewed edits
 
 **Feedback → Apply to game** installs selected, approved audio edits or supported Broadcast Zed flight adjustments after a native confirmation. Check the folder and exact file list first. See [apply and undo](library.md#apply-approved-feedback-on-mac) for scope, backups and recovery.
@@ -94,9 +98,13 @@ Select a registered Godot project and choose **Play game** in the header. Confir
 
 ### Choosing a play mode
 
-**Playtest presets** appear beside Play game for supported Godot projects. Desktop remembers your choice in this Mac’s active profile, separately for each registered project. Standard uses normal progression. For Broadcast Zed, choose **Unlocked solo** to match its local launcher. Start or rematch a solo game for open gates, all ten guns and 15,000 credits. These runs are unranked but can earn weapon mastery. Hosted games and the range ignore this setting.
+**Playtest presets** appear beside Play game in registered Godot projects. **Standard** launches with no additional game options. Choose an option directly or open **Manage presets** to combine up to eight, name the preset and **Save and select**. Open the same manager to edit or delete a saved preset, or choose **New preset** to keep both. Choices are private to the active profile and project on this Mac.
 
-The preset applies to Play game, Quick Play and Play when ready. Check it in the confirmation and in Run history. It does not enable background imports. Desktop passes only the known game option after Godot’s argument separator and only for gameplay. It never runs the project’s launcher script. The game implements the preset and controls saves.
+Copper scans local GDScript for boolean switches the game checks with `OS.get_cmdline_user_args()`. It shows the script and line and, where available, an excerpt from the project README. Detection runs on this Mac without an AI request or credits. A detected switch may only affect certain scenes or conflict with other switches. Verify that the project and options are trusted. Choose **Scan again** after editing code. If a saved switch disappears, Standard is offered instead and the saved combination remains editable.
+
+Developers can expose a switch with a literal membership check such as `if "--skip-tutorial" in OS.get_cmdline_user_args():` or `args.has("--skip-tutorial")` after assigning `var args := OS.get_cmdline_user_args()`. Copper also recognizes literal equality checks and direct `match` branches inside a `for arg in OS.get_cmdline_user_args():` loop. Implement the behavior in the game. The scan skips linked files, hidden directories and common generated folders. It supports literal on/off switches, excluding free-form values, engine options, launcher scripts and dynamically constructed argument names. The manager indicates incomplete scans.
+
+The preset applies to Play game, Quick Play and Play when ready. Review the switches at confirmation and find the selected name in Run history. No flags are sent to the importer. Desktop passes detected switches only after Godot’s user argument separator and rechecks the handlers before launching. The game controls saves and progression. Selecting a preset never enables background imports.
 
 **Quick Play** is the default in the launch confirmation until Desktop verifies a successful full import for this project. A stopped or failed import and an existing cache directory alone do not mark the project ready. A clean full import records a local receipt for the catalog revision, project configuration, Godot binary and cache. Changing those inputs can make Quick Play the default again. Full Play still runs Godot’s incremental check.
 

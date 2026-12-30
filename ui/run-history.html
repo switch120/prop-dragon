@@ -1,21 +1,78 @@
-@if(preset();as choice){
-  <button class="preset" popovertarget="playtest-presets" [disabled]="presetLocked()" title="Playtest preset"
-    [class.unlocked]="choice==='open-routes'" [attr.aria-label]="'Playtest preset · '+(choice==='open-routes'?'Unlocked solo':'Standard')">
-    {{choice==='open-routes'?'Unlocked solo':'Standard'}}<gam-icon name="chevron-down"/>
-  </button>
-  <div popover id="playtest-presets" aria-label="Playtest presets">
-    <b>Playtest preset</b>
-    <small>Remembered for {{name()}} on this Mac.</small>
-    <button popovertarget="playtest-presets" popovertargetaction="hide" [disabled]="presetLocked()"
-      [attr.aria-pressed]="choice==='standard'" (click)="choosePreset('standard')">
-      <b>Standard</b><small>Normal progression and 500 starting credits.</small>
+@if(settings();as state){
+  @if(preset();as choice){
+    <button class="preset" popovertarget="playtest-presets" [disabled]="presetLocked()" [title]="'Playtest preset · '+choice.name"
+      [class.unlocked]="choice.id!=='standard'" [attr.aria-label]="'Playtest preset · '+choice.name">
+      <span>{{choice.name}}</span><gam-icon name="chevron-down"/>
     </button>
-    <button popovertarget="playtest-presets" popovertargetaction="hide" [disabled]="presetLocked()"
-      [attr.aria-pressed]="choice==='open-routes'" (click)="choosePreset('open-routes')">
-      <b>Unlocked solo</b><small>All gates open, all 10 guns and 15,000 credits on every solo start and rematch.</small>
-      <small>Unranked. Weapon mastery can still advance.</small>
-    </button>
-  </div>
+    <div popover id="playtest-presets" aria-label="Playtest presets">
+      <b>Playtest preset</b>
+      <small>Remembered for {{name()}} on this Mac.</small>
+      @if(state.missing){<small role="alert">A saved option is missing. Standard will be used.</small>}
+      <div class="choices">
+        @for(item of choices();track item.id){
+          <button popovertarget="playtest-presets" popovertargetaction="hide" [disabled]="presetLocked()||!item.available"
+            [attr.aria-pressed]="choice.id===item.id" (click)="change({action:'select',id:item.id})">
+            <b>{{item.name}}</b><small>{{describe(item)}}</small>
+          </button>
+        }
+      </div>
+      <button class="manage" popovertarget="playtest-presets" popovertargetaction="hide" (click)="manage()">Manage presets…</button>
+    </div>
+  }
+  <dialog #manager class="manager" aria-labelledby="manager-title">
+    <div class="top">
+      <h2 id="manager-title">Playtest presets</h2><small>{{name()}}</small>
+      <button aria-label="Close preset manager" (click)="manager.close()"><gam-icon name="x"/></button>
+    </div>
+    <div class="editor">
+      @if(saved().length){
+        <label>Preset
+          <select [value]="editing()" (change)="edit($any($event.target).value)" [disabled]="presetLocked()">
+            <option value="">New preset</option>
+            @for(existing of saved();track existing.id){<option [value]="existing.id">{{existing.name}}{{existing.available?'':' · Missing option'}}</option>}
+          </select>
+        </label>
+      }
+      <label>Preset name
+        <input type="text" placeholder="e.g. Test the tutorial" maxlength="40" [value]="title()" [disabled]="presetLocked()"
+          (input)="title.set($any($event.target).value);removing.set(false)">
+      </label>
+      @if(invalidName()){<small role="alert">{{invalidName()}}</small>}
+      <div class="scan">
+        <gam-icon name="copper-chat"/><b>Copper · Local scan</b>
+        <button [disabled]="presetLocked()" (click)="change()">{{scanning()?'Scanning…':'Scan again'}}</button>
+      </div>
+      <small>Copper checks GDScript for game options on this Mac. Choose up to eight. Check that the game supports using them together.</small>
+      @if(state.limited){<small role="alert">Some files were skipped or the scan reached its limit.</small>}
+      @for(option of state.options;track option.id){
+        @let selected=checked().includes(option.id);
+        <label class="option">
+          <input type="checkbox" [checked]="selected" (change)="toggle(option.id)" [disabled]="presetLocked()||(!selected&&checked().length>=8)">
+          <span><b>{{option.label}}</b> <code>{{option.flag}}</code>
+            <small>{{option.source}} · line {{option.line}}</small>
+            @if(option.note){<small><strong>Project README</strong> · {{option.note}}</small>}
+          </span>
+        </label>
+      }@empty{
+        <div class="empty">
+          <b>No supported options found</b>
+          <small>Standard play is available. A game developer can wire a switch to a feature in GDScript, then scan again.</small>
+          <code>if "--skip-tutorial" in OS.get_cmdline_user_args():</code>
+        </div>
+      }
+      @if(presetError()){<small role="alert">{{presetError()}}</small>}
+    </div>
+    <div class="controls">
+      @if(removing()){
+        <small>Delete this preset from this Mac?</small>
+        <button (click)="removing.set(false)">Cancel</button>
+        <button (click)="change({action:'delete',id:editing()})" [disabled]="presetLocked()">Confirm delete</button>
+      }@else{
+        @if(editing()){<button (click)="removing.set(true)" [disabled]="presetLocked()">Delete preset</button>}
+        <button class="primary" (click)="savePreset()" [disabled]="presetLocked()||!!invalidName()||!title().trim()||!checked().length">Save and select</button>
+      }
+    </div>
+  </dialog>
 }
 <button class="history" title="Run history" aria-label="Run history" (click)="show()"><gam-icon name="activity"/>
   @if(active();as r){<span>{{desktop.game().phase!=='running'?'Run history':r.fps===undefined?'Live':r.fps+' FPS'}}</span>}@else{<span>Run history</span>}
@@ -37,7 +94,7 @@
     <div class="runs">
       @for(run of all();track run.id){
         <button [attr.aria-current]="current().id===run.id" (click)="select(run.id)" [disabled]="sending()">
-          <b>{{run.preset==='open-routes'?'Unlocked solo · ':''}}{{run.quick?'Quick play · ':''}}{{run.start|date:'MMM d, y · h:mm:ss a'}}</b>
+          <b>{{run.preset&&run.preset!=='standard'?(run.presetName||run.preset)+' · ':''}}{{run.quick?'Quick play · ':''}}{{run.start|date:'MMM d, y · h:mm:ss a'}}</b>
           @if(!run.outcome&&desktop.game().phase==='importing'){
             <small>{{desktop.game().progress?.paused?'Paused':'Importing'}} · {{run.importMs/1000|number:'1.1-1'}} s</small>
           }@else{<small>{{run.outcome||'Live'}} · {{run.playMs/1000|number:'1.1-1'}} s</small>}
@@ -52,7 +109,7 @@
           <h2>{{row.start|date:'MMM d · h:mm:ss a'}}</h2><small>{{row.outcome||desktop.game().phase}} @if(row.exit){ · {{row.exit}}}</small>
           <button (click)="download(row)"><gam-icon name="download"/>Export JSON</button>
         </div>
-        @if(row.preset){<small>Playtest preset · {{row.preset==='open-routes'?'Unlocked solo':'Standard'}}</small>}
+        @if(row.preset){<small>Playtest preset · {{row.presetName||row.preset}}</small>}
         @if(row.quick){<small>Quick play · Temporary copy with lighter textures. Check final performance with Play game.</small>}
         @if(row.git;as git){
           <div class="revision"><b>{{git.branch}}</b> · <code [title]="git.commit">{{git.commit.slice(0,10)}}</code> · {{git.dirty?'Local changes at launch':'Clean at launch'}}</div>

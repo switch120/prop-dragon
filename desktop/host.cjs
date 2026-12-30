@@ -27,10 +27,11 @@ function permits(page,boot,studio,online,action,arg,authenticated) {
     const w=header.readUInt32BE(16),h=header.readUInt32BE(20);
     return header.subarray(0,16).toString('hex')==='89504e470d0a1a0a0000000d49484452'&&w>0&&h>0&&w<=8192&&h<=8192&&w*h<=24000000;
   }
+  if(action==='assetHistory')return online&&require('./asset-history.cjs').validHistoryRequest(arg);
   if(action==='consent'||action==='remember')return typeof arg==='boolean';
   if(action==='playGame')return online&&typeof arg==='string'&&/^[0-9a-f]{16}$/.test(arg);
   if(action==='playtestPreset')return online&&typeof arg?.project==='string'&&/^[0-9a-f]{16}$/.test(arg.project)&&
-    (Object.keys(arg).length===1&&arg.preset===undefined||Object.keys(arg).length===2&&['standard','open-routes'].includes(arg.preset));
+    (Object.keys(arg).length===1&&arg.preset===undefined||Object.keys(arg).length===2&&require('./playtest-presets.cjs').validChange(arg.preset));
   if(action==='backgroundImport')return online&&typeof arg?.project==='string'&&/^[0-9a-f]{16}$/.test(arg.project)&&typeof arg.enabled==='boolean'&&Object.keys(arg).length===2;
   const runId=id=>typeof id==='string'&&/^\d{1,16}-[a-f0-9-]{36}$/.test(id);
   if(action==='pauseImport')return runId(arg?.id)&&typeof arg.paused==='boolean'&&Object.keys(arg).length===2;

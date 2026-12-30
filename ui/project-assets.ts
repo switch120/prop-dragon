@@ -59,6 +59,8 @@ export class ProjectAssets{
   origin=input.required<string>();
   portable=input.required<boolean>();
   resolve=input.required<(id:string,v:string)=>string>();
+  hasHistory=input(false);
+  openHistory=output<string|undefined>();
   viewSource=output<Asset>();
   opened=output<{row:Cached;file:File}>();
   ask=output<Entry>();
