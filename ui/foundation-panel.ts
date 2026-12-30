@@ -227,7 +227,7 @@ export class FoundationPanel {
   private saveAction=viewChild<ElementRef<HTMLButtonElement>>('saveAction');
   private saveStatus=viewChild<ElementRef<HTMLElement>>('saveStatus');
   private saveError=viewChild<ElementRef<HTMLElement>>('saveError');
-  private saving=signal(false);
+  saving=signal(false);
   private editControl?:HTMLElement;
   private undoFocus=signal<HTMLElement|null>(null);
   jumpToSave(){
@@ -238,6 +238,9 @@ export class FoundationPanel {
   // On small screens the footer is in flow and may actually need revealing.
   private focusResult(target:HTMLElement){
     target.focus({preventScroll:true});
+    this.keepVisible(target);
+  }
+  private keepVisible(target:HTMLElement){
     const box=target.getBoundingClientRect(),dialog=this.dialog().nativeElement.getBoundingClientRect();
     if(box.top<dialog.top||box.bottom>dialog.bottom)target.scrollIntoView({block:'nearest'});
   }
@@ -429,19 +432,27 @@ export class FoundationPanel {
     void this.run(async()=>downloadFile(await getAsset(this.owner(),hash),path.split('/').pop()!));
   }
   constructor(){
-    // Saving disables its button. Focus the result once it renders unless
-    // the creator moved to another control while waiting.
+    // The submit button is disabled during a save. Give keyboard users
+    // a stable starting point even on slow requests. If they move on,
+    // preserve their new destination when the result changes footer height.
     afterRenderEffect(()=>{
-      if(!this.saving()||this.busy())return;
-      this.saving.set(false);
-      const target=(this.saveError()??this.saveStatus())?.nativeElement;
-      if(!target||!this.dialog().nativeElement.open)return;
+      if(!this.saving())return;
+      const pending=this.busy();
+      if(!pending)this.saving.set(false);
+      const dialog=this.dialog().nativeElement,status=this.saveStatus()?.nativeElement;
+      if(!status||!dialog.open)return;
       const active=document.activeElement;
-      if(active!==document.body&&active!==this.saveAction()?.nativeElement)return;
-      if(this.saveError()){
-        target.focus({preventScroll:true});
-        this.reveal(target);
-      }else this.focusResult(target);
+      if(active!==document.body&&active!==this.saveAction()?.nativeElement&&active!==status){
+        if(active instanceof HTMLElement&&active.closest('.footbar')&&dialog.contains(active)){
+          this.keepVisible(active);
+        }
+        return;
+      }
+      const error=this.saveError()?.nativeElement;
+      if(error){
+        error.focus({preventScroll:true});
+        this.reveal(error);
+      }else this.focusResult(status);
     });
     afterRenderEffect(()=>{
       const target=this.undoFocus();

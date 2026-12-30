@@ -242,7 +242,8 @@
         <button class="primary" [attr.aria-disabled]="busy()" (click)="download()">Download Godot ZIP</button>
       }@else{
       <p #saveStatus id="save-status" role="status" tabindex="-1">
-        @if(cloudSlotsFull()){
+        @if(saving()&&busy()){Saving your game…}
+        @else if(cloudSlotsFull()){
           @if(bench().checkingLimit()){Checking your cloud project limit.}
           @else if(bench().limit()===1){Your one cloud project is in use. This preview won’t replace it or start a paid plan.}
           @else if(bench().limit()===2){Your plan includes two cloud projects. Trying another game won’t replace saved work or start a paid plan.}
