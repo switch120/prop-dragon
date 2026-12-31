@@ -1,10 +1,11 @@
 import {parse,serialize} from './glb';
 import {renderThumbnail} from './thumbnail-image';
+import {checkOptimization,type OptimizationCheck} from './optimization-check';
 import {Worker,parentPort,workerData} from 'node:worker_threads';
 
 export const levels=[{title:'Detail',ratio:.4},{title:'Balanced',ratio:.15},{title:'Distance',ratio:.05}];
 export type Profile={triangles:number;uniqueFaces:number;vertices:number;geometry:number;bytes:number;previewMs:number|null;rasterMs:number|null};
-type Output={profile:Profile;bytes?:Uint8Array};
+type Output={profile:Profile;bytes?:Uint8Array;regression?:OptimizationCheck};
 type Stream={bufferView:number;count:number;componentType:number;type:string;byteOffset?:number;normalized?:boolean;min?:number[];max?:number[]};
 function requireMesh(ok:unknown):asserts ok {
   if(!ok)throw Error('Unsupported mesh');
@@ -132,7 +133,9 @@ export async function reduce(source:Buffer,ratio=1):Promise<Output>{
   }catch{ /* Rasterizer limits are independent of Blender review. */ }
   const profile={uniqueFaces:uniqueFaces(faces),triangles:idx.count/3,vertices:pos.count,bytes:result.length,
     geometry:streams.reduce((n,a)=>n+data[a.bufferView].length,0),previewMs,rasterMs};
-  return {profile,bytes:ratio<1?result:undefined};
+  // Keep matched renders off the main thread and outside the timing samples.
+  if(ratio===1)return {profile};
+  return {profile,bytes:result,regression:await checkOptimization(source,result)};
 }
 
 if(parentPort&&workerData?.reduction){

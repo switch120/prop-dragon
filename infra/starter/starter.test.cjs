@@ -256,6 +256,10 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal((await call(seat)).code,403);
   assert.equal((await call(seat,{aud:'desktop'},true)).code,400);
   assert.equal(member.code,200);assert.equal(member.folders,false);assert.equal(member.optedIn,false);
+  assert.equal(member.email,undefined);
+  const privateAccount=await call({op:'account'});
+  assert.equal(privateAccount.email,'local@example.test');
+  assert.equal(privateAccount.optedIn,false);
   assert.equal(member.usage.agent.remaining,60);assert.equal(member.usage.render.remaining,50);
   assert.equal((await call({op:'updates',enabled:true})).optedIn,true);
   assert.equal((await call(join)).optedIn,true);
@@ -449,6 +453,13 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   await db.send(new sdk.PutItemCommand({TableName:env.CATALOG,Item:{pk:{S:'HOSTED#'+sub},sk:{S:'SETTLED1'},counters:{S:'{}'},revision:{S:randomUUID()},lastModel:{S:JSON.stringify(previous)}}}));
   const library={op:'library'},old=(await call(library)).items[0];
   const getOld={op:'creation',key:old.key};
+  assert.equal((await call({op:'workspace'})).creationSync,1);
+  const assignOld={op:'assignCreation',project:make.key,key:old.key};
+  assert.equal((await call(assignOld,second)).code,404);
+  assert.equal((await call(assignOld)).code,200);
+  assert.equal((await call(assignOld)).code,200);
+  assert.equal((await call({...library,project:'unassigned'})).items.length,0);
+  assert.equal((await call({...library,project:make.key})).items[0].project,make.key);
   assert.equal((await call(getOld)).bytes,glb(previous).toString('base64'));
   const desk={aud:'desktop'};
   const history={op:'history',key:old.key};
@@ -470,20 +481,29 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal((await call(getOld)).bytes,glb({...previous,parts}).toString('base64'));
   assert.equal((await call({op:'restore'})).bytes,v2.bytes);
   assert.equal((await call(editV)).code,409);
+  // A version download is read-only, including after a later restore.
+  assert.equal((await call({...history,target:1})).bytes,glb(previous).toString('base64'));
+  assert.equal((await call({...history,target:2},second)).code,404);
+  assert.equal((await call({...history,target:0})).code,400);
+  assert.equal((await call({...history,target:1,after:1})).code,400);
+  assert.equal((await call({...history,target:3})).code,404);
   const revert={op:'rollback',key:old.key,base:2,target:1};
   assert.equal((await call(revert,second)).code,404);
   const duel=await Promise.all([call(revert),call(revert,desk,true)]);
   assert.deepEqual(duel.map(x=>x.code).sort(),[200,409]);
   assert.equal((await call(getOld,desk,true)).bytes,glb(previous).toString('base64'));
+  assert.equal((await call({...history,target:2})).bytes,v2.bytes);
   assert.deepEqual((await call(history)).rows.map(x=>x.version),[3,2,1]);
   assert.equal(calls,0);
-  const first=model();
+  const first={...model(),project:make.key};
+  assert.equal((await call({...first,project:'pd-'+randomUUID()})).code,404);
   const concurrent=await Promise.all([call(first),call(first)]);
   assert.deepEqual(concurrent.map(r=>r.code).sort(),[200,429]);
   const success=concurrent.find(r=>r.code===200);
   assert.equal((await call(first)).bytes,success.bytes);
   const page=await call(library,{aud:'desktop'},true);
   assert.equal(page.items.length,2);
+  assert.equal((await call({...library,project:make.key})).items.length,2);
   assert.equal(success.key,page.items[0].key);
   assert.equal(success.revision.version,1);
   assert.deepEqual((await call(history,desk,true)).rows.map(x=>x.version),[3,2,1]);
@@ -603,12 +623,30 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.ok((await call({...review,op:'creation'},second)).bytes);
   const pk=make.key,secondProject=(await call(make,second)).projects[0];
   const another={...make,key:'pd-'+randomUUID()};
-  assert.equal((await call(another,second)).code,409);
+  const secondSave=await call(another,{...second,aud:'desktop'},true);
+  assert.equal(secondSave.code,200);
+  assert.equal(secondSave.limit,2);
+  assert.equal(secondSave.projects.length,2);
+  assert.deepEqual(secondSave.projects.find(p=>p.key===pk),secondProject);
+  const third={...make,key:'pd-'+randomUUID()};
+  assert.equal((await call(third,second)).code,409);
+  assert.deepEqual((await call({op:'workspace'},second)).projects,secondSave.projects);
   const switchPlan=plan=>db.send(new sdk.UpdateItemCommand({TableName:env.MEMBERS,Key:{id:{S:second.sub}},UpdateExpression:'SET #p=:p',ExpressionAttributeNames:{'#p':'plan'},ExpressionAttributeValues:{':p':{S:plan}}}));
   await switchPlan('Creator');
-  assert.equal((await call(another,second)).code,200);
+  assert.equal((await call(third,second)).code,200);
   await switchPlan('Community');
-  assert.equal((await call({op:'workspace'},second)).projects.length,2);
+  const downgraded=(await call({op:'workspace'},second)).projects;
+  assert.equal(downgraded.length,3);
+  const revision=downgraded.find(p=>p.key===another.key).rev;
+  const updated=await call({...another,rev:revision,data:{...another.data,name:'Kept after downgrade'}},second);
+  assert.equal(updated.code,200);
+  assert.equal(updated.projects.find(p=>p.key===another.key).name,'Kept after downgrade');
+  const assign={op:'assignCreation',project:pk,key:sheet.key};
+  assert.equal((await call(assign,{...second,aud:'desktop'},true)).code,200);
+  assert.equal((await call({...assign,project:another.key},second)).code,409);
+  assert.equal((await call({...library,project:another.key},second)).items.length,0);
+  assert.equal((await call({...review,project:another.key},second)).code,404);
+  assert.equal((await call({...review,op:'creation',project:pk},second)).code,200);
   assert.equal((await call({...another,key:'pd-'+randomUUID()},second)).code,409);
   const sync=(action,payload={},desktop=false)=>call({op:'projectSync',key:pk,action,...payload},
     desktop?{...second,aud:'desktop'}:second,desktop);
@@ -821,7 +859,9 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal((await call(del)).code,409);
   const credits=(await call(join,second)).usage.render.remaining;
   assert.equal(credits,5);
-  assert.equal((await call(del,second)).projects.length,1);
+  assert.equal((await call(del,second)).projects.length,2);
+  assert.equal((await call({...library,project:'unassigned'},second)).items[0].key,sheet.key);
+  assert.equal((await call({...assign,project:another.key},second)).code,200);
   assert.equal(privateObjects.size,0);
   assert.equal((await sync('commit',{changes:[v1]})).code,404);
   assert.equal((await call({op:'gallery',key:pk},second)).code,404);
@@ -829,7 +869,7 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.ok((await call({op:'workspace'},second)).deleted.includes(pk));
   const data=await db.send(new sdk.QueryCommand({TableName:env.CATALOG,KeyConditionExpression:'pk=:p',ExpressionAttributeValues:{':p':{S:'HOSTED#'+second.sub}},ProjectionExpression:'sk'}));
   assert.ok(!data.Items.some(x=>x.sk.S.includes(pk)&&!x.sk.S.startsWith('DELETED#')));
-  for(const [plan,cap] of [['Creator',10],['Workshop',30],['Studio',null],['Community',1]]){
+  for(const [plan,cap] of [['Creator',10],['Workshop',30],['Studio',null],['Community',2]]){
     await db.send(new sdk.UpdateItemCommand({TableName:env.MEMBERS,Key:{id:{S:second.sub}},UpdateExpression:'SET #p=:p',ExpressionAttributeNames:{'#p':'plan'},ExpressionAttributeValues:{':p':{S:plan}}}));
     assert.equal((await call({op:'workspace'},second)).limit,cap);
   }

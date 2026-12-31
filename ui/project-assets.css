@@ -40,3 +40,24 @@ img{width:50px;height:50px;border-radius:7px;object-fit:contain}
 .details textarea{min-height:58px;height:62px}
 @media(max-height:620px){header{padding:8px 14px}.tools{padding-block:6px}.storage[open]{max-height:110px;overflow:auto}}
 @media(max-width:760px){.columns{display:flex;flex-direction:column-reverse}.columns section{width:100%}.details,.tools{position:static}.body{padding:8px 12px}}
+.origin,.explanation{margin:10px 0 3px;padding:12px 16px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.origin{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.origin gam-icon,.origin b,.explanation b,.location small,.original>small:first-child{color:var(--mint)}
+.explanation p{margin:5px 0;max-width:84ch}
+.original{padding-bottom:14px}
+.original:not(:last-child){border-bottom:1px solid var(--line);margin-bottom:14px}
+.entry .location{flex:0 0 auto;text-align:right;max-width:40%}
+.entry b,.candidate b,h3{overflow-wrap:anywhere}
+.entry b,.candidate b{font-size:14px}
+.entry>gam-icon,.original button gam-icon{color:var(--copper)}
+.choosing strong{font-size:14px;font-variant-numeric:tabular-nums;color:var(--mint)}
+.choosing small{flex-basis:100%;color:var(--copper)}
+button:disabled{opacity:.52;cursor:default}
+button:disabled:hover{color:inherit;border-color:var(--line)}
+.tools select{max-width:min(240px,100%)}
+@media(max-width:520px){.entry{gap:8px;padding:10px}.entry img{width:32px;height:32px}.origin{align-items:flex-start}.choosing{gap:7px}}
+
+.duplicate{margin:8px 24px 0;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;max-height:34vh;overflow:auto}
+.duplicate p{margin:0;flex:1 1 260px;min-width:0;color:var(--ink)}
+.sound-status{width:100%;color:#99ddbd}
+progress{max-width:100%;accent-color:var(--copper)}

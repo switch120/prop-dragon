@@ -76,7 +76,7 @@ async function run(){
     await panel.getByText('Save a foundation to keep its assets here.').waitFor();
     await button('Back to preview').click();
     await panel.getByPlaceholder('Name your game').fill('Cloud Pavilion');
-    await score.filter({hasText:'Click to play'}).waitFor();
+    await score.filter({hasText:'Select Play preview'}).waitFor();
     if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/project.png'});
     await button('Save game').click();
     await button('Download Godot ZIP').waitFor();
@@ -95,13 +95,20 @@ async function run(){
       if(mode==='shooter'){
         await page.keyboard.press('Space');
         await score.filter({hasText:'1 / 5'}).waitFor();
+        const original=await game.elementHandle();
+        for(const [style,width] of [['8-bit style',320],['Undo last change',960]]){
+          await button(style).click();
+          await page.waitForFunction(w=>document.querySelector('pd-foundation canvas')?.width===w,width);
+          assert(await original.evaluate(el=>el.isConnected),'A style change replaced the running game');
+          assert.match(await score.innerText(),/1 \/ 5/);
+        }
       }
       if(process.env.SHOTS)await panel.screenshot({path:process.env.SHOTS+'/'+mode+'.png'});
     }
     await panel.locator('textarea').fill('Snow, 7 targets, faster and 35 seconds');
-    await button('Local commands').click();
-    await page.getByText(/Copper preview · Frost peak · 6 speed · 7 objectives · 35 seconds/).waitFor();
-    await button('Fit Drone').click();
+    await button('Try locally · free').click();
+    await page.getByText(/Copper preview · .*Frost peak.*speed 5 → 6.*→ 7 objectives.*→ 35 seconds/).waitFor();
+    await button('Drone').click();
     await button('Save changes').click();
     await button('Saved').waitFor();
     const download=page.waitForEvent('download');
@@ -130,9 +137,16 @@ async function run(){
     await button('Close game preview').click();
     await page.getByRole('heading',{name:'pilot.glb'}).waitFor();
     await page.reload();
+    const resume=button('Continue Cloud Pavilion');
+    await resume.waitFor();
+    await resume.focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('button',{name:'Drone',exact:true,pressed:true}).waitFor();
+    await button('Close game preview').click();
+    await resume.waitFor({state:'hidden'});
     await page.getByLabel('Project',{exact:true}).selectOption({label:'Cloud Pavilion'});
     await button('Play & edit game').click();
-    await button('Restore Target').waitFor();
+    await page.getByRole('button',{name:'Drone',exact:true,pressed:true}).waitFor();
     await page.setViewportSize({width:390,height:844});
     assert(await panel.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
     if(process.env.SHOTS)await panel.screenshot({path:process.env.SHOTS+'/small.png'});
@@ -154,11 +168,11 @@ async function run(){
     if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/community.png'});
     await button('Try Drone in foundation').click();
     await panel.getByText('Cloud Pavilion',{exact:true}).waitFor();
-    await button('Restore Target').waitFor();
+    await page.getByRole('button',{name:'Drone',exact:true,pressed:true}).waitFor();
     await button('Close game preview').click();
     await button('Try Fox in foundation').click();
     assert.equal(await panel.locator('select').inputValue(),'platform');
-    await button('Restore Runner').waitFor();
+    await page.getByRole('button',{name:'Fox',exact:true,pressed:true}).waitFor();
     await button('Close game preview').click();
     await community.getByRole('button',{name:'Sound',exact:true}).click();
     await community.locator('audio').first().evaluate(a=>a.play());

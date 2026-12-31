@@ -1,6 +1,6 @@
 import {NgTemplateOutlet} from '@angular/common';
 import {OptimizationQueue} from './optimization-queue';
-import {Desktop,type GameCompatibility} from './desktop';
+import {Desktop,type GameCompatibility,type GameChangeStatus} from './desktop';
 import {WorkspaceFrame} from './frame';
 import {FeedbackCompare,digest,type Decision,type Preview} from './feedback-compare';
 import {FeedbackMedia} from './feedback-media';
@@ -9,7 +9,7 @@ import {ListPlayer} from './list-player';
 import {afterNextRender,Injector,HostListener,effect,untracked,inject,Component,ElementRef,computed,input,linkedSignal,output,signal,viewChild} from '@angular/core';
 import {Icon} from './icon';
 import type {Asset} from './findings';
-import {blankReview,conflict,feedback,packet,readReview,restorePass,reason,type Capture,type Feedback,type Review} from './feedback';
+import {blankReview,conflict,originalState,feedback,packet,readReview,restorePass,reason,type Capture,type Feedback,type Review} from './feedback';
 import {throwProfile,matchesThrow,type ThrowProfile} from '../api/feedback-profiles';
 import {formatName} from '../api/wav';
 
@@ -47,41 +47,80 @@ export class FeedbackPanel {
   label(row:Feedback){
     if(row.state==='removed')return 'Removed';
     if(this.installed(row))return 'Applied';
-    if(this.status(row))return 'Out of date';
+    if(this.restored(row))return 'Original restored';
+    const status=this.status(row);
+    if(status==='Folder disconnected'||status==='Source unavailable')return status;
+    if(status==='Source unverified')return 'Unverified';
+    if(status)return status==='Refresh project first'?'Check project':'Out of date';
     if(row.state==='draft')return 'Draft';
     const p=this.previews()[row.id];
-    return !p?'Queued':p.decision==='pending'?'To review':p.decision==='approved'?'Approved':'Rejected';
+    return !p?(this.native()?'Queued':'Private reminder'):p.decision==='pending'?'To review':p.decision==='approved'?'Approved':'Rejected';
   }
-  installed(row:Feedback){return this.installedTokens().includes(this.previews()[row.id]?.token);}
+  installed(row:Feedback){return this.disk()?.installed?.includes(this.previews()[row.id]?.token)??false;}
+  restored(row:Feedback){return this.disk()?.restoredTokens?.includes(this.previews()[row.id]?.token)??false;}
+  fileLabel(path:string){
+    return this.disk()?.files?.find(f=>f.path===path)?.state??'Feedback saved';
+  }
   eligible(row:Feedback){return this.installable()&&this.approved().includes(row)&&this.supported(row);}
+  openBatch(){
+    this.open();
+    this.optimizationMode.set(true);
+    afterNextRender(()=>{
+      if(!this.optimizationMode())return;
+      this.optimizations()?.open.set(true);
+      this.sheet().nativeElement.querySelector<HTMLElement>('#feedback-title')?.focus();
+    },{injector:this.injector});
+  }
   toggleOptimizations(){
+    if(this.optimizationMode()&&this.optimizations()?.back()===false)return;
     this.player.transport.stop();
     this.optimizationMode.update(v=>!v);
     this.current.set(null);this.source.set(null);
     this.optimizations()?.open.set(true);
-    if(!this.optimizationMode())this.optimizations()?.back();
   }
   scope=input('');
   project=input.required<string>();
   title=input.required<string>();
   assets=input.required<Asset[]>();
   unavailable=input(false);
+  folderMissing=input(false);
+  connecting=input(false);
+  linkFailed=input(false);
+  baselines=input<ReadonlyMap<string,string>>();
+  originalCheck(row:Feedback){
+    if(this.connecting())return 'checking';
+    if(this.linkFailed()||this.unavailable())return 'unverified';
+    if(this.disconnected(row))return 'disconnected';
+    return originalState(row,this.asset(row),this.baselines()?.get(row.id));
+  }
+  reconnect=output<void>();
+  disconnected(row:Feedback){
+    return this.folderMissing()&&row.asset.startsWith('file:')&&!this.asset(row);
+  }
   visit=output<Asset>();
   sheet=viewChild.required<ElementRef<HTMLDialogElement>>('sheet');
   private store=linkedSignal(()=>load(this.scope()));
   review=computed(()=>this.store().review);
   rows=computed(()=>this.review().passes[this.review().pass]);
   queued=computed(()=>this.rows().filter(r=>r.state==='queued'));
-  ids=computed(()=>new Set(this.queued().map(r=>r.asset)));
+  ids=computed(()=>new Set(this.queued().filter(r=>!r.asset.startsWith('file:')||!this.status(r)).map(r=>r.asset)));
+  refreshLinks(){this.store.set(load(this.scope()));}
   current=linkedSignal<Feedback|null>(()=>{this.scope();return null;});
   error=computed(()=>this.store().error);
   notice=linkedSignal(()=>{this.scope();return '';});
   formatName=formatName;
   reason=reason;
   index=computed(()=>new Map(this.assets().map(a=>[a.id,a])));
-  ready=computed(()=>this.unavailable()?[]:packet(this.project(),this.title(),this.review(),this.assets()).items);
+  ready=computed(()=>{
+    if(this.unavailable())return [];
+    const items=packet(this.project(),this.title(),this.review(),this.assets()).items;
+    return this.linkFailed()||this.connecting()?items.filter(row=>!row.asset.startsWith('file:')):items;
+  });
   asset(row:Feedback){return this.index().get(row.asset);}
-  status(row:Feedback){return this.unavailable()?'Refresh project first':conflict(row,this.asset(row));}
+  status(row:Feedback){
+    if(row.asset.startsWith('file:')&&(this.linkFailed()||this.connecting()))return 'Source unverified';
+    return this.disconnected(row)?'Folder disconnected':this.unavailable()?'Refresh project first':conflict(row,this.asset(row));
+  }
 
   inspectChanges=output<void>();
   opening=output<void>();
@@ -118,6 +157,7 @@ export class FeedbackPanel {
     },{injector:this.injector});
   }
   inspect(row:Feedback){
+    if(row.asset.startsWith('file:')&&this.status(row))return;
     try{
       const url=this.original(row)||this.resolve()(row.asset,row.version);
       this.player.transport.stop();this.source.set({row,url});
@@ -137,6 +177,7 @@ export class FeedbackPanel {
     },{injector:this.injector});
   }
   close(){
+    if(this.optimizations()?.back()===false)return;
     if(this.detail())this.back();
     else this.sheet().nativeElement.close();
   }
@@ -175,11 +216,14 @@ export class FeedbackPanel {
   missing=computed(()=>this.ready().filter(r=>!this.previews()[r.id]&&
     (r.kind==='model'&&/\.glb$/i.test(r.path)||r.kind==='sound'&&/\.wav$/i.test(r.path))));
   installable=computed(()=>this.enabled()&&!!window.dragon?.gameChanges);
-  undoFiles=linkedSignal<string[]>(()=>{this.scope();return [];});
-  installedTokens=linkedSignal<string[]>(()=>{this.scope();return [];});
+  // Never carry verified file states across a project switch or a new scan.
+  private disk=linkedSignal<GameChangeStatus|undefined>(()=>{
+    this.scope();this.project();this.revision();this.unavailable();return undefined;
+  });
+  undoFiles=computed(()=>this.disk()?.undo??[]);
   private passKey=computed(()=>JSON.stringify([this.scope(),this.review().pass]));
   excluded=linkedSignal<string[]>(()=>{this.passKey();return [];});
-  approved=computed(()=>this.ready().filter(row=>this.previews()[row.id]?.decision==='approved'&&!this.installed(row)));
+  approved=computed(()=>this.ready().filter(row=>this.previews()[row.id]?.decision==='approved'&&!this.installed(row)&&!this.restored(row)));
   supported(row:Feedback,preview=this.previews()[row.id],compatibility=this.compatibility()){
     if(row.kind==='sound')return /\.wav$/i.test(row.path)&&!this.soundWarning(row,compatibility);
     return !!compatibility.canPatchThrows&&matchesThrow(row.path,preview?.info.profile);
@@ -204,10 +248,12 @@ export class FeedbackPanel {
       const result=await window.dragon?.gameChanges?.({project,action:'status'});
       if(request!==this.historyRequest||this.scope()!==scope||this.project()!==project)return;
       this.compatibility.set(result?.value??{});
-      if(result?.value){
-        this.undoFiles.set(result.value.undo);this.installedTokens.set(result.value.installed??[]);
+      this.disk.set(result?.value);
+    }catch{
+      if(request===this.historyRequest&&this.scope()===scope){
+        this.compatibility.set({});this.disk.set(undefined);
       }
-    }catch{if(request===this.historyRequest&&this.scope()===scope)this.compatibility.set({});}
+    }
   }
   async changeGame(action:'apply'|'undo'){
     const send=window.dragon?.gameChanges;
@@ -232,9 +278,8 @@ export class FeedbackPanel {
       const {value,error}=await send(action==='apply'?{...request,items}:request);
       if(this.scope()!==scope)return;
       if(!value)throw Error(error||'Could not confirm the game changes.');
-      this.undoFiles.set(value.undo);
+      this.disk.set(value);
       if(value.cancelled){this.notice.set('Cancelled. No game files changed.');return;}
-      this.installedTokens.set(value.installed??[]);
       if(action==='undo')this.excluded.set(this.approved().map(row=>row.id));
       this.notice.set((action==='undo'?'Restored '+value.restored+(value.restored===1?' file.':' files.'):
         'Applied '+value.applied+(value.applied===1?' approved copy.':' approved copies.'))+
@@ -245,11 +290,12 @@ export class FeedbackPanel {
   private serial=0;
   constructor(){
     effect(()=>{
-      if(this.frame.page()==='Feedback'&&!this.unavailable()){
-        this.scope();this.revision();
-        untracked(()=>{if(!this.busy())void this.history();});
-        untracked(()=>void this.refresh());
-      }
+      const reviewing=this.frame.page()==='Feedback';
+      this.scope();this.project();this.revision();this.unavailable();
+      this.historyRequest++;
+      if(this.unavailable())return;
+      if(reviewing||this.ids().size)untracked(()=>{if(!this.busy())void this.history();});
+      if(reviewing)untracked(()=>void this.refresh());
     });
   }
   private hash(value:unknown){return digest(new TextEncoder().encode(JSON.stringify(value)));}
@@ -272,7 +318,7 @@ export class FeedbackPanel {
     const current=()=>this.scope()===scope&&this.project()===project&&this.review().pass===pass&&this.queued()===items;
     const history=await window.dragon?.gameChanges?.({project,action:'status'});
     if(!history?.value||!current())throw Error('Unavailable');
-    const {files=[],installed=[]}=history.value;
+    const {files=[],installed=[],restoredTokens=[],activity=[]}=history.value;
     const proposals:{path:string;state:string;summary:string}[]=[];
     for(let i=0;i<items.length;i+=100){
       const rows=items.slice(i,i+100),keys=await Promise.all(rows.map(r=>this.key(r)));
@@ -281,7 +327,7 @@ export class FeedbackPanel {
       if(!current())throw Error('Changed');
       for(const p of result.rows as Preview[]){
         const row=rows[keys.indexOf(p.key)];
-        if(!row||p.decision!=='approved'||installed.includes(p.token))continue;
+        if(!row||p.decision!=='approved'||installed.includes(p.token)||restoredTokens.includes(p.token))continue;
         const script=p.info.profile&&/^assets\/supplies\/(shockwave|snare|vortex)\.glb$/.test(row.path);
         const supported=this.supported(row,p,history.value);
         proposals.push({path:script?'game/field_supplies.gd':row.path,
@@ -289,7 +335,7 @@ export class FeedbackPanel {
           summary:(script?row.path+' · ':'')+p.info.summary});
       }
     }
-    return {files,proposals};
+    return {files,proposals,activity};
   }
   private async refresh(){
     const id=++this.serial,scope=this.scope();
@@ -464,23 +510,45 @@ export class FeedbackPanel {
     if(row)this.focusRow(row,true);
   }
   go(asset:Asset,row:Feedback){
+    if(row.asset.startsWith('file:')&&this.status(row))return;
     this.lastAsset=row.id;
     this.sheet().nativeElement.close();this.visit.emit(asset);
   }
+  verifyAsset=input.required<(a:Asset)=>Promise<Asset|undefined>>();
   async restore(input:HTMLInputElement){
     const file=input.files?.[0],scope=this.scope();
     input.value='';
-    if(!file||this.unavailable())return;
+    if(!file||this.unavailable()||this.busy())return;
+    this.busy.set(true);
     try{
       if(file.size>5*1024*1024)throw Error();
       const raw=await file.text();
       if(scope!==this.scope()||this.unavailable()||!this.sheet().nativeElement.open)return;
-      const rows=restorePass(raw,this.project(),this.assets());
+      // A fresh browser hasn't seen these reminders. Read only referenced
+      // local models, and recheck the project after each asynchronous read.
+      const data=JSON.parse(raw);
+      if(data?.project!==this.project()||data.schema!=='prop-dragon.feedback.v1'||!Array.isArray(data.items))throw Error();
+      const verified=new Map<string,Asset>();
+      for(const entry of data.items){
+        const asset=this.index().get(entry?.asset);
+        if(!asset?.id.startsWith('file:')||asset.kind!=='model'||verified.has(asset.id))continue;
+        if(!entry.fileHash){
+          this.notice.set('This older backup cannot verify the linked model. Keep the JSON and copy the reminder after checking the original file.');
+          return;
+        }
+        if(asset.path!==entry.path||!(/^[a-f0-9]{64}$/).test(entry.fileHash))throw Error();
+        const checked=await this.verifyAsset()(asset);
+        if(scope!==this.scope()||this.unavailable()||!this.sheet().nativeElement.open)return;
+        if(!checked||checked.fileHash!==entry.fileHash)throw Error();
+        verified.set(asset.id,checked);
+      }
+      const rows=restorePass(raw,this.project(),this.assets().map(a=>verified.get(a.id)??a));
       const passes=this.review().passes;
       if(this.save({pass:passes.length,passes:[...passes,rows]})){
         this.notice.set('Restored '+rows.length+' notes in a new pass.');
       }
-    }catch{this.notice.set('Could not restore this export. Check the project and source versions. Earlier passes are unchanged.');}
+    }catch{if(scope===this.scope())this.notice.set('Could not restore this export. Check the project and source versions. Earlier passes are unchanged.');}
+    finally{this.busy.set(false);}
   }
   download(){
     if(!this.ready().length)return;

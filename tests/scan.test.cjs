@@ -241,3 +241,25 @@ test('review hints distinguish direct links, runtime bank access, indirect calle
   await put('game/mix.gd','var b=bank.streams.hurt # changed');
   assert.notEqual((await scan(root)).assets.find(a=>a.name==='Hurt').referenceVersions['game/mix.gd'],stamp);
 });
+
+test('concurrent script reads cannot change the catalog revision by reordering or truncating runtime matches',()=>{
+  const {runtimeMatches}=require('../dist/api/discovery.js');
+  const files=Array.from({length:12},(_,n)=>'script-'+String(n).padStart(2,'0')+'.gd');
+  const match=list=>runtimeMatches('assets/fit-radio.wav',new Map([['radio',new Set(list)],['fit-radio',new Set(['zed.gd'])]]));
+  const ordered=match(files);
+  assert.deepEqual(match([...files].reverse()),ordered);
+  assert.deepEqual(ordered,['zed.gd',...files.slice(0,9)]);
+});
+
+test('runtime world advice requires a sparse 3D main scene linked to an actual builder',async t=>{
+ const src='[ext_resource type="Script" path="res://world.gd" id="1"]\n\n[node name="Stage" type="Node3D"]\nscript = ExtResource("1")\n';
+ const builder='func _ready():\n  var world = World3D.new()\n  add_child(room)\n';
+ const {root,put}=await fixture(t,{'start.tscn':src,'other.tscn':src,'world.gd':builder});
+ const matches=async()=>(await scan(root)).assets.filter(a=>a.runtimeWorld);
+ assert.deepEqual((await matches()).map(a=>a.runtimeWorld),[{nodes:1,script:'world.gd'}]);
+ await put('start.tscn',src+'[node name="Slot" type="Marker3D" parent="."]\n');
+ assert.deepEqual(await matches(),[]);
+ await put('start.tscn',src);
+ await put('world.gd','# '+builder.replaceAll('\n',' ')+'\nvar msg="World3D.new() add_child(room)"');
+ assert.deepEqual(await matches(),[]);
+});

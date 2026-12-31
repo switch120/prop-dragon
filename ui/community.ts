@@ -3,7 +3,7 @@ import {GameControls} from './game-controls';
 import {TrailProgress} from './trail-route';
 import {ChangeDetectorRef,Component,afterNextRender,afterRenderEffect,ElementRef,viewChild,computed,inject,Injectable,Injector,input,linkedSignal,OnDestroy,output,signal} from '@angular/core';
 import {Exchange} from './exchange';
-import {kitAssets,instructions,type Recipe} from './foundation';
+import {kitAssets,playHelp,type PlayPhase,type Recipe} from './foundation';
 import {games,genres} from './community-games';
 import {DatePipe} from '@angular/common';
 import {Icon} from './icon';
@@ -104,6 +104,7 @@ export class Community implements OnDestroy{
       let closed=false,stop:(()=>void)|undefined;
       cleanup(()=>{closed=true;stop?.();});
       this.score.set('Loading…');
+      this.phase.set('opening');
       canvas.focus({preventScroll:true});
       this.controls()?.nativeElement.scrollIntoView({block:'start'});
       void import('./foundation-play').then(async({play,loadWorld})=>{
@@ -111,7 +112,7 @@ export class Community implements OnDestroy{
         const world=await loadWorld(game.recipe);
         if(closed){world?.release();return;}
         const progress=game.recipe.scenario==='trail'?new TrailProgress(this.shelf.owner()??'local',undefined,game.recipe):undefined;
-        stop=play(canvas,game.recipe,label=>this.score.set(label),()=>this.muted(),undefined,world,progress);
+        stop=play(canvas,game.recipe,(label,phase='opening')=>{this.score.set(label);this.phase.set(phase);},()=>this.muted(),undefined,world,progress);
       }).catch(()=>{
         if(!closed){this.playing.set(false);this.message.set('Preview unavailable. You can still download the Godot ZIP.');}
       });
@@ -223,6 +224,9 @@ export class Community implements OnDestroy{
     this.filter.set(null);
     this.refreshShelf();
   }
+  focusResults(){
+    this.shelfView()?.nativeElement.querySelector<HTMLButtonElement>('button')?.focus();
+  }
   openGames(){
     if(this.saving())return;
     this.changePage('Games');
@@ -253,7 +257,8 @@ export class Community implements OnDestroy{
     this.playing.set(false);
     afterNextRender(()=>{if(!this.playing())this.focusPlay();},{injector:this.injector});
   }
-  instructions=instructions;
+  phase=signal<PlayPhase>('opening');
+  playHelp=playHelp;
   playing=signal(false);
   muted=signal(false);
   score=signal('');

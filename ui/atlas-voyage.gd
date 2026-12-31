@@ -486,9 +486,9 @@ func draw_garden(bob):
     sprite(1,garden(cell(pos))+Vector2(0,bob*0.25),55)
 
 func draw_ports(bob):
-    var available = ports(1)
-    var danger = rival()
-    var drift = wind()
+    var available = [] if outcome else ports(1)
+    var danger = -1 if outcome else rival()
+    var drift = -1 if outcome else wind()
     for edge in b.targets:
         var a = point(b.pieces[edge[0]])
         var z = point(b.pieces[edge[1]])
@@ -502,10 +502,10 @@ func draw_ports(bob):
         var p = b.pieces[i]
         var center = point(p)
         var col = MINT if i in available or p[3] == 1 else (ROSE if i == danger or p[3] == 2 else Color(CREAM,0.55))
-        if i == focus: draw_circle(center,57,GOLD,false,4)
+        if not outcome and i == focus: draw_circle(center,57,GOLD,false,4)
         draw_circle(center,50,Color("#28223d"))
         draw_circle(center,50,Color(CREAM,0.55) if p[3] == 1 else col,false,5 if i in available else 2)
-        if p[2] == 2:
+        if not outcome and p[2] == 2:
             if drift != -1:
                 var target = point(b.pieces[drift])
                 var dir = center.direction_to(target)
@@ -524,7 +524,7 @@ func draw_ports(bob):
         if p[3]:
             draw_circle(badge,23,col)
             text("You" if p[3] == 1 else "Foe",badge,17,INK)
-        elif p[2] == 2:
+        elif not outcome and p[2] == 2:
             sprite(4,badge,47)
             banner("+2",badge,36,GOLD)
         if i == danger:

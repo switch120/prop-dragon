@@ -1,17 +1,25 @@
+import {planLabel} from './plan-label';
 import {ReuseMatch} from './reuse-match';
 import {estimate,quickPrice} from './credit-estimate';
-import {Component,afterNextRender,ElementRef,output,signal,viewChild} from '@angular/core';
+import {Component,afterNextRender,effect,ElementRef,input,output,signal,viewChild} from '@angular/core';
+import {gamePrompt,rememberCreation} from './creation-home';
 import {cloudFile} from './revisions';
 import {account,refreshAccount,starter,updatesOnly} from './pilot';
 
 @Component({selector:'pd-starter',imports:[ReuseMatch],templateUrl:'./cloud-starter.html',styleUrl:'./cloud-starter.css',
   host:{'(window:focus)':'refresh()'}})
 export class CloudStarter {
+  readonly planLabel=planLabel;
   reference=output<{kind:string;prompt:string}>();
   created=output<File>();
   logout=output<void>();
   sheet=viewChild.required<ElementRef<HTMLDialogElement>>('sheet');
   member=account;
+  projectKey=input('');
+  sharedProject=input(false);
+  title=input('');
+  context=input('');
+  contextPrompt=gamePrompt;
   examples=[
     {id:'lantern',label:'Lantern',text:'A copper camping lantern with dark teal trim and warm amber light'},
     {id:'tree',label:'Pine',text:'A tall pine with deep green branches, snowy tips and a gold ornament'},
@@ -30,12 +38,26 @@ export class CloudStarter {
   refreshing=signal(false);
   stale=signal(false);
   constructor(){
+    let last='';
+    effect(()=>{
+      const scope=JSON.stringify([account()?.memberId,this.projectKey()]);
+      if(last&&last!==scope){
+        this.select(this.examples[0]);this.notice.set('');this.answer.set('');this.question.set('');
+      }
+      last=scope;
+    });
     afterNextRender(()=>{
       if(updatesOnly)this.sheet().nativeElement.showModal();
     });
   }
-  open(){
-    this.mode.set('model');
+  emailStatus(){
+    if(this.pending()||this.refreshing())return 'Checking…';
+    const optedIn=this.member()?.optedIn;
+    return this.stale()||typeof optedIn!=='boolean'?'Unavailable':optedIn?'On':'Off';
+  }
+  open(mode:'model'|'updates'='model'){
+    this.error.set('');this.notice.set('');
+    this.mode.set(mode);
     this.sheet().nativeElement.showModal();
     this.sheet().nativeElement.scrollTop=0;
     void this.refresh();
@@ -58,17 +80,24 @@ export class CloudStarter {
   select(item:typeof this.examples[number]){
     this.kind.set(item.id);this.prompt.set(item.text);this.error.set('');
   }
-  async run(op:'chat'|'model'|'updates'|'restore',enabled=false){
-    if(this.pending())return;
+  async run(op:'chat'|'model'|'updates',enabled=false){
+    const owner=account()?.memberId,project=this.projectKey(),shared=this.sharedProject();
+    if(this.pending()||!owner||op==='model'&&!project)return;
     if((op==='chat'||op==='model')&&this.forecast().short)return;
     this.error.set('');this.pending.set(true);this.notice.set('');
     try{
-      const result=await starter(op==='updates'?{op,enabled}:op==='restore'?{op}:
-        {op,id:crypto.randomUUID(),kind:op==='model'?this.kind():this.deep()?'deep':'custom',prompt:(op==='model'?this.prompt():this.question()).trim()});
+      const id=crypto.randomUUID();
+      if(op==='model'&&!shared)rememberCreation(owner,id,project);
+      const result=await starter(op==='updates'?{op,enabled}:
+        {op,id,kind:op==='model'?this.kind():this.deep()?'deep':'custom',prompt:(op==='model'?this.prompt():this.question()).trim(),
+          ...(op==='model'&&shared?{project}:{})});
+      if(result.memberId!==owner||account()?.memberId!==owner||this.projectKey()!==project)return;
       this.stale.set(false);
       if(op==='updates')this.notice.set(enabled?'Preference saved. New and returning Weekly readers need to confirm by email.':'You’re unsubscribed. Weekly delivery will also stop.');
       else if(op==='chat')this.answer.set(result.answer||'');
       else if(result.bytes&&result.name){
+        if(!result.key)throw Error('Open My Creations to check this model.');
+        if(!shared)rememberCreation(owner,result.key,project);
         this.created.emit(cloudFile({...result,bytes:result.bytes,name:result.name}));
         this.sheet().nativeElement.close();
       }

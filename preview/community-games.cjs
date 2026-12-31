@@ -196,12 +196,12 @@ module.exports=async function games(page,download=async(button,name)=>{
       // Let software WebGL finish its last frame before the compositor reads
       // it back. Exercise the real pause path after the active input checks.
       if(!fourth&&mode!=='platform'){
-        await get('Fork this game').focus();
+        await get('Customize a private copy').focus();
         await hud.filter({hasText:'Click to play'}).waitFor();
       }
       await page.screenshot({path:join(process.env.SHOTS,title+'-play.png')});
     }
-    await get('Fork this game').click();
+    await get('Customize a private copy').click();
     await game.waitFor({state:'detached'});
     assert.equal(await panel.getByPlaceholder('Name your game').inputValue(),title+' remix');
     assert.equal(await panel.getByLabel('Game type').inputValue(),mode);
@@ -218,7 +218,7 @@ module.exports=async function games(page,download=async(button,name)=>{
     if(title==='Star Chase'){
       await panel.getByLabel('Tell Copper what to change').fill('Forest, faster and 6 objectives');
       await button(panel,'Try locally · free').click();
-      await panel.getByText(/Copper preview · Pine valley · 6 speed · 6 objectives/).waitFor();
+      await panel.getByText(/Copper preview · .*Pine valley.*speed 5 → 6.*→ 6 objectives/).waitFor();
       await require('./copper-avatar.cjs')(panel.locator('.ask .copper-by'));
       await require('./copper-avatar.cjs')(panel.locator('.change.copper-by'));
       if(process.env.SHOTS)await page.screenshot({path:join(process.env.SHOTS,'fork.png')});

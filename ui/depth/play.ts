@@ -1,3 +1,4 @@
+import {previewLabels} from '../preview-labels';
 import type {Recipe} from '../foundation';
 import {effects} from '../foundation-world';
 import {depthArt} from './art';
@@ -6,7 +7,7 @@ import {Run,depthPlan,type Point,type Foe} from './game';
 const gold='#ffdf82',sea='#63fff2',ink='#101629';
 type Images=Record<string,HTMLImageElement>;
 
-export function playDepth(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>void,muted:()=>boolean){
+export function playDepth(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>void,muted:()=>boolean,pixel=()=>!!r.pixel,custom:Record<string,Uint8Array>={}){
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   const plan=depthPlan(r),ctx=canvas.getContext('2d')!;
   const images:Images={},sounds=new Map<string,HTMLAudioElement>(),urls:string[]=[];
@@ -14,7 +15,7 @@ export function playDepth(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>v
     const url=URL.createObjectURL(new Blob([new Uint8Array(data)],{type}));
     urls.push(url);return url;
   }
-  for(const [path,bytes] of Object.entries(depthArt(r))){
+  for(const [path,bytes] of Object.entries({...depthArt(r),...custom})){
     const image=new Image();
     image.src=source(bytes,path.endsWith('.jpg')?'image/jpeg':'image/png');
     images[path.split('/')[1].split('.')[0]]=image;
@@ -52,7 +53,7 @@ export function playDepth(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>v
           lag-=1/60;taps.clear();
         }
       }
-      draw(ctx,run,images,reduce.matches?0:run.clock,buffer);
+      draw(ctx,run,images,reduce.matches?0:run.clock,buffer,pixel());
       const status=(canvas!==document.activeElement&&!run.over?'Click to play · ':'')+run.label;
       if(label!==status)report(label=status);
     }
@@ -69,7 +70,7 @@ export function playDepth(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>v
   };
 }
 
-function draw(c:CanvasRenderingContext2D,g:Run,images:Images,t:number,buffer:HTMLCanvasElement){
+function draw(c:CanvasRenderingContext2D,g:Run,images:Images,t:number,buffer:HTMLCanvasElement,pixel:boolean){
   const v=g.vault,h=g.hero;
   const x=(p:Point)=>p.x-g.scroll,y=(p:Point)=>v?124+.79*p.z:315+.416*p.z;
   const scale=(p:Point)=>.76+p.z*.00094;
@@ -81,9 +82,7 @@ function draw(c:CanvasRenderingContext2D,g:Run,images:Images,t:number,buffer:HTM
   function panel(a:number,b:number,w:number,d:number,color:string){
     c.fillStyle=color;c.beginPath();c.roundRect(a,b,w,d,Math.min(d/2,12));c.fill();
   }
-  function label(s:string,a:number,b:number,size:number,color=gold){
-    c.fillStyle=color;c.textAlign='center';c.font='bold '+size+'px system-ui';c.fillText(s,a,b);
-  }
+  const {label,finishWorld}=previewLabels(c,pixel?buffer.getContext('2d'):null,gold);
   function band(from:number,to:number,offset:number){
     const img=images.backdrop;
     for(let i=Math.floor(offset/960);i<=Math.floor(offset/960)+1;i++){
@@ -155,10 +154,7 @@ function draw(c:CanvasRenderingContext2D,g:Run,images:Images,t:number,buffer:HTM
     const size=p.size*(1-p.life/.3);
     c.globalAlpha=p.life/.3;oval(x(p),y(p)-10,size,size*(v?.79:.416),p.color,6);c.globalAlpha=1;
   }
-  if(g.plan.pixel){
-    buffer.getContext('2d')!.drawImage(c.canvas,0,0,320,180);
-    c.save();c.imageSmoothingEnabled=false;c.drawImage(buffer,0,0,960,540);c.restore();
-  }
+  finishWorld();
   panel(16,15,253,52,ink+'ed');panel(705,15,239,52,ink+'ed');
   for(let i=0;i<8;i++)panel(29+29*i,25,24,13,i<g.hp?'#ff786e':'#4b415f');
   panel(29,47,227*Math.min(1,1-g.special/(v?3:2.2)),8,sea);

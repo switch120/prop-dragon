@@ -4,12 +4,12 @@ A foundation gives a creator a running project with reusable assets. The first v
 
 ## First five minutes
 
-1. Name the game and choose a starting point. Try a palette and shuffle the layout. Click the preview to play with a keyboard. Focus another field to pause. R restarts.
-2. Choose **Save game**. Reopen it from the project selector and **Play & edit game** in the library. A Cloud project saves the recipe and project details privately. A Local project keeps its recipe on this device. Connected Desktop can rebuild the same starter after sign-in and project selection. Offline builds store settings on this device. The project dialog is skipped for updates-only sign-in.
-3. Try “snow, faster and 6 objectives” with **Local commands**. The local parser supports palette keywords, faster/slower, 3–8 objectives, shuffle, shooter seconds and named swaps such as “fit Rover”. **Copper AI** is optional on connected clients. It sends the request and recipe to OpenAI via the metered service for 2 Agent credits. Review the preview, undo the last change or save. Changing game type resets the fitted slots.
+1. Name the game and choose a starting point. Try a palette and shuffle the layout. Tab to **Play preview** or **Enable keyboard** and press Enter or Space to start. You can also click the game. Moving focus away pauses play. Choose **Resume** to continue. R restarts.
+2. Choose **Save game**. After comparing styles, keyboard users can Tab to **Jump to Save** and press Enter to focus the save button. Review the save details, then press Enter to save. The confirmation receives focus. On return, **Continue** opens the saved design for a new playtest. Reopen it from the project selector and **Play & edit game** in the library. A Cloud project saves the recipe and project details privately. A Local project keeps its recipe on this device. Connected Desktop can rebuild the same starter after sign-in and project selection. Offline builds store settings on this device. The project dialog is skipped for updates-only sign-in.
+3. Try “snow, faster and 6 objectives” with **Try locally · free**. The local parser supports palette keywords, faster/slower, 3–8 objectives, shuffle, shooter seconds and named swaps such as “fit Rover”. **Copper AI** is optional on connected clients. It sends the request and recipe to OpenAI via the metered service for 2 Agent credits. Review the preview, undo the last change or save. Changing game type resets the fitted slots.
 4. On Desktop, save your changes and choose **Create local game**. Choose a parent outside existing games. Studio builds a fresh subfolder using the saved versioned recipe, registers it read-only and indexes it under this same project. A name collision stops creation. Subsequent edits to the recipe only change the starter. Local Godot edits stay in your game folder.
 5. On either surface, choose **Download Godot ZIP**. Extract into a new folder, import `project.godot` in Godot 4.8 (also tested on 4.7.2) and press F5. Each download reflects the current preview, including unsaved adjustments. It contains the editable scene, controller, local art, input map, slot manifest and instructions. No runtime service, add-on, API key or account is required.
-5. Edit your copy in Godot. To inspect it in Studio, choose **Project → Add Godot root**. An attached root stays read-only. New downloads never merge changes from that folder. Keep the original if you have edited it.
+6. For a first edit in Godot, open **Project Settings → Application → Config**, change **Name** and press F5 to try the renamed game. To inspect it in Studio, choose **Project → Add Godot root**. An attached root stays read-only. New downloads never merge changes from that folder. Keep the original if you have edited it.
 
 | Starting point | First interaction |
 |---|---|
@@ -25,7 +25,7 @@ A foundation gives a creator a running project with reusable assets. The first v
 
 ### Foundations 3.0
 
-Start with **Community → Games**. Play an example directly or choose **Fork this game** for a private, editable recipe. All 22 Community starters use generator 3. Lantern Trail opens into a connected region. The two 2.5D games advance during play. The other 19 add a second stage after the first win. Earlier saved games remain playable under their original rules. A new client, Desktop handoff and Starter validator must all support the version before saving these recipes in a hosted workspace.
+Start with **Community → Games**. Play an example directly or choose **Customize a private copy** for a private, editable recipe. All 22 Community starters use generator 3. Lantern Trail opens into a connected region. The two 2.5D games advance during play. The other 19 add a second stage after the first win. Earlier saved games remain playable under their original rules. A new client, Desktop handoff and Starter validator must all support the version before saving these recipes in a hosted workspace.
 
 The opening camera, scenery and actor gestures help introduce the first objective. Test the first successful move, an immediate second input, restart and the transition out of the opening. Compare Studio and the exported game with reduced motion enabled. A gesture must never delay an action or change the outcome.
 
@@ -89,6 +89,14 @@ Try “8 mirrors”, “3 acorns”, “8 waves”, “4 points”, “6 log bun
 
 The four illustrated sprites are specific to each game. Use the game detail to download all four, or edit the PNGs in your own Godot copy. Automatic mesh fitting is available in compatible 3D projects.
 
+## Keep a second version
+
+**Save changes** updates the open project. To experiment, change the preview and choose **Save as copy**. Review the new name and slot count, then choose **Save copy**. You continue in the new project with the current layout, settings and selected artwork. The original game stays unchanged. Linked folders, unrelated files and play progress stay with the original.
+
+A cloud copy uses one included project slot. At the limit you can still edit your saved games and take away an editable **Godot ZIP** without adding a project. Local copies use no cloud slots. A **Saved game kit** loads settings and pieces into a preview. Loading the kit alone does not create a second project.
+
+Use **Open project** to compare styles, palettes, objectives and layout numbers. The editor shows a dated comparison for the last design saved on this device when it matches the current revision. The first save compares with the starting preview. A copy compares with its source design. Other devices and older saves may show only current settings.
+
 ## Start with an existing model
 
 Open [Community](community.md#reuse-before-generation) to try a starter in the current foundation or use **My renders** to preview a private Copper mesh as a static pilot. A compatible starter can be saved as a recipe. A private pilot is available as a separate download only. The project ZIP records the exact fitted copy and its source hash. The recipe alone reproduces the built-in layout and slots.
@@ -96,6 +104,14 @@ Open [Community](community.md#reuse-before-generation) to try a starter in the c
 ## Art direction and sound
 
 **Modern** is the default. The 3D scenes have textured ground, directional shadows, atmospheric depth and a landscape. The platformer has a layered illustrated background. Choose **8-bit** or ask for pixel art to use lower resolution rendering. This changes the visual treatment of the same starter assets. Use **Mute** to silence preview effects. Pickups, jumps and firing use separate WAV files. Each kit includes all three so you can reuse them even in modes that play only one.
+
+## Try a free prop lesson
+
+In a local workspace, open **Lesson**. When connected, open **Concepts** and choose **How Copper builds a prop · 0 credits**. Pick the mailbox, satellite or lunar seedling. Compare two models of the same design, rotate them together and try **Game size**. Choose the version you want to keep.
+
+In **Customize**, choose **Show parts** to see how Copper builds up a shape. Select a part and change its color. The GLB download always contains the assembled model. Save the editable recipe as well. To pick up where you left off, choose the same example and model, then **Reopen colors**. Closing the lesson discards unsaved changes.
+
+The lesson uses saved examples. It makes no provider requests and leaves the active project alone. A browser without WebGL 2 shows saved views and can download the original models.
 
 ## From concept art to a GLB
 
@@ -127,7 +143,7 @@ Each round uses up to 6 Agent and 10 Render credits. Starting with a new build a
 
 ## Project limits and deletion
 
-Community includes one Cloud project, Creator ten and Workshop thirty. Studio and the verified owner have no plan limit. All nine foundation types are available on Community. Existing projects remain accessible above a lower plan limit.
+Community includes two Cloud projects, Creator ten and Workshop thirty. Studio and the verified owner have no plan limit. All nine foundation types are available on Community. Existing projects remain accessible above a lower plan limit.
 
 In **Project settings**, choose **Delete project…**, type its saved name and choose **Delete permanently**. This frees a slot and deletes the project, its synced asset versions, gallery, reviews and associated saved kits. Other devices clear project drafts when they refresh. Already used credits stay spent. Independent library items, downloads, storage folders and attached Godot files stay intact. Older kit snapshots without a project identifier remain if their revision cannot establish ownership.
 
@@ -137,7 +153,11 @@ In **Project settings**, choose **Delete project…**, type its saved name and c
 
 **Browse all saved assets** lists individual downloads and previews for images and sounds. A classic 3D kit contains four GLBs, one terrain PNG and three WAVs. A classic platformer kit contains four SVGs and three WAVs. Illustrated games and the three version 3 pilots include different parts. Use the export manifest for the exact inventory. Each export records paths, byte counts and SHA-256 digests in `foundation.json`. Studio stores asset bytes by account and digest in local IndexedDB. A connected account synchronizes the recipe history so another device can rebuild those assets. Keep a ZIP for an exact archived copy, especially before clearing browser data.
 
-Each recipe specifies a player, a landmark or ledge, and an objective. **Unfitted** means the original placeholder is in use. **Fit** swaps it for a compatible starter across the scene. **Restore** brings back the original. Fitting here does not validate an arbitrary replacement mesh, retarget a rig or install a member's file. For custom art, export from Studio and replace the corresponding file in the extracted project. Match the slot path, size and pivot in `foundation.json`. The 2D recipe uses SVG textures. Its artwork is available in the panel and catalog, outside the GLB viewer.
+**Compare assets** shows the choices for each role. In the third-person adventure, select **Rover** to try a different character. Select **Scout** to switch back. The checked picture is the current choice. The download button beside the pair exports that choice. Switching restarts the preview. Selecting the already active asset leaves play alone. **Save changes** keeps the chosen design. Most playtests start over when reopened. Lantern Trail keeps checkpoints on the same device.
+
+**Copper tips · Free** offers questions about contrast, landmarks and goals. Look away and back. Is it easy to spot your character? Can you see the goal? Keep the original if it works better. The tips use the included asset names and run on your device without a request to an AI service. **Try locally · free** applies supported commands such as “use Rover”. Only the separate **Copper AI** action spends Agent credits in this panel.
+
+Illustrated games keep their artwork together. Compare palettes instead. Private pilots keep their own character. For custom art, export from Studio and replace the corresponding file in the extracted project. Match the slot path, size and pivot in `foundation.json`. The 2D recipe uses SVG textures. Its artwork is available in the panel and catalog, outside the GLB viewer.
 
 **Community → Library → Foundation assets** exposes every first-party variant across projects and accounts. The same part ID always selects the same role geometry and palette in this recipe version. There are 16 starter designs in four palettes. Generation reuses the same catalog entry when choices match. No global write is necessary. Project settings, prompts, linked content, member edits and names do not populate the catalog. See [generated asset decisions](generated-assets.md) before adding any reuse of member creations.
 

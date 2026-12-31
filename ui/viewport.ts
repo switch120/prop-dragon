@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { flyCamera, frame, inspectModel, playback, rigOverlay, poseStrip } from './model-preview';
+import { flyCamera, frame, inspectModel, playback, rigOverlay, poseStrip, resizePreview } from './model-preview';
 import { reviewModel, type Review } from './model-review';
 import { animatedGlb, type GuidedTrack } from './perform-export';
 export type { ModelInfo } from './model-preview';
@@ -145,19 +145,13 @@ export async function renderAsset(host:HTMLElement, url:string, signal:AbortSign
     if(!actionBounds)bounds.setFromObject(gltf.scene,true);
     fit();
   };
-  const resize = () => {
-    const w=pane.clientWidth, h=pane.clientHeight;
-    if (!w || !h) return;
-    camera.aspect=w/h;
-    camera.updateProjectionMatrix();
-    renderer.setSize(w,h);
-    if (autoFrame) fit();
-    dirty=true;
+  const resize = (initial=false) => {
+    if(resizePreview(camera,renderer,pane,autoFrame?fit:undefined,initial))dirty=true;
   };
-  const observer = new ResizeObserver(resize);
+  const observer = new ResizeObserver(()=>resize());
   observer.observe(host);
   host.replaceChildren(renderer.domElement);
-  resize();
+  resize(true);
   controls.addEventListener('change',()=>dirty=true);
   // Camera navigation runs on the same canvas as orbit. Only consume keys
   // while the user is actually focused on the flying camera.

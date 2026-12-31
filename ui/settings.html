@@ -20,6 +20,7 @@
     </div>
     @let state=desktop.state();
     <div class="content scroll">
+      @if(desktop.accountLocked()){<p role="status">Account changes and sign-out are unavailable until the import or game ends.</p>}
       @if(page()==='General'){
         <div class="setting"><div><strong>Meet Copper</strong><p>Take a guided walk through Studio without spending credits.</p></div>
           <button class="control" (click)="modal.close();replay.emit()">Replay tour</button></div>
@@ -39,7 +40,7 @@
           <p>Check your personal provider account for charges and limits.</p>
           @if(desktop.api?.provider&&state?.provider){
             <label class="provider">Copper provider
-              <select [disabled]="providerBusy()||!!desktop.busy()" (change)="setProvider($any($event.target))">
+              <select [disabled]="desktop.accountLocked()||providerBusy()||!!desktop.busy()" (change)="setProvider($any($event.target))">
                 <option value="default" [selected]="state?.provider==='default'">{{desktop.hasAccount?'Prop Dragon AI · Agent credits':'Follow local configuration'}}</option>
                 <option value="codex" [selected]="state?.provider==='codex'">My Codex chat + personal API for reviews</option>
                 <option value="openai" [selected]="state?.provider==='openai'">My OpenAI API key</option>
@@ -68,7 +69,7 @@
           <h3>Local service</h3>
           <div class="setting">
             <div><strong>{{state.native?'Studio is running':'Studio is offline'}}</strong><p>Prop Dragon Desktop {{state.version}}</p></div>
-            <button class="control" [disabled]="!!desktop.busy()" (click)="desktop.run(state.native?'stop':'recover')">{{state.native?'Stop studio…':'Reconnect'}}</button>
+            <button class="control" [disabled]="(state.native&&desktop.accountLocked())||!!desktop.busy()" (click)="desktop.run(state.native?'stop':'recover')">{{state.native?'Stop studio…':'Reconnect'}}</button>
           </div>
         }
       }@else if(page()==='Usage'){
@@ -76,7 +77,7 @@
           @let u=desktop.usage()||webAccount()?.usage;
           <div class="section-head">
             <div>
-              <strong>{{u?.owner?'Owner pilot':u?(desktop.usage()?.plan||webAccount()?.plan)+' plan':'Account credits'}}</strong>
+              <strong>{{u?.owner?'Owner pilot':u?planLabel(desktop.usage()?.plan||webAccount()?.plan)+' plan':'Account credits'}}</strong>
               @if(u){<p>Monthly credits renew {{u.monthlyReset+'T00:00:00Z'|date:'MMM d':'UTC'}} at 00:00 UTC.</p>}
             </div>
             @if(desktop.hasUsage){
@@ -90,6 +91,7 @@
             <p role="alert" class="error">{{usageError()}} {{u?'Showing the last synced balance.':'Try again when connected.'}}</p>
           }
           @if(u){
+            <ng-content select="[projectCapacity]"/>
             <pd-membership [current]="desktop.usage()?.plan||webAccount()?.plan||'Community'" [desktop]="desktop.hasUsage"
               [billingMode]="billingMode()" [desktopEmail]="desktop.member()?.email" [syncMessage]="usageError()?'':desktop.planMessage()"/>
             @if(u.bonus.remaining && (desktop.usage()?.plan||webAccount()?.plan)==='Community'){
@@ -130,11 +132,11 @@
                       @if(refill();as order){
                         @if(order.pool===p.key){
                           <button class="control" (click)="refill.set(null)">Cancel</button>
-                          <button class="control" [disabled]="usageBusy()||!!usageError()||order.revision!==e.revision||order.cents!==e.prices[p.key]"
+                          <button class="control" [disabled]="desktop.accountLocked()||usageBusy()||!!usageError()||order.revision!==e.revision||order.cents!==e.prices[p.key]"
                             (click)="desktop.testRefill(order);refill.set(null)">Confirm free test</button>
                         }
                       }@else{
-                        <button class="control" [disabled]="usageBusy()||!!usageError()"
+                        <button class="control" [disabled]="desktop.accountLocked()||usageBusy()||!!usageError()"
                           (click)="desktop.refillNotice.set('');refill.set({pool:p.key,cents:e.prices[p.key],revision:e.revision})">Test {{p.name}} refill</button>
                       }
                     }
@@ -163,14 +165,14 @@
               <p>The beta includes the starter collection. Hosted Community downloads and paid credit refills are paused.</p>
             </details>
             }
-            <p class="pilot-note">Only compute paid for by Prop Dragon draws credits. Web and Desktop share the same balance. Your provider’s limits and fees still apply.</p>
+            <p class="pilot-note">Web and Desktop share your included credits. At zero, you can still play and edit locally for free. Meshy and other providers you connect may charge separately.</p>
           }
         </section>
       }@else if(page()==='Account'){
         @if(desktop.member();as account){
           <div class="profile">
             <span class="profile-icon"><gam-icon name="user-round"/></span>
-            <div class="space"><strong>{{account.email}}</strong><p>{{desktop.usage()?.plan||account.plan}} plan{{desktop.admin()?' · Global admin':''}}</p></div>
+            <div class="space"><strong>{{account.email}}</strong><p>{{planLabel(desktop.usage()?.plan||account.plan)}} plan{{desktop.admin()?' · Global admin':''}}</p></div>
             <button class="control" [disabled]="!desktop.canSignOut()" (click)="desktop.signOut()">Sign out</button>
           </div>
           <div class="membership">
@@ -183,14 +185,14 @@
               <label>
                 <strong>Display name</strong>
                 <input type="text" aria-label="Display name" dir="auto" placeholder="Use my email" autocomplete="off"
-                  [value]="fields.displayName" (input)="edit('displayName',$any($event.target).value)" [disabled]="saving()"
+                  [value]="fields.displayName" (input)="edit('displayName',$any($event.target).value)" [disabled]="desktop.accountLocked()||saving()"
                   [attr.aria-invalid]="!!displayError()" [attr.aria-describedby]="displayError()?'display-error':null">
                 @if(displayError()){<p id="display-error" class="error" role="alert">{{displayError()}}</p>}
               </label>
               <label>
                 <strong>Studio name</strong>
                 <input type="text" aria-label="Studio name" dir="auto" placeholder="Optional" autocomplete="off"
-                  [value]="fields.studioName" (input)="edit('studioName',$any($event.target).value)" [disabled]="saving()"
+                  [value]="fields.studioName" (input)="edit('studioName',$any($event.target).value)" [disabled]="desktop.accountLocked()||saving()"
                   [attr.aria-invalid]="!!studioError()" [attr.aria-describedby]="studioError()?'studio-error':null">
                 @if(studioError()){<p id="studio-error" class="error" role="alert">{{studioError()}}</p>}
               </label>
@@ -201,13 +203,13 @@
                 <p id="review-summary">Show a desktop notification when Copper finishes a review.</p>
               </div>
               <button type="button" role="switch" aria-label="Review notifications" aria-describedby="review-summary"
-                [attr.aria-checked]="fields.notifyReviews" [disabled]="saving()" (click)="edit('notifyReviews',!fields.notifyReviews)"></button>
+                [attr.aria-checked]="fields.notifyReviews" [disabled]="desktop.accountLocked()||saving()" (click)="edit('notifyReviews',!fields.notifyReviews)"></button>
             </div>
             <div class="profile-actions">
               <span class="space" role="status">
                 @if(justSaved()){<span class="saved">Profile saved</span>}@else if(unsaved()&&!saving()){Unsaved changes}
               </span>
-              @if(unsaved()){<button type="button" [disabled]="saving()" (click)="revert()">Revert</button>}
+              @if(unsaved()){<button type="button" [disabled]="desktop.accountLocked()||saving()" (click)="revert()">Revert</button>}
               <button type="submit" class="control" [disabled]="!canSave()">{{saving()?'Saving…':'Save profile'}}</button>
             </div>
           </form>
@@ -222,7 +224,7 @@
               @if(generation();as preference){
                 <button type="button" role="switch" aria-label="Always keep generated assets private"
                   aria-describedby="generation-summary generation-terms" [attr.aria-checked]="preference.privateOnly"
-                  [disabled]="generationBusy()" (click)="syncGeneration(preference)"></button>
+                  [disabled]="desktop.accountLocked()||generationBusy()" (click)="syncGeneration(preference)"></button>
               }@else if(generationBusy()){
                 <span role="status">Checking…</span>
               }@else{
@@ -238,7 +240,7 @@
             </div>
             @if(desktop.remembered()!==null){
               <button role="switch" aria-label="Stay signed in on this Mac" aria-describedby="session-summary"
-                [attr.aria-checked]="desktop.remembered()" [disabled]="desktop.deviceBusy()||desktop.accountBusy()"
+                [attr.aria-checked]="desktop.remembered()" [disabled]="desktop.accountLocked()||desktop.deviceBusy()||desktop.accountBusy()"
                 (click)="desktop.syncDevice(!desktop.remembered())"></button>
             }@else if(desktop.deviceBusy()){<span role="status">Checking…</span>}
             @else{<button class="control" (click)="desktop.syncDevice()">Retry</button>}
@@ -252,7 +254,7 @@
               }
             </div>
             <button class="email-toggle" role="switch" aria-label="Product news and offers" aria-describedby="marketing-summary"
-              [attr.aria-checked]="account.marketingOptIn" [disabled]="desktop.accountBusy()"
+              [attr.aria-checked]="account.marketingOptIn" [disabled]="desktop.accountLocked()||desktop.accountBusy()"
               (click)="desktop.setConsent(!account.marketingOptIn)"></button>
           </div>
         }@else if(desktop.accountBusy()){<p role="status">Loading your account…</p>}

@@ -7,6 +7,7 @@ const sharp=require('sharp');
 const {parse,serialize}=require('../dist/api/glb');
 const {profileMesh,reduce,uniqueFaces,levels}=require('../dist/api/reduction');
 const {difference}=require('../dist/api/render-diff');
+const {combineChecks,optimizationDecision}=require('../dist/api/optimization-check');
 
 function fixture(change=()=>{}){
   const points=[],uv=[],indices=[];
@@ -42,7 +43,11 @@ test('independent reduction targets repack indices and preserve transforms, mate
   assert.equal(base.profile.triangles,512);
   let previous=512;
   for(const {ratio} of levels){
-    const {profile,bytes}=await profileMesh(source,ratio,control.signal);
+    const {profile,bytes,regression}=await profileMesh(source,ratio,control.signal);
+    // This fixture contains a deliberately undecodable image. Never approve
+    // the neutral thumbnail fallback or omit the check from the worker result.
+    assert.equal(regression.status,'unavailable');
+    assert.equal(optimizationDecision(0,regression).safe,false);
     const output=parse(Buffer.from(bytes));
     assert.ok(profile.triangles<previous&&profile.geometry<base.profile.geometry);
     assert.ok(profile.rasterMs>=0&&profile.previewMs>0);
@@ -58,6 +63,21 @@ test('independent reduction targets repack indices and preserve transforms, mate
     assert.deepEqual(output.bin.subarray(img,img+8),original.bin.subarray(-8));
   }
   assert.deepEqual(source,before);
+});
+
+test('neither a good silhouette nor a UV pass overrides a failed or missing visual check',()=>{
+  const result=(status,applicable=true)=>({status,reason:status,views:[{},{}],applicable});
+  const gate=(visual,uv,outline=0)=>optimizationDecision(outline,combineChecks(visual,uv)).safe;
+  const pass=result('pass'),hold=result('hold'),missing=result('unavailable');
+  assert.equal(gate(hold,pass),false);
+  assert.equal(gate(pass,hold),false);
+  assert.equal(gate(missing,hold),false);
+  assert.equal(gate(pass,missing),false);
+  assert.equal(gate(pass,result('unavailable',false)),true);
+  assert.equal(gate(pass,pass,4.99),true);
+  assert.equal(gate(pass,pass,5),false);
+  assert.equal(gate(pass,pass,NaN),false);
+  assert.equal(optimizationDecision(0,undefined).safe,false);
 });
 
 test('import comparison counts duplicate faces independently of winding and rejects repeated indices',()=>{

@@ -65,5 +65,15 @@ module.exports=async function flight(page,download){
   await alternate.waitFor({state:'hidden'});
   assert(await guest.evaluate(el=>document.activeElement===el));
   assert.equal(await selected.getAttribute('aria-label'),initial);
-  console.log('PASS First Flight play, breath, pause, mute, restart, second fire, exit and focus');
+
+  // Move on in the same task as closing, before the queued close event runs.
+  await guest.click();
+  await alternate.locator('canvas:focus').waitFor();
+  assert(await alternate.evaluate(dialog=>new Promise(resolve=>{
+    const search=dialog.closest('pd-community').querySelector('.title-search input');
+    dialog.addEventListener('close',()=>resolve(document.activeElement===search),{once:true});
+    dialog.querySelector('[aria-label="Close First Flight"]').click();
+    search.focus();
+  })),'A late First Flight close must leave focus on Search');
+  console.log('PASS First Flight play, breath, pause, mute, restart, second fire, exit and focus including immediate search');
 };

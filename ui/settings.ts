@@ -1,3 +1,4 @@
+import {planLabel} from './plan-label';
 import {WorkspaceFrame} from './frame';
 import {Component, computed, input, output, DestroyRef, ElementRef, HostListener, inject, signal, ViewChild, viewChild, afterRenderEffect} from '@angular/core';
 import type {BillingMode} from '../shared/membership';
@@ -20,6 +21,7 @@ function nameError(value:string,limit:number){
   templateUrl:'./settings.html',styleUrl:'./settings.css'
 })
 export class Settings {
+  readonly planLabel=planLabel;
   @ViewChild('modal') modal!:ElementRef<HTMLDialogElement>;
   private membership=viewChild(Membership);
   private plansRequested=signal(false);
@@ -55,7 +57,7 @@ export class Settings {
   providerNotice=signal('');
   async setProvider(select:HTMLSelectElement){
     const api=this.desktop.api;
-    if(!api?.provider||this.providerBusy())return;
+    if(this.desktop.accountLocked()||!api?.provider||this.providerBusy())return;
     this.providerBusy.set(true);
     this.providerNotice.set('');
     try{
@@ -90,7 +92,7 @@ export class Settings {
   generation=signal<GenerationPreference|null>(null);
   generationBusy=signal(false);
   generationError=signal('');
-  canSave=computed(()=>this.unsaved()&&!this.displayError()&&!this.studioError()&&!this.saving()&&!this.desktop.accountBusy());
+  canSave=computed(()=>!this.desktop.accountLocked()&&this.unsaved()&&!this.displayError()&&!this.studioError()&&!this.saving()&&!this.desktop.accountBusy());
   maximum(report:Report){return Math.max(...report.results.flatMap(row=>row.samples));}
   constructor(){
     // On a cold Desktop launch the membership panel arrives with the first usage response.
@@ -160,7 +162,7 @@ export class Settings {
   }
   async syncGeneration(previous?:GenerationPreference){
     const api=this.desktop.api;
-    if(!api?.generation||this.generationBusy())return;
+    if((previous&&this.desktop.accountLocked())||!api?.generation||this.generationBusy())return;
     this.generationBusy.set(true);
     const fallback='Could not verify your generation privacy setting. Reload it and try again.';
     try{

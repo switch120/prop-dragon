@@ -101,7 +101,7 @@ async function setup(browser,desktop,workspace=sync){
     const send=json=>route.fulfill({json,headers});
     if(req.method()==='OPTIONS')return send({});
     if(url.host===local){
-      if(!path.startsWith('/api/'))return route.fulfill({path:'dist/web/browser'+(path==='/'?'/index.html':path)});
+      if(!path.startsWith('/api/'))return route.fulfill({path:(process.env.WEB||'dist/web/browser')+(path==='/'?'/index.html':path)});
       if(path.endsWith('/file'))return route.fulfill({body:glb});
       if(path.endsWith('/thumbnail'))return route.fulfill({body:Buffer.from(thumb.split(',')[1],'base64'),contentType:'image/png'});
       if(path.endsWith('/tags'))return send({byId:{fixture:['Machine']},revision:'1',count:0,enabled:false});
@@ -148,7 +148,7 @@ async function checkEarlyNotification(browser){
     return {workspace:true,projectSync:1,limit:1,projects:saved?[saved]:[]};
   });
   try{
-    await button(page,'Project assets').waitFor();
+    await button(page,'Manage asset library').waitFor();
     await button(page,'New project').click();
     await page.getByRole('dialog').getByLabel('Project name').fill('Early notification');
     await button(page,'Create project').click();
@@ -177,6 +177,71 @@ async function checkProjectSearch(browser){
     await button(list,'Open Scratch').waitFor();
     assert.equal(await input.inputValue(),'');
     await button(list,'Close project list').click();
+  }finally{await page.close();}
+}
+async function checkLocalLibrary(browser){
+  const page=await setup(browser,true);
+  const library=panel(page);
+  const shot=async name=>{if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/'+name+'.png'});};
+  const stored=()=>page.evaluate(()=>new Promise((resolve,reject)=>{
+    const request=indexedDB.open('pd-project-files-v1');
+    request.onerror=()=>reject(request.error);
+    request.onsuccess=()=>{
+      const db=request.result;
+      const read=db.transaction('assets').objectStore('assets').getAll();
+      read.onsuccess=()=>{db.close();resolve(read.result.map(row=>row.file?.size||0));};
+      read.onerror=()=>reject(read.error);
+    };
+  }));
+  try{
+    await page.locator('.asset').filter({hasText:'Game folder'}).waitFor();
+    await page.locator('.surface canvas').waitFor();
+    assert.equal(await page.locator('header .project-files-action').count(),0);
+    await shot('library');
+    await button(page,'Manage asset library').click();
+    await library.locator('.entry').filter({hasText:'Beacon'}).waitFor();
+    assert.equal(await library.locator('.entry').count(),1);
+    const show=library.getByLabel('Show assets');
+    await show.selectOption('sound');
+    await library.getByText('No matching assets.').waitFor();
+    await show.selectOption('model');
+    await library.locator('.entry').filter({hasText:'Beacon'}).waitFor();
+    await shot('originals');
+    await button(page,'Select originals…').click();
+    assert(await button(page,'Copy files to this device').isDisabled());
+    assert(await button(page,'Save details only').isDisabled());
+    await library.getByRole('checkbox').check();
+    await button(library,'Cancel').click();
+    assert.deepEqual(await stored(),[]);
+    await button(library,'Save details or copy…').click();
+    assert.equal(await library.getByRole('checkbox',{checked:true}).count(),0);
+    await library.getByRole('checkbox').check();
+    await button(library,'Save details only').click();
+    await library.locator('.entry').filter({hasText:'Details only'}).waitFor();
+    assert.deepEqual(await stored(),[0]);
+    await show.selectOption('files');
+    await library.getByText('No matching assets.').waitFor();
+    await show.selectOption('details');
+    await library.locator('.entry').filter({hasText:'Beacon'}).waitFor();
+    await show.selectOption('');
+    await button(page,'Select originals…').click();
+    await button(library,'Select all').click();
+    await shot('choose-copies');
+    await button(page,'Copy files to this device').click();
+    await show.selectOption('files');
+    await library.locator('.entry').filter({hasText:'Local copy'}).waitFor();
+    assert.deepEqual(await stored(),[glb.length]);
+    assert.equal(await library.locator('.entry').count(),1);
+    await page.setViewportSize({width:900,height:640});
+    await shot('original-and-copy');
+    assert(await library.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await button(page,'Close asset library').click();
+    await page.reload();
+    await page.locator('.asset').filter({hasText:'Game folder'}).filter({hasText:'Local copy'}).waitFor();
+    assert.equal(await page.locator('.asset').count(),1);
+    assert.equal(objects.size,0);
+    assert.equal(rows.size,0);
+    console.log('PASS · Originals visible, cancel writes nothing, details are file-free, explicit local copy remains one row after reload');
   }finally{await page.close();}
 }
 async function checkLocalReopen(browser){
@@ -221,11 +286,13 @@ async function run(){
   const browser=await chromium.launch({executablePath:process.env.PW_CHROMIUM,args:['--enable-unsafe-swiftshader']});
   let d,w;
   try{
+    await checkLocalLibrary(browser);
+    if(process.env.LIBRARY_ONLY)return;
     await checkEarlyNotification(browser);
     await checkLocalReopen(browser);
     await checkProjectSearch(browser);
     d=await setup(browser,true);
-    await button(d,'Project assets').waitFor();
+    await button(d,'Manage asset library').waitFor();
     await button(d,'Project settings').click();
     await button(d,'Move to Cloud').click();
     await d.getByText(/Cloud project created/).waitFor();
@@ -233,10 +300,13 @@ async function run(){
     assert.equal(projects[0].description,'Fog at dawn');
     assert.equal(rows.size,0);
     assert.equal(await d.locator('.switch select').inputValue(),project);
-    await button(d,'Project assets').click();
-    await button(d,'Review catalog').click();
-    await button(d,'Sync catalog only').click();
-    await panel(d).getByText('Catalog only',{exact:true}).first().waitFor();
+    await button(d,'Manage asset library').click();
+    await button(d,'Select originals…').click();
+    assert.equal(await panel(d).getByRole('checkbox',{checked:true}).count(),0);
+    assert(await button(d,'Copy files to Cloud').isDisabled());
+    await panel(d).getByRole('checkbox').first().check();
+    await button(d,'Sync details only').click();
+    await panel(d).getByText('Details only',{exact:true}).first().waitFor();
     assert.equal(objects.size,0);
     assert.equal(rows.size,1);
     assert.ok(history[0].preview);
@@ -250,7 +320,7 @@ async function run(){
     await button(list,'Open Harbor').click();
     await w.locator('.switch span').filter({hasText:/^Harbor$/}).waitFor();
     assert.equal(await w.locator('.switch select').inputValue(),project);
-    await w.locator('.asset').filter({hasText:'Catalog only'}).click();
+    await w.locator('.asset').filter({hasText:'Details only'}).click();
     await panel(w).getByLabel('Tags',{exact:true}).fill('Machine, Harbor');
     await panel(w).getByLabel('Collections',{exact:true}).fill('Docks, Machinery');
     await panel(w).getByRole('combobox',{name:'Review'}).selectOption('keep');
@@ -269,12 +339,15 @@ async function run(){
     await panel(d).getByText(/Recovered/).first().waitFor();
     await panel(d).getByLabel('Filter by collection').selectOption('Docks');
     assert.equal(await panel(d).locator('.entry').count(),1);
-    await button(d,'Review catalog').click();
-    await button(d,'Keep in cloud').click();
+    await button(d,'Select originals…').click();
+    assert.equal(await panel(d).getByRole('checkbox',{checked:true}).count(),0);
+    assert(await button(d,'Copy files to Cloud').isDisabled());
+    await panel(d).getByRole('checkbox').first().check();
+    await button(d,'Copy files to Cloud').click();
     await panel(d).getByText(/Version 3/).waitFor();
     assert.equal(objects.size,1);
     if(pilot.eventHost)await w.evaluate(()=>window.broadcast());
-    else await button(w,'Refresh project assets').click();
+    else await button(w,'Refresh asset library').click();
     await panel(w).getByText(/Version 3/).waitFor();
     await button(w,'Version history').click();
     await panel(w).getByText(/v1 ·/).waitFor();
@@ -300,7 +373,7 @@ async function run(){
     await d.evaluate(()=>window.broadcast());
     await panel(d).locator('.entry').filter({hasText:'Nested.glb'}).waitFor({timeout:3500});
     await button(w,'Close folder').click();
-    await button(w,'Project assets').click();
+    await button(w,'Manage asset library').click();
     await panel(w).locator('.entry').filter({hasText:'Nested.glb'}).waitFor();
     await button(w,'Version history').click();
     await button(w,'Restore as new version').first().click();
@@ -316,33 +389,35 @@ async function run(){
     await w.context().setOffline(false);
     await panel(w).getByText(/Version 6/).waitFor();
     const plan={format:'rig-plan/1',title:'Beacon rig',notes:'Check the elbow',body:'Biped',joints:[{name:'Shoulder',parent:-1,x:.4,y:.4}]};
+    w.once('dialog',d=>d.accept());
     await panel(w).locator('input[multiple]').setInputFiles({name:'Beacon.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(plan))});
     await panel(w).getByText(/Version 1/).first().waitFor();
     await button(w,'Open in Studio').click();
     const direction=w.getByLabel('Direction',{exact:true});
     await direction.fill('Edited in Web Studio');
     await button(w,'Save changes').click();
-    await w.waitForFunction(status=>document.querySelector('.project-files-action small')?.innerText===status,pilot.eventHost?'Live':'Synced');
-    await button(w,'Project assets').click();
+    await button(w.getByRole('navigation',{name:'Workspace'}),'Models').click();
+    await w.waitForFunction(status=>document.querySelector('.manage-library')?.dataset.status===status,pilot.eventHost?'Live':'Synced');
+    await button(w,'Manage asset library').click();
     await panel(w).locator('.entry').filter({hasText:'Beacon rig'}).first().click();
     await panel(w).getByText(/Version 2/).waitFor();
     assert.equal([...rows.values()].filter(row=>row.kind==='rig').length,1);
     await d.reload();
     await d.locator('.asset').filter({hasText:'Nested.glb'}).waitFor();
     await d.locator('.asset').filter({hasText:'Beacon'}).first().waitFor();
-    await button(d,'Project assets').click();
+    await button(d,'Manage asset library').click();
     await panel(d).locator('.entry').filter({hasText:'Saved offline'}).waitFor();
     await panel(d).locator('.entry').filter({hasText:'Beacon rig'}).first().click();
     await button(d,'Open in Studio').click();
     await d.getByLabel('Direction',{exact:true}).waitFor();
     assert.equal(await d.getByLabel('Direction',{exact:true}).inputValue(),'Edited in Web Studio');
-    await button(d,'Models').click();
-    await button(d,'Project assets').click();
+    await button(d.getByRole('navigation',{name:'Workspace'}),'Models').click();
+    await button(d,'Manage asset library').click();
     const tree=await d.evaluate(()=>JSON.parse(localStorage.getItem('prop-dragon:project-groups:v1')));
     assert.deepEqual(tree[0].folders,[root]);
     assert.equal(tree[0].drives[0].name,'Archive');
     assert.equal(tree[0].id,project);
-    await button(d,'Close project assets').click();
+    await button(d,'Close asset library').click();
     if(!await button(d,'Google Drive').first().isVisible())await button(d,'Sources').click();
     await button(d,'Google Drive').first().click();
     await button(d,'Connect Google Drive').click();

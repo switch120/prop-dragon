@@ -139,7 +139,7 @@ function nativePilot({env,browser,shot,friction,title,stripeTest}){
       await app.evaluate(()=>{global.beta.quotaOffline=false;});
       await button(dialog,'Retry cloud limit').click();
     }
-    await dialog.getByText('1 cloud project · '+limit+' included',{exact:true}).waitFor();
+    await dialog.getByText('2 cloud projects · '+limit+' included',{exact:true}).waitFor();
     assert(await button(dialog,'Cloud').isEnabled());
     console.log('Native · confirmed cloud capacity',limit,retry?'after workspace recovery':'after automatic refresh');
     await page.keyboard.press('Escape');
@@ -202,16 +202,25 @@ function nativePilot({env,browser,shot,friction,title,stripeTest}){
   const projects=()=>page.getByLabel('Project',{exact:true}).locator('option');
   const selected=name=>page.locator('.switch span').filter({hasText:name}).waitFor();
   async function localAssets(create){
-    await button(page,'Project assets').click();
-    const panel=page.getByRole('region',{name:'Project assets'});
+    await button(page,'Manage asset library').click();
+    const panel=page.getByRole('region',{name:'Asset library'});
     await panel.getByText('Local · '+localTitle,{exact:true}).waitFor();
     if(create){
       const picker=page.waitForEvent('filechooser');
+      page.once('dialog',d=>d.accept());
       await button(panel,'Import files').click();
       await (await picker).setFiles(['rig.glb','silence.wav'].map(name=>path.join(root,'samples',name)));
     }
     const entries=panel.locator('.entry');
-    await entries.filter({hasText:'silence.wav'}).waitFor();
+    await entries.filter({hasText:'silence.wav'}).click();
+    await button(panel,'Play sound').waitFor();
+    if(create){
+      const duplicate=page.waitForEvent('filechooser');
+      await button(panel,'Import files').click();
+      await (await duplicate).setFiles(path.join(root,'samples','silence.wav'));
+      await button(panel,'Use existing').click();
+      await panel.getByText('Kept the existing copy and its tags.').waitFor();
+    }
     await entries.filter({hasText:'rig.glb'}).click();
     await panel.getByRole('heading',{name:'rig.glb'}).waitFor();
     assert.equal(await entries.count(),2);
@@ -232,7 +241,10 @@ function nativePilot({env,browser,shot,friction,title,stripeTest}){
     if(!create)await shot(page,'native-local-assets');
     assert.equal(await field.inputValue(),note);
     console.log('Native · local GLB, WAV and model note',create?'saved':'reopened');
-    await button(panel,'Close project assets').click();
+    await button(panel,'Close asset library').click();
+    if(create){
+      await button(page,'Play silence.wav').click({trial:true});
+    }
   }
   async function reopen(first){
     const picker=page.getByLabel('Project',{exact:true});

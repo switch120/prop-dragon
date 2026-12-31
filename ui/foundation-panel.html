@@ -1,7 +1,10 @@
-<dialog #sheet aria-labelledby="foundation-title" (close)="close()" (cancel)="$event.preventDefault();requestClose(discard)">
+<dialog #sheet (scroll)="pauseForEdit($event)" (pointerdown)="pauseForEdit($event)" aria-labelledby="foundation-title" (close)="close();dismissedPreview.emit()" (cancel)="$event.preventDefault();requestClose(discard)">
   <div class="top">
     <gam-icon name="mountain"/><div><small>GODOT 4 · GAME PREVIEW</small>
-    <h2 id="foundation-title">{{record()?.name||(communityGame()?'Fork this game':'Start a playable game')}}</h2></div>
+    <h2 id="foundation-title" tabindex="-1" autofocus>{{record()?.name||(communityGame()?'Private game copy':'Start a playable game')}}</h2></div>
+    @if(!pilot()&&!library()){
+      <button class="swap-top" [disabled]="busy()" (click)="pick(recipe().mode==='shooter'?2:0)">Swap artwork</button>
+    }
     @if(!pilot()){<button style="margin-left:auto" [disabled]="busy()" (click)="library()?backToPreview():libraryView()">{{library()?'Back to preview':'Saved game kits'}}</button>}@else{<small style="margin-left:auto">Private copy</small>}
     @if(communityGame()&&!library()){<button class="jump-settings" (click)="jumpToSettings(sheet)">Edit</button>}
     <button class="dismiss" [disabled]="busy()" aria-label="Close game preview" (click)="requestClose(discard)"><gam-icon name="x"/></button>
@@ -9,7 +12,9 @@
   @if(library()){
     <div class="kitlist">
       <h3>Reuse a game kit</h3>
-      <p>Load a saved kit into this preview. Save changes separately to keep it in your project.</p>
+      <p>A kit loads game settings and pieces into this preview. Loading it doesn’t create a project.
+        @if(record()?.foundation){Save changes updates this project. Save as copy keeps a separate game.}
+        @else{Choose Save game to keep a new project.}</p>
       @for(k of kits();track k.id){
         <button [disabled]="busy()" (click)="reuse(k)"><gam-icon name="layers"/>{{kitTitle(k)}}</button>
       }@empty{ @if(!error()){<p>{{busy()?'Opening your library…':'Save a foundation to keep its assets here.'}}</p>} }
@@ -18,34 +23,117 @@
     </div>
   }@else if(open()){
     @let r=recipe();
+    @let artwork=illustrated(r.mode);
+    <ng-template #saveJump>
+      @if(!pilot()&&!busy()&&dirty()&&name().trim()&&!cloudSlotsFull()){
+        <button class="skip-usage jump-save" (click)="jumpToSave()">Jump to Save</button>
+      }
+    </ng-template>
+    <ng-template #styles>
+      <div class="styles" role="group" aria-label="Visual style">
+        <button [disabled]="busy()" [attr.aria-pressed]="!r.pixel" (click)="compareStyle(false)">Modern</button>
+        <button [disabled]="busy()" [attr.aria-pressed]="!!r.pixel" (click)="compareStyle(true)">8-bit style</button>
+      </div>
+      <ng-container *ngTemplateOutlet="saveJump"/>
+    </ng-template>
     <div class="columns">
       <div>
         <div class="play-console">
           <div class="stage">
             <div class="playfield">
-            @for(scene of [r]; track scene){
-              <canvas #canvas width="960" height="540" tabindex="0" aria-label="Play game preview" aria-describedby="play-help" (click)="canvas.focus()"></canvas>
+            @for(current of [scene()]; track current){
+              <canvas #canvas width="960" height="540" aria-label="Play game preview" aria-describedby="play-score play-help" (focus)="focusGame(canvas)" (blur)="blurGame(canvas)" (click)="activateGame(canvas)"></canvas>
             }
             @if(r.mode==='shooter'){<b class="aim" [style.color]="status().includes('SHOOT')?'#7affaa':'white'">+</b>}
             </div>
-            <span class="score">{{status()}}</span>
+            <div class="scoreline" [class.paused]="paused()">
+              @let direct=firstAction(r);
+              @let startHint=direct||keyboardStart(r);
+              <span class="score" id="play-score">{{score()}}@if(status()&&!playing()&&startHint){
+                <span class="input-hint"> · {{paused()?'Select Resume to keep playing.':startHint}}</span>
+              }</span>
+              <button class="play-toggle" aria-describedby="play-score play-help" (mousedown)="$event.preventDefault()" (click)="togglePlay()">
+                @if(!paused()&&!playing()&&direct){
+                  <span class="keyboard-help">Enable keyboard</span><span class="touch-help">Start</span> (no turn)
+                }@else{ {{paused()?'Resume':playing()?'Pause':'Play preview'}} }
+              </button>
+            </div>
           </div>
-          @if(canvas();as target){<pd-game-controls [canvas]="target.nativeElement" [recipe]="r"/>}
-          <div class="help" id="play-help"><button class="mute" [attr.aria-pressed]="muted()" (click)="muted.set(!muted())"><gam-icon name="audio-lines"/>{{muted()?'Unmute':'Mute'}}</button><span class="keyboard-help"><strong class="focus-hint">Click the preview to play.</strong> {{instructions(r)}} R to reset.</span><span class="touch-help">Use the buttons to play. Tap Reset to restart.</span></div>
+          @if(canvas();as target){<pd-game-controls [canvas]="target.nativeElement" [recipe]="r" [phase]="phase()"/>}
+          <div class="help" id="play-help"><button class="mute" [attr.aria-pressed]="muted()" (click)="muted.set(!muted())"><gam-icon name="audio-lines"/>{{muted()?'Unmute':'Mute'}}</button><span class="keyboard-help">{{playHelp(r,phase())}}@if(phase()!=='finished'&&r.scenario!=='trail'){ R to reset.}</span><span class="touch-help">{{playHelp(r,phase(),true)||'Use the buttons to play. Tap Reset to restart.'}}</span></div>
         </div>
-        <div class="section"><h3>Foundation assets</h3><small>{{pilot()?'Private pilot + starters':'Shared starter catalog'}}</small></div>
-        @for(slot of slots();track slot.role;let i=$index){
-          <div class="slot">
-            @if(i===0&&pilot()){
-              <button [disabled]="busy()" aria-label="Download fitted pilot" (click)="download(i)"><gam-icon name="download"/></button>
-              <div><strong>{{pilot()!.spec.title}}</strong> <span class="fitted">Private</span><p>Pilot · up to 1.8 m · base pivot</p></div>
+        <section class="comparison" aria-labelledby="asset-title">
+          <div class="asset-heading">
+            @if(artwork){
+              <h3 id="asset-title">Compare styles</h3>
+              <ng-container *ngTemplateOutlet="styles"/>
             }@else{
-            <button [disabled]="busy()" [attr.aria-label]="'Download '+slot.model" (click)="download(i)"><gam-icon name="download"/></button>
-            <div><strong>{{slot.model}}</strong> <span [class.fitted]="slot.fitted">{{communityGame()||illustrated(r.mode)?'Current':slot.fitted?'Fitted':'Unfitted'}}</span>
-            <p>{{slot.role}} · {{slot.fit}}</p></div>
-            @if(!illustrated(r.mode)){<button [disabled]="busy()" (click)="swap(i)">{{communityGame()?'Swap to':slot.fitted?'Restore':'Fit'}} {{alternate(i)}}</button>}}
+              <h3 id="asset-title">{{pilot()?'Choose your scenery':advice().slot===0?'Choose your character':'Compare game pieces'}}</h3>
+            }
+            <button #more class="copper-by tips" [attr.aria-expanded]="tips()" aria-controls="asset-tips"
+              (click)="tips.set(!tips())">Copper tips · Free<gam-icon [name]="tips()?'chevron-up':'chevron-down'"/></button>
           </div>
-        }
+          @if(showQuestion()&&!reflection()){
+            <div class="invitation">
+              <p><strong>Copper</strong> · {{advice().question}}</p>
+              <button aria-label="Dismiss Copper suggestion" title="Dismiss suggestion" (click)="dismissQuestion();more.focus({preventScroll:true})"><gam-icon name="x"/></button>
+            </div>
+          }
+          <div #tipBox id="asset-tips" [hidden]="!tips()">
+            @if(reflection()){<p class="reflection">{{reflection()}}</p>}
+            @else if(!showQuestion()){<p>{{advice().question}}</p>}
+            @if(!reflection()){<p>{{advice().extra}}</p>}
+            @if(!artwork){<p>Can you spot {{mapped()[2]?.name||slots()[2].model}} at a glance? Try a different palette to see how contrast changes that.</p>}
+            @if(!pilot()){<p>Find your saved design again in Saved game kits.</p>}
+          </div>
+          @if(artwork){
+            <p class="artwork-note">Styles keep your progress. Swap artwork to use your own pictures. Changing a piece restarts play.</p>
+          }
+          @for(slot of slots();track slot.role;let i=$index){
+            @if(i===0&&pilot()){
+              <div class="slot">
+                <button [disabled]="busy()" aria-label="Download fitted pilot" (click)="download(i)"><gam-icon name="download"/></button>
+                <div><strong>{{pilot()!.spec.title}}</strong> <span class="fitted">Private</span><p>Pilot · up to 1.8 m · base pivot</p></div>
+              </div>
+            }@else{
+              @let label=targetLabel(r,i);
+              @let custom=mapped()[i];
+              <div class="asset-row" role="group" [attr.aria-label]="label" [class.single]="illustrated(r.mode)||!!r.swaps?.[slot.role]">
+                @if(!pilot()&&compatible(r,i,false)){
+                  <button class="pick-piece" [attr.aria-label]="'Swap '+label" [disabled]="busy()" (click)="pick(i)">{{label}}<small>Swap</small></button>
+                }@else{<strong>{{label}}</strong>}
+                @if(r.swaps?.[slot.role]){
+                  <button class="chosen" [disabled]="busy()" (click)="pick(i)">
+                    @if(custom?.preview){<img [src]="custom!.preview" alt="">}
+                    {{custom?.name||'Reload piece'}} <small>Change</small>
+                  </button>
+                  <button [disabled]="busy()" [attr.aria-label]="'Restore '+slot.model" title="Restore original" (click)="restore(i)">↶</button>
+                }@else{
+                @for(item of choices()[i];track item.fitted){
+                  @let selected=slot.fitted===item.fitted;
+                  <ng-template #picture>
+                    @if(pictures()[item.id];as url){<img alt="" [src]="url"/>}
+                    @else{<gam-icon name="box"/>}
+                    <span>{{item.model}}</span>
+                  </ng-template>
+                  @if(illustrated(r.mode)){
+                    <div class="art"><ng-container *ngTemplateOutlet="picture"/></div>
+                  }@else{
+                    <button class="option" [attr.aria-pressed]="selected" [disabled]="busy()"
+                      (click)="selectAsset(i,item.fitted)">
+                      <ng-container *ngTemplateOutlet="picture"/>
+                      @if(selected){<gam-icon name="circle-check"/>}
+                    </button>
+                  }
+                }
+                }
+                @if(!r.swaps?.[slot.role]){<button class="get-asset" [disabled]="busy()" [attr.aria-label]="'Download '+slot.model"
+                  [title]="'Download '+slot.model+' · '+slot.fit" (click)="download(i)"><gam-icon name="download"/></button>}
+              </div>
+            }
+          }
+          @if(!artwork){<p class="switch-back">Changing a piece restarts the preview. You can switch back for free.</p>}
+        </section>
         @if(bench().connected()&&record()&&!dirty()&&!illustrated(r.mode)&&r.mode!=='platform'){
           <p class="copper-by">Copper · Before building a replacement prop, I recommend concept art to check its shape and palette.</p>
           <button [disabled]="busy()" (click)="sheet.close();bench().startReference({kind:'custom',prompt:'A '+slots()[1].model+' for '+palettes[r.theme][0]+', '+slots()[1].fit+'. Palette '+palettes[r.theme].slice(2).join(', ')})">Start with reference art</button>
@@ -66,24 +154,53 @@
       </div>
       <fieldset tabindex="-1" [disabled]="busy()">
         @if(!record()&&!pilot()){
-          <label>Project name<input autofocus maxlength="64" placeholder="Name your game" [value]="name()" (input)="name.set($any($event.target).value)"></label>
+          <label>Project name<input maxlength="64" placeholder="Name your game" [value]="name()" (input)="name.set($any($event.target).value)"></label>
+        }
+        @if(lastEdit()){
+          <div class="saved-edit"><strong>Saved design</strong> · {{lastEdit()}} <span>Recorded on this device</span></div>
         }
         <ng-template #tune>
-        <label class="ask"><span class="copper-by">{{communityGame()?'Tell Copper what to change':'Ask Copper to adjust the foundation'}}</span>
-          <textarea maxlength="400" [rows]="communityGame()?4:2" [value]="prompt()" (input)="prompt.set($any($event.target).value)" [placeholder]="illustrated(r.mode)?'Try a violet dusk palette, shuffle and 5 objectives':communityGame()?'Where does it take place? How should it feel? Try a pine forest, slower movement and 6 objectives.':'Try snow, faster movement and 6 objectives'"></textarea>
+        <label class="ask"><span class="copper-by">{{communityGame()?'Tell Copper what to change':'Change your game with Copper'}}</span>
+          @if(!pilot()&&tips()){<small>Try “Use my picture as the {{targetLabel(r,r.mode==='shooter'?2:0)}}”. Use its name to pick a specific file.</small>}
+          @if(r.swaps){<small>Ask for a swap, palette or style for free. Lighting effects aren’t available.</small>}
+          <textarea #draft maxlength="400" [rows]="communityGame()?4:2" [value]="prompt()" (input)="editPrompt($any($event.target).value)" [placeholder]="advice().example"></textarea>
         </label>
-        <div class="actions">
-          <button [disabled]="prompt().trim().length<3" (click)="ask(false)">{{communityGame()?'Try locally · free':'Local commands'}}</button>
-          @if(bench().connected()){<button [disabled]="prompt().trim().length<3" (click)="ask(true)">Copper AI · 2 Agent</button>}
+        <div class="local-edit">
+          <button [disabled]="prompt().trim().length<3" aria-describedby="local-tune" (click)="ask(false)">Try locally · free</button>
+          <p id="local-tune">On this device. Works even at zero credits.</p>
         </div>
-        <p>@if(illustrated(r.mode)){Try a color palette, shuffle, @if(!turnBased(r)){speed, }or 3–8 objectives. }@else{Try a palette, speed, layout, count, @if(r.mode==='shooter'||r.scenario==='rally'){timer, }or “fit {{alternate(0)}}”. }@if(bench().connected()){AI sends your request and settings to OpenAI.}</p>
-        </ng-template>
-        @if(communityGame()&&!record()){
-          <p class="guide">Your copy is private. @if(illustrated(r.mode)){Choose a starter and describe your changes.}@else{Describe the setting, pace and goal, or ask for a different starter asset.}</p>
-          <ng-container *ngTemplateOutlet="tune"/>
-          @if(note();as message){<p class="change" role="status" [class.copper-by]="message.copper">{{message.text}}</p>}
-          @if(previous()){<button class="undo" (click)="replaceRecipe(previous()!);previous.set(null)">Undo last change</button>}
+        @if(note();as message){
+          @if(message.copper){
+            <div #reply class="reply" [class.review]="message.proposal||message.example">
+              <p class="change copper-by" role="status">{{message.text}}</p>
+              @if(message.example;as example){
+                <button class="example" (click)="useExample(example,draft)">Fill in “{{example}}” · Free</button>
+              }
+              @if(message.proposal){
+                <div class="actions">
+                  <button class="primary" [disabled]="busy()" (click)="confirmPartial()">{{message.proposal.confirmSpeed?'Apply with hero speed':'Apply supported changes'}}</button>
+                  <button (click)="note.set(null)">Keep my game</button>
+                </div>
+              }
+              @else if(previous()){<button class="undo" (click)="undo(draft)">Undo last change</button>}
+              <button class="to-game" [class.community]="communityGame()" (click)="returnToGame()">Back to preview</button>
+            </div>
+          }
         }
+        @if(note()?.copper&&!note()?.proposal){<ng-container *ngTemplateOutlet="saveJump"/>}
+        <p>Try {{advice().options}}@if(!artwork){ or “use {{advice().other}}”}. You can undo a change.</p>
+        @if(bench().connected()){
+          <div class="online-edit">
+            <button [disabled]="prompt().trim().length<3||agentCost().short" aria-describedby="tune-cost" (click)="ask(true)">Copper AI · 2 Agent credits</button>
+            <p id="tune-cost">Copper AI sends your words and game settings to OpenAI. No artwork or filenames are attached. Names you type are included. {{agentCost().text}}</p>
+          </div>
+        }
+        </ng-template>
+        @if(communityGame()){
+          <p class="guide">Your copy is private. @if(illustrated(r.mode)){@if(r.mode==='depth'){Speed changes your hero only. Enemy speed is fixed.}@else if(r.scenario==='cinder'){Road speed also changes how fast you use fuel.}@else{Change the whole scene with style or color.}}@else{Describe the setting, pace and goal, or ask for a different starter asset.}</p>
+          <ng-container *ngTemplateOutlet="tune"/>
+        }
+        <p class="restart-hint">@if(artwork){Changing the palette, starter or game settings restarts play. Undo restores the design only.}@else{Switching between Modern and 8-bit keeps your progress. Changing characters, scenery or other settings restarts the preview.}</p>
         <label>Game type<select [value]="r.mode" (change)="changeMode($any($event.target).value)">
           @for(k of types;track k){@if(!pilot()||(!illustrated(k)&&k!=='shooter'&&k!=='platform')){<option [value]="k" [selected]="r.mode===k">{{modes[k][0]}}</option>}}
         </select></label>
@@ -92,19 +209,17 @@
             @for(game of variants();track game.title){<option [value]="game.recipe.scenario" [selected]="r.scenario===game.recipe.scenario">{{game.title}}</option>}
           </select></label>
         }
-        <div class="styles">
-          <button [attr.aria-pressed]="!r.pixel" (click)="update({pixel:false})">Modern</button>
-          <button [attr.aria-pressed]="!!r.pixel" (click)="update({pixel:true})">8-bit style</button>
-        </div>
+        @if(!artwork){<ng-container *ngTemplateOutlet="styles"/>}
         <div class="section"><strong>Palette</strong><span>{{palettes[r.theme][0]}}</span></div>
         <div class="colors">
           @for(t of themes;track t){
-            <button [attr.aria-label]="palettes[t][0]" [title]="palettes[t][0]" [attr.aria-pressed]="r.theme===t" (click)="update({theme:t})">
-              @for(c of palettes[t].slice(1,6);track $index){<i [style.background]="c"></i>}
+            <button class="swatch" [attr.aria-label]="palettes[t][0]" [title]="palettes[t][0]" [attr.aria-pressed]="r.theme===t" (click)="update({theme:t})">
+              <span>@for(c of palettes[t].slice(1,6);track $index){<i [style.background]="c"></i>}</span>
+              {{palettes[t][0]}}
             </button>
           }
         </div>
-        @if(!turnBased(r)){<label class="slider">Speed<input type="range" min="3" max="9" [value]="r.speed" (change)="update({speed:+$any($event.target).value})"><output>{{r.speed}}</output></label>}
+        @if(!turnBased(r)){<label class="slider">{{speedLabel(r)}}<input type="range" min="3" max="9" [value]="r.speed" (change)="update({speed:+$any($event.target).value})"><output>{{r.speed}}</output></label>}
         <label class="slider">{{objectives()}}<input type="range" min="3" max="8" [value]="r.count" (change)="update({count:+$any($event.target).value})"><output>{{r.count}}</output></label>
         @if(r.mode==='shooter'||r.scenario==='rally'){
           <label class="slider">Seconds<input type="range" min="15" max="120" [value]="r.seconds" (change)="update({seconds:+$any($event.target).value})"><output>{{r.seconds}}</output></label>
@@ -112,38 +227,137 @@
             <div class="section"><span>Short for this route</span><button (click)="update({seconds:pace})">Use {{pace}} seconds</button></div>
           }
         }
-        <div class="section"><span>Layout {{r.seed}}</span><button (click)="update({seed:r.seed%99999+1})"><gam-icon name="refresh-cw"/>Shuffle</button></div>
+        <div class="section"><span>Layout {{r.seed}}</span><button #shuffle (click)="update({seed:r.seed%99999+1})"><gam-icon name="refresh-cw"/>Shuffle</button></div>
         @if(!pilot()){
-          @if(!communityGame()||record()){<ng-container *ngTemplateOutlet="tune"/>}
+          @if(!communityGame()){<ng-container *ngTemplateOutlet="tune"/>}
         }
-        @if((!communityGame()||record())&&previous();as prev){<button class="undo" (click)="replaceRecipe(prev);previous.set(null)">Undo last change</button>}
+        @if(!note()?.copper&&previous()){<button class="undo" (click)="undo(shuffle)">Undo last change</button>}
       </fieldset>
     </div>
   }
-  @if(error()){<p class="message error" role="alert">{{error()}}</p>}
-  @if((!communityGame()||record()||library())&&note();as message){<p class="message" role="status" [class.copper-by]="message.copper">{{message.text}}</p>}
+  @if(error()){<p #saveError class="message error" role="alert" tabindex="-1">{{error()}}</p>}
+  @if(!note()?.copper&&note();as message){<p class="message" role="status">{{message.text}}</p>}
   @if(open()&&!library()){
     <div class="footbar">
       @if(downloadName();as zip){
-        <div class="export-result" role="status">Download started · <bdi>{{zip}}</bdi>. Unzip the folder, then import <strong>project.godot</strong> in Godot 4.</div>
+        <div class="export-result" role="status">Download started · <bdi>{{zip}}</bdi>. Unzip the folder, then import <strong>project.godot</strong> in Godot 4.
+          For a first edit, open Project Settings → Application → Config, change Name and press F5 to play.</div>
       }
+      <ng-template #exportGame>
+        <button class="export-game" [class.primary]="pilot()" aria-label="Download Godot ZIP" aria-describedby="zip-help"
+          [attr.aria-disabled]="busy()" (click)="download()">
+          <span><gam-icon name="download"/>Download Godot ZIP</span>
+          <span id="zip-help">Editable files for the separate Godot editor</span>
+        </button>
+      </ng-template>
       @if(pilot()){
         <p>Private preview only. Download a playable copy with your fitted model. Nothing is saved to your project or shared.</p>
-        <button class="primary" [attr.aria-disabled]="busy()" (click)="download()">Download Godot ZIP</button>
+        <ng-container *ngTemplateOutlet="exportGame"/>
       }@else{
-      <p role="status">
-        @if(cloudSlotsFull()){Your cloud slots are full. You can still play, edit and download a ZIP.}
-        @else if(!record()){Preview only. Choose Save game to keep it {{local()?'on this device':'in your cloud projects'}}.}
+      <p #saveStatus id="save-status" role="status" tabindex="-1">
+        @if(saving()&&busy()){Saving your game…}
+        @else if(cloudSlotsFull()){
+          @if(bench().checkingLimit()){Checking your cloud project limit.}
+          @else if(bench().limit()===1){Your one cloud project is in use. This preview won’t replace it or start a paid plan.}
+          @else if(bench().limit()===2){Your plan includes two cloud projects. Trying another game won’t replace saved work or start a paid plan.}
+          @else{Your cloud slots are full.}
+          &ngsp;Download a Godot ZIP to keep this game.
+        }
+        @else if(!record()){
+          @if(!name().trim()){Name your game to save it {{local()?'on this device':'in your cloud projects'}}.}
+          @else{Preview only. Choose Save game to keep it {{local()?'on this device':'in your cloud projects'}}.}
+          @if(!local()&&bench().projectListState()==='ready'&&bench().limit()!==null){
+            &ngsp;@if(bench().limit()===1){Your plan includes one cloud project. Editing it is included. A second game needs its own slot.}
+            @else if(bench().limit()===2){
+              @if(bench().count()===0){Your plan includes two cloud projects. After saving this one, you can save another game for free.}
+              @else{This is your second included cloud project. Saving won’t replace your first or start a paid plan.}
+            }
+            @else{Saving uses 1 of {{bench().limit()}} included cloud slots.}
+          }
+        }
         @else if(dirty()){Unsaved changes. A download won’t update your saved project.}
-        @else{ {{local()?'Saved on this device.':'Saved to your cloud projects.'}} Downloads are separate copies.}
+        @else{ {{local()?'Saved on this device.':'Saved to your cloud projects.'}} {{recipe().scenario==='trail'?'Checkpoints stay on this device.':'Reopening keeps your design and starts a new playtest.'}}}
+        @if(copied()&&!dirty()){ You’re editing <bdi>{{name()}}</bdi>. The original is unchanged.}
+        @if(record()?.foundation&&copyBlocked()){
+          @if(bench().projectListState()!=='ready'||bench().checkingLimit()){ Cloud availability must be confirmed before copying.}
+          @else{ Your cloud projects are full. Download the ZIP for a separate copy without using a slot.}
+        }
+        @if(recipe().swaps&&dirty()&&!local()&&!cloudSlotsFull()){ Saving uploads any new files to this private cloud project.}
       </p>
-      @if(record()&&bench().desktop.api?.foundation){
+      @if(record()&&!recipe().swaps&&bench().desktop.api?.foundation){
         <button [disabled]="busy()||dirty()" (click)="createGame()" title="Save changes first. Creates a new folder and attaches it read-only.">Create local game</button>
       }
-      @if(record()||communityGame()){<button [attr.aria-disabled]="busy()" (click)="download()"><gam-icon name="download"/>Download Godot ZIP</button>}
-      <button class="primary" [disabled]="busy()||!dirty()||!name().trim()||cloudSlotsFull()" (click)="save()">{{busy()?'Working…':!record()?'Save game':dirty()?'Save changes':'Saved'}}</button>}
+      @if(record()||recipe().swaps||communityGame()||cloudSlotsFull()){<ng-container *ngTemplateOutlet="exportGame"/>}
+      @if(record()?.foundation){
+        <button class="save-copy" [disabled]="busy()||copyBlocked()" aria-describedby="save-status" (click)="startCopy(copyDialog,copyInput)">Save as copy</button>
+      }
+      <button #saveAction class="primary" aria-describedby="save-status" [disabled]="busy()||!dirty()||!name().trim()||cloudSlotsFull()" (click)="save()">{{busy()?'Working…':!record()?'Save game':dirty()?'Save changes':'Saved'}}</button>}
     </div>
   }
+</dialog>
+<dialog #copyDialog class="copy-dialog" aria-labelledby="copy-heading" aria-describedby="copy-help">
+  <form (submit)="$event.preventDefault();confirmCopy(copyDialog)">
+    <h2 id="copy-heading">Save as copy</h2>
+    <p id="copy-help">Keep this design, layout and selected pieces in a new {{local()?'local':'cloud'}} project.
+      <strong>{{record()?.name}}</strong> stays unchanged. You’ll continue editing the copy.</p>
+    <label>New project name
+      <input #copyInput autofocus required maxlength="64" [value]="copyName()" (input)="copyName.set(copyInput.value)"
+        [attr.aria-invalid]="!copyValid()" aria-describedby="copy-check">
+    </label>
+    <p id="copy-check" role="status">
+      @if(!copyValid()){Choose a different, unused name.}
+      @else if(local()){Saved on this device. No cloud slot needed.}
+      @else if(copyBlocked()){No cloud slot available. Cancel to download an editable ZIP.}
+      @else if(bench().limit()!==null){
+        @let left=bench().limit()!-bench().count()-1;
+        This uses one included cloud slot. {{left}} of {{bench().limit()}} left after saving. No charge.
+      }@else{Your plan includes unlimited cloud projects.}
+      @if(!local()&&recipe().swaps){ Selected artwork will upload to the new private project.}
+    </p>
+    <div class="actions">
+      <button type="button" (click)="copyDialog.close()">Cancel</button>
+      <button type="submit" class="primary" [disabled]="busy()||!copyValid()||copyBlocked()">Save copy</button>
+    </div>
+  </form>
+</dialog>
+<dialog #picker class="piece-picker" aria-labelledby="picker-heading" (cancel)="busy()&&$event.preventDefault()">
+  <div class="top">
+    <h2 id="picker-heading">Swap artwork</h2>
+    <button class="dismiss" aria-label="Close artwork" [disabled]="busy()" (click)="picker.close()">×</button>
+  </div>
+  <div class="piece-body">
+    <small>Choose a game piece</small>
+    <div class="targets">
+      @for(s of slots();track s.role;let i=$index){
+        @if(compatible(recipe(),i,false)){
+          <button [disabled]="busy()" [attr.aria-pressed]="target()===i" (click)="target.set(i)">
+            {{targetLabel(recipe(),i)}}
+            <span>{{mapped()[i]?.name||s.model}}</span>
+          </button>
+        }
+      }
+    </div>
+    <p>{{illustrated(recipe().mode)||recipe().mode==='platform'?'Use a picture as a sprite.':'Use a 3D model or a picture that faces the camera.'}} The piece keeps its job. Swapping restarts the preview.</p>
+    <div class="actions">
+      <button class="primary" [disabled]="busy()" (click)="pieceFile.click()">Choose file</button>
+      <input hidden #pieceFile type="file" [accept]="compatible(recipe(),target(),true)?'.png,.webp,.jpg,.jpeg,.glb':'.png,.webp,.jpg,.jpeg'" (change)="chooseFile(pieceFile)">
+      @if(bench().connected()){<button [disabled]="busy()" (click)="refreshSources()">Load cloud library</button>}
+      @if(recipe().swaps?.[slots()[target()].role]){<button [disabled]="busy()" (click)="restore(target())">Restore original</button>}
+    </div>
+    @if(bench().connected()){<p class="piece-help">Load cloud library checks your account for saved assets. It won’t send your request or upload this picture.</p>}
+    <p class="piece-help">PNG, JPEG, WebP{{compatible(recipe(),target(),true)?' or self-contained GLB':''}} · Originals stay intact. Save the game to keep the swap.</p>
+    @if(hint()||busy()){<p class="piece-status" role="status">{{busy()?'Preparing pieces…':hint()}}</p>}
+    <label>My library <input type="search" placeholder="Find artwork or models" [value]="query()" (input)="query.set($any($event.target).value)"></label>
+    <div class="piece-list">
+      @for(s of matches();track s){
+        <button [disabled]="busy()||!compatible(recipe(),target(),s.model)" (click)="chooseSource(s)">
+          @if(s.preview){<img [src]="s.preview" alt="">}@else{<gam-icon name="box"/>}
+          <b>{{s.name}}</b><span>{{s.origin}} · @if(s.remote){Download · }{{s.model?'3D model':'Picture'}}</span>
+          @if(!compatible(recipe(),target(),s.model)){<span>Choose a 3D game</span>}
+        </button>
+      }@empty{<p>Choose a file above or check another project in your cloud library.</p>}
+    </div>
+  </div>
 </dialog>
 <dialog #discard class="discard" aria-labelledby="discard-title" aria-describedby="discard-detail">
   <h2 id="discard-title">{{record()?'Discard changes?':'Discard this draft?'}}</h2>

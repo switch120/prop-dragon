@@ -126,7 +126,7 @@ async function run(){
     await page.locator('dialog.drive-browser[open]').waitFor({state:'detached'});
     await button('Play animation').waitFor();
     const download=page.waitForEvent('download');download.catch(()=>{});
-    await button('Save model').click();
+    await button('Download GLB').click();
     const saved=await download;
     assert.equal(saved.suggestedFilename(),file.name);
     assert.ok(readFileSync(await saved.path()).equals(bytes));

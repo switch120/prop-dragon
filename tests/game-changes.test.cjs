@@ -145,3 +145,50 @@ test('a familiar file name cannot activate game-specific settings on an unverifi
     fs.writeFileSync(join(root,'game',name+'.gd'),'# another game');
   assert.equal((await run({project,action:'status'})).canPatchThrows,false);
 });
+
+test('a verified restoration outlives the undo stack and follows later disk changes',async t=>{
+  const {run,row,source,file,home,root}=await setup(t);
+  const status=()=>run({project,action:'status'}),undo={project,action:'undo'};
+  const initial=await run();
+  assert.deepEqual(initial.installed,[row.token]);
+  assert.equal(initial.activity.length,1);
+  assert.ok(initial.activity[0].appliedAt);
+  await run(undo,async()=>false);
+  assert.deepEqual((await status()).activity,initial.activity);
+  await run(undo);
+  const returned=await status();
+  assert.deepEqual(returned.undo,[]);
+  assert.deepEqual(returned.installed,[]);
+  assert.deepEqual(returned.restoredTokens,[row.token]);
+  assert.deepEqual(returned.files,[{path:'foot.wav',state:'Original restored'}]);
+  assert.equal(returned.activity[0].appliedAt,initial.activity[0].appliedAt);
+  assert.ok(returned.activity[0].restoredAt);
+  assert.deepEqual(returned.activity[0].paths,['foot.wav']);
+  assert(!JSON.stringify(returned.activity).includes(root));
+  fs.writeFileSync(file,'later edit');
+  assert.equal((await status()).files[0].state,'Changed on disk');
+  assert.deepEqual((await status()).restoredTokens,[]);
+  await assert.rejects(run(undo));
+  assert.equal(fs.readFileSync(file,'utf8'),'later edit');
+  fs.unlinkSync(file);
+  assert.equal((await status()).files[0].state,'Needs review');
+  fs.writeFileSync(file,source);
+  assert.deepEqual((await status()).restoredTokens,[row.token]);
+  const other=join(root,'other');
+  fs.mkdirSync(other);fs.copyFileSync(join(root,'project.godot'),join(other,'project.godot'));
+  fs.writeFileSync(join(home,'projects.json'),JSON.stringify({[project]:other}));
+  assert.deepEqual((await status()).activity,[]);
+  assert.deepEqual((await status()).files,[]);
+});
+
+test('a legacy active receipt can still be restored without inventing an apply date',async t=>{
+  const {run,home,file,source}=await setup(t);
+  await run();
+  const path=join(home,'feedback-changes',project,'history.json');
+  const {active}=JSON.parse(fs.readFileSync(path));
+  fs.writeFileSync(path,JSON.stringify(active.map(({appliedAt,...receipt})=>receipt)));
+  const result=await run({project,action:'undo'});
+  assert.deepEqual(fs.readFileSync(file),source);
+  assert.equal(result.activity[0].appliedAt,undefined);
+  assert.ok(result.activity[0].restoredAt);
+});

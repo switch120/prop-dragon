@@ -22,7 +22,7 @@ Creators can decline, offer feedback privately, publish criticism or say nothing
 ## A first session someone can film
 
 1. Pick a small [Godot Foundation](foundations.md#first-five-minutes). A 2D platformer with a jump that feels a little too easy is enough. Play it once.
-2. Try “snow, faster and 6 objectives” with Local commands. Replay the jump. Optionally compare Copper AI from the same starting point and record the credits used. Keep the version that feels better.
+2. Try “snow, faster and 6 objectives” with Try locally · free. Replay the jump. Optionally compare Copper AI from the same starting point and record the credits used. Keep the version that feels better.
 3. Choose **Download Godot ZIP**, extract into a fresh folder, import `project.godot` in Godot 4.8 and press F5. Change one value in the local game and play again. Save and reopen it. Use built-in assets for this exercise. A private generated mesh needs a separate download.
 4. Ask which change they would keep, what they expected to happen and where they needed help. Request permission before recording or sharing anything.
 

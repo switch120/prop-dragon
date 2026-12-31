@@ -7,7 +7,7 @@ type Doc={
   accessors:{count:number}[];skins?:{joints:number[]}[];animations?:{name?:string}[];images?:unknown[]
 };
 // Read the GLB JSON chunk once per file stamp. Do not open external references.
-export async function meshFacts(fd:FileHandle,size:number):Promise<MeshFacts|undefined>{
+export async function meshDocument(fd:FileHandle,size:number):Promise<unknown>{
   const head=Buffer.alloc(20);
   if((await fd.read(head,0,20,0)).bytesRead!==20 || head.readUInt32LE()!==0x46546c67 ||
     head.readUInt32LE(4)!==2 || head.readUInt32LE(8)!==size || head.readUInt32LE(16)!==0x4e4f534a)return;
@@ -15,8 +15,11 @@ export async function meshFacts(fd:FileHandle,size:number):Promise<MeshFacts|und
   if(n>Math.min(size-20,8*1024*1024))return;
   const json=Buffer.alloc(n);
   if((await fd.read(json,0,n,20)).bytesRead!==n)return;
+  try{return JSON.parse(json.toString());}catch{return;}
+}
+export async function meshFacts(fd:FileHandle,size:number):Promise<MeshFacts|undefined>{
   try{
-    const d:Doc=JSON.parse(json.toString());
+    const d=await meshDocument(fd,size) as Doc;
     const counts=d.meshes.map(mesh=>mesh.primitives.reduce((total,p)=>{
       const k=d.accessors[p.indices??p.attributes.POSITION].count;
       if(!Number.isSafeInteger(k)||k<0)throw Error();
@@ -47,5 +50,10 @@ export function localTags(a:Asset){
 }
 export function runtimeMatches(path:string,hints:Map<string,Set<string>>){
   const base=path.split('/').pop()!.replace(/\.[^.]+$/,'');
-  return [...new Set([...(hints.get(base)??[]),...(hints.get(base.replace(/^fit-/,''))??[])])].slice(0,10);
+  // Script reads finish concurrently. Keep exact matches first, but make
+  // their order and the ten selected paths stable across identical scans.
+  const ordered=(key:string)=>[...(hints.get(key)??[])].sort();
+  const exact=ordered(base);
+  if(!base.startsWith('fit-'))return exact.slice(0,10);
+  return [...new Set([...exact,...ordered(base.slice(4))])].slice(0,10);
 }

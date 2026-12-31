@@ -1,14 +1,23 @@
 <pd-bug-report #bug/>
 <pd-changes #changes [queue]="queue" [files]="files()" (assets)="projectPanel?.show()"/>
 <pd-tour #tour/>
+@if(hasHistory()){
+  @for(id of [project()];track id){<pd-asset-history [project]="id" [title]="projectTitle()"/>}
+}
 
 <ng-template #assetPreview let-item let-root="root">
   @let saved=projectRow(item.id)?.entry?.preview;
   <div [class]="'thumb '+item.kind">
-    @if(saved){<img [src]="saved" alt="">}
+    @if(item.kind==='sound'&&item.id.startsWith('project:')&&!files()?.cloud&&projectRow(item.id)?.file;as audio){
+      @let playing=preview.state()?.key===item.id&&!preview.state()?.error;
+      <button class="local-audition" [attr.aria-label]="(playing?'Stop ':'Play ')+item.name" (click)="preview.toggleFile(item.id,audio)">
+        <gam-icon [name]="playing?'pause':'play'"/>
+      </button>
+    }@else if(saved){<img [src]="saved" alt="">}
     @else if(portable()||item.id.startsWith('project:')||item.id.startsWith('trial:')){
       @if(item.id==='rig'){<img [src]="desktop.sampleThumb" alt="">}
       @else if(portable()&&folder(project()).preview(item.id);as image){<img [src]="image" alt="">}
+      @else if(item.kind==='sound'){<gam-icon name="audio-lines" title="Open the sound to preview it"/>}
       @else{<gam-icon name="box" title="Open the model to preview it"/>}
     }@else if(demo() && item.id!=='power'){
       <img [src]="'/api/projects/workshop/assets/'+item.id+'/'+(item.id==='rig'?'preview':'file')+'?v='+item.mtime" alt="">
@@ -28,8 +37,9 @@
 @if(webMember()?.usage?.owner||!desktop.browser){<gam-metrics/>}
 @if(webMember()?.usage?.owner){<pd-invitations/>}
 
-<pd-foundation #foundry [bench]="bench" [names]="groupNames()" (saved)="foundationSaved($event)" (created)="attachFoundation($event)"/>
-<input #gameFilesInput type="file" webkitdirectory multiple hidden (change)="importRoot(gameFilesInput)">
+<pd-foundation #foundry [activeFiles]="files()" [localPieces]="gameSources()" [bench]="bench" [names]="groupNames()" (opened)="rememberGame($event)" (saved)="foundationSaved($event)" (created)="attachFoundation($event)" (dismissedPreview)="restoreGameFocus()"/>
+<pd-device-art #deviceArt [owner]="feedbackOwner()" (use)="foundry.useDrawing($event)" (download)="downloadFile($event)"/>
+<input #gameFilesInput type="file" webkitdirectory multiple hidden (change)="importRoot(gameFilesInput)" (cancel)="cancelGamePicker()">
 @let switchingBlocked=bench.busy()||(frame.page()==='Concepts'&&bench.gallery().busy());
 <div class="workspace" [class.browser]="desktop.browser" [attr.data-edition]="desktop.edition" [class.compact]="preferences.compact()" [class.focused]="full()">
   @if(desktop.hasUsage||webMember()){
@@ -39,9 +49,11 @@
     <div class="mark"><img [src]="dragon" width="38" height="38" alt="Prop Dragon"></div>
     @for(tab of destinations;track tab.name){
       @if(tab.name==='Community'){
-        @if(bench.connected()){
+        @if(!bench.connected()){
+          <button #freeLesson class="destination" title="How Copper builds a prop · 0 credits" aria-label="Free prop lesson" aria-haspopup="dialog" (click)="bench.gallery().showLesson(freeLesson)"><gam-icon name="book-open"/><span>Lesson</span></button>
+        }@else{
           <button class="destination" [attr.aria-current]="frame.page()==='Concepts'?'page':null" aria-label="Concept art" title="Concept art" (click)="bench.startReference()"><gam-icon name="image"/><span>Concepts</span></button>
-          <button class="destination" [attr.aria-current]="frame.page()==='Creations'?'page':null" aria-label="My Creations" title="My Creations" (click)="bench.show('My Creations')"><gam-icon name="layers"/><span>Creations</span></button>
+          <button class="destination" [attr.aria-current]="frame.page()==='Creations'?'page':null" aria-label="My Creations" title="My Creations" (click)="bench.show('My Creations')"><gam-icon name="layers"/><span>Creations</span>@if(placement.requests().length){<b class="request-dot" title="Game director requests">{{placement.requests().length}}</b>}</button>
         }
         <span class="rail-rule"></span>
       }
@@ -88,15 +100,22 @@
       <span class="avatar">@if(bench.connected()){{{bench.avatar()}}}@else if(account){{{desktop.initial()}}}@else{<gam-icon name="user-round"/>}</span>
       <span class="account-label">{{desktop.browser&&!webMember()?'Settings':'Account'}}<gam-icon name="chevron-up"/></span>
     </button>
-    <div popover="auto" id="profile-menu" #profile (toggle)="profile.matches(':popover-open')&&desktop.admin()&&desktop.syncUsage()">
+    <div popover="auto" id="profile-menu" #profile (toggle)="profile.matches(':popover-open')&&(webMember()?starterPanel?.refresh():desktop.admin()&&desktop.syncUsage())">
       @if(bench.connected()){
         <button class="identity" (click)="profile.hidePopover();bench.show('Creator profile')" aria-label="Creator profile">
           <span class="avatar">{{bench.avatar()}}</span>
           <span><b>{{bench.identity()}}</b><small>Edit profile</small></span>
         </button>
         @if(webMember()?.plan||desktop.usage()?.plan;as plan){
-          <button (click)="profile.hidePopover();settings.open('Usage')"><gam-icon name="coins"/>{{plan}} plan · Usage</button>
+          <button (click)="profile.hidePopover();settings.open('Usage')"><gam-icon name="coins"/>{{planLabel(plan)}} plan · Usage</button>
         }
+      }
+      @if(webMember();as member){
+        <button class="email-preferences" (click)="profile.hidePopover();starterPanel?.open('updates')">
+          <span>Email preferences</span>
+          <strong aria-live="polite">{{starterPanel?.emailStatus()}}</strong>
+          @if(member.email){<bdi>{{member.email}}</bdi>}
+        </button>
       }
       @if(webMember()?.usage?.owner){
         <button (click)="profile.hidePopover();metrics?.open()"><gam-icon name="chart-column"/>Cloud metrics</button>
@@ -108,7 +127,7 @@
       @if(desktop.hasAccount){
         <button class="identity" (click)="profile.hidePopover();settings.open('Account')" aria-label="Manage account">
           <span class="avatar"><gam-icon name="user-round"/></span>
-          <span><b dir="auto">{{desktop.accountName()||'Account'}}</b><small>{{desktop.usage()?.plan||account?.plan||'View account'}}{{desktop.admin()?' · Global admin':''}}</small></span>
+          <span><b dir="auto">{{desktop.accountName()||'Account'}}</b><small>{{planLabel(desktop.usage()?.plan||account?.plan)||'View account'}}{{desktop.admin()?' · Global admin':''}}</small></span>
         </button>
       }
       <button (click)="profile.hidePopover();settings.open()"><gam-icon name="settings"/>App settings<span class="space"></span><kbd>{{desktop.appleKeys?'⌘ ,':'Ctrl + ,'}}</kbd></button>
@@ -117,23 +136,62 @@
         <button (click)="profile.hidePopover();settings.open('Members')"><gam-icon name="database"/>Manage members</button>
       }
       @if(desktop.hasAccount){
-        <button [disabled]="!desktop.canSignOut()" (click)="profile.hidePopover();desktop.signOut()"><gam-icon name="lock-keyhole"/>Sign out</button>
+        <button [title]="desktop.accountLocked()?'Finish or stop the import or game first':'Sign out'" [disabled]="!desktop.canSignOut()" (click)="profile.hidePopover();desktop.signOut()"><gam-icon name="lock-keyhole"/>Sign out</button>
       }
       @if(pilot.emailLogin){<button (click)="profile.hidePopover();pilot.linkMethod()"><gam-icon name="lock-keyhole"/>Link another sign-in method</button>}
       @if(pilot.hosted){<button (click)="pilot.signOut()"><gam-icon name="lock-keyhole"/>Sign out</button>}
     </div>
   </nav>
-<div class="shell" [class.framed]="!!frame.page()" [class.studio]="separate()" [class.fold]="collapsed()&&!separate()" [class.full]="full()" [class.nopanel]="!separate()&&!details()">
-<pd-feedback #queue (inspectChanges)="changes.open()" [native]="!portable()" [resolve]="resolveAsset" (opening)="stopForFeedback()" [revision]="doc()?.revision||''" [scope]="feedbackScope()" [project]="project()" [title]="projectTitle()" [assets]="assets()"
-  [unavailable]="offline()||stale()||!doc()||!!(desktop.hasAccount&&!desktop.member())" (visit)="visitFeedback($event)"/>
-<pd-workbench #bench (inspectChanges)="changes.open()" [projectKey]="projectKey()" [game]="game()" [title]="projectTitle()" [organizer]="organizer" [categories]="catalogCategories()"
+<div class="shell" [class.game-home]="!!gameHome()" [class.framed]="!!frame.page()" [class.studio]="separate()" [class.fold]="collapsed()&&!separate()" [class.full]="full()" [class.nopanel]="!separate()&&!details()">
+<pd-feedback #queue [verifyAsset]="verifyFeedbackAsset" (inspectChanges)="changes.open()" [native]="!portable()" [resolve]="resolveAsset" (opening)="stopForFeedback()" [revision]="doc()?.revision||''" [scope]="feedbackScope()" [project]="project()" [title]="projectTitle()" [assets]="assets()"
+  [baselines]="activeGame()?.baselines" [connecting]="connectingGame()" [linkFailed]="linkFailed()"
+  [folderMissing]="!!canLinkRoot()&&!foundation()" (reconnect)="pickGame()" [unavailable]="offline()||stale()||!doc()||!!(desktop.hasAccount&&!desktop.member())" (visit)="visitFeedback($event)"/>
+<pd-creation-import #placement [project]="importTarget()" [scope]="importScope()" [title]="projectTitle()" (discuss)="discussImport($event)" (changed)="sync()" (filter)="bench.query.set($event)"/>
+<pd-workbench #bench [hasProject]="!!group()&&!['browser','workshop','creations'].includes(group()!.id)" [context]="copperContext()"
+  [canImport]="placement.enabled()" [pendingImport]="!!placement.ticket()" (transfer)="placement.transfer($event)" (inspectChanges)="changes.open()" [projectKey]="projectKey()" [game]="game()" [title]="projectTitle()" [organizer]="organizer" [categories]="catalogCategories()" [catalogAssets]="catalogAssets()" (openAsset)="openCatalogAsset($event)"
   [syncMode]="desktop.browser?(activeGame()?.dir?'Watching while viewing models':'Snapshot · reselect to refresh'):'Watching for changes'"
-  (deleted)="cleanProjects([$event])" (cleanup)="cleanProjects($event)" (sculpted)="inspectSculpture($event)" (opened)="openCreation($event)" (changed)="updateBriefs($event)" (checks)="navigate('Project checks')" (add)="pickGame()" (create)="starterPanel?.open()"/>
+  (deleted)="cleanProjects([$event])" (cleanup)="cleanProjects($event)" (opened)="openGenerated($event)" (changed)="updateBriefs($event)" (checks)="navigate('Project checks')" (add)="pickGame()" (create)="starterPanel?.open()">
+  @if(placement.paused()){<button class="resume-import" (click)="placement.resume()">Return to import · {{placement.selection()?.title}}</button>}
+  @if(placement.requests().length||placement.last()){
+    <section class="import-queue" aria-label="Godot imports">
+      @for(row of placement.requests();track row.id){
+        <div><strong>Plugin request · {{row.creation}} {{row.revision?'v'+row.revision:''}}</strong>
+          <p>{{row.intent}}</p>
+          @if(placement.ticket()?.id===row.id){
+            <span>Select the matching model below to review this request.</span>
+            <button (click)="placement.choose(null)">Leave request</button>
+          }@else{<button (click)="placement.choose(row)">Find model</button>}
+          <button [disabled]="!!placement.busy()" (click)="placement.dismiss(row)">Dismiss</button>
+        </div>
+      }
+      @if(placement.last();as last){
+        <div>Last import · {{last.model}} <button [disabled]="!!placement.busy()" (click)="placement.undo()">Undo last import…</button></div>
+      }
+    </section>
+  }
+  @if(placement.inboxError()){<p role="alert">{{placement.inboxError()}}</p>}
+  @if(!placement.selection()){
+    @if(placement.problem()){<p role="alert">{{placement.problem()}}</p>}
+    @if(placement.busy()||placement.notice()){<p role="status">{{placement.busy()||placement.notice()}}</p>}
+  }
+</pd-workbench>
 @if(files();as fs){
-  <pd-project-assets [store]="fs" [title]="projectTitle()" [project]="project()" [assets]="assets()" [portable]="portable()"
+  <pd-project-assets [canImport]="placement.enabled()" (place)="placement.transfer($event,true)" [hasHistory]="hasHistory()" (openHistory)="historyPanel?.show($event)" [store]="fs" [title]="projectTitle()" [project]="project()" [items]="libraryItems()" [origin]="assetOrigin()" (viewSource)="inspect($event)" [portable]="portable()"
     [resolve]="resolveAsset" (opened)="openProjectFile($event)" (ask)="askAbout($event)"/>
 }
+<ng-template #cloudCapacity>
+  @if(bench.connected()&&bench.projectListState()==='ready'&&!bench.checkingLimit()){
+    <div class="cloud-capacity">
+      <strong>{{bench.capacity()}}</strong>
+      @if(bench.limit()!==null){
+        <span>@if(bench.full()){You can still open saved projects. Download another game as a Godot ZIP without upgrading.}
+          @else{Previews use no slots. At the limit, you can still open saved projects and download new games as Godot ZIPs.}</span>
+      }
+    </div>
+  }
+</ng-template>
 <pd-settings #settings [billingMode]="bench.billingMode()" (replay)="tour.start()" (aiMetrics)="metrics?.open()">
+  <ng-container projectCapacity [ngTemplateOutlet]="cloudCapacity"/>
   <details class="workshop-checks">
     <summary>Workshop sample checks</summary>
     @if(report();as r){
@@ -146,13 +204,13 @@
   <header>
     <div class="brand">Prop Dragon</div><span class="line"></span>
     @if(desktop.browser){
-      <button class="web-action" (click)="importer.click()" title="Open a trusted model, sound, animation or rig"><gam-icon name="folder"/>Open asset</button>
+      <button class="web-action" (click)="importer.click()" title="Preview pictures on this device without uploading. Open a trusted model, sound, animation or rig."><gam-icon name="folder"/>Open asset</button>
       <input #importer type="file" [accept]="accept" hidden (change)="importAsset(importer)">
     }
     <div class="switch">
-      <button class="open-project" aria-label="Open project" [attr.aria-description]="'Current project: '+projectTitle()" aria-haspopup="dialog" [disabled]="switchingBlocked"
-        [title]="'Open project · Current project: '+projectTitle()" (click)="openSavedProjects(projectList)">
-        <gam-icon name="folder"/><b><small>Open project</small><span>{{projectTitle()}}</span></b>
+      <button class="open-project" aria-label="Open project" [attr.aria-description]="gameHome()?'All projects':'Current project: '+projectTitle()" aria-haspopup="dialog" [disabled]="switchingBlocked"
+        [title]="gameHome()?'Open project':'Open project · Current project: '+projectTitle()" (click)="openSavedProjects(projectList)">
+        <gam-icon name="folder"/><b><small>Open project</small><span>{{gameHome()?'All projects':projectTitle()}}</span></b>
         <gam-icon name="chevron-down"/>
       </button>
       <!-- The entire button opens one project list. Tab also exposes the
@@ -169,15 +227,24 @@
     </div>
     <button class="register" title="New project" aria-label="New project" (click)="openNewProject(projectName,newGroup)"><gam-icon name="plus"/>New project</button>
     <button class="skip-usage" (click)="browseGames()">Skip to Community games</button>
-    @if(files();as fs){
-      <button class="project-files-action" (click)="projectPanel?.show()" aria-label="Project assets" [title]="fs.problem()||'Manage project assets'">
-        <gam-icon [name]="fs.cloud?'cloud':'hard-drive'"/>Assets <small>{{fs.status()}}</small>
-      </button>
-    }@else{
-    <div class="tag"><gam-icon name="lock-keyhole"/>{{webMember()?.plan || (pilot.hosted?'Private pilot':desktop.browser?'Local to this tab':'Read-only')}}</div>}
+    @if(!files()){
+    <div class="tag">
+      @if(webMember()?.plan;as plan){<gam-icon name="user-round"/>{{planLabel(plan)}} plan}
+      @else{<gam-icon name="lock-keyhole"/>{{pilot.hosted?'Private pilot':desktop.browser?'Local to this tab':'Read-only'}}
+      }
+    </div>}
     <div class="space"></div>
     @if(desktop.api){
-      @if(canPlay()||desktop.playing()){
+      @if(desktop.game().phase==='importing'&&desktop.game().progress?.background&&canPlay()&&desktop.game().project===project()){
+        <button class="game-toggle" [disabled]="desktop.gameBusy()||offline()||stale()||queue.busy()" (click)="desktop.play(project())"
+          title="Play a lighter copy while the full import continues"><gam-icon name="play"/>Quick Play</button>
+      }@else if(desktop.game().phase==='importing'){
+        <button class="game-toggle importing" aria-controls="game-import" [attr.aria-expanded]="imports.expanded()"
+          (click)="imports.toggle()" title="Toggle import details">
+          <gam-icon [name]="desktop.game().progress?.paused?'pause':'clock'"/>
+          {{desktop.game().progress?.paused?'Paused':'Importing…'}}
+        </button>
+      }@else if(canPlay()||desktop.playing()){
         @let running=desktop.playing();
         @let phase=desktop.game().phase;
         <button class="game-toggle" [class.running]="running"
@@ -186,17 +253,17 @@
           [disabled]="desktop.gameBusy()||phase==='stopping'||(!running&&(!desktop.state()?.godot||offline()||stale()||queue.busy()))"
           (click)="desktop.play(project())">
           <gam-icon [name]="running?'square':'play'"/>
-          {{phase==='importing'?'Stop import':phase==='stopping'?'Stopping…':running?'Stop game':'Play game'}}
+          {{phase==='stopping'?'Stopping…':running?'Stop game':'Play game'}}
         </button>
       }
       @if(canPlay()){
         @for(key of [project()];track key){<pd-run-history [project]="key" [name]="projectTitle()"/>}
       }
-      <button class="render-tool" title="Create previews and a Blender file from a trusted GLB" (click)="desktop.run('render')" [disabled]="!!desktop.busy()||!desktop.ready('Blender')"><gam-icon name="box"/>Render GLB</button>
+      <button class="render-tool" aria-label="Render GLB" title="Create previews and a Blender file from a trusted GLB" (click)="desktop.run('render')" [disabled]="!!desktop.busy()||!desktop.ready('Blender')"><gam-icon name="box"/><span>Render GLB</span></button>
       <span class="line"></span>
     }
     @if(desktop.browser){
-      @if(webMember()){<pd-starter (reference)="bench.startReference($event)" (created)="openGenerated($event)" (logout)="pilot.signOut()"/>}
+      @if(webMember()){<pd-starter [projectKey]="bench.hasProject()?projectKey():''" [title]="projectTitle()" [sharedProject]="bench.sharedCreations()" [context]="copperContext()" (reference)="bench.startReference($event)" (created)="openGenerated($event)" (logout)="pilot.signOut()"/>}
       <button class="web-action desktop-link" (click)="install.showModal()"><gam-icon name="download"/>Get Desktop</button>
     }@else{
     @if(desktop.api?.companion&&preferences.companion()){
@@ -218,21 +285,21 @@
       }
     </div>
     }
-    @if(offline()&&desktop.api){
+    @if(offline()&&desktop.api&&desktop.busy()!=='add'){
       <button class="status" [disabled]="!!desktop.busy()" (click)="connect('recover')"><span class="led off"></span>Reconnect</button>
     }@else if(desktop.state();as state){
-      <button class="status" aria-label="Local tools and performance" (click)="settings.open('Performance')">
+      <button class="status" title="Local tools and performance" aria-label="Local tools and performance" (click)="settings.open('Performance')">
         <span class="led" [class.off]="!state.blender||!state.godot||!state.python"></span>
-        {{state.blender&&state.godot&&state.python?'Local tools':'Check tools'}}<gam-icon name="chevron-down"/>
+        <span>{{state.blender&&state.godot&&state.python?'Local tools':'Check tools'}}</span><gam-icon name="chevron-down"/>
       </button>
     }
   </header>
   @if(importError()){<button role="alert" class="import-error" (click)="importError.set('')">{{importError()}} ×</button>}
   @if(performancePage()){
     @for(view of [checksView()];track view){
-      <gam-performance [urlFor]="resolveAsset" [native]="!portable()" [scope]="feedbackScope()" (measured)="measured($event)" [project]="project()" [view]="view" [game]="game()" [assets]="checkAssets()" [all]="findings()" [preview]="assetPreview"
+      <gam-performance [selected]="selected()" (requestEdit)="captureFeedback(queue,$event)" (batchReview)="queue.openBatch()" [urlFor]="resolveAsset" [native]="!portable()" [scope]="feedbackScope()" (measured)="measured($event)" [project]="project()" [view]="view" [game]="game()" [assets]="checkAssets()" [all]="findings()" [preview]="assetPreview"
         [(choices)]="findingChoices" [storageKey]="findingKey()" [queued]="queue.ready()" (inspect)="inspectCheck($event)"
-        (feedback)="queue.open($event.a,{finding:$event.title})"/>
+        (feedback)="findingFeedback(queue,$event.a,$event.title)"/>
     }
   }@else if(studio()){
     <div class="studio-desk">
@@ -267,6 +334,31 @@
     }
   }
   @if(!separate()&&!full()&&collapsed()){<button class="unfold" title="Show library" aria-label="Show library" (click)="collapse()"><gam-icon name="search"/></button>}
+  @if(gameHome();as home){
+    <section class="last-game" aria-labelledby="last-title" [style.--sky]="home.palette[1]"
+      [style.--ridge]="home.palette[2]" [style.--ground]="home.palette[3]" [style.--sun]="home.palette[6]">
+      <div class="last-card">
+        <div class="last-landscape" [class.pixel]="home.recipe.pixel" aria-hidden="true">
+          @for(part of home.parts;track part.role){
+            @if(gamePictures()[part.id];as art){<img [class]="part.role" [src]="art" alt="">}
+          }
+        </div>
+        <div class="last-copy">
+          <small>Welcome back</small>
+          <h1 id="last-title">{{home.game.name}}</h1>
+          <p>{{home.genre}} · {{home.palette[0]}} · {{home.recipe.pixel?'8-bit':'Modern'}} · {{home.recipe.count}} objectives</p>
+          <p class="last-parts">{{gamePartNames()}}</p>
+          <button #resumeGame class="continue-game" [attr.aria-label]="'Continue '+home.game.name" aria-describedby="resume-detail"
+            [disabled]="switchingBlocked" (click)="chooseGroup(home.id);foundry.show(home.game.name,home.game)">
+            <gam-icon name="play"/><span>Continue {{home.game.name}}
+              <small id="resume-detail">{{!bench.connected()||home.game.local?'On this device':'Cloud project'}} · {{home.recipe.scenario==='trail'?'Checkpoints on this device':'Saved design · New playtest'}}</small>
+            </span>
+          </button>
+          <button class="to-workshop" (click)="showWorkshop.set(true)">Open model tools<gam-icon name="chevron-right"/></button>
+        </div>
+      </div>
+    </section>
+  }
   <aside class="library">
     <div class="pad">
       <button class="project-chat" aria-label="Copper project chat" [attr.aria-current]="projectVisible()?'location':null" (click)="openProjectChat()">
@@ -275,7 +367,7 @@
         @if(projectVisible()){<span class="dot"></span>}@else{<gam-icon name="chevron-right"/>}
       </button>
       @if(foundation();as row){
-        <button class="foundation-open" (click)="foundry.show(row.name,row)"><gam-icon name="play"/>Play &amp; edit game<gam-icon name="chevron-right"/></button>
+        <button #editGame class="foundation-open" (click)="foundry.show(row.name,row)"><gam-icon name="play"/>Play &amp; edit game<gam-icon name="chevron-right"/></button>
       }
       @if(group();as g){
         <div class="sources scroll">
@@ -308,15 +400,33 @@
           }
         </div>
         @if(portable()&&project().startsWith('cloud-')){
-          <small class="folder-note">{{game()?'Godot root · read-only scan':files()?(files()?.cloud?'Project assets sync privately.':'Project assets stay on this device.'):webMember()?'Copper models are saved in My Creations.':pilot.active?'Previews stay here until you save a copy.':desktop.edition==='self-hosted'?'Link a synced folder or add a local folder.':desktop.browser?'Temporary previews · Cloud saving is off.':'Cloud saving is off. Link a synced folder to preview models.'}}</small>
+          <small class="folder-note">{{disconnectedRoot()?'Godot folder disconnected':activeGame()?'Local folder · Read-only':game()?'Godot root · read-only scan':files()?(files()?.cloud?'Project assets sync privately.':'Project assets stay on this device.'):webMember()?'Copper models are saved in My Creations.':pilot.active?'Previews stay here until you save a copy.':desktop.edition==='self-hosted'?'Link a synced folder or add a local folder.':desktop.browser?'Temporary previews · Cloud saving is off.':'Cloud saving is off. Link a synced folder to preview models.'}}</small>
         }
       }
-      <div class="row"><h2>Asset library</h2><span class="count">{{visible().length}}</span><span class="space"></span>
+      <div class="row library-title"><h2>Asset library</h2><span class="count">{{visible().length}}</span><span class="space"></span>
+        @if(files();as fs){
+          <button class="manage-library" (click)="projectPanel?.show()" aria-label="Manage asset library"
+            [title]="fs.problem()||'Manage originals, saved files and copies'" [attr.data-status]="fs.status()">Manage</button>
+        }
+        @if(hasHistory()){
+          <button class="manage-library library-history" aria-label="Project asset history" title="Automatic asset history" (click)="historyPanel?.show()"><gam-icon name="clock"/><span>History</span></button>
+        }
         <button aria-label="Collapse library" title="Collapse library" (click)="collapse()"><gam-icon name="chevron-left"/></button></div>
+      @if(supportingFiles().length){
+        <button class="other-files" (click)="projectPanel?.show(supportingFiles()[0].key)"><gam-icon name="layers"/>Other project files · {{supportingFiles().length}}</button>
+      }
+      @if(deviceArt.items().length||deviceArt.error()){
+        <button class="device-entry" aria-haspopup="dialog" (click)="deviceArt.show()">
+          @if(deviceArt.items()[0]?.entry?.preview;as preview){<img [src]="preview" alt="">}
+          @else{<gam-icon name="hard-drive"/>}
+          <span><b>On this device · Artwork</b><small>{{deviceArt.items()[0]?.file?.name||'Reopen artwork library'}}</small></span>
+          <span class="count">{{deviceArt.items().length}}</span><gam-icon name="chevron-right"/>
+        </button>
+      }
       @if(webMember()){
         <button class="make-model" (click)="starterPanel?.open()"><gam-icon name="plus"/>Make a model</button>
       }
-      <label class="search"><gam-icon name="search"/><input #search type="search" [value]="query()" placeholder="Search assets, clips, tags" (input)="query.set(search.value);list.scrollTop=0" aria-label="Search assets"><kbd>/</kbd></label>
+      <label class="search"><gam-icon name="search"/><input #search type="search" [value]="query()" [placeholder]="localReminders().size?'Search assets, scenes, reminders':'Search names, paths, scenes, tags'" (input)="query.set(search.value);list.scrollTop=0" aria-label="Search assets"><kbd>/</kbd></label>
       <div class="filters">@for(option of portable()?filters.slice(0,2):filters;track option.key){
         <button [class.active]="filter()===option.key" [attr.aria-pressed]="filter()===option.key" (click)="chooseFilter(option.key)">{{option.name}}</button>
       }</div>
@@ -355,11 +465,15 @@
     <div class="scroll assets" #list>
       @for(item of visible();track item.id){
         @let chosen=item.id===key();
-        @let synced=projectRow(item.id);
+        @let storage=storageLabel(item);
+        @let reminder=localReminders().get(item.id);
         <div class="asset split-row" [class.model-row]="item.kind==='model'" [class.chosen]="chosen" [title]="item.path">
           <ng-container [ngTemplateOutlet]="assetPreview" [ngTemplateOutletContext]="{$implicit:item,root:list}"/>
           <div class="asset-label"><button class="name row-choice" [attr.aria-pressed]="chosen" (click)="activateAsset(item)"><b>{{displayName(item)}} @if(item.review?.label&&item.name!==item.review?.label){ · {{item.name}}}</b>
-            <small>@if(synced){<span class="queued">{{rowStatus(synced)}} · </span>}@if(queue.ids().has(item.id)){<span class="queued">Queued · </span>}{{reviewReason(item)||labels[item.kind]+' · '+size(item.bytes)}}</small></button>
+            @if(storage){<small class="storage-label">{{storage}}</small>}
+            @if(assetFolders().get(item.id);as parent){<span class="folder-label" dir="auto">{{parent}}</span>}
+            @if(reminder?.title;as title){<span class="reminder-title" dir="auto" [title]="title"><gam-icon name="pen-line"/>{{title}}</span>}
+            <small>@if(portable()&&item.id.startsWith('file:')?reminder:queue.ids().has(item.id)){<span class="queued">{{portable()?'Reminder saved':queue.fileLabel(item.path)}} · </span>}{{reviewReason(item)||labels[item.kind]+' · '+size(item.bytes)}}</small></button>
             @if(chosen&&art()){
               <button class="skip-usage" (click)="focusModelTools()">Skip to model tools</button>
             }
@@ -381,35 +495,57 @@
             <button class="web-action" (click)="browseModels()">Browse models</button>
           </div>
         }@else{
-          <div class="empty">{{!doc()?.revision?'Indexing…':collection().length?'No matching assets':foundation()?'Your game is ready to play. Extra assets you add will appear here.':'No supported assets yet'}}</div>
+          <div class="empty">{{!doc()?.revision?'Indexing…':collection().length?'No matching assets':disconnectedRoot()?'Reconnect to load local assets':foundation()?'Your game is ready to play. Extra assets you add will appear here.':'No supported assets yet'}}</div>
         }
       }
     </div>
     <div class="lib-base">{{visible().length}} of {{collection().length}} assets <span class="space"></span>
       @if(desktop.api){<button [disabled]="!group()||!!desktop.busy()||offline()" (click)="connect('add')" aria-label="Register project folder" title="Select the root containing project.godot"><gam-icon name="folder-plus"/> Add Godot root</button>}
-      @if(desktop.browser){<button (click)="pickGame()" title="Select the root containing project.godot"><gam-icon name="folder-plus"/> Add Godot root</button>}
+      @if(desktop.browser){<button (click)="pickGame()" title="Select the root containing project.godot"><gam-icon name="folder-plus"/> {{disconnectedRoot()?'Reconnect folder':'Add Godot root'}}</button>}
     </div>
   </aside>
   <main [class.split]="layout()==='split'" [class.chat-only]="layout()==='chat'">
+    @if(tour.showReplay()&&!full()&&!gameHome()){
+      <div class="tour-return">
+        <span role="status">Replay the tour anytime in Account → App settings → General.</span>
+        <button (click)="tour.start()">Replay from start</button>
+        <button aria-label="Dismiss tour reminder" (click)="tour.dismissReminder()"><gam-icon name="x"/></button>
+      </div>
+    }
+    @if(!gameHome()&&!full()&&!fromChecks()&&!fromFeedback()&&continueGame();as recent){
+      <button class="continue-game" aria-describedby="continue-detail" [disabled]="switchingBlocked" [title]="'Continue '+recent.game.name"
+        (click)="chooseGroup(recent.id);foundry.show(recent.game.name,recent.game)">
+        <gam-icon name="play"/><span>Continue <strong>{{recent.game.name}}</strong>
+          <small aria-hidden="true" id="continue-detail">{{!bench.connected()||recent.game.local?'On this device':'Cloud project'}} · {{recent.game.foundation?.scenario==='trail'?'Checkpoints on this device':'Saved design · New playtest'}}</small>
+        </span><gam-icon name="chevron-right"/>
+      </button>
+    }
     <div class="bar">
       @if(fromFeedback()){<button class="feedback-link" title="Return to feedback queue (Esc)" (click)="returnToFeedback()"><gam-icon name="chevron-left"/>Feedback</button>}
       @if(fromChecks()){<button class="feedback-link" aria-label="Back to Checks" title="Back to Checks (Esc)" (click)="navigate('Project checks')"><gam-icon name="chevron-left"/>Checks</button>}
       @if(selected();as a){
-        <gam-icon [name]="icons[a.kind]"/><h1 [title]="displayName(a)">{{displayName(a)}}</h1><span class="format">{{a.path.split('.').pop()}}</span>
+        <gam-icon [name]="icons[a.kind]"/><h1 [title]="a.path">@if(assetFolders().get(a.id);as parent){<span class="folder-prefix">{{parent}} / </span>}{{displayName(a)}}{{(demo()||project()==='cloud-browser')&&!trying()&&a.id==='rig'?' · Sample':''}}</h1><span class="format">{{a.path.split('.').pop()}}</span>
       }
       <div class="space"></div>
       @if(selected();as a){
         @if(a.kind==='model'||a.kind==='sound'){
-          <button class="review-action" aria-label="Queue feedback" title="Queue feedback" (click)="captureFeedback(queue,a)">
-            <gam-icon name="pen-line"/><span>Queue feedback</span>
+          @let local=portable();
+          @let action=local?'Add private reminder':'Queue feedback';
+          <button class="review-action" [class.reminder-action]="local" [attr.aria-label]="action" [title]="local?'Save a reminder on this device, free. Nothing is sent.':action" (click)="captureFeedback(queue,a)">
+            <gam-icon name="pen-line"/><span>{{action}}</span>
           </button>
         }
       }
-      @if(portable()&&viewer()){<button class="icon" aria-label="Save PNG" title="Save PNG" (click)="saveImage()"><gam-icon name="download"/></button>}
+      @if(portable()&&viewer()){<button class="review-action" aria-label="Download image (PNG)" title="Download image (PNG)" (click)="saveImage()"><gam-icon name="download"/>PNG</button>}
       @if(!full()){<button class="icon details-toggle" (click)="toggleDetails()" [attr.aria-expanded]="details()" [title]="details()?'Hide details':'Show details'" aria-label="Toggle details"><gam-icon name="panel-right"/></button>}
       <button class="icon" [attr.aria-label]="full()?'Exit focus':'Focus preview'" [title]="full()?'Exit focus':'Focus preview'" (click)="full.set(!full())"><gam-icon [name]="full()?'shrink':'expand'"/></button>
     </div>
-    @if(offline() || stale()){<div class="warn">Connection or scan failed. Showing the last available catalog.</div>}
+    @if((offline()||stale())&&desktop.busy()!=='add'){<div class="warn">Connection or scan failed. Showing the last available catalog.</div>}
+    @if(filteredSelection()){
+      <div class="filtered-selection" role="status">Current asset is outside these results.
+        <button (click)="revealSelection()">Show current asset</button>
+      </div>
+    }
     @if(art()&&!full()&&layout()!=='chat'&&modelFindings().length){
       <pd-model-checks [items]="modelFindings()" [origin]="checkOrigin()" [split]="layout()==='split'"
         [canInspectTextures]="!!info()?.textured" (inspectTextures)="inspectTextures()" (guide)="openCheckGuide($event)"/>
@@ -468,16 +604,27 @@
       }@else{
         <div class="placeholder">
           <gam-icon name="boxes"/>
-          @if(offline()){<h2>Unable to connect</h2>}
+          @if(desktop.busy()==='add'){<h2>Adding game folder…</h2>}
+          @else if(offline()){<h2>Unable to connect</h2>}
           @else if(!doc()?.revision){<h2>Indexing project</h2>}
           @else if(collection().length){<h2>{{visible().length?'Select an asset to preview':'No matching assets'}}</h2>}
           @else if(foundation();as game){
             <h2>{{game.name}}</h2>
             <button class="web-action primary" (click)="foundry.show(game.name,game)">Play &amp; edit</button>
           }@else if(canLinkRoot()){
-            <h2>Open a local Godot folder</h2>
-            <p class="local-reconnect">Returning to this game? Choose the same folder containing project.godot to reconnect its assets. Studio scans it read-only.</p>
-            <button class="web-action primary" (click)="pickGame()"><gam-icon name="folder-plus"/> Choose Godot folder</button>
+            @if(disconnectedRoot()){
+              <h2>{{projectTitle()}}</h2>
+              <p class="local-reconnect">Your cloud project is open. Reconnect the local folder containing <strong>project.godot</strong> to see your models. Studio reads the files without uploading them.</p>
+              @if(queue.rows().length){<button class="web-action" (click)="queue.open()">View local feedback · {{queue.rows().length}}</button>}
+            }@else{
+              <h2>Open a local Godot folder</h2>
+              <p class="local-reconnect">Choose the folder containing project.godot. Studio scans it read-only. The game files stay on this device.</p>
+            }
+            <button class="web-action primary" (click)="pickGame()"><gam-icon name="folder-plus"/> {{disconnectedRoot()?'Reconnect Godot folder':'Choose Godot folder'}}</button>
+          }@else if(files()&&!files()?.cloud&&!demo()&&!art()){
+            <h2>Bring in your assets</h2>
+            <p class="local-reconnect">Import models, sounds or artwork. Copies stay in this project on this device.</p>
+            <button class="web-action primary" (click)="projectPanel?.importLocal()"><gam-icon name="plus"/> Import files</button>
           }@else{<h2>{{art()?'No GLB models found':demo()?'Preparing the workshop':'Library empty'}}</h2>}
         </div>
       }
@@ -492,9 +639,15 @@
       @if(selected();as a){
         @if(a.kind==='model' && info()?.clips?.length && !still()){
           <button class="play" [attr.aria-label]="playing()?'Pause':'Play animation'" (click)="playback()"><gam-icon [name]="playing()?'pause':'play'"/></button>
-          <div class="selection"><select aria-label="Animation" [value]="clip()" (change)="playback(+$any($event.target).value,true)">
-            @for(c of info()?.clips;track $index){<option [value]="$index">{{c}}</option>}
-          </select><gam-icon name="chevron-down"/></div>
+          @if(info()?.clips;as clips){
+            @if(clips.length===1){
+              <span class="single-clip" [title]="clips[0]">{{clips[0]}}</span>
+            }@else{
+              <div class="selection"><select aria-label="Animation" [value]="clip()" (change)="playback(+$any($event.target).value,true)">
+                @for(c of clips;track $index){<option [value]="$index">{{c}}</option>}
+              </select><gam-icon name="chevron-down"/></div>
+            }
+          }
           @if(art()){
             <select class="speed" aria-label="Playback speed" [value]="speed()" (change)="rate(+$any($event.target).value)">
               @for(n of [0.25,0.5,1,1.5,2];track n){<option [value]="n" [selected]="n===speed()">{{n}}×</option>}
@@ -536,6 +689,7 @@
           </select>
         </label>
         <span class="space"></span>
+        @if(placement.paused()){<button class="resume-import" (click)="placement.resume()">Return to import</button>}
         <div class="layout-switch" role="group" aria-label="Workspace layout">
           @for(l of layouts;track l.id){
             <button [attr.aria-label]="l.label" [title]="l.label" [attr.aria-pressed]="layout()===l.id" (click)="changeLayout(l.id)">
@@ -580,12 +734,22 @@
       </div>
     }@else{<div class="inspect-title"><gam-icon name="list-filter"/><h2>Details</h2></div>}
     @if(selected();as a){
+      @if(resourcePath(a);as path){
+        <div class="resource-source">
+          <code dir="ltr">res://{{path}}</code>
+          <button class="icon" type="button" title="Copy Godot path" aria-label="Copy resource path" (click)="copy(path)"><gam-icon [name]="copied()?'check':'copy'"/></button>
+          <span role="status">{{pathMessage()}}</span>
+        </div>
+      }
       @if(art()&&a.kind==='model'){
         @if(trying()){
           <section class="quick"><button (click)="backToOriginal()">Back to original</button>
             <small>Local candidate · Game references belong to the original. Studio links are separate.</small></section>
         }
         @if(mode()==='Modeling'){
+          @if(!trying()){
+            <pd-model-comparison (batchReview)="queue.openBatch()" [scope]="feedbackScope()" [asset]="a" [resolve]="resolveAsset" [project]="project()" [native]="!portable()"/>
+          }
           <section class="category-editor">
             <label class="category-picker">Category
               <select #categorySelect aria-label="Asset category" (change)="editCategory(a,categorySelect,createCategory)">
@@ -594,7 +758,12 @@
                 <option value="+">New category…</option>
               </select>
             </label>
-            @if(categoryOverrides().has(a.id)){<small>Your choice stays on this device across scans.</small>}
+            @if(portable()&&a.id.startsWith('file:')){
+              <div class="category-shortcut">
+                <button type="button" aria-haspopup="dialog" (click)="startCategory(a,createCategory)"><gam-icon name="plus"/>New category</button>
+                <small>Free · On this device</small>
+              </div>
+            }@else if(categoryOverrides().has(a.id)){<small>Your choice stays on this device across scans.</small>}
             @else{<small>{{a.categoryByCopper?'Suggested by Copper':'From the catalog'}} · Change it here for Models and Checks.</small>}
             <dialog #createCategory class="install" aria-labelledby="category-title">
               <form (submit)="$event.preventDefault();addCategory(a,createCategory)">
@@ -610,7 +779,7 @@
             </dialog>
           </section>
           <section class="quick">
-            @if(portable()){<button (click)="saveLocalCopy()">Save model</button>}
+            @if(portable()&&!a.creation){<button (click)="saveLocalCopy()" title="Download the original file without preview tints">Download GLB</button>}
             @if(pilot.active&&!files()){<button (click)="openCloud()"><gam-icon name="cloud"/>{{project().startsWith('drive-')?'Import to Prop Dragon…':'Cloud folder'}}</button>}
             <button (click)="ask('Discuss')"><gam-icon name="copper-chat"/> Ask Copper</button>
             @if(desktop.browser){<button (click)="install.showModal()">Blender on Desktop ↗</button>}
@@ -629,10 +798,12 @@
         <pd-model-sounds [project]="project()" [model]="a" [assets]="assets()" [joints]="info()?.boneNames??[]" [local]="portable()?folder(project()).gameSounds:undefined" (openStudio)="openTool('sound',a.id,$event)"/>
       }
       <div class="detail-content" [hidden]="art()&&mode()==='Sounds'">
-      @if(files()&&!trying()&&!a.creation&&(a.kind==='model'||a.kind==='sound')){
+      @let historySource=hasHistory()&&!a.id.startsWith('project:')&&!a.id.startsWith('trial:');
+      @if((files()||historySource)&&!trying()&&!a.creation&&(a.kind==='model'||a.kind==='sound')){
         <section class="quick">
+          @if(historySource){<button (click)="historyPanel?.show(a.id)" aria-label="Asset history"><gam-icon name="clock"/>History</button>}
           @if(projectRow(a.id);as record){<button (click)="projectPanel?.show(record.entry.id)">{{rowStatus(record)}} · Details</button>}
-          @if(!a.id.startsWith('project:')){<button (click)="projectPanel?.review([a])">{{files()?.cloud?'Keep in cloud…':'Save to project…'}}</button>}
+          @if(files()&&!a.id.startsWith('project:')){<button (click)="projectPanel?.review(a)" [disabled]="!files()?.ready()"><gam-icon name="copy"/>Save details or copy…</button>}
         </section>
       }
       @if(a.tags?.length&&(!art()||mode()==='Modeling')){<section class="chips">@for(t of a.tags;track t){<button [class.on]="tagSet().includes(t)" (click)="tag(t)">{{t}}</button>}</section>}
@@ -677,7 +848,7 @@
                 @empty{<p>No previewable textures in this model.</p>}
               </section>
             }
-            <art-tools [creation]="a.creation" [hidden]="still()||mode()==='Textures'" [viewer]="active" [mode]="mode()" [source]="a" [project]="project()" [clip]="clip()" [posed]="posed()" [playing]="playing()" (rest)="rest()"/>
+            <art-tools [modelUrl]="portable()?source():''" [creation]="a.creation" [hidden]="still()||mode()==='Textures'" [viewer]="active" [mode]="mode()" [source]="a" [project]="project()" [clip]="clip()" [posed]="posed()" [playing]="playing()" (rest)="rest()"/>
           }
         }
       }
@@ -695,9 +866,7 @@
       @if(!art()||advanced()){
       <section>
         <h3>Source</h3>
-        <div class="filepath"><span>{{demo()||portable()||trying()?a.path:'res://'+a.path}}</span>
-          @if(!demo()&&!portable()&&!trying()){<button class="icon" title="Copy resource path" aria-label="Copy resource path" (click)="copy(a.path)"><gam-icon [name]="copied()?'check':'copy'"/></button>}
-        </div>
+        @if(!resourcePath(a)){<div class="filepath"><span>{{a.path}}</span></div>}
         <dl><dt>Type</dt><dd>{{labels[a.kind]}}</dd><dt>Size</dt><dd>{{size(a.bytes)}}</dd>
         @if(demo()){<dt>Created with</dt><dd>{{a.kind==='model'?'Blender':a.kind==='sound'?'Python · FFmpeg':'Godot'}}</dd>}
         </dl>
@@ -740,8 +909,16 @@
         @else if(listening.duration){ {{listening.elapsed|number:'1.2-2'}} / {{listening.duration|number:'1.2-2'}} s }
         @else { Loading… }
       </div>
-    }@else{<gam-icon name="database"/>{{portable()?(files()?.cloud?'Cloud project · '+files()?.status():files()?'Local project':'Preview only'):offline()?'Disconnected':stale()?'Scan failed':!doc()?.revision?'Scanning':'Local index up to date'}}}
-    <span class="space"></span>@if(doc()?.version){Godot {{doc()?.version}} <i></i>}{{demo()?'Sample project':portable()&&files()?projectTitle():doc()?.renderer}}
+    }@else{<gam-icon name="database"/>{{disconnectedRoot()?'Folder disconnected · Cloud project open':activeGame()?'Local folder · Read-only':portable()?(files()?.cloud?'Cloud project · '+files()?.status():files()?'Local project':gameHome()?'Saved game':continueGame()?'Workshop preview':'Preview only'):desktop.busy()==='add'?'Adding folder…':offline()?'Disconnected':stale()?'Scan failed':!doc()?.revision?'Scanning':'Local index up to date'}}}
+    <span class="space"></span>
+    <pd-game-import #imports [names]="projectNames()" [selected]="project()" [titleText]="projectTitle()"/>
+    @if(!imports.active()){
+      @if(gameHome();as home){ {{!bench.connected()||home.game.local?'On this device':'Cloud project'}} }
+    @else{
+      @if(doc()?.version){Godot {{doc()?.version}} <i></i>}
+      {{demo()?'Sample project':portable()&&files()?projectTitle():doc()?.renderer}}
+      }
+    }
   </footer>
 </div>
 </div>
@@ -752,6 +929,23 @@
       <h2 id="open-title">Open project</h2><div class="space"></div>
       <button aria-label="Close project list" (click)="projectList.close()"><gam-icon name="x"/></button>
     </div>
+    <ng-container [ngTemplateOutlet]="cloudCapacity"/>
+    @if(desktop.browser||desktop.api){
+      <div class="local-game">
+        <button type="button" class="web-action" [disabled]="switchingBlocked" aria-describedby="local-game-details"
+          (click)="projectList.close();newLocal.set(!desktop.browser);pickGame(true)">
+          <gam-icon name="folder-plus"/>Open local Godot folder
+        </button>
+        <small id="local-game-details">
+          @if(desktop.browser&&bench.connected()){
+            @if(bench.checkingLimit()){Checking project slots.}
+            @else if(bench.full()){Reconnect a saved project. No slots are available for a new one.}
+            @else{A new connection uses 1 cloud project slot. Reconnecting uses no extra slot.}
+            Project details sync. Game files stay on this device.
+          }@else{Choose the folder with project.godot. This project stays on this device.}
+        </small>
+      </div>
+    }
     @if(savedProjects().length>5||projectSearch()){
       <input type="search" aria-label="Find a project" placeholder="Find a project" [value]="projectSearch()" (input)="projectSearch.set($any($event.target).value)">
     }
@@ -766,9 +960,11 @@
           <h3><gam-icon [name]="section.icon"/>{{section.name}}</h3>
           @for(item of section.items;track item.id){
             <div class="project-entry">
-              <button [attr.aria-label]="'Open '+item.name" [disabled]="switchingBlocked"
+              <button [attr.aria-label]="'Open '+item.name" [attr.aria-describedby]="item.design?'design-'+item.id:null" [disabled]="switchingBlocked"
                 (click)="projectList.close();chooseGroup(item.id)">
-                <gam-icon name="folder"/><strong dir="auto">{{item.name}}</strong>
+                <gam-icon name="folder"/><strong dir="auto">{{item.name}}
+                  @if(item.design){<span class="game-details" [id]="'design-'+item.id">{{item.design}}</span>}
+                </strong>
                 @if(group()?.id===item.id){<small>Current</small>}
                 <gam-icon name="chevron-right"/>
               </button>
@@ -788,7 +984,7 @@
     </div>
     <div class="row project-list-footer">
       @for(p of groups();track p.id){
-        @if(['browser','workshop','creations'].includes(p.id)){
+        @if(['browser','workshop'].includes(p.id)){
           <button [disabled]="switchingBlocked" (click)="projectList.close();chooseGroup(p.id)">{{p.name}}</button>
         }
       }
@@ -802,9 +998,9 @@
       <div class="meet-copper">
         <span class="copper-avatar" aria-hidden="true"></span>
         <div><h2 id="new-title">Hi, I’m Copper.</h2>
-        <p>Play a Community game, make a private copy or start your own game with me.</p>
+        <p>Play and customize all {{foundry.starterCount}} starter games for free, or start your own game with me.</p>
         <div class="row"><button type="button" autofocus class="web-action primary" (click)="newGroup.close();tour.start()">Take the tour</button>
-          <button type="button" (click)="newGroup.close()">Skip tour</button></div></div>
+          <button type="button" (click)="newGroup.close();tour.showReplay.set(true)">Skip tour</button></div></div>
       </div>
     }@else{<h2 id="new-title">New project</h2>}
     @if(bench.localProblem()&&bench.localProblem()!==importError()){<p role="alert">{{bench.localProblem()}}</p>}
@@ -822,7 +1018,16 @@
         }@else{<p role="status">Checking your new cloud project limit…</p>}
       }@else if(bench.full()){
         <section class="project-limit" aria-label="Cloud project limit">
-          <strong>{{bench.limit()===1?'Your cloud project slot is in use.':'All '+bench.limit()+' cloud project slots are in use.'}}</strong>
+          <strong>
+            @if(bench.limit()===1){Your cloud project slot is in use.}
+            @else if(bench.limit()===2){You’ve reached your two-project cloud limit.}
+            @else{All {{bench.limit()}} cloud project slots are in use.}
+          </strong>
+          @if(bench.limit()===1){
+            <p class="second-game">You can save one cloud project. Trying a second game won’t overwrite your project or start a paid plan. Play a Community game and download its Godot ZIP to keep a separate copy.</p>
+          }@else if(bench.limit()===2){
+            <p class="second-game">Trying another game won’t replace your saved projects or start a paid plan. Download a Godot ZIP to keep a separate copy.</p>
+          }
           <small>
             @if(bench.billingMode()==='off'){Paid upgrades are paused. You can still compare plans.}
             @else if(bench.billingMode()==='test'){Sandbox only. Web Studio checks test access for your account.}
@@ -840,7 +1045,7 @@
               </button>
             }
           }@else if(cloudGroups().length){
-            <select aria-label="Open an existing project" (change)="newGroup.close();chooseGroup($any($event.target).value)">
+            <select aria-label="Open an existing project" #existing (change)="newGroup.close();chooseGroup(existing.value);existing.value=''">
               <option value="" selected disabled>Open an existing project…</option>
               @for(g of cloudGroups();track g.id){<option [value]="g.id">{{g.name}}</option>}
             </select>
@@ -854,7 +1059,12 @@
             </button>
           </div>
         </section>
-      }@else{<p>{{bench.capacity()}}</p>}
+      }@else{
+        <p class="new-capacity">{{bench.capacity()}}</p>
+        @if(bench.limit()===2 && bench.count()===1 && !newLocal()){
+          <p>Your second cloud project is included. Creating it won’t replace your first or start a paid plan.</p>
+        }
+      }
       @if(!desktop.browser){
         @if(bench.full()){<p>You can still create a local project on this Mac.</p>}
         <div class="row location-choice" role="group" aria-label="Project location">
@@ -863,15 +1073,20 @@
         </div>
       }
       @if(!bench.full()){
-        <p>{{newLocal()?'Keep this project on this device. You can move it to Cloud later.':'Access this project on Web and Desktop. Game folders stay on this device.'}}</p>
+        <p>{{newLocal()?'Keep this project on this device. You can move it to Cloud later.':'Project details sync across devices. Connecting a game folder reads its files locally without uploading them.'}}</p>
       }
     }
     @let atLimit=bench.full()&&!newLocal();
     <div class="starts">
-      <button type="button" (click)="newGroup.close();browseGames()"><gam-icon name="users-round"/><span>Browse {{foundry.starterCount}} starter games<small>Play in Community · Fork a private copy</small></span></button>
+      <button type="button" (click)="newGroup.close();browseGames()"><gam-icon name="users-round"/><span>Browse {{foundry.starterCount}} starter games<small>{{atLimit?'Play in Community · Download a Godot ZIP':'Customize a private copy · Preview for free'}}</small></span></button>
       @if(!atLimit){
         <button type="button" (click)="newGroup.close();foundry.show(projectName.value,undefined,undefined,undefined,newLocal()||!bench.connected())"><gam-icon name="mountain"/><span>Start a game<small>{{foundry.types.length}} game types · Editable Godot source</small></span></button>
-        <button type="button" (click)="newGroup.close();pickGame(true)"><gam-icon name="folder-plus"/><span>Connect a Godot project<small>Choose the folder with project.godot</small></span></button>
+        <button type="button" (click)="drawingFile.click()"><gam-icon name="plus"/><span>Use my artwork<small>Preview a copy locally without AI. Saving a cloud game uploads the artwork you use.</small></span></button>
+        <input hidden type="file" accept=".png,.jpg,.jpeg,.webp" #drawingFile (change)="reviewPicture(drawingFile,newGroup)">
+        <button type="button" (click)="newGroup.close();pickGame(true)"><gam-icon name="folder-plus"/><span>Connect a Godot project<small>{{bench.connected()&&!newLocal()?'New connection uses 1 cloud project slot. Files stay local.':'Choose the folder with project.godot'}}</small></span></button>
+      }
+      @if(atLimit&&desktop.browser&&cloudGroups().length){
+        <button type="button" (click)="newGroup.close();pickGame(true)"><gam-icon name="folder-plus"/><span>Connect a Godot project<small>Reopen a known game without using another slot</small></span></button>
       }
       @if(webMember()){<button type="button" (click)="newGroup.close();starterPanel?.open()"><gam-icon name="box"/>Make a prop with Copper</button>}
     </div>
@@ -880,6 +1095,28 @@
     @if(importError()){<p role="alert">{{importError()}}</p>}
     <div class="row"><span class="space"></span><button type="button" (click)="newGroup.close()">Explore Studio</button>@if(!atLimit){<button class="web-action primary" [disabled]="creating()">Create project</button>}</div>
   </form>
+</dialog>
+<dialog #gameDialog class="install game-choice" aria-labelledby="game-choice-title">
+  @if(gameDecision();as choice){
+    <form method="dialog">
+      <h2 id="game-choice-title">{{choice.kind==='duplicate'?'Open existing project?':choice.kind==='different'?'Different Godot project':'Review folder links'}}</h2>
+      <strong>{{choice.name}}</strong>
+      <p>{{choice.detail}}</p>
+      @for(path of choice.paths;track path){<code>{{path}}</code>}
+      @if(choice.kind==='duplicate'&&bench.connected()){
+        <p>{{bench.capacity()}}. {{bench.full()?'No spare slot for a separate project.':'A separate project uses 1 more slot. Game files stay local.'}}</p>
+      }
+      <div class="row">
+        <button value="" autofocus>Cancel</button>
+        @if(choice.kind==='duplicate'){
+          <button value="separate" [disabled]="bench.full()">Create separate project</button>
+          <button value="open" class="web-action primary">Open existing project</button>
+        }@else if(choice.kind==='relink'){
+          <button value="relink" class="web-action primary">Relink and reconnect</button>
+        }
+      </div>
+    </form>
+  }
 </dialog>
 <dialog #drive class="install" aria-labelledby="drive-title">
   <h2 id="drive-title">Link a folder</h2>
@@ -906,7 +1143,7 @@
 </dialog>
 
 @if(desktop.message()&&!settings.showing()){
-  <div role="status" class="task-notice" [class.problem]="desktop.failed()">
+  <div role="status" class="task-notice" [class.beside-import]="imports.expanded()" [class.problem]="desktop.failed()">
     <gam-icon [name]="desktop.busy()?'clock':desktop.failed()?'triangle-alert':'circle-check'"/>
     {{desktop.message()}}
     @if(!desktop.busy()){<button class="icon" aria-label="Dismiss" (click)="desktop.message.set('')"><gam-icon name="x"/></button>}
@@ -922,11 +1159,14 @@
   </div>
   <p class="cloud-sub">{{group()?.name}} · {{driveView()||linkedFiles()?'Read only':pilot.active&&!localReview()?'Private pilot':'On this device'}}</p>
   @if(progress()){<p role="status">{{progress()}} @if(scanning()){<button class="web-action" (click)="driveScan=driveScan+1">Stop scan</button>}</p>}
-  @if(uploadResult()){<p class="upload-result" role="status">{{uploadResult()}}</p>}
+  @if(uploadResult()){<p class="upload-result" role="status">{{uploadResult()}}</p>
+    @if(keptPicture()&&deviceArt.items().length){
+      <button class="web-action" (click)="cloudPanel.close();deviceArt.show()">View artwork on this device</button>
+    }}
   @if(transferError()){<p role="alert">{{transferError()}}</p>}
   @if(pendingFile();as p){
     <div class="asset-preview">
-      <div class="row"><gam-icon [name]="fileIcons[p.item.kind]"/><strong>{{p.item.title}}</strong><span class="space"></span><small>{{p.item.kind}} · {{size(p.file.size)}}</small></div>
+      <div class="row"><gam-icon [name]="fileIcons[p.item.kind]"/><strong>{{p.item.title}}</strong><span class="space"></span><small>{{isPicture(p.file)?'Picture':p.item.kind}} · {{size(p.file.size)}}</small></div>
       @if(p.url){
         @switch(p.item.kind){
           @case('sound'){<audio controls preload="metadata" [src]="p.url"></audio>}
@@ -935,11 +1175,32 @@
         }
       }
       @if(p.item.notes){<p>{{p.item.notes}}</p>}
-      @if(p.item.meta?.['joints'];as joints){
+      @if(isPicture(p.file)){
+        <img [src]="p.url" [alt]="p.item.title">
+      }@else if(p.item.meta?.['joints'];as joints){
         <pd-motion-drawing [joints]="$any(joints)" [image]="p.url" [aspect]="$any(p.item.meta?.['aspect'])||1"/>
         <small>{{$any(joints).length}} joints · {{p.item.meta?.['body']}}</small>}
       @if(p.item.meta?.['tracks'];as tracks){<small>{{$any(tracks).length}} motion tracks</small>}
     </div>
+    @if(isPicture(p.file)){
+      <p>Your original stays intact. You choose whether to share a copy. Previewing here doesn’t publish your work or send it to AI.</p>
+      @if(bench.connected()&&!foundation()?.local){<p class="picture-scope">The game preview runs on this device. Saving a cloud game copies the selected artwork to your private project.</p>}
+      <p id="picture-retention" class="picture-scope"><strong>Keep in library</strong> saves a copy in this browser for your account. Clearing site data can erase it. Keep your original file separately.</p>
+      <div class="picture-actions">
+        <button class="web-action primary" [disabled]="!!progress()" (click)="cloudPanel.close();foundry.useDrawing(p.file,foundation())">{{foundation()?'Try in '+foundation()!.name:'Use in a game'}}</button>
+        <button class="web-action" aria-describedby="picture-retention" [disabled]="!!progress()" (click)="keepPicture(p.file,deviceArt)">Keep in library · this device</button>
+        <button class="web-action" [disabled]="!!progress()" (click)="downloadFile(p.file)"><gam-icon name="download"/>Download copy</button>
+        @if(files();as projectStore){
+          <button class="web-action" [disabled]="!!progress()" (click)="keepPicture(p.file,deviceArt,projectStore)">{{projectStore.cloud?'Upload to '+projectTitle()+' · Cloud':'Copy to '+projectTitle()+' · local'}}</button>
+        }
+        <details><summary>Plan movement · Rig reference</summary>
+          <p>Choose a skeleton for a separate copy in Studio. The original stays intact.</p>
+          @for(shape of ['Biped','Quadruped','Custom'];track shape){
+            <button class="web-action" [disabled]="!!progress()||!library.ready()" (click)="importStudio($any(shape))">{{shape==='Biped'?'Two legs':shape==='Quadruped'?'Four legs':'Custom'}}</button>
+          }
+        </details>
+      </div>
+    }@else{
     <p>Import a separate copy into this folder’s Studio library. Choose a model there when you’re ready.</p>
     <div class="row">
       <button class="web-action primary" [disabled]="!!progress()||!library.ready()" (click)="importStudio()">Import to Studio</button>
@@ -949,6 +1210,7 @@
       }
       @if(!p.cloud&&pilot.active&&!files()){<button class="web-action" [disabled]="!!progress()" (click)="saveCloud(p.file)">Import to Prop Dragon</button>}
     </div>
+    }
     @if(p.cloud||driveView()||linkedFiles()){<button class="web-action" [disabled]="!!progress()" (click)="clearFile()">← Back to folder</button>}
   }@else if(localReview()){
     <p>Open a sound, animation, rig reference or Studio file.</p>
@@ -1044,7 +1306,7 @@
         }@empty{<p>Save a sound, animation or rig in Studio first.</p>}
       </div>
     }@else if(pilot.catalog();as catalog){
-      <div class="row"><small>{{catalog.usage.stored?size(catalog.usage.stored):'0 MB'}} of {{size(catalog.limits.storage)}} used across projects</small>
+      <div class="row"><small>{{storageSize(catalog.usage.stored)}} of {{storageSize(catalog.limits.storage)}} used across projects</small>
         <span class="space"></span><button class="web-action" [disabled]="!!progress()" (click)="refreshCloud()">Refresh</button></div>
       @if(!remote()){
         <p>Make this project available on your other devices. Only the project name and files you explicitly save will sync. Local folders and tags stay on this device.</p>

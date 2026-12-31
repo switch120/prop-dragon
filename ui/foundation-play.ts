@@ -1,6 +1,6 @@
 import {drawPilot,firstHorizon,starGlint} from './first-platform';
 import {firstPlay} from './first-play';
-import {opening,expansion,openingHeading} from './foundation';
+import {opening,expansion,openingHeading,type PlayPhase} from './foundation';
 import {actionStage} from './action-stage';
 import {overheadStage} from './overhead-stage';
 import {platformStage} from './platform-stage';
@@ -20,10 +20,10 @@ import {loadWorld,model,sprite,dispose} from './foundation-art';
 
 // The live preview interprets the same bounded scene plan as the Godot exporter.
 // It never evaluates source files, including scripts in an attached project.
-export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>void,muted:()=>boolean,customPilot?:T.Group,world?:Awaited<ReturnType<typeof loadWorld>>,progress?:TrailProgress){
-  if(r.scenario==='trail')return playTrail(canvas,r,report,muted,customPilot,progress);
-  if(r.mode==='depth')return playDepth(canvas,r,report,muted);
-  if(atlas(r))return playAtlas(canvas,r,report,muted);
+export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string,phase?:PlayPhase)=>void,muted:()=>boolean,customPilot?:T.Group,world?:Awaited<ReturnType<typeof loadWorld>>,progress?:TrailProgress,pixel=()=>!!r.pixel,pieces:(T.Group|undefined)[]=[],custom:Record<string,Uint8Array>={}){
+  if(r.scenario==='trail')return playTrail(canvas,r,report,muted,customPilot,progress,pixel,pieces);
+  if(r.mode==='depth')return playDepth(canvas,r,report,muted,pixel,custom);
+  if(atlas(r))return playAtlas(canvas,r,report,muted,pixel,custom);
   const recipe=r,act=expansion(r),spawnYaw=openingHeading(r);
   r=opening(recipe);
   const flat=r.mode==='platform',sim=r.mode==='sim',shoot=r.mode==='shooter',over=sim||r.mode==='rpg';
@@ -40,7 +40,7 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
   const scene=new T.Scene();
   const camera=over?new T.OrthographicCamera(-overhead*8/9,overhead*8/9,overhead/2,-overhead/2,.1,150):new T.PerspectiveCamera(58,16/9,.05,120);
   const ctx=flat?canvas.getContext('2d'):null;
-  const renderer=flat?null:new T.WebGLRenderer({canvas,antialias:!r.pixel});
+  const renderer=flat?null:new T.WebGLRenderer({canvas,antialias:true});
   const sounds=new Map<string,HTMLAudioElement>();
   function sound(cue:keyof typeof effects|'bonus'){
     if(muted())return;
@@ -51,17 +51,30 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
     }
     clip.currentTime=0;void clip.play().catch(()=>{});
   }
-  if(r.pixel){
-    canvas.style.imageRendering='pixelated';
-    if(renderer)renderer.setSize(320,180,false);
-    if(ctx){canvas.width=320;canvas.height=180;ctx.scale(1/3,1/3);ctx.imageSmoothingEnabled=false;}
+  let retro=pixel();
+  function resize(){
+    canvas.style.imageRendering=retro?'pixelated':'';
+    const scale=retro?1/3:1;
+    if(renderer)renderer.setSize(960*scale,540*scale,false);
+    if(ctx){canvas.width=960*scale;canvas.height=540*scale;ctx.scale(scale,scale);ctx.imageSmoothingEnabled=!retro;}
   }
-  const sprites:HTMLImageElement[]=[],goals:T.Group[]=[],buildings:T.Group[]=[];
+  resize();
+  function groundMap(){
+    const map=terrain({...recipe,pixel:retro}),texture=new T.DataTexture(map.data,map.size,map.size);
+    texture.colorSpace=T.SRGBColorSpace;texture.flipY=true;texture.needsUpdate=true;
+    if(!retro){texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearMipmapLinearFilter;texture.generateMipmaps=true;}
+    return texture;
+  }
+  let groundMaterial:T.MeshStandardMaterial|undefined;
+  const urls:string[]=[],sprites:HTMLImageElement[]=[],goals:T.Group[]=[],buildings:T.Group[]=[];
   let pilot:T.Group;
   let first:ReturnType<typeof firstPlay>|undefined;
   if(flat){
-    for(const name of names){
-      const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(sprite(r,name));sprites.push(img);
+    for(const {model:name,role} of catalog(r)){
+      const img=new Image(),bytes=custom['assets/'+role+'.png'];
+      if(bytes){img.src=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:'image/png'}));urls.push(img.src);}
+      else img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(sprite(r,name));
+      sprites.push(img);
     }
     const bg=new Image();bg.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(act?firstHorizon(backdrop(r),clock,pads):backdrop(r));sprites.push(bg);
   }else{
@@ -78,15 +91,13 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
     sun.shadow.normalBias=.025;
     sun.shadow.bias=-.0003;
     scene.add(new T.HemisphereLight(0xffffff,0xbfafbb,1.8),sun);
-    const map=terrain(recipe),texture=new T.DataTexture(map.data,map.size,map.size);
-    texture.colorSpace=T.SRGBColorSpace;texture.flipY=true;texture.needsUpdate=true;
-    if(!r.pixel){texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearMipmapLinearFilter;texture.generateMipmaps=true;}
-    const ground=new T.Mesh(new T.BoxGeometry(span,.5,span),new T.MeshStandardMaterial({map:texture,roughness:1}));
+    groundMaterial=new T.MeshStandardMaterial({map:groundMap(),roughness:1});
+    const ground=new T.Mesh(new T.BoxGeometry(span,.5,span),groundMaterial);
     scene.add(world?.stage??scenery(recipe));
     ground.receiveShadow=true;ground.position.y=-.25;scene.add(ground);
     const templates=new Map<number,T.Group>();
     const add=(i:number,x:number,z:number,s=1)=>{
-      if(!templates.has(i))templates.set(i,i===0&&customPilot?customPilot:world?.models[i]??model(r,names[i]));
+      if(!templates.has(i))templates.set(i,i===0&&customPilot?customPilot:pieces[i]??world?.models[i]??model(r,names[i]));
       const m=i===0?templates.get(i)!:templates.get(i)!.clone();
       m.traverse(o=>o.castShadow=true);m.position.set(x,0,z);
       m.scale.setScalar(s*(i===0?guide.pilot:i===2?guide.goal:1));
@@ -235,11 +246,15 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
       if(harbor||post)return ' · '+(touch.matches?'Interact':'E')+(harbor?' to build a beacon':' to deliver');
       return touch.matches?' · Interact':' · Press E';
     }
-    const direction=['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(heading*4/Math.PI)%8+8)%8];
+    const bearing=(Math.round(heading*4/Math.PI)%8+8)%8;
+    const direction=['↑','↗','→','↘','↓','↙','←','↖'][bearing];
     const hint=home?(post?'Refill at post office':lotus?'Walk to lotus':'Lead home'):
       post?letters+' mail · Nearest':harbor&&!done.size?(touch.matches?'Interact to build':'WASD · E to build'):
       lotus?(notice?'Move closer':leap?'Charging':'Leap ready'):shoot&&distance<=range?'In range':'';
-    return miss+(hint?' · '+hint:'')+' · '+direction+' '+Math.ceil(distance)+' m';
+    // The next pickup can be completely behind the third-person camera.
+    const turn=r.mode==='adventure'&&!r.scenario&&done.size>0&&bearing>=2&&bearing<=6
+      ?(bearing<=4?' · Turn right':' · Turn left'):'';
+    return miss+(hint?' · '+hint:'')+turn+' · '+direction+' '+Math.ceil(distance)+' m';
   }
   let stage:Stage|undefined,prop:T.Group|undefined;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -257,6 +272,14 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
   }
   let painted=false,wasActive=false;
   function draw(now:number){
+    const style=pixel();
+    if(style!==retro){
+      retro=style;resize();painted=false;
+      if(groundMaterial){
+        groundMaterial.map?.dispose();
+        groundMaterial.map=groundMap();
+      }
+    }
     const active=document.activeElement===canvas&&!document.hidden&&document.hasFocus();
     if(!active&&!wasActive&&painted){
       last=now;frame=requestAnimationFrame(draw);return;
@@ -271,7 +294,7 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
     if(stage){
       const label=stage.step(dt,keys,pressed);
       last=now;pressed.clear();
-      if(label!==status){report(label);status=label;}
+      if(label!==status){report(label,stage.canReplay?.()?'replay':'second');status=label;}
       if(renderer)renderer.render(scene,camera);
       frame=requestAnimationFrame(draw);
       return;
@@ -280,9 +303,9 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
     if(active)step(dt);
     last=now;pressed.clear();
     const label=(done.size===r.count?'Complete · ':remaining<=0?'Time up · ':!active?(touch.matches?'Tap to play · ':'Click to play · '):'')+done.size+' / '+r.count+(shoot||rally?' · '+Math.max(0,Math.ceil(remaining))+'s':'')+guidance()+
-      (done.size===r.count&&act?(touch.matches?(over?' · Interact for next stage':' · Next stage'):' · E for next stage'):'')+
+      (done.size===r.count&&act?(touch.matches?' · Next stage':' · E for next stage'):'')+
       (done.size===r.count||remaining<=0?(touch.matches?' · Reset to restart':' · R to restart'):'');
-    if(label!==status){report(label);status=label;}
+    if(label!==status){report(label,done.size===r.count&&act?'advance':'opening');status=label;}
     if(ctx){
       ctx.fillStyle=sky;ctx.fillRect(0,0,960,540);ctx.fillStyle=land;ctx.fillRect(0,486,960,54);
       const drawSprite=(i:number,a:number,b:number)=>{if(sprites[i].naturalWidth)ctx.drawImage(sprites[i],a,b);};
@@ -294,7 +317,7 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
         if(act==='star'&&i===0)starGlint(ctx,px,py-52);
         drawSprite(2,px-16,py-68);
       });
-      if(act&&names[0]!=='Runner'){
+      if(act&&!r.swaps?.pilot&&names[0]!=='Runner'){
         const direction=axis('KeyD','KeyA');
         if(direction)facing=direction;
         const running=!!direction&&grounded&&!reduced.matches;
@@ -334,6 +357,7 @@ export function play(canvas:HTMLCanvasElement,r:Recipe,report:(label:string)=>vo
   return ()=>{cancelAnimationFrame(frame);events.abort();clearStage();
     sounds.forEach(clip=>{clip.pause();URL.revokeObjectURL(clip.src);});
     if(scene.background instanceof T.Texture)scene.background.dispose();
+    urls.forEach(url=>URL.revokeObjectURL(url));
     if(customPilot)scene.remove(customPilot);
     dispose(scene);scene.traverse(o=>{if(o instanceof T.DirectionalLight)o.dispose();});renderer?.dispose();renderer?.forceContextLoss();};
 }

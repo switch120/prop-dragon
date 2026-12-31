@@ -6,7 +6,7 @@ const assert=require('node:assert/strict');
 async function run(){
   const html=readFileSync('dist/pilot/index.html','utf8');
   const {pilot:p}=JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]);
-  let projects=[],denied=true;
+  let projects=[],denied=true,accountOffline=false;
   const wildlife=require('../shared/wildlife.json'),bird=wildlife.find(a=>a.id==='grove-azure-kingfisher');
   const original=process.env.PD_WILDLIFE_FIXTURE?readFileSync(process.env.PD_WILDLIFE_FIXTURE):null;
   const downloads={month:new Date().toISOString().slice(0,7),remaining:5,limit:5,received:[]};
@@ -14,7 +14,9 @@ async function run(){
   const art=dir?readFileSync(dir+'/concept.jpg').toString('base64'):JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]).thumb.split(',').pop();
   const spec=dir?JSON.parse(readFileSync(dir+'/sculpture.json')):{title:'Fin',surfaces:[{name:'Fin',axis:'y',profile:3,color:'55aeef',metal:.1,rough:.4,sections:[[0,0,0,.15,.22,0],[0,.4,0,.3,.3,10],[.3,.72,0,.01,.01,0]]}]};
   const studio=p.origin+'/studio',errors=[],ops=[];
-  const bytes=glb(fitted('lantern','{"body":"CA773A","trim":"005354","accent":"FCE598","height":1.1}'));
+  const lantern=fitted('lantern','{"body":"CA773A","trim":"005354","accent":"FCE598","height":1.1}');
+  const bytes=glb(lantern),revision={version:1,parts:lantern.parts};
+  let quickKey='';
   const fixture=process.env.MESHY_FIXTURE?readFileSync(process.env.MESHY_FIXTURE):null;
   let connected=false,builds=0;
   const maxSteps=[],steps=[],meshyActions=[];
@@ -72,6 +74,10 @@ async function run(){
           return send({workspace:true,id:bird.id,version:bird.version,terms:data.consent,at:Date.now(),bytes:original.toString('base64')});
         }
         ops.push(data.op);
+        if(data.op==='account'){
+          if(accountOffline)return route.fulfill({headers,status:503,json:{error:'unavailable'}});
+          return send({...member,email:'visitor@example.test'});
+        }
         if(data.op==='billing'){
           assert.deepEqual(data,{op:'billing',action:'status'});
           return send({workspace:true,enabled:false});
@@ -81,7 +87,7 @@ async function run(){
         if(data.op==='chat')assert.equal(data.kind,ops.filter(o=>o==='chat').length===1?'custom':'deep');
         if(data.op==='workspace')return send({workspace:true,projects});
         if(data.op==='saveProject'){
-          assert.equal(data.data.foundation.fits,1);
+          if(data.data.foundation)assert.equal(data.data.foundation.fits,1);else assert.equal(data.data.name,"Radio station");
           projects=[{...data.data,key:data.key,rev:'v1'}];return send({workspace:true,projects});
         }
         if(data.op==='tune'){
@@ -150,9 +156,15 @@ async function run(){
         }
         if(data.op==='updates')member.optedIn=data.enabled;
         if(data.op==='chat')return send({...member,answer:'Drag the GLB into the Godot project.'});
-        if(data.op==='model'||data.op==='restore'){
-          member.hasModel=true;
-          return send({...member,name:'Copper lantern.glb',bytes:bytes.toString('base64')});
+        if(data.op==='model'){
+          member.hasModel=true;quickKey=Date.now()+'#'+data.id;
+          return send({...member,key:quickKey,revision,name:'Copper lantern.glb',bytes:bytes.toString('base64')});
+        }
+        if(data.op==='library')return send({workspace:true,items:[{key:quickKey,title:'Copper lantern',kind:'lantern'}]});
+        if(data.op==='history')return send({workspace:true,rows:[revision]});
+        if(data.op==='creation'){
+          assert.equal(data.key,quickKey);
+          return send({workspace:true,key:quickKey,revision,name:'Copper lantern.glb',bytes:bytes.toString('base64')});
         }
         return send(member);
       }
@@ -187,6 +199,7 @@ async function run(){
       await tour.getByText('Start with a playable game').waitFor();
       await page.keyboard.press('Enter');
       await tour.getByText('Play a starter game').waitFor();
+      await tour.getByText(/Open Community, then Games/).waitFor();
       await page.keyboard.press('Enter');
       await tour.getByText('Make a prop together').waitFor();
       await page.keyboard.press('Tab');
@@ -195,6 +208,43 @@ async function run(){
       assert(await button('Next →').evaluate(el=>el===document.activeElement));
       await button('Back').click();
       await button('Skip tour').click();
+      const reminder=page.locator('.tour-return');
+      await reminder.getByText(/Account → App settings → General/).waitFor();
+      await page.locator('main h1').filter({hasText:'Beacon · Sample'}).waitFor();
+      await page.locator('main .single-clip').filter({hasText:'Wave'}).waitFor();
+      assert.equal(await page.locator('select[aria-label="Animation"]').count(),0);
+      await button('Replay from start').press('Enter');
+      await tour.getByText('1 / 8').waitFor();
+      await reminder.waitFor({state:'detached'});
+      await button('Skip tour').click();
+      await button('Dismiss tour reminder').press('Enter');
+      await page.waitForSelector('.skip-usage:focus');
+      await reminder.waitFor({state:'detached'});
+      const preferences=page.getByRole('button',{name:/^Email preferences/});
+      const consent=page.getByLabel(/Email me Prop Dragon/);
+      for(const enabled of [false,true]){
+        member.optedIn=enabled;
+        await button('Account menu').click();
+        await preferences.getByText(enabled?'On':'Off',{exact:true}).waitFor();
+        await preferences.getByText('visitor@example.test').waitFor();
+        await preferences.press('Enter');
+        await consent.waitFor();
+        assert.equal(await consent.isChecked(),enabled);
+        await page.getByText('Promotional emails are '+(enabled?'on':'off')+'.').waitFor();
+        await button('Close Copper Cloud').click();
+      }
+      accountOffline=true;
+      await button('Account menu').click();
+      await preferences.getByText('Unavailable').waitFor();
+      await preferences.click();
+      await page.getByText(/couldn’t check your email preferences/).waitFor();
+      assert.equal(await consent.count(),0);
+      accountOffline=false;member.optedIn=false;
+      await button('Try again').click();
+      await consent.waitFor();
+      assert.equal(await consent.isChecked(),false);
+      await button('Close Copper Cloud').click();
+      assert(!ops.includes('updates'),'Reading the status must never change consent');
       await button('Account menu').click();
       await page.getByRole('button',{name:/^App settings/}).click();
       await button('Replay tour').click();
@@ -223,6 +273,7 @@ async function run(){
         }
         await tour.waitFor({state:'hidden'});
         await page.waitForSelector('.workspace button[aria-label="New project"]:focus');
+        await reminder.waitFor({state:'detached'});
       }
       await page.reload();
       await button('Continue with Google').click();
@@ -279,10 +330,16 @@ async function run(){
     await page.locator('pd-reuse-match [role="status"]').filter({hasText:'Download started · '+starter.suggestedFilename()}).waitFor();
     assert.equal(readFileSync(await starter.path()).toString('ascii',0,4),'glTF');
     assert.ok(!ops.includes('model'));
+    assert(await button('Create model · 4 Agent + 5 Render').isDisabled());
+    await button('Explore Studio').click();
+    await button('New project').click();
+    await page.getByRole('textbox',{name:'Project name',exact:true}).fill('Radio station');
+    await button('Create project').click();
+    await button('Copper Cloud').click();
     await button('Create model · 4 Agent + 5 Render').click();
-    const download=page.waitForEvent('download');
-    await button('Save model').click();
-    assert.deepEqual(readFileSync(await (await download).path()),bytes);
+    const [download]=await Promise.all([page.waitForEvent('download'),button('Download GLB · v1').click()]);
+    assert.equal(download.suggestedFilename(),'Copper lantern-v1.glb');
+    assert.deepEqual(readFileSync(await download.path()),bytes);
     member.usage.agent.remaining=56;
     member.usage.render.remaining=45;
     await button('Copper Cloud').click();
@@ -304,7 +361,9 @@ async function run(){
     await button('Astra · In depth').click();
     await button('Ask Astra · 4 Agent').click();
     await button('Make a prop').click();
-    await button('Reopen last model · Free').click();
+    await button('Explore Studio').click();
+    await button('My Creations').click();
+    await button('Open Copper lantern').click();
     await button('Copper Cloud').click();
     await button('Email updates').click();
     await consent.click();
@@ -313,6 +372,11 @@ async function run(){
     await button('Make a prop').click();
     await button('Start with reference art').click();
     await button('Close concept art').click();
+    await button('Project settings').click();
+    await button('Delete project…').click();
+    await page.getByLabel('Type Radio station to confirm').fill('Radio station');
+    await button('Delete permanently').click();
+    await button('Delete permanently').waitFor({state:'hidden'});
     await page.setViewportSize({width:390,height:844});
     await page.locator('.rail .usage-link').click();
     await page.getByText('6 used of 60 monthly').waitFor();
@@ -358,8 +422,8 @@ async function run(){
     const panel=page.locator('pd-foundation');
     await panel.locator('input[placeholder="Name your game"]').fill('Team adventure');
     await panel.locator('textarea').fill('A rover in the desert');
-    await button('Copper AI · 2 Agent').click();
-    await button('Restore Scout').waitFor();
+    await button('Copper AI · 2 Agent credits').click();
+    await page.getByRole('button',{name:'Rover',exact:true,pressed:true}).waitFor();
     assert.equal(projects.length,0);
     await button('Save game').click();
     await button('Download Godot ZIP').waitFor();
@@ -530,7 +594,7 @@ async function run(){
       await queue.getByRole('button',{name:'Compare A/B'}).first().click();
       await page.setViewportSize({width:1050,height:710});
       await queue.getByLabel('Optimization feedback').fill('Compare at gameplay distance');
-      await queue.locator('.decision .reminder').filter({hasText:/Original.*MB.*Optimized copy.*MB/}).waitFor();
+      await queue.locator('.decision .reminder').filter({hasText:/Original.*(?:MB|KB|bytes).*Candidate.*(?:MB|KB|bytes)/}).waitFor();
       await queue.locator('.decision a').waitFor({timeout:30000});
       const decision=queue.locator('.decision');
       assert(await decision.evaluate(el=>{
@@ -644,7 +708,7 @@ async function run(){
       if(process.env.REUSE_SHOT)await page.screenshot({path:process.env.REUSE_SHOT});
       await button('Try as foundation pilot').click();
       const game=page.locator('pd-foundation dialog[aria-labelledby="foundation-title"]');
-      await game.locator('.score').filter({hasText:'Click to play'}).waitFor();
+      await game.locator('.score').filter({hasText:'Select Play preview'}).waitFor();
       assert.equal(await game.getByText('Save changes').count(),0);
       const {unzipSync}=require('three/examples/jsm/libs/fflate.module.js');
       const copy=page.waitForEvent('download');
@@ -678,10 +742,10 @@ async function run(){
     assert.equal(projects.length,0);
     await page.goto(studio+'?updates=1');
     await button('Continue with Google').click();
-    await page.getByRole('heading',{name:'Prop Dragon updates'}).waitFor();
+    await page.getByRole('heading',{name:'Email preferences'}).waitFor();
     assert.deepEqual(steps,['image','image','mesh','review','refine','judge','refine','judge',
       'mesh','refine','judge','mesh','review']);
-    assert.deepEqual(ops.filter(op=>!['workspace','account','history','artwork','approveArt','generateArt','gallery'].includes(op)),['join','updates','model','chat','chat','restore','updates','billing','tune','saveProject','deleteProject','join']);
+    assert.deepEqual(ops.filter(op=>!['workspace','account','history','artwork','approveArt','generateArt','gallery'].includes(op)),['join','updates','saveProject','model','chat','chat','library','creation','updates','deleteProject','billing','tune','saveProject','deleteProject','join']);
     assert.deepEqual(errors,[]);
     console.log('New member callback, opt-in/out, GLB download, chat, recovery and mailing link passed.');
   }catch(e){if(dir)await page.screenshot({path:dir+'/failure.png'});console.error(await page.locator('dialog[open]').allInnerTexts(),ops,errors,(await page.locator('body').innerText()).slice(0,450));throw e;}

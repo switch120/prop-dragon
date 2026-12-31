@@ -84,6 +84,7 @@ async function run(origin){
     await help.locator('summary').press('Enter');
     await help.locator('bdi').waitFor();
     assert.equal(await help.locator('bdi').textContent(),new URL(domain).hostname);
+    assert.match(await help.innerText(),/Amazon Cognito.*full invited email as the username/);
     await help.getByText('Try another way → Password → Continue',{exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
     // Font metrics vary between local macOS and hosted Linux. Exercise wider text as well.

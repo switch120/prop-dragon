@@ -107,7 +107,8 @@ export function tagCounts(assets:Asset[]){
 }
 
 export const categoryKey=(owner:string,project:string)=>'pd.categories.v1.'+JSON.stringify([owner,project]);
-export function readCategories(key:string){
+export type Categories={active:string;overrides:Map<string,string>;proofs?:Map<string,{hash:string;size:number}>};
+export function readCategories(key:string):Categories{
   const empty={active:'',overrides:new Map<string,string>()};
   try{
     const saved=JSON.parse(localStorage.getItem(key)||'null');
@@ -119,13 +120,17 @@ export function readCategories(key:string){
       if(name&&(saved.custom===true||modelCategories.includes(name)))overrides.set(row[0],name);
     }
     const active=Object.values(byKind).includes(saved.active)?saved.active:categoryName(saved.active);
-    return {active:saved.custom===true||modelCategories.includes(active)||Object.values(byKind).includes(active)?active:'',overrides};
+    const proofs=new Map<string,{hash:string;size:number}>();
+    for(const pair of Array.isArray(saved.proofs)?saved.proofs:[]){
+      if(Array.isArray(pair)&&overrides.has(pair[0])&&typeof pair[1]?.hash==='string'&&Number.isSafeInteger(pair[1].size))proofs.set(pair[0],pair[1]);
+    }
+    return {...(proofs.size?{proofs}:{}),active:saved.custom===true||modelCategories.includes(active)||Object.values(byKind).includes(active)?active:'',overrides};
   }catch{return empty;}
 }
 export function saveCategories(key:string,state:ReturnType<typeof readCategories>){
   try{
     if(!state.active&&!state.overrides.size)localStorage.removeItem(key);
-    else localStorage.setItem(key,JSON.stringify({custom:true,active:state.active,overrides:[...state.overrides]}));
+    else localStorage.setItem(key,JSON.stringify({custom:true,active:state.active,overrides:[...state.overrides],proofs:state.proofs&&[...state.proofs]}));
     return true;
   }catch{return false;}
 }

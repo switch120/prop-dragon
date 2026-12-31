@@ -1,10 +1,10 @@
 # Local and Cloud projects
 
-Use **New project** beside the project selector. Signed-in Web Studio creates Cloud projects. Connected Desktop also offers Local projects, with no project count limit. Standalone editions keep work on the device. Open **Assets** beside the project name for the full project library. The Models list includes models and sounds from the catalog and the current source folder.
+Use **New project** beside the project selector. Signed-in Web Studio creates Cloud projects. Connected Desktop also offers Local projects, with no project count limit. Standalone editions keep work on the device. In **Models → Asset library**, browse the models and sounds in your connected folder immediately. **Manage** opens the full list, including other saved project files. A single row can show both **Game folder** and **Local copy** or **Cloud copy**. Scanning a game does not duplicate its files.
 
 | Project | Where it opens | How assets get there |
 | --- | --- | --- |
-| Local | This Desktop profile | Save in Studio, import a file or review a local catalog |
+| Local | This Desktop profile | Connect a game folder, save in Studio or explicitly copy files |
 | Cloud | Web Studio and connected Desktop under the same account | Save a model or rig, import a copy or select existing game assets |
 
 ## Existing work
@@ -16,10 +16,10 @@ Use **New project** beside the project selector. Signed-in Web Studio creates Cl
 
 ## Share a catalog or a file
 
-1. In **Assets**, choose **Review catalog**, then select the models and sounds to include. The inspector can review one asset. Check names, tags, review state, reference counts, previews and technical details including embedded clip names. Only selected details are sent. File paths, scripts, scenes, Git data and editor caches stay on the device.
-2. **Sync catalog only** shares the details. **Keep in cloud** also copies the original bytes for the selected assets. A catalog-only asset is visible on the web. Choose the device with the original to add its file later. Changes in Godot do not automatically replace a saved copy.
+1. Choose **Asset library → Manage**. Open an original or use **Save details or copy…** for one item. For multiple items, use **Select originals…**. A search or collection filter limits the choices. Nothing starts checked.
+2. Check the destination, select the originals, and review the byte total. **Save details only** keeps metadata and previews on this device. For Cloud projects, **Sync details only** sends the selected details to the private project. Neither action adds a file copy. **Copy files to this device** or **Copy files to Cloud** also saves independent files. Later edits in the game do not replace saved copies. You can browse the connected game without saving anything. Game folder paths, scripts, scenes, Git data and editor caches stay on the device.
 3. Use **Save details** for tags, collections, a review decision and notes for Copper. The Map tag suggests **Maps** in Models. A personal category override on this device takes priority and leaves the shared tags intact. Copper can use project details and a short summary of catalog entries when you ask for help. The Feedback queue, optimization comparisons and local working drafts remain separate.
-4. **Import files** saves copies. **Copy from Studio** brings an existing take into the project. New model and rig saves in a Cloud project queue automatically. Sound and animation saves stay in Studio on this device. Confirm the separate Cloud copy to upload media and notes now or on reconnect. Deleting the original leaves that separate copy and any version history intact. **Open asset** and Drive previews are temporary until you import or save. My Creations retains its own editable model history.
+4. **Import files** asks before saving copies. **Copy from Studio** brings an existing take into the project. New model and rig saves in a Cloud project queue automatically. Sound and animation saves stay in Studio on this device. Confirm the separate Cloud copy to upload media and notes now or on reconnect. Deleting the original leaves that separate copy and any version history intact. **Open asset** and Drive previews are temporary until you import or save. My Creations retains its own editable model history.
 5. Use **New version** for a replacement of the same type. **Version history → Restore as new version** keeps the later revisions. This never writes back into a game or Drive folder.
 
 | Type | Accepted inputs | What travels |
@@ -48,7 +48,7 @@ Choose a project in **Import destination**, then **Import to Local** or **Import
 
 | Plan | Cloud projects | Private project storage | Monthly transfer each way |
 | --- | ---: | ---: | ---: |
-| Community | 1 | 256 MiB | 1 GiB |
+| Community | 2 | 256 MiB | 1 GiB |
 | Creator | 10 | 5 GiB | 10 GiB |
 | Workshop | 30 | 20 GiB | 40 GiB |
 | Studio | Unlimited | 50 GiB | 100 GiB |

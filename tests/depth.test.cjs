@@ -14,7 +14,9 @@ const {Run,gameKits,depthPlan,valid,kitAssets,localEdit,distance}=lib.exports;
 for(const {recipe,title} of gameKits.filter(g=>g.recipe.mode==='depth')){
   test(title+' is a bounded 2.5D recipe with six reusable sprites',()=>{
     assert.equal(kitAssets(recipe).length,6);
-    const edit=localEdit(recipe,'faster with six '+(recipe.scenario==='tide'?'waves':'spires'));
+    const command='faster with six '+(recipe.scenario==='tide'?'waves':'spires');
+    assert.equal(localEdit(recipe,command),recipe,'Ask before assuming who should move faster');
+    const edit=localEdit(recipe,'hero '+command);
     assert.equal(edit.count,6);
     assert.equal(edit.speed,7);
     assert.notDeepEqual(depthPlan(localEdit(recipe,'shuffle')).rooms,depthPlan(recipe).rooms);

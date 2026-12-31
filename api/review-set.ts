@@ -1,5 +1,5 @@
 export type Pair={
-  name:string;file:string;source:string;digest:string;packed?:string;dependencies:Record<string,string>;
+  name:string;file:string;source:string;digest:string;supersedes?:string;packed?:string;dependencies:Record<string,string>;
   bytes:number;optimized:number;triangles:number;originalTriangles:number;caution:string;joints:number;clips:string[];
 };
 export type ReviewSet={game:string;items:Pair[]};
@@ -12,6 +12,7 @@ export function reviewSet(raw:string):ReviewSet{
   const seen=new Set<string>();
   for(const r of data.items){
     if(!r||!hash(r.source)||!hash(r.digest)||seen.has(r.digest)||
+      (r.supersedes!==undefined&&(!hash(r.supersedes)||r.supersedes===r.digest||r.supersedes===r.source))||
       typeof r.file!=='string'||!/^assets\/[\w./-]+\.glb$/.test(r.file)||r.file.includes('..')||
       ![r.name,r.caution].every(v=>typeof v==='string'&&v.length<200)||
       ![r.bytes,r.optimized,r.triangles,r.originalTriangles].every(n=>Number.isSafeInteger(n)&&n>0)||

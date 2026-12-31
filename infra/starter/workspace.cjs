@@ -31,7 +31,9 @@ const scenarios={
 };
 function validRecipe(f){
  return (f?.v===1||f?.v===2||f?.v===3)&&
-   (f.v===3?f.scenario!==undefined:!['vault','tide','trail','star','outpost'].includes(f.scenario??''))&&Object.keys(f).length===8+Number(f.pixel!==undefined)+Number(f.scenario!==undefined)&&
+   (f.v===3?f.scenario!==undefined:!['vault','tide','trail','star','outpost'].includes(f.scenario??''))&&Object.keys(f).length===8+Number(f.swaps!==undefined)+Number(f.pixel!==undefined)+Number(f.scenario!==undefined)&&
+   (f.swaps===undefined||!!f.swaps&&typeof f.swaps==='object'&&!Array.isArray(f.swaps)&&Object.keys(f.swaps).length>0&&
+    Object.entries(f.swaps).every(([role,hash])=>['pilot','landmark','objective'].includes(role)&&!(role==='pilot'&&f.mode==='shooter')&&typeof hash==='string'&&/^[a-f0-9]{64}$/.test(hash)))&&
    (f.pixel===undefined||typeof f.pixel==='boolean')&&
    (f.scenario===undefined||f.v!==1&&typeof f.scenario==='string'&&Object.hasOwn(scenarios,f.scenario)&&scenarios[f.scenario][0]===f.mode)&&
    (illustrated(f.mode)?!!f.scenario&&f.fits===0:['adventure','rpg','shooter','platform','sim'].includes(f.mode))&&themes.includes(f.theme)&&
@@ -63,11 +65,14 @@ function tuned(r,text){
  if(/modern|high fidelity/i.test(positive))recipe.pixel=false;
  return {workspace:true,recipe};
 }
+const projectKey=s=>typeof s==='string'&&/^pd-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(s);
 function validWorkspace(r){
  const n=Object.keys(r).length;
  switch(r.op){
-  case 'library':return n===1||n===2&&artId(r.cursor);
-  case 'reference':case 'creation':return n===2&&artId(r.key);
+  case 'library':return n===1+Number('cursor' in r)+Number('project' in r)&&(!('cursor' in r)||artId(r.cursor))&&
+    (!('project' in r)||r.project==='unassigned'||projectKey(r.project));
+  case 'assignCreation':return n===3&&artId(r.key)&&projectKey(r.project);
+  case 'reference':case 'creation':return artId(r.key)&&(n===2||n===3&&projectKey(r.project));
   case 'workspace':return n===1;
   case 'kits':return n===1||n===2&&artId(r.cursor);
   case 'saveCreator':return n===2&&fields(r.data,creator)&&['initials','dragon','moon','leaf','flame','star'].includes(r.data.avatar);

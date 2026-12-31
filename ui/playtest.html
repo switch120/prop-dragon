@@ -1,7 +1,7 @@
 <div class="modes" role="group" aria-label="Preview mode">
   <button aria-label="Model preview" [attr.aria-pressed]="mode()==='model'" (click)="close()">Model</button>
-  <button [attr.aria-pressed]="mode()==='scene'" [disabled]="!eligible()||!viewer()" (click)="open('scene')">Scene</button>
-  <button [attr.aria-pressed]="mode()==='gameplay'" [disabled]="!eligible()||!viewer()" (click)="open('gameplay')">Gameplay</button>
+  <button [attr.aria-pressed]="mode()==='scene'" [disabled]="!eligible()||!viewer()" (click)="open('scene')">Scene@if(!eligible()){<small>Desktop</small>}</button>
+  <button [attr.aria-pressed]="mode()==='gameplay'" [disabled]="!eligible()||!viewer()" (click)="open('gameplay')">Gameplay@if(!eligible()){<small>Desktop</small>}</button>
 </div>
 @if(!eligible()){<small>For Scene and Gameplay, open the original game GLB in Desktop.</small>}
 <dialog #sheet (cancel)="$event.preventDefault();close()" aria-labelledby="playtest-title">

@@ -1,6 +1,6 @@
 import {afterNextRender,Component,computed,effect,Injector,ElementRef,inject,input,signal,untracked,viewChild} from '@angular/core';
 import {DatePipe,DecimalPipe,JsonPipe} from '@angular/common';
-import {Desktop} from './desktop';
+import {Desktop,type PlaytestPreset,type PlaytestSettings,type PlaytestChange} from './desktop';
 import {Icon} from './icon';
 import type {GameReport} from '../api/game-runs';
 
@@ -22,6 +22,71 @@ export class RunHistory {
   }
   project=input.required<string>();
   name=input.required<string>();
+  settings=signal<PlaytestSettings|null>(null);
+  preset=computed(()=>this.settings()?.presets.find(p=>p.id===this.settings()?.selected));
+  saved=computed(()=>this.settings()?.presets.filter(p=>p.id.startsWith('p-'))??[]);
+  choices=computed(()=>this.settings()?.presets.filter(p=>p.id===this.settings()?.selected||
+    !p.id.startsWith('o-')||!this.saved().some(s=>s.options.length===1&&s.options[0]===p.id))??[]);
+  manager=viewChild.required<ElementRef<HTMLDialogElement>>('manager');
+  scanning=signal(false);
+  presetLocked=computed(()=>this.scanning()||this.desktop.gameBusy()||this.desktop.playing()&&!this.desktop.game().progress?.background);
+  editing=signal('');
+  title=signal('');
+  checked=signal<string[]>([]);
+  removing=signal(false);
+  presetError=signal('');
+  invalidName=computed(()=>{
+    const name=this.title().trim().toLowerCase();
+    if(!name)return '';
+    if(name==='standard'||this.saved().some(p=>p.id!==this.editing()&&p.name.toLowerCase()===name))return 'Choose a different name.';
+    if(!this.editing()&&this.saved().length>=32)return 'Edit or delete one of your 32 saved presets first.';
+    return '';
+  });
+  async ngOnInit(){
+    await this.change();
+  }
+  describe(item:PlaytestPreset){
+    if(!item.available)return 'Missing game option. Edit this preset to update it.';
+    if(!item.options.length)return 'Start without extra game options.';
+    return item.options.map(id=>this.settings()?.options.find(o=>o.id===id)?.flag).join(' ');
+  }
+  async change(change?:PlaytestChange){
+    if(this.scanning()||change&&this.presetLocked())return;
+    this.presetError.set('');this.scanning.set(true);
+    try{
+      const result=await this.desktop.playtestPreset(this.project(),change);
+      if(!result){
+        this.presetError.set('Could not update presets. Scan again and check the game folder.');
+        return;
+      }
+      this.settings.set(result);
+      this.checked.update(ids=>ids.filter(id=>result.options.some(o=>o.id===id)));
+      if(change?.action==='save')this.manager().nativeElement.close();
+      if(change?.action==='delete')this.edit('');
+    }finally{this.scanning.set(false);}
+  }
+  async manage(){
+    this.edit(this.preset()?.id??'');
+    this.manager().nativeElement.showModal();
+    await this.change();
+  }
+  edit(id:string){
+    const entry=this.settings()?.presets.find(p=>p.id===id);
+    const saved=entry?.id.startsWith('p-');
+    this.editing.set(saved?id:'');
+    this.title.set(saved?entry?.name??'':'');
+    this.checked.set((entry?.options??[]).filter(key=>this.settings()?.options.some(o=>o.id===key)));
+    this.removing.set(false);this.presetError.set('');
+  }
+  toggle(id:string){
+    this.checked.update(list=>list.includes(id)?list.filter(k=>k!==id):[...list,id]);
+    this.removing.set(false);
+  }
+  savePreset(){
+    if(this.invalidName()||!this.title().trim()||!this.checked().length)return;
+    const id=this.editing();
+    void this.change({action:'save',...(id?{id}:{}),name:this.title().trim(),options:this.checked()});
+  }
   dialog=viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   rows=signal<Report[]>([]);
   open=signal(false);
@@ -35,7 +100,7 @@ export class RunHistory {
   available=signal(false);
   session=computed(()=>{
     const r=this.desktop.game().report;
-    return r?.project===this.project()?r:undefined;
+    return r?.project===this.project()&&!this.desktop.game().progress?.background?r:undefined;
   });
   active=computed(()=>this.session()?.outcome?undefined:this.session());
   all=computed<Report[]>(()=>{
@@ -43,7 +108,8 @@ export class RunHistory {
     return live?[live,...rows.filter(r=>r.id!==live.id)]:rows;
   });
   current=computed(()=>this.all().find(r=>r.id===this.selected())??this.all()[0]);
-  prior=computed(()=>this.rows().find(r=>r.start<this.current()?.start&&r.samples&&['Exited','Stopped'].includes(r.outcome||'')));
+  prior=computed(()=>this.rows().find(r=>!!r.quick===!!this.current()?.quick&&
+    (r.preset??'standard')===(this.current()?.preset??'standard')&&r.start<this.current()?.start&&r.samples&&['Exited','Stopped'].includes(r.outcome||'')));
   maxFps=computed(()=>Math.max(1,...(this.current()?.series??[])));
   series=computed(()=>{
     const data=this.current()?.series??[];

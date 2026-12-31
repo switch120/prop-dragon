@@ -123,7 +123,13 @@ export function sprite(r:Recipe,name:string){
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${body}</svg>`;
 }
 export function dispose(root:T.Object3D){
-  root.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();o.material.map?.dispose();o.material.dispose();}});
+  root.traverse(o=>{
+    if(o instanceof T.Mesh)o.geometry.dispose();
+    if(o instanceof T.Mesh||o instanceof T.Sprite)for(const mat of [o.material].flat()){
+      for(const value of Object.values(mat))if(value instanceof T.Texture)value.dispose();
+      mat.dispose();
+    }
+  });
 }
 export async function landscape(recipe:Recipe){
   const r=opening(recipe);

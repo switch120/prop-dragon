@@ -1,0 +1,39 @@
+<dialog #sheet aria-labelledby="device-title" (close)="showing.set(false);reset()" (cancel)="busy()&&$event.preventDefault()">
+  <header>
+    <div><small>ASSET LIBRARY</small><h2 id="device-title">Artwork on this device</h2></div>
+    <button class="icon" aria-label="Close artwork library" [disabled]="busy()" (click)="sheet.close()"><gam-icon name="x"/></button>
+  </header>
+  <p>These copies stay in this browser for this account. Clearing site data can erase them. Keep a separate backup of your originals.</p>
+  @if(error()){<p role="alert">{{error()}}</p>}
+  <div role="status">{{message()}}</div>
+  @if(selected();as row){
+    <div class="art-grid">
+      <div class="art-list" role="group" aria-label="Saved pictures">
+        @for(item of items();track item.token){
+          <button [attr.aria-pressed]="row.token===item.token" (click)="pick(item)" [disabled]="busy()">
+            @if(item.entry.preview){<img [src]="item.entry.preview" alt="">}
+            <bdi>{{item.file.name}}</bdi>
+          </button>
+        }
+      </div>
+      <div class="detail">
+        <div class="stage">@if(fullPreview()||row.entry.preview;as image){<img [src]="image" [alt]="row.file.name">}</div>
+        <strong><bdi>{{row.file.name}}</bdi></strong>
+        @if(confirming()===row.token){
+          <p>Remove this browser copy? Your original and copies saved in games will stay intact.</p>
+          <div class="actions">
+            <button class="web-action" [disabled]="busy()" (click)="confirming.set('')">Cancel</button>
+            <button class="web-action remove" [disabled]="busy()" (click)="remove(row)">Remove device copy</button>
+          </div>
+        }@else{
+          <p>Try a game preview here for free. Saving a cloud game copies its selected artwork to that project.</p>
+          <div class="actions">
+            <button class="web-action primary" [disabled]="busy()" (click)="preview(row)">Use in a game</button>
+            <button class="web-action" [disabled]="busy()" (click)="download.emit(row.file)"><gam-icon name="download"/>Download copy</button>
+            <button class="remove" [disabled]="busy()" (click)="confirming.set(row.token)">Remove…</button>
+          </div>
+        }
+      </div>
+    </div>
+  }@else if(!error()){<p>No pictures kept here yet. Choose Use my artwork in New project to preview a picture.</p>}
+</dialog>

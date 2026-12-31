@@ -171,6 +171,29 @@
                 </div>
               }
             }
+            @if(d.regression;as check){
+              <details class="proof">
+                <summary>Visual check · {{check.status==='pass'?'Passed':check.status==='hold'?'Held back':'Incomplete'}}</summary>
+                <p>{{check.uv.reason}}</p>
+                @for(view of check.visual.views;track view.name){
+                  <p>{{view.name}} · {{view.changed|number:'1.0-2'}}% strong color change · {{view.outline|number:'1.0-2'}}% outline change</p>
+                }
+                @if(check.materials;as materials){
+                  <p>{{materials.reason}}</p>
+                  @for(change of materials.changes;track $index){
+                    <p>{{change.material}} · {{change.field}} · {{change.from ?? 'absent'}} → {{change.to ?? 'absent'}}</p>
+                  }
+                  @if(materials.omitted){<p>{{materials.omitted}} more changes.</p>}
+                }
+                @if(check.detail;as detail){
+                  <p>{{detail.reason}} @if(detail.changed !== undefined){ {{detail.changed}}% of the center patch changed.}</p>
+                }
+                @if(check.lighting;as lighting){
+                  <p>{{lighting.reason}} @if(lighting.worst;as map){ {{map.material}} · {{map.changed}}% of normal texels changed at unit strength.}</p>
+                }
+                <p>Check the model under game lighting and in motion before approval.</p>
+              </details>
+            }
             @for(edit of d.idea.edits;track $index){<small class="recipe">{{describe(edit)}}</small>}
             <p>{{d.review.critique}}</p>
             @if(d.proof;as proof){

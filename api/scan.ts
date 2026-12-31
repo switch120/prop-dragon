@@ -21,9 +21,11 @@ export type Asset = {
   credit?: Credit;
   facts?:MeshFacts;
   gameLinks?:GameLinks;
+  scriptRefs?:string[];
   sceneUses?:import('./game-links').SceneUse[];
   cueKeys?:string[];
   runtime?:string[];
+  runtimeWorld?:{nodes:number;script:string};
   review?:ReviewHint;
   wave?:WaveFormat;
   referenceVersions?:Record<string,string>;
@@ -41,7 +43,7 @@ const sensitive = /(?:^|[-_. ])(?:secrets?|credentials?|passwords?|api[-_]?keys?
 const sourceTypes = new Set(['.gd', '.tscn', '.tres']);
 const soundTypes = new Set(['.wav', '.ogg', '.mp3']);
 type Entry = { path: string; ext: string; stat: Stats };
-type Analysis = {bindings?:[string,number][]; gameSource:GameSource; help:boolean;raw:boolean; bias?:number;shared?:boolean;procedural: boolean; refs: string[]; hints:string[] };
+type Analysis = {smallScene?:{nodes:number;script:string};buildsWorld?:boolean;bindings?:[string,number][]; gameSource:GameSource; help:boolean;raw:boolean; bias?:number;shared?:boolean;procedural: boolean; refs: string[]; hints:string[] };
 type Cached = { stamp: string; hash?: string; wave?:WaveFormat; analysis?: Analysis; facts?:MeshFacts };
 // Store digests and extracted references, never project source or binary contents.
 const cache = new Map<string, Cached>();
@@ -113,7 +115,7 @@ async function each<T>(items: T[], run: (item: T) => Promise<void>) {
   if (failure) throw failure;
 }
 
-async function inventory(root: string) {
+async function inventory(root: string, singleLink: boolean) {
   const files: Entry[] = [];
   const notes:string[]=[];
   let dirs = [''];
@@ -138,7 +140,7 @@ async function inventory(root: string) {
     await each(found, async path => {
       const ext = extname(path).toLowerCase();
       const entry = await knownFile(root, path, ext, sourceTypes.has(ext) ? maxSource : maxMedia);
-      if (entry) files.push(entry);
+      if (entry && (!singleLink || entry.stat.nlink===1)) files.push(entry);
     });
     dirs = next;
   }
@@ -172,7 +174,25 @@ function analyze(source: string, path: string): Analysis {
     || /\.\s*(?:add_surface_from_arrays|surface_add_vertex|add_vertex)\s*\(/.test(code);
   const bias=Number(code.match(/\.lod_bias\s*=\s*(\d+(?:\.\d*)?)\s*$/m)?.[1]);
   const shared=/\.mesh\s*=\s*\w+\.mesh\b/.test(code);
-  return { bindings:path.endsWith('.gd')?actionEvidence(source):undefined,gameSource:gameSource(path,source), ...controls(code),bias:bias>0&&bias<=128?bias:undefined,shared,procedural, refs: [...refs],hints:[...hints] };
+  // A sparse entry scene alone is often just a menu. Require a 3D root,
+  // its actual script binding and evidence of world construction in that file.
+  let smallScene:Analysis['smallScene'];
+  if(path.endsWith('.tscn')){
+    const nodes=source.match(/^[ \t]*\[node\b[^\r\n]*/gm)??[];
+    if(nodes.length&&nodes.length<=3&&/\btype="Node3D"/.test(nodes[0]!)&&!nodes.some(n=>/\btype="Marker3D"/.test(n))){
+      const root=source.slice(source.indexOf(nodes[0]!)).split(/\n[ \t]*\[/,1)[0];
+      const id=root.match(/^\s*script\s*=\s*ExtResource\("([^"]+)"\)/m)?.[1];
+      if(id)for(const row of source.matchAll(/^[ \t]*\[ext_resource\s+[^\r\n]+/gm)){
+        const ref=row[0].match(/\bpath="res:\/\/([^"]+\.gd)"/)?.[1];
+        if(ref&&refs.has(ref)&&row[0].match(/\bid="([^"]+)"/)?.[1]===id)smallScene={nodes:nodes.length,script:ref};
+      }
+    }
+  }
+  const buildsWorld=path.endsWith('.gd')&&/\badd_child\s*\(/.test(code)&&
+    /\.\s*(?:new|instantiate)\s*\(/.test(code)&&
+    (/\b(?:World3D|GridMap|MultiMeshInstance3D)\s*\.\s*new\s*\(/.test(code)||
+      /\b(?:build|generate|prepare|create|spawn)_(?:maps?|levels?|world|terrain|rooms?|chunks?)\s*\(/i.test(code));
+  return {smallScene,buildsWorld, bindings:path.endsWith('.gd')?actionEvidence(source):undefined,gameSource:gameSource(path,source), ...controls(code),bias:bias>0&&bias<=128?bias:undefined,shared,procedural, refs: [...refs],hints:[...hints] };
 }
 
 async function detail(root: string, entry: Entry, hash:boolean) {
@@ -202,18 +222,27 @@ async function detail(root: string, entry: Entry, hash:boolean) {
   return result;
 }
 
-export async function scan(root: string,creations=false) {
+// A tool host may grant access to just one game. Exclude hard links in
+// that mode, including optional manifests outside the ordinary inventory.
+// Optional private inventory for Copper. Preserve the public catalog shape
+// and revision, including for clients that do not request a source index.
+export async function scan(root: string,creations=false,singleLink=false,
+  onSource?:(entry:{path:string;version:string;bytes:number})=>void) {
+  const scopedFile = async (...args:Parameters<typeof knownFile>)=>{
+    const entry=await knownFile(...args);
+    return singleLink && entry?.stat.nlink!==1 ? undefined : entry;
+  };
   root = resolve(root);
   if (await realpath(root) !== root) throw new Error('Expected a project mount');
-  const config = await knownFile(root, 'project.godot', '.godot', maxSource);
+  const config = await scopedFile(root, 'project.godot', '.godot', maxSource);
   if (!config) throw new Error('Invalid project.godot');
   const source = await inspect(join(root, config.path), config.stat, fd => fd.readFile('utf8'));
   if (!source) throw new Error('Project changed during scan');
-  const {files,notes} = await inventory(root);
+  const {files,notes} = await inventory(root,singleLink);
   const settings=gameDetails(source,basename(root));
   for(const name of notes){
     try{
-      const entry=await knownFile(root,name,extname(name),releaseFileLimit);
+      const entry=await scopedFile(root,name,extname(name),releaseFileLimit);
       if(!entry||entry.stat.nlink!==1)continue;
       const hint=await inspect(join(root,name),entry.stat,async fd=>{
         const buffer=Buffer.alloc(entry.stat.size);
@@ -231,7 +260,7 @@ export async function scan(root: string,creations=false) {
   // Later, fitted manifests take priority over historical authoring records.
   for (const name of manifests) {
     try {
-      const entry = await knownFile(root,name,'.json',maxSource);
+      const entry = await scopedFile(root,name,'.json',maxSource);
       if (!entry) continue;
       const content = await inspect(join(root,name),entry.stat,fd=>fd.readFile('utf8'));
       if (content) for (const [path, credit] of extractCredits(name,JSON.parse(content))) credits.set(path,credit);
@@ -242,7 +271,7 @@ export async function scan(root: string,creations=false) {
   // Optional review indexes are metadata only, never assets or paths to serve.
   const optional=async <T>(path:string,parse:(text:string)=>T)=>{
     try{
-      const entry=await knownFile(root,path,extname(path),maxSource);
+      const entry=await scopedFile(root,path,extname(path),maxSource);
       if(entry?.stat.nlink===1)return await inspect(join(root,path),entry.stat,async fd=>parse(await fd.readFile('utf8')));
     }catch(error){
       if(!(error instanceof SyntaxError)&&!transient(error))throw error;
@@ -262,7 +291,7 @@ export async function scan(root: string,creations=false) {
     if(file.ext==='.wav'||file.ext==='.glb'){
       const path=file.path+'.import';
       try{
-        const entry=await knownFile(root,path,'.import',maxSource);
+        const entry=await scopedFile(root,path,'.import',maxSource);
         if(entry)versions.set(path,assetVersion(entry.stat));
       }catch(error){if(!transient(error))throw error;}
     }
@@ -286,7 +315,7 @@ export async function scan(root: string,creations=false) {
     for(const sheetName of ['cues.json','combat_cues.json']){
       const path=join(folder,sheetName);
       try{
-        const entry=await knownFile(root,path,'.json',maxSource);
+        const entry=await scopedFile(root,path,'.json',maxSource);
         if(!entry)continue;
         const text=await inspect(join(root,path),entry.stat,fd=>fd.readFile('utf8'));
         const sheet=text&&JSON.parse(text);
@@ -305,7 +334,9 @@ export async function scan(root: string,creations=false) {
     }
   }
   const hints=new Map<string,Set<string>>();
-  for(const [path,data] of details)for(const key of data.analysis?.hints??[]){
+  // Parallel reads finish out of order. Keep runtime hints and the catalog
+  // revision stable across fresh scans, including the ten-match cutoff.
+  for(const {path} of files)for(const key of details.get(path)?.analysis?.hints??[]){
     if(!hints.has(key))hints.set(key,new Set());
     hints.get(key)!.add(path);
   }
@@ -340,7 +371,7 @@ export async function scan(root: string,creations=false) {
       .filter(p=>p.endsWith('.gd')&&!scripts.includes(p)).sort().slice(0,16):[];
     const shaders=kind==='model'?[...new Set(scripts.flatMap(p=>details.get(p)?.analysis?.refs??[]))]
       .filter(p=>p.endsWith('.gdshader')&&versions.has(p)).sort().slice(0,16):[];
-    const references=[...direct,...runtime,...indirect,...shaders,path+'.import'];
+    const references=[...direct,...runtime,...indirect,...shaders,...members.map(m=>m.path+'.import')];
     const referenceVersions=Object.fromEntries(references.filter(p=>versions.has(p)).map(p=>[p,versions.get(p)!]));
     const review=kind==='model'?members.map(m=>labels?.get(m.path)).find(Boolean):kind==='sound'?{
       context:cueContext.get(path),
@@ -355,12 +386,14 @@ export async function scan(root: string,creations=false) {
     if(creations&&ext==='.glb'&&details.get(path)?.hash){
       const marker=join(dirname(path),'.'+details.get(path)!.hash+'.json');
       try{
-        const info=await knownFile(root,marker,'.json',24000);
+        const info=await scopedFile(root,marker,'.json',24000);
         const json=info&&await inspect(join(root,marker),info.stat,fd=>fd.readFile('utf8'));
         if(json)creation=JSON.parse(json);
       }catch(e){if(!transient(e)&&!(e instanceof SyntaxError))throw e;}
     }
+    const entryScene=kind==='scene'&&settings.main==='res://'+path?details.get(path)?.analysis?.smallScene:undefined;
     assets.push({
+      ...(entryScene&&details.get(entryScene.script)?.analysis?.buildsWorld?{runtimeWorld:entryScene}:{}),
       ...(creation?{creation}:{}),
       ...(lodHints.length?{lodHints}:{}),
       id: assetId(path),
@@ -381,7 +414,7 @@ export async function scan(root: string,creations=false) {
   index.connect(assets.filter(a=>a.kind==='model'),new Set(assets.filter(a=>a.kind==='sound').map(a=>a.path)));
   // Files may vanish during an ordinary save, but losing the mount itself
   // must never turn the last good inventory into a mass removal notice.
-  const finalConfig = await knownFile(root,config.path,config.ext,maxSource);
+  const finalConfig = await scopedFile(root,config.path,config.ext,maxSource);
   if (!finalConfig || stamp(finalConfig.stat)!==stamp(config.stat) || await realpath(root)!==root)
     throw new Error('Project changed during scan');
   const scripts=files.filter(f=>f.ext==='.gd'&&details.get(f.path)?.analysis);
@@ -394,5 +427,7 @@ export async function scan(root: string,creations=false) {
     rawKeys:scripts.filter(f=>details.get(f.path)?.analysis?.raw).slice(0,12).map(f=>f.path)};
   const catalog=files.map(f=>({id:assetId(f.path),
     name:basename(f.path),kind:f.ext.slice(1),version:assetVersion(f.stat),mtime:f.stat.mtimeMs}));
+  if(onSource)for(const f of files)if(details.get(f.path)?.analysis)
+    onSource({path:f.path,version:assetVersion(f.stat),bytes:f.stat.size});
   return {name:game.name,version:game.version,renderer:game.renderer,game,catalog,assets};
 }
