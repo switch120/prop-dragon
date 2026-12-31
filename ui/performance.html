@@ -60,7 +60,7 @@
   @if(saveFailed()){<p role="alert">Could not save your review on this device. It will be lost on reload.</p>}
   @if(!v.guided()){
     <div class="caption"><span>{{visible().length}} {{v.done()?'reviewed':'open'}}{{filtered()?' in this view':''}} · {{stops().length}} {{stops().length===1?'asset':'assets'}}</span>
-      <span>Reviewing a check leaves your files unchanged.</span>
+      <span>The guide explains what to try and how to verify it. Your files stay unchanged.</span>
     </div>
     @for(s of sections();track s.key){
       @let open=v.expanded()===s.key;
@@ -82,7 +82,7 @@
               </div>
               <div class="evidence">{{f.evidence}}<small>{{f.tip}}</small></div>
               <ng-container [ngTemplateOutlet]="priority" [ngTemplateOutletContext]="{$implicit:f}"/>
-              <button class="toggle" (click)="review(f)">Review steps</button>
+              <button class="toggle" (click)="review(f)">View guide</button>
               <button class="link quiet" (click)="resolve(f)">{{f.ack?'Reopen':'Mark reviewed'}}</button>
             </div>
           }

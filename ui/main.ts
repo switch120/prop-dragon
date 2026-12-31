@@ -61,7 +61,8 @@ import {Drawing} from './motion-drawing';
 import {MotionStudio,RigReference} from './motion-studio';
 import {Community,type BrowseItem} from './community';
 
-import {findings,urgentCount,type Asset} from './findings';
+import {findings,urgentCount,type Asset,type Finding} from './findings';
+import {ModelChecks} from './model-checks';
 import {ChecksView,checksKey,PerformancePanel,savedChoices} from './performance';
 import {Guide,type Topic} from './guide';
 type Tags={byId:Record<string,string[]>;count:number;running:boolean;enabled:boolean;error?:string;revision:string};
@@ -80,7 +81,7 @@ type Tool='animation'|'rig'|'sound';
 
 @Component({selector:'gam-root',
   host:{'[style.--copper-portrait]':'portrait'},
-  imports:[Companion,HybridPanel,NgTemplateOutlet,ProjectChanges,BugReport,Tour,RunHistory,FeedbackModel,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,GameMotion,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
+  imports:[Companion,HybridPanel,NgTemplateOutlet,ProjectChanges,BugReport,Tour,RunHistory,FeedbackModel,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,GameMotion,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,ModelChecks,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
 class Workspace implements OnDestroy {
   frame=inject(WorkspaceFrame);
   preview=inject(ListPlayer);
@@ -134,6 +135,18 @@ class Workspace implements OnDestroy {
     this.reviewOnly.set(false);
     this.inspect(asset);
     if(question)this.ask('Discuss',question);
+  }
+  openCheckGuide(f:Finding){
+    this.checksView().openGuide(f);
+    this.navigate('Project checks');
+  }
+  inspectTextures(){
+    this.details.set(true);this.mode.set('Textures');this.still.set(false);
+    afterNextRender(()=>{
+      const inspector=this.inspector.nativeElement;
+      inspector.scrollTop=0;
+      inspector.querySelector<HTMLElement>('#embedded-textures')?.focus();
+    },{injector:this.injector});
   }
   fromFeedback=computed(()=>!!this.feedbackLink()&&this.feedbackLink()===this.feedbackScope()&& !this.frame.page());
   returnToFeedback(){
@@ -1583,6 +1596,11 @@ class Workspace implements OnDestroy {
   }
   checkAssets=computed(()=>this.assets().filter(a=>a.id!==this.trial()?.asset.id&&(this.project()!=='cloud-browser'||a.id!=='rig')));
   findings=computed(()=>findings(this.checkAssets(),this.findingChoices(),this.demo(),!this.portable()));
+  checkOrigin=computed(()=>this.fromChecks()?this.checksView().active():'');
+  modelFindings=computed(()=>{
+    const id=this.key(),origin=this.checkOrigin();
+    return this.findings().filter(f=>f.a.id===id&&(!f.ack||f.key===origin));
+  });
   urgent=computed(()=>urgentCount(this.findings()));
   urgentLabel=computed(()=>this.urgent()+' open critical or high priority '+(this.urgent()===1?'finding':'findings'));
   collection=computed(()=>[...this.assets(),...this.catalogExtras()].filter(a=>a.kind==='model'||a.kind==='sound'));
