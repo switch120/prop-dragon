@@ -102,7 +102,8 @@ async function main(){
       localStorage.setItem('pd.feedback.v1.'+JSON.stringify(['local',project]),JSON.stringify({pass:0,passes:[scenario?[model]:[row,slide]]}));
       window.dragon={gameChanges:req=>scenario==='#compatible'&&req.action==='status'?
         Promise.resolve({value:{undo:[],canPatchThrows:true}}):window.change(req),progress:()=>()=>{},settings:()=>()=>{},
-        playGame:async()=>({value:{phase:'running',project}}),stopGame:async()=>({value:{phase:'idle'}}),
+        playGame:async()=>({value:{phase:'running',project,report:{id:'fixture-run'}}}),
+        stopGame:async id=>id==='fixture-run'?{value:{phase:'idle'}}:{error:'Unknown run'},
         status:async()=>({value:{native:true,godot:true,reports:{},version:'test'}})};
     },{project,row,slide,model});
     const button=name=>page.getByRole('button',{name,exact:true});

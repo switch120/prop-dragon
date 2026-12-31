@@ -14,7 +14,9 @@ async function run(){
   const art=dir?readFileSync(dir+'/concept.jpg').toString('base64'):JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]).thumb.split(',').pop();
   const spec=dir?JSON.parse(readFileSync(dir+'/sculpture.json')):{title:'Fin',surfaces:[{name:'Fin',axis:'y',profile:3,color:'55aeef',metal:.1,rough:.4,sections:[[0,0,0,.15,.22,0],[0,.4,0,.3,.3,10],[.3,.72,0,.01,.01,0]]}]};
   const studio=p.origin+'/studio',errors=[],ops=[];
-  const bytes=glb(fitted('lantern','{"body":"CA773A","trim":"005354","accent":"FCE598","height":1.1}'));
+  const lantern=fitted('lantern','{"body":"CA773A","trim":"005354","accent":"FCE598","height":1.1}');
+  const bytes=glb(lantern),revision={version:1,parts:lantern.parts};
+  let quickKey='';
   const fixture=process.env.MESHY_FIXTURE?readFileSync(process.env.MESHY_FIXTURE):null;
   let connected=false,builds=0;
   const maxSteps=[],steps=[],meshyActions=[];
@@ -81,7 +83,7 @@ async function run(){
         if(data.op==='chat')assert.equal(data.kind,ops.filter(o=>o==='chat').length===1?'custom':'deep');
         if(data.op==='workspace')return send({workspace:true,projects});
         if(data.op==='saveProject'){
-          assert.equal(data.data.foundation.fits,1);
+          if(data.data.foundation)assert.equal(data.data.foundation.fits,1);else assert.equal(data.data.name,"Radio station");
           projects=[{...data.data,key:data.key,rev:'v1'}];return send({workspace:true,projects});
         }
         if(data.op==='tune'){
@@ -150,9 +152,15 @@ async function run(){
         }
         if(data.op==='updates')member.optedIn=data.enabled;
         if(data.op==='chat')return send({...member,answer:'Drag the GLB into the Godot project.'});
-        if(data.op==='model'||data.op==='restore'){
-          member.hasModel=true;
-          return send({...member,name:'Copper lantern.glb',bytes:bytes.toString('base64')});
+        if(data.op==='model'){
+          member.hasModel=true;quickKey=Date.now()+'#'+data.id;
+          return send({...member,key:quickKey,revision,name:'Copper lantern.glb',bytes:bytes.toString('base64')});
+        }
+        if(data.op==='library')return send({workspace:true,items:[{key:quickKey,title:'Copper lantern',kind:'lantern'}]});
+        if(data.op==='history')return send({workspace:true,rows:[revision]});
+        if(data.op==='creation'){
+          assert.equal(data.key,quickKey);
+          return send({workspace:true,key:quickKey,revision,name:'Copper lantern.glb',bytes:bytes.toString('base64')});
         }
         return send(member);
       }
@@ -279,6 +287,12 @@ async function run(){
     await page.locator('pd-reuse-match [role="status"]').filter({hasText:'Download started · '+starter.suggestedFilename()}).waitFor();
     assert.equal(readFileSync(await starter.path()).toString('ascii',0,4),'glTF');
     assert.ok(!ops.includes('model'));
+    assert(await button('Create model · 4 Agent + 5 Render').isDisabled());
+    await button('Explore Studio').click();
+    await button('New project').click();
+    await page.getByRole('textbox',{name:'Project name',exact:true}).fill('Radio station');
+    await button('Create project').click();
+    await button('Copper Cloud').click();
     await button('Create model · 4 Agent + 5 Render').click();
     const download=page.waitForEvent('download');
     await button('Save model').click();
@@ -304,7 +318,9 @@ async function run(){
     await button('Astra · In depth').click();
     await button('Ask Astra · 4 Agent').click();
     await button('Make a prop').click();
-    await button('Reopen last model · Free').click();
+    await button('Explore Studio').click();
+    await button('My Creations').click();
+    await button('Open Copper lantern').click();
     await button('Copper Cloud').click();
     await button('Email updates').click();
     await consent.click();
@@ -313,6 +329,11 @@ async function run(){
     await button('Make a prop').click();
     await button('Start with reference art').click();
     await button('Close concept art').click();
+    await button('Project settings').click();
+    await button('Delete project…').click();
+    await page.getByLabel('Type Radio station to confirm').fill('Radio station');
+    await button('Delete permanently').click();
+    await button('Delete permanently').waitFor({state:'hidden'});
     await page.setViewportSize({width:390,height:844});
     await page.locator('.rail .usage-link').click();
     await page.getByText('6 used of 60 monthly').waitFor();
@@ -681,7 +702,7 @@ async function run(){
     await page.getByRole('heading',{name:'Prop Dragon updates'}).waitFor();
     assert.deepEqual(steps,['image','image','mesh','review','refine','judge','refine','judge',
       'mesh','refine','judge','mesh','review']);
-    assert.deepEqual(ops.filter(op=>!['workspace','account','history','artwork','approveArt','generateArt','gallery'].includes(op)),['join','updates','model','chat','chat','restore','updates','billing','tune','saveProject','deleteProject','join']);
+    assert.deepEqual(ops.filter(op=>!['workspace','account','history','artwork','approveArt','generateArt','gallery'].includes(op)),['join','updates','saveProject','model','chat','chat','library','creation','updates','deleteProject','billing','tune','saveProject','deleteProject','join']);
     assert.deepEqual(errors,[]);
     console.log('New member callback, opt-in/out, GLB download, chat, recovery and mailing link passed.');
   }catch(e){if(dir)await page.screenshot({path:dir+'/failure.png'});console.error(await page.locator('dialog[open]').allInnerTexts(),ops,errors,(await page.locator('body').innerText()).slice(0,450));throw e;}

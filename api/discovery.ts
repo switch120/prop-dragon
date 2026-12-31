@@ -47,5 +47,10 @@ export function localTags(a:Asset){
 }
 export function runtimeMatches(path:string,hints:Map<string,Set<string>>){
   const base=path.split('/').pop()!.replace(/\.[^.]+$/,'');
-  return [...new Set([...(hints.get(base)??[]),...(hints.get(base.replace(/^fit-/,''))??[])])].slice(0,10);
+  // Script reads finish concurrently. Keep exact matches first, but make
+  // their order and the ten selected paths stable across identical scans.
+  const ordered=(key:string)=>[...(hints.get(key)??[])].sort();
+  const exact=ordered(base);
+  if(!base.startsWith('fit-'))return exact.slice(0,10);
+  return [...new Set([...exact,...ordered(base.slice(4))])].slice(0,10);
 }

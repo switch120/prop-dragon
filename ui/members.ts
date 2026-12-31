@@ -59,7 +59,7 @@ export class MemberDirectory {
     }
   }
   protectedAccount(member:Member){
-    return member.role!=='member'||member.id===this.desktop.member()?.id;
+    return this.desktop.accountLocked()||member.role!=='member'||member.id===this.desktop.member()?.id;
   }
   propose(member:Member,plan?:Member['plan']){
     if(this.busy()||this.pending()||this.protectedAccount(member)||plan===member.plan)return;

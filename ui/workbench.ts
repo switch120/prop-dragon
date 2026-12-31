@@ -13,7 +13,8 @@ import {destinations,parsePlatforms,releaseWarnings,suggestedTargets,type Destin
 import {cloudFile} from './revisions';
 import {GameOrganizer} from './game-organizer';
 
-type Creation={key:string;title:string;kind:string};
+import {creationHome,gamePrompt,projectCreations,readyMeshes,releaseCreations,rememberCreation,type Creation} from './creation-home';
+import {estimate,quickPrice} from './credit-estimate';
 type Creator={displayName:string;studioName:string;role:string;experience:string;avatar:string;bio:string};
 type Brief={foundation?:import('./foundation').Recipe;name:string;genre:string;platform:string;description:string;directions:string};
 export type ProjectBrief=Brief&{key:string;rev:string;local?:boolean;folder?:string};
@@ -30,12 +31,20 @@ export class Workbench {
   syncMode=input('');
   title=input.required<string>();
   projectKey=input.required<string>();
+  hasProject=input(false);
+  context=input('');
+  canImport=input(false);
+  pendingImport=input(false);
+  creationSync=signal(false);
+  private owner=computed(()=>account()?.memberId||this.desktop.member()?.id||'');
+  private scope=computed(()=>JSON.stringify([this.owner(),this.hasProject(),this.projectKey()]));
+  sharedCreations=computed(()=>!!this.target()&&!this.target()?.local&&this.creationSync());
   organizer=input.required<GameOrganizer>();
   categories=input(new Map<string,string>());
   inspectChanges=output<void>();
   create=output<void>();add=output<void>();checks=output<void>();
-  opened=output<File|{path:string}>();
-  sculpted=output<{file:File;key:string}>();
+  opened=output<File>();
+  transfer=output<{file:File;key:string;version:number;title:string;action:'save'|'import'}>();
   deleted=output<string>();
   cleanup=output<string[]>();
   confirmation=signal('');deleting=signal(false);
@@ -90,9 +99,16 @@ export class Workbench {
   avatar=computed(()=>this.symbol(this.creator().avatar,this.identity()));
   symbol(option:string,name:string){return avatars[option]||name.trim().charAt(0).toUpperCase()||'P';}
   edit={...blank};
-  items=signal<Creation[]>([]);cursor='';query=signal('');
+  items=signal<Creation[]>([]);query=signal('');
+  private itemScope='';
+  earlier=signal<Creation[]|null>(null);
+  assigning=signal('');
+  prompt=signal('');
+  quickOpen=signal(false);
+  price=computed(()=>estimate(this.desktop.usage(),quickPrice));
+  contextPrompt=gamePrompt;
   projects=signal<ProjectBrief[]>([]);
-  filtered=computed(()=>this.items().filter(i=>i.title.toLowerCase().includes(this.query().toLowerCase().trim())));
+  filtered=computed(()=>this.items().filter(i=>(i.title+' '+(i.mesh?.summary||'')).toLowerCase().includes(this.query().toLowerCase().trim())));
   results=computed(()=>this.organizer().entries().filter(a=>[a.name,a.kind,this.categories().get(a.id),...this.organizer().labels(a)].join(' ').toLowerCase().includes(this.query().toLowerCase().trim())));
   form:Brief={name:'',genre:'',description:'',directions:'',platform:''};
   destinations=destinations;
@@ -116,8 +132,18 @@ export class Workbench {
   }
   private key='';private rev='';private sequence=0;
   private pendingSave?:Promise<unknown>;
-  date(item:Creation){return Number(item.key.split('#')[0]);}
+  date(item:Creation){return item.mesh?.created??Number(item.key.split('#')[0]);}
   constructor(){
+    effect(()=>{
+      const scope=this.scope();
+      untracked(()=>{
+        if(this.itemScope&&scope!==this.itemScope){
+          this.clearCreations();
+          this.review().nativeElement.close();
+          if(this.mode()==='My Creations'&&this.sheet().nativeElement.open&&!this.busy())this.show('My Creations');
+        }
+      });
+    });
     // Focus may have fetched the old project limit before payment settled.
     // Ask the workspace for its actual quota once the new plan is confirmed.
     let previous:string|undefined;
@@ -202,10 +228,14 @@ export class Workbench {
     this.desktopCommunity.set(info.communityMode??'starters');
     this.workspaceBilling.set(info.billingMode==='off'||info.billingMode==='test'?info.billingMode:undefined);
     this.known=true;this.syncAvailable.set(info.projectSync===1);
+    this.creationSync.set(info.creationSync===1);
     if(info.live===true)liveConnected.set(true);
     this.limit.set(info.limit??null);
     this.checkingLimit.set(false);
-    if(info.deleted?.length)this.cleanup.emit(info.deleted);
+    if(info.deleted?.length){
+      releaseCreations(this.owner(),info.deleted);
+      this.cleanup.emit(info.deleted);
+    }
     if(Array.isArray(info.projects))this.update(this.combine(info.projects));
     if(info.creator)this.creator.set(info.creator);
   }
@@ -216,15 +246,16 @@ export class Workbench {
     catch(e){this.error.set(e instanceof Error?e.message:'Could not connect. Please retry.');}
     finally{this.busy.set(false);}
   }
-  show(mode:Panel){
+  show(mode:Panel,earlier=false){
     if(this.busy())return;
     this.deleting.set(false);this.confirmation.set('');
+    this.clearCreations();this.itemScope=this.scope();
     this.ready.set(false);this.mode.set(mode);this.query.set('');this.key=this.projectKey();
     if(mode==='Creator profile'){
       if(this.sheet().nativeElement.open)this.frame.leave();
       this.sheet().nativeElement.showModal();
     }else this.frame.open(mode==='My Creations'?'Creations':'Project',this.sheet().nativeElement);
-    if(mode==='My Creations'){this.items.set([]);this.cursor='';this.list();return;}
+    if(mode==='My Creations'){this.list();return;}
     void this.task(async()=>{
       await this.load();
       this.ready.set(true);this.edit={...this.creator()};
@@ -234,13 +265,64 @@ export class Workbench {
       this.form={name:row?.name||game?.name||this.title(),genre:row?.genre??draft?.genre??'',platform:row?.platform??'',
         description:row?.description??(game?.description||draft?.description||''),directions:row?.directions??draft?.directions??''};
       this.setRelease(this.form.platform);
+      if(earlier)await this.collection(true);
     });
   }
-  list(more=false){
+  private clearCreations(){
+    this.items.set([]);this.earlier.set(null);this.assigning.set('');
+    this.concept.set(null);this.quickOpen.set(false);this.prompt.set('');
+    this.itemScope='';
+  }
+  private reading(scope:string){
+    return this.itemScope===scope&&this.scope()===scope&&this.sheet().nativeElement.open;
+  }
+  private async collection(earlier=false){
+    const scope=this.scope(),owner=this.owner(),key=this.projectKey();
+    if(!this.hasProject())return;
+    if(!owner)throw Error('Sign in to view this project’s creations.');
+    const current=()=>this.reading(scope);
+    const filter=this.creationSync()?(!earlier&&this.sharedCreations()?key:'unassigned'):'';
+    const quick=await projectCreations(owner,earlier?'':key,filter,memberRequest,current);
+    if(!current())return;
+    if(earlier){this.earlier.set(quick);return;}
+    this.items.set(quick);
+    if(this.target()&&!this.onDevice()){
+      const gallery=await memberRequest({op:'gallery',key});
+      if(!current())return;
+      this.items.set([...quick,...readyMeshes(gallery.items,key)].sort((a,b)=>this.date(b)-this.date(a)));
+    }
+  }
+  list(earlier=false){void this.task(()=>this.collection(earlier));}
+  assign(item:Creation){
     void this.task(async()=>{
-      const r=await memberRequest(more?{op:'library',cursor:this.cursor}:{op:'library'});
-      this.items.set(more?[...this.items(),...r.items]:r.items);
-      this.cursor=r.cursor||'';
+      const scope=this.scope(),owner=this.owner(),project=this.projectKey();
+      if(!this.reading(scope)||this.assigning()!==item.key||!this.hasProject()||this.key!==project||
+        !this.earlier()?.includes(item)||creationHome(owner,item))throw Error('The model or project changed. Refresh and try again.');
+      if(this.sharedCreations())await memberRequest({op:'assignCreation',project,key:item.key});
+      else rememberCreation(owner,item.key,project);
+      if(!this.reading(scope))return;
+      this.assigning.set('');
+      this.earlier.update(list=>list?.filter(i=>i!==item)??null);
+      this.notice.set(item.title+' now belongs to '+this.title()+'. Open My Creations to view it.');
+    });
+  }
+  newModel(){
+    if(this.desktop.browser){this.sheet().nativeElement.close();this.create.emit();}
+    else this.quickOpen.update(open=>!open);
+  }
+  makeQuick(){
+    void this.task(async()=>{
+      const scope=this.scope(),owner=this.owner(),project=this.projectKey(),prompt=this.prompt().trim();
+      if(!this.reading(scope)||!this.hasProject()||this.key!==project||!owner||this.price().short||prompt.length<3)return;
+      const id=crypto.randomUUID(),shared=this.sharedCreations();
+      if(!shared)rememberCreation(owner,id,project);
+      const model=await memberRequest({op:'concept',id,kind:'custom',provider:'propdragon-v1',prompt,...(shared?{project}:{})});
+      if(!this.reading(scope))return;
+      if(!shared)rememberCreation(owner,model.key,project);
+      this.quickOpen.set(false);this.prompt.set('');this.query.set('');
+      this.notice.set('Saved '+model.reference.title+' for '+this.title()+'.');
+      if(this.desktop.hasUsage)void this.desktop.syncUsage(true);
+      await this.collection();
     });
   }
   review=viewChild.required<ElementRef<HTMLDialogElement>>('review');
@@ -253,23 +335,47 @@ export class Workbench {
     if(!item){this.gallery().show(spec.prompt);return;}
     this.error.set('');this.concept.set(null);this.review().nativeElement.showModal();
     void this.task(async()=>{
-      const res=await memberRequest({op:'reference',key:item.key});
+      const scope=this.scope();
+      if(!this.reading(scope)||!this.items().includes(item))return;
+      const res=await memberRequest({op:'reference',key:item.key,...(this.creationSync()&&item.project?{project:item.project}:{})});
+      if(!this.reading(scope)||!this.review().nativeElement.open)return;
       drawSheet(this.drawing().nativeElement,res.reference);this.concept.set(item);
     });
   }
   exportReference(){
     this.drawing().nativeElement.toBlob(file=>{if(file)downloadFile(file,'Copper-reference.png');});
   }
-  open(item:Creation){
+  inspect(result:{file:File;key:string}){
+    if(result.key===this.projectKey()&&this.hasProject())this.opened.emit(result.file);
+  }
+  open(item:Creation,action:'open'|'save'|'import'='open'){
     void this.task(async()=>{
-      const r=await memberRequest({op:'creation',key:item.key});
-      if(this.desktop.browser){
-        this.opened.emit(cloudFile(r));
-      }else this.opened.emit({path:r.path});
-      this.review().nativeElement.close();this.sheet().nativeElement.close();
+      const scope=this.scope(),project=this.projectKey(),owner=this.owner();
+      const valid=()=>this.reading(scope)&&this.hasProject()&&this.items().includes(item)&&
+        creationHome(owner,item)===project&&(action!=='import'||this.canImport());
+      if(!valid())throw Error('Refresh My Creations to check this model and project.');
+      let file:File,version:number;
+      if(item.mesh){
+        const {result}=await memberRequest({op:'artwork',key:project,id:item.mesh.id});
+        if(!valid())return;
+        const {exportMesh}=await import('./sculpture');
+        const blob=await exportMesh(result,!!item.mesh.weathered,'joined');
+        const name=result.title.replace(/[^a-zA-Z0-9 _-]/g,'').trim().slice(0,60)||'Copper model';
+        file=new File([blob],name+'.glb',{type:blob.type});version=1;
+      }else{
+        const r=await memberRequest({op:'creation',key:item.key,...(this.creationSync()&&item.project?{project}:{}),...(!this.desktop.browser?{portable:true}:{})});
+        if(r.key!==item.key||!r.bytes||!r.revision?.version)throw Error('Could not verify the saved model. Refresh My Creations.');
+        file=cloudFile(r);version=r.revision.version;
+      }
+      if(!valid())return;
+      if(action==='open'){
+        this.opened.emit(file);this.review().nativeElement.close();this.sheet().nativeElement.close();
+      }else if(this.desktop.browser&&action==='save')downloadFile(file,file.name);
+      else this.transfer.emit({file,key:item.key,version,title:item.title,action});
     });
   }
   saveCreator(){
+    if(this.desktop.accountLocked())return;
     void this.task(async()=>{
       const r=await memberRequest({op:'saveCreator',data:this.edit});
       this.creator.set(r.creator);
@@ -293,6 +399,7 @@ export class Workbench {
       const next:ProjectBrief[]=project.local?this.projects().filter(row=>row.key!==key):
         this.combine((await memberRequest({op:'deleteProject',key,rev})).projects);
       if(project.local)localStorage.setItem('pd.local.projects',JSON.stringify(this.localRows().filter(row=>row.key!==key)));
+      releaseCreations(this.owner(),[key]);
       this.sequence++;this.deleted.emit(key);this.update(next);this.sheet().nativeElement.close();
     });
   }

@@ -30,8 +30,8 @@
    <label>Creator name<input [value]="alias()" maxlength="42" (input)="alias.set($any($event.target).value)" placeholder="Name or alias"></label>
    <label>Bio <small>Optional</small><textarea maxlength="180" rows="3" [value]="bio()" (input)="bio.set($any($event.target).value)" placeholder="What do you make?"></textarea></label>
    <label class="tick"><input type="checkbox" [checked]="agree()" (change)="agree.set(!agree())">Show this profile to signed-in members.</label>
-   <button class="primary" [disabled]="busy()||!agree()||alias().trim().length<2" (click)="saveProfile()">Save profile</button>
-   @if(own()){<button [disabled]="busy()" (click)="confirm()==='hide'?change('hide'):confirm.set('hide')">{{confirm()==='hide'?'Confirm removal':'Remove profile'}}</button>}
+   <button class="primary" [disabled]="locked()||busy()||!agree()||alias().trim().length<2" (click)="saveProfile()">Save profile</button>
+   @if(own()){<button [disabled]="locked()||busy()" (click)="confirm()==='hide'?change('hide'):confirm.set('hide')">{{confirm()==='hide'?'Confirm removal':'Remove profile'}}</button>}
  </div>
 }@else if(page()==='Model'||page()==='Share'){
  <div class="detail">

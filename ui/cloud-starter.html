@@ -23,23 +23,27 @@
     }
     @if(mode()==='model'){
       <h2 id="cloud-title">{{m.hasModel?'Make another prop':'Make your first prop'}}</h2>
-      <p>Choose a shape and describe its colors, size and details.</p>
+      @if(projectKey()){
+        <p>Choose a shape for <b>{{title()}}</b> and describe its colors, size and details.</p>
+      }@else{<p>Select or create a project before generating a model. A Godot folder is optional.</p>}
       <div class="examples">
         @for(item of examples;track item.id){
           <button [attr.aria-pressed]="kind()===item.id" [disabled]="pending()" (click)="select(item)">{{item.label}}</button>
         }
       </div>
       <textarea aria-label="Describe your prop" rows="2" maxlength="1100" placeholder="A wooden crate with dark iron corner braces" [value]="prompt()" (input)="prompt.set($any($event.target).value)"></textarea>
+      @if(projectKey()&&context()){
+        <button class="plain" [disabled]="pending()||prompt().length>=1080" (click)="prompt.set(contextPrompt(prompt(),context(),1100))">Add game context to prompt</button>
+      }
       <pd-reuse-match [brief]="prompt()"/>
       <small>Quick models use simple shapes. Your balance covers {{capacity(4,5)}}. Prompts go to OpenAI on creation. Leave out sensitive information.</small>
       @if(!stale()){<small class="forecast" [class.short]="forecast().short">{{forecast().text}}</small>}
-      <button class="web-action primary go" [disabled]="pending()||prompt().trim().length<3||forecast().short" (click)="run('model')">
+      <button class="web-action primary go" [disabled]="pending()||!projectKey()||prompt().trim().length<3||forecast().short" (click)="run('model')">
         {{pending()?'Working…':'Create model · 4 Agent + 5 Render'}}
       </button>
       <button class="web-action go" aria-describedby="reference-cost" [disabled]="pending()" (click)="sheet.close();reference.emit({kind:kind(),prompt:prompt()})">Start with reference art</button>
       <small id="reference-cost">Opens Concepts for free. A cloud project is required. Art costs 2 Agent + 5 Render. A Copper mesh adds 4 Agent + 10 Render. Together that’s 6 Agent + 15 Render, enough for {{capacity(6,15)}} with this balance.</small>
-      <p>Find quick models in <b>Creations</b> or save a GLB for Godot.</p>
-      @if(m.hasModel){<button class="plain" [disabled]="pending()" (click)="run('restore')">Reopen last model · Free</button>}
+      <p>Find this game’s models in <b>My Creations</b> or save a GLB for Godot.</p>
     }@else if(mode()==='chat'){
       <h2 id="cloud-title">Ask Copper</h2>
       <p>Ask about Godot or a game asset. Chat sends your question to OpenAI. Leave out sensitive information. To create a model, choose Make a prop.</p>

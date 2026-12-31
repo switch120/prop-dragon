@@ -1,0 +1,94 @@
+<dialog #dialog aria-labelledby="creation-import-title" (cancel)="$event.preventDefault();!busy()&&close()">
+  @if(selection();as model){
+    <header><div class="model-mark"><gam-icon name="box"/></div><div class="grow">
+      <small>{{title()}} · {{model.title}} · v{{model.version}}</small>
+      <h2 id="creation-import-title">{{result()?'Imported into Godot':plan()?'Review game changes':'Import into Godot'}}</h2>
+    </div>
+    <button aria-label="Close import" [disabled]="!!busy()" (click)="close()"><gam-icon name="x"/></button></header>
+    <div class="content scroll">
+      @if(result();as receipt){
+        <h3>Added <code>res://{{receipt.model}}</code></h3>
+        @if(receipt.scene){<p>Updated <code>{{receipt.scene}}</code> at <code>{{receipt.node}}</code>.</p>}
+        <p>{{receipt.mode==='files'?'The model is available in the game folder. No scene was edited.':receipt.mode==='replace'?
+          'Playtest the original interaction and check the new visual against its collision shape.':
+          'Playtest at game scale. Check the position, sight lines and any nearby collision shapes.'}}</p>
+        <small>The source stays in its original library. Future revisions won’t change this copy automatically.</small>
+      }@else if(plan();as proposal){
+        <div class="summary">
+          <div class="view"><div #modelView></div><small>{{preview()}}</small></div>
+          <div>
+            <span class="eyebrow">{{proposal.mode==='files'?'Files only':proposal.mode==='place'?'Place a model':'Replace one visual'}}</span>
+            @if(proposal.scene){<h3>{{proposal.scene}}</h3><code>{{proposal.node}}</code>}
+            @if(proposal.mode==='place'){
+              <p>Local position (m) &nbsp; {{position.join(', ')}}<br>Rotation (°) &nbsp; {{rotation.join(', ')}}<br>Scale &nbsp; {{scale}}×</p>
+            }@else if(proposal.mode==='replace'){<p>Keep the existing transform. Verify collision and behavior in a playtest.</p>}
+            @else{<p>New file only. No scene edits.</p>}
+            <small>{{model.file.name}} · {{(model.file.size/1048576).toFixed(2)}} MiB</small>
+          </div>
+        </div>
+        @if(intent()){<p class="quote">{{intent()}}</p>}
+        <h3>Changes to review</h3>
+        @for(file of proposal.files;track file.path){
+          <div class="file"><span>{{file.before?'Edit':'Add'}}</span><code>res://{{file.path}}</code></div>
+          @if(file.before){<details><summary>Review scene changes</summary><pre>{{file.diff}}</pre></details>}
+        }
+        <p>Only these changes will be applied. Scripts and gameplay logic stay as they are. Close the Godot editor first.</p>
+        <small>Desktop will check for newer edits and save a backup. The preview shows the model in isolation.</small>
+      }@else{
+        <div class="speaker"><span class="eyebrow">Copper</span>@if(ticket()){<span class="badge">Plugin request</span>}</div>
+        <h3>How should {{model.title}} work in {{title()}}?</h3>
+        <div class="choices">
+          <button [attr.aria-pressed]="mode()==='place'" (click)="changeMode('place')">Place in a scene<small>Add a child to a 3D node</small></button>
+          <button [attr.aria-pressed]="mode()==='replace'" (click)="changeMode('replace')">Replace a visual<small>One saved instance</small></button>
+          <button [attr.aria-pressed]="mode()==='files'" (click)="changeMode('files')">Files only<small>Leave scenes alone</small></button>
+        </div>
+        @if(mode()==='place'||mode()==='replace'){
+          <div class="pair">
+            <label>Saved scene<select [value]="scene()" (change)="scene.set($any($event.target).value);node.set('')">
+              <option value="">Choose a scene…</option>
+              @for(s of scenes();track s.path){<option [value]="s.path" [selected]="s.path===scene()">{{s.path}}</option>}
+            </select></label>
+            <label>{{mode()==='place'?'Parent node':'Visual to replace'}}<select [value]="node()" (change)="node.set($any($event.target).value)" [disabled]="!matches().length">
+              <option value="">Choose a node…</option>
+              @for(n of matches();track n.path){<option [value]="n.path" [selected]="n.path===node()">{{n.path==='.'?'Scene root':n.path}} · {{n.type}}</option>}
+            </select></label>
+          </div>
+          @if(!busy()&&(!scenes().length||scene()&&!matches().length)){
+            <p class="warning">No eligible {{mode()==='place'?'3D parent':'visual'}} here. Script-created objects need a game integration. Use project chat or choose Files only.</p>
+          }
+          @if(limited()){<small>Partial scan. Some scenes could not be inspected.</small>}
+          @if(target()?.scripted){<small>This script can build objects at runtime. A model on the scene root won’t follow a scripted room, pickup or destructible object. Ask Copper where to attach it.</small>}
+          @if(mode()==='place'&&target()){
+            <div class="transform">
+            @for(row of [position,rotation];track $index;let first=$first){
+              <b>{{first?'Position (m)':'Rotation (°)'}}</b>
+              @for(axis of ['X','Y','Z'];track axis;let i=$index){
+                <label>{{axis}}<input type="number" step="any" [attr.aria-label]="(first?'Position ':'Rotation ')+axis" [value]="row[i]" (input)="row[i]=numeric($any($event.target).value)"></label>
+              }
+            }
+            <b>Scale</b><input aria-label="Uniform scale" type="number" min=".001" max="1000" step="any" [value]="scale" (input)="scale=numeric($any($event.target).value)">
+            </div>
+            <small>Coordinates are relative to the selected parent. Zero places the model at the parent’s origin.</small>
+          }
+        }
+        <label class="draft">Describe the intended use
+          <textarea rows="2" maxlength="1200" placeholder="Use this radio for the pickup on the mixing desk. Keep its current interaction." [value]="intent()" (input)="intent.set($any($event.target).value)"></textarea>
+        </label>
+        <small>Use project chat for placement advice or new behavior. You review the draft before sending. Import uses only the controls above.</small>
+      }
+    </div>
+    @if(problem()){<div role="alert">{{problem()}}</div>}
+    @if(busy()){<div role="status">{{busy()}}</div>}
+    <footer>
+      @if(result()){
+        <button [disabled]="!!busy()" (click)="undo()">Undo import…</button><button class="primary" [disabled]="!!busy()" (click)="close()">Done</button>
+      }@else if(plan()){
+        <button [disabled]="!!busy()" (click)="plan.set(null);problem.set('')">Back</button>
+        <button class="primary" [disabled]="!!busy()" (click)="apply()">Apply to game…</button>
+      }@else{
+        <button [disabled]="!!busy()" (click)="chat()">Discuss with Copper…</button>
+        <button class="primary" [disabled]="!!busy()||!mode()||mode()!=='files'&&!target()" (click)="review()">Review changes</button>
+      }
+    </footer>
+  }
+</dialog>

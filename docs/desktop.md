@@ -84,6 +84,12 @@ The profile is in `~/Library/Application Support/Prop Dragon/native`. Keep it pr
 - To route discussion and performance advice to a locally signed-in ChatGPT Codex CLI, set `codex` in `settings.json` to a supported model ID. This worker uses the local CLI login and separate temporary queue. Check the provider in App settings. It receives a text summary, has no API key and does not fall back to API billing. Visual reviews use the OpenAI API.
 - Each installation has its own catalog, drafts, chats, metrics and spending limits. If sharing a key, account for usage across installations. Copying project registrations does not migrate the database. Back up the whole native directory with the application closed.
 
+## Keep local asset versions
+
+Open **Creations** for the selected project to [save a model locally or review a Copper import](creation-import.md). The same review handles requests from a project-bound Copper plugin.
+
+Open **Asset library → History** to protect individual files, all models or every supported model and sound in a registered Godot project. You can also open **History** on an asset. Capture starts off and remembers your choices. The default limit is 3 GiB across projects in your Desktop profile, with at least 10 GiB kept free. [Review versions, manage space and restore files](asset-history.md).
+
 ## Apply reviewed edits
 
 **Feedback → Apply to game** installs selected, approved audio edits or supported Broadcast Zed flight adjustments after a native confirmation. Check the folder and exact file list first. See [apply and undo](library.md#apply-approved-feedback-on-mac) for scope, backups and recovery.
@@ -91,6 +97,30 @@ The profile is in `~/Library/Application Support/Prop Dragon/native`. Keep it pr
 ## Play a Godot project and review runs
 
 Select a registered Godot project and choose **Play game** in the header. Confirm the folder only if you trust its code. Desktop uses Godot in Applications, imports assets headlessly and launches the game with FPS reporting. Godot can update its import cache and execute project code with your Mac permissions. Play uses files on disk. Pending approvals stay in Feedback until you apply them. **Stop game** targets only the process Studio started.
+
+### Choosing a play mode
+
+**Playtest presets** appear beside Play game in registered Godot projects. **Standard** launches with no additional game options. Choose an option directly or open **Manage presets** to combine up to eight, name the preset and **Save and select**. Open the same manager to edit or delete a saved preset, or choose **New preset** to keep both. Choices are private to the active profile and project on this Mac.
+
+Copper scans local GDScript for boolean switches the game checks with `OS.get_cmdline_user_args()`. It shows the script and line and, where available, an excerpt from the project README. Detection runs on this Mac without an AI request or credits. A detected switch may only affect certain scenes or conflict with other switches. Verify that the project and options are trusted. Choose **Scan again** after editing code. If a saved switch disappears, Standard is offered instead and the saved combination remains editable.
+
+Developers can expose a switch with a literal membership check such as `if "--skip-tutorial" in OS.get_cmdline_user_args():` or `args.has("--skip-tutorial")` after assigning `var args := OS.get_cmdline_user_args()`. Copper also recognizes literal equality checks and direct `match` branches inside a `for arg in OS.get_cmdline_user_args():` loop. Implement the behavior in the game. The scan skips linked files, hidden directories and common generated folders. It supports literal on/off switches, excluding free-form values, engine options, launcher scripts and dynamically constructed argument names. The manager indicates incomplete scans.
+
+The preset applies to Play game, Quick Play and Play when ready. Review the switches at confirmation and find the selected name in Run history. No flags are sent to the importer. Desktop passes detected switches only after Godot’s user argument separator and rechecks the handlers before launching. The game controls saves and progression. Selecting a preset never enables background imports.
+
+**Quick Play** is the default in the launch confirmation until Desktop verifies a successful full import for this project. A stopped or failed import and an existing cache directory alone do not mark the project ready. A clean full import records a local receipt for the catalog revision, project configuration, Godot binary and cache. Changing those inputs can make Quick Play the default again. Full Play still runs Godot’s incremental check.
+
+With background imports enabled, use **Quick Play** in the header to preview the same game while the full import continues. Each import has its own controls. Stopping the preview leaves the full import running. **Play when ready** instead waits for the original and launches it at full quality. Switching projects keeps those controls attached to their original project. With background imports off, choose **Play game** in the confirmation to build the full cache manually.
+
+### Preparing a project for play
+
+When adding or creating a game, choose **Enable background imports** only for a folder you trust. Godot can run project code and write import files after changes, including changes made by others. Desktop remembers your choice in your local account profile. After you sign in again, it checks the registered folder and its identity before resuming imports. A replaced folder needs fresh approval. Approving a single play session never grants ongoing trust. Use **Run history → Background imports** for an existing project or to turn it off. Leaving it off keeps registration read-only.
+
+Desktop uses the local catalog to prepare one project at a time and checks for a stable revision after edits. A background import leaves the game closed. Use **Play when ready** to join the active import and launch after it finishes. Ordinary **Play game** still asks Godot to check the cache so changes outside the catalog can be picked up.
+
+The bottom bar expands to show the current Godot stage, elapsed import time, recent activity, and diagnostic counts. Percentages apply to one stage. The progress display uses recognized asset names and cache directory timestamps locally. Long gaps can occur while Godot compresses a single image. **Pause import** suspends the importer and freezes its timer. **Resume import** continues it. **Stop import** cancels the current work and launch. To revoke trust across sessions, switch off **Background imports** in Run history. You can browse Studio while importing. Account changes and sign-out stay locked through pause and play until the job ends.
+
+**Quick Play** in the launch confirmation stages a fresh temporary copy of supported resources and uses lighter textures up to 1,024 pixels where supported. It skips symlinks, native plugins and some custom files. Godot’s standard save location is separate for this project. This is a native launch with normal Mac permissions, so custom game code can still access other files. Quick Play does not fill the original cache. Choose **Play game** to check final visuals, saves and performance.
 
 Open **Run history** beside Play (the activity icon in narrow windows). Choose a launch on the left to see its live or saved report. Compare runs through the same scene with the same settings and frame cap.
 

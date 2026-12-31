@@ -86,6 +86,7 @@ h3 {font:500 11px/1.5 var(--mono);color:var(--muted);letter-spacing:1.35px;text-
 .render-tool:hover,.status:hover,.lib-base button:hover,.register:hover{color:var(--copper)}
 header button:disabled,.lib-base button:disabled{opacity:.47;cursor:default}
 .task-notice{position:fixed;display:flex;align-items:center;gap:10px;padding:11px 16px;border-radius:10px;bottom:49px;left:50%;transform:translateX(-50%);background:#202b2b;color:var(--mint);box-shadow:0 10px 36px #0007;border:1px solid #394d4b;font-size:13px;z-index:70}
+.task-notice.beside-import{left:110px;transform:none;max-width:calc(100vw - 595px);overflow-wrap:anywhere}
 .task-notice.problem{color:#ffbd8d;background:#352920;border-color:#634637}
 @media(prefers-reduced-motion:reduce){.rail .destination,.rail .account{transition:none}}
 .shell {min-width:0;display:grid;grid-template-columns:clamp(318px,22.5vw,390px) minmax(0,1fr) clamp(266px,19vw,350px);grid-template-rows:64px minmax(0,1fr) 30px;height:100dvh;min-height:570px}
@@ -614,7 +615,7 @@ body:has(.workspace.browser){min-width:0}
 
 /* Keep the rail and project header in place while a tool owns the work area. */
 pd-settings{display:contents}
-.shell.framed>:not(header,footer,pd-project-assets,pd-workbench,pd-feedback,pd-settings,dialog,.import-error){display:none!important}
+.shell.framed>:not(header,footer,pd-creation-import,pd-project-assets,pd-workbench,pd-feedback,pd-settings,dialog,.import-error){display:none!important}
 .shell.framed>header{grid-row:1}
 .shell.framed>footer{grid-row:3}
 .shell.framed dialog.workspace-page[open]{
@@ -635,10 +636,17 @@ pd-settings{display:contents}
 .project-limit .more-slots p{flex:1 1 145px;margin:0;font-size:14px;line-height:1.4}
 .project-limit .primary{flex:auto;justify-content:center;min-height:42px}
 .install p+.location-choice{margin-bottom:12px}
-.project-files-action{gap:6px;background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:13px}
-.project-files-action gam-icon{color:var(--copper)}
-.project-files-action small{color:var(--mint);max-width:145px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-@media(max-width:1230px){.project-files-action small{display:none}}
+.library .library-title{gap:6px;padding-inline:0}
+.library-title .manage-library{color:var(--copper);font-weight:600;font-size:12px;border-radius:6px;padding:5px 6px}
+.library .other-files{font-size:12px;color:var(--muted);padding-block:6px;gap:6px}
+.library .other-files:hover{color:var(--copper)}
+.library-title .manage-library:hover{background:#382b23}
+.library-history{gap:4px}
+.library-history svg{width:14px;height:14px}
+@container(max-width:356px){.library-history span{display:none}}
+@container(max-width:308px){.library-title:has(.library-history) .count{display:none}}
+.library .asset-label .storage-label{color:var(--mint)}
+@container(max-width:264px){.library-title .count{display:none}}
 dialog.drive-browser[open]{width:100dvw;max-width:100dvw;height:100dvh;max-height:100dvh;inset:0;margin:0;border-radius:0;border:none;padding:clamp(16px,3vw,40px);background:var(--surface);overflow:auto}
 .drive-browser>p{max-width:760px}
 .drive-browser .drive-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,1fr);gap:28px;align-items:start}
@@ -661,6 +669,23 @@ dialog.drive-browser[open]{width:100dvw;max-width:100dvw;height:100dvh;max-heigh
 .drive-detail label{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0}
 @media(max-width:840px){.drive-browser .drive-grid{grid-template-columns:minmax(0,1fr);gap:12px}.drive-browser .cloud-rows{max-height:29dvh}.drive-detail{min-height:0;max-height:none}}
 header .game-toggle{flex:none;gap:7px;min-height:33px;padding:6px 12px;border-radius:7px;font-weight:650;font-size:13px;background:#1c332e;color:var(--mint);border:1px solid #32554b}
+@media(max-width:1020px){header:has(.game-toggle) .brand{display:none}}
+@media(max-width:1530px){
+  header:has(.preset){gap:10px;padding-inline:12px}
+  header:has(.preset) .line{display:none}
+  header:has(.preset) .render-tool{white-space:nowrap}
+}
+@media(max-width:1380px){header:has(.preset) .brand{display:none}}
+@media(max-width:1180px){
+  header:has(.preset) .render-tool span{display:none}
+  header:has(.preset) .render-tool{min-width:28px}
+}
+@media(max-width:1020px){
+  header:has(.preset) .status[aria-label] span:not(.led){display:none}
+  header:has(.preset) .register{padding-inline:7px}
+}
+header .game-toggle.importing{color:var(--copper);background:#352820;border-color:#614433}
+header .game-toggle.importing svg{fill:none}
 header .game-toggle.running{color:#ffad9c;background:#362322;border-color:#65413d}
 header .game-toggle:hover:enabled{border-color:currentColor}
 .game-toggle gam-icon svg{width:14px;height:14px;fill:currentColor}
@@ -668,6 +693,10 @@ header .game-toggle:hover:enabled{border-color:currentColor}
   header:has(.game-toggle){gap:10px;padding-inline:12px}
   header:has(.game-toggle) .tag,header:has(.game-toggle) .line{display:none}
   header:has(.game-toggle) .switch{min-width:146px;max-width:21vw}
+}
+@media(max-width:950px){
+  header:has(.preset){gap:7px;padding-inline:8px}
+  header:has(.preset) .game-toggle{padding-inline:8px}
 }
 
 .meet-copper{display:flex;align-items:flex-start;gap:12px;padding-bottom:18px;border-bottom:1px solid var(--line)}
@@ -741,3 +770,11 @@ header .game-toggle:hover:enabled{border-color:currentColor}
   .bar:has(.feedback-link) .space{display:none}
   .bar:has(.feedback-link) .feedback-link{justify-self:start}
 }
+.resume-import{color:var(--copper);font-size:13px;font-weight:600;padding:6px 8px;border-radius:7px;background:#352920}
+.import-queue{color:var(--ink);font-size:14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;margin:0 0 16px;overflow-wrap:anywhere}
+.import-queue>div{padding:12px 16px;border-left:3px solid var(--copper)}
+.import-queue>div+div{border-top:1px solid var(--line)}
+.import-queue button{padding:6px 10px;color:var(--copper);border:1px solid var(--line);border-radius:6px;background:var(--raised);margin:4px}
+.import-queue p{margin:6px 0;color:var(--muted)}
+.destination:has(.request-dot){position:relative}
+.request-dot{position:absolute;top:1px;right:3px;color:#17191c;font-size:11px;padding:1px 5px;background:var(--copper);border-radius:20px}

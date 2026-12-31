@@ -28,11 +28,11 @@
       <p>Local game writes can be checked on Desktop with a registered Godot folder. This view does not scan your disk.</p>
     }
     @if(files();as fs){
-      <h4>Project assets · {{fs.status()}}</h4>
+      <h4>Asset library · {{fs.status()}}</h4>
       @for(row of fs.pending();track row.entry.id){
         <div class="change-entry"><b>{{row.entry.name}}</b><span [class.warn]="!!row.conflict">{{row.conflict?'Conflict':row.paused?'Paused':'Pending'}}</span></div>
       }@empty{<p>No pending asset updates on this device.</p>}
-      <footer><button (click)="close();assets.emit()">Open project assets</button></footer>
+      <footer><button (click)="close();assets.emit()">Open asset library</button></footer>
     }
   }
 </dialog>

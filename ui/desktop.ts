@@ -31,7 +31,14 @@ export type Report = {
   results:{backend:string;median:number;samples:number[];adapter?:string;gpu?:string}[];
 };
 export type ChatProvider='default'|'codex'|'openai';
-type GameState={report?:Omit<import('../api/game-runs').GameReport,'outcome'>&{outcome?:string;unsaved?:boolean};phase:'idle'|'importing'|'running'|'stopping';project?:string;error?:string};
+export type PlaytestPreset={id:string;name:string;options:string[];available:boolean};
+export type PlaytestSettings={selected:string;presets:PlaytestPreset[];limited:boolean;missing:boolean;
+  options:{id:string;flag:string;label:string;source:string;line:number;note?:string}[]};
+export type PlaytestChange={action:'select'|'delete';id:string}|{action:'save';id?:string;name:string;options:string[]};
+type GameState={
+  watching?:string[];parallel?:GameState;
+  progress?:{background?:boolean;stage?:string;percent?:number;asset?:string;updatedMs?:number;cacheMs?:number;cold?:boolean;paused?:boolean;copying?:boolean};
+  report?:Omit<import('../api/game-runs').GameReport,'outcome'>&{outcome?:string;unsaved?:boolean};phase:'idle'|'importing'|'running'|'stopping';project?:string;error?:string};
 type Status = {
   game?:GameState;
   provider?:ChatProvider;
@@ -48,8 +55,14 @@ interface DesktopBridge {
   workspace?(request:Record<string,unknown>):Reply<any>;
   cloud?(request:Record<string,unknown>):Reply<any>;
   member():Reply<Member>;
+  creationImport?(request:import('./creation-import').ImportRequest):Reply<import('./creation-import').ImportReply>;
+  assetHistory?(request:import('./history-types').HistoryRequest):Reply<import('./history-types').HistoryState>;
+  playtestPreset?(request:{project:string;preset?:PlaytestChange}):Reply<PlaytestSettings>;
   playGame?(project:string):Reply<GameState>;
-  stopGame?():Reply<GameState>;
+  stopGame?(id:string):Reply<GameState>;
+  joinImport?(id:string):Reply<GameState>;
+  backgroundImport?(request:{project:string;enabled:boolean}):Reply<GameState>;
+  pauseImport?(paused:boolean,id:string):Reply<GameState>;
   gameState?(callback:(state:GameState)=>void):()=>void;
   gameChanges?(request:{project:string;action:'status'|'undo'|'apply';items?:{token:string;digest:string;key:string}[]}):
     Reply<GameCompatibility&{undo:string[];installed?:string[];files?:{path:string;state:string}[];cancelled?:boolean;applied?:number;restored?:number}>;
@@ -128,7 +141,7 @@ export class Desktop {
   usageError=signal('');
   refillNotice=signal('');
   async testRefill(order:Order){
-    if(!this.api?.testRefill||this.usageBusy()||this.usageError()||!this.usage()?.owner)return;
+    if(this.accountLocked()||!this.api?.testRefill||this.usageBusy()||this.usageError()||!this.usage()?.owner)return;
     this.usageBusy.set(true);
     this.refillNotice.set('');
     try{
@@ -171,21 +184,58 @@ export class Desktop {
   remembered=signal<boolean|null>(null);
   deviceBusy=signal(false);
   deviceError=signal('');
-  canSignOut=computed(()=>!this.accountBusy()&&!this.deviceBusy()&&!this.busy());
+  accountLocked=computed(()=>this.playing()||this.gameBusy());
+  canSignOut=computed(()=>!this.accountLocked()&&!this.accountBusy()&&!this.deviceBusy()&&!this.busy());
   readonly tools:Tool[]=['Blender','Godot'];
   state=signal<Status|null>(null);
   game=signal<GameState>({phase:'idle'});
   gameBusy=signal(false);
   playing=computed(()=>this.game().phase!=='idle');
   private gameRevision=0;
+  async playtestPreset(project:string,preset?:PlaytestChange){
+    const request=this.api?.playtestPreset;
+    if(!request||preset&&this.gameBusy())return;
+    if(preset)this.gameBusy.set(true);
+    try{
+      const {value,error}=await request({project,...(preset?{preset}:{})});
+      if(error)this.notice(error,true);
+      return value;
+    }catch{this.notice('Could not reach the playtest settings.',true);return;}
+    finally{if(preset)this.gameBusy.set(false);}
+  }
   async play(project:string){
     const api=this.api;
     if(!api?.playGame||!api.stopGame||this.gameBusy())return;
+    if(this.playing()&&!this.game().progress?.background)return this.stopRun(this.game());
+    if(this.playing()&&this.game().project!==project)return;
+    return this.gameAction(()=>api.playGame!(project));
+  }
+  stopRun(job:GameState){
+    const stop=this.api?.stopGame,id=job.report?.id;
+    if(!stop||!id||this.gameBusy()||job.phase==='idle')return;
+    return this.gameAction(()=>stop(id));
+  }
+  backgroundImport(project:string,enabled:boolean){
+    const configure=this.api?.backgroundImport;
+    if(!configure||this.gameBusy())return;
+    return this.gameAction(()=>configure({project,enabled}));
+  }
+  playWhenReady(){
+    const play=this.api?.joinImport,g=this.game(),id=g.report?.id;
+    if(!play||!id||this.gameBusy()||g.phase!=='importing'||!g.progress?.background)return;
+    return this.gameAction(()=>play(id));
+  }
+  pauseImport(paused:boolean,job=this.game()){
+    const pause=this.api?.pauseImport,id=job.report?.id;
+    if(!pause||!id||this.gameBusy()||job.phase!=='importing')return;
+    return this.gameAction(()=>pause(paused,id));
+  }
+  private async gameAction(request:()=>Reply<GameState>){
     this.gameBusy.set(true);
     this.notice('');
     const revision=this.gameRevision;
     try{
-      const {value,error}=await (this.playing()?api.stopGame():api.playGame(project));
+      const {value,error}=await request();
       if(value&&revision===this.gameRevision)this.game.set(value);
       if(error)this.notice(error,true);
     }catch{this.notice('Could not reach the game launcher.',true);}
@@ -240,7 +290,7 @@ export class Desktop {
   }
   private async requestMember(request:(api:DesktopBridge)=>Reply<Member>,fallback:string,refresh=false){
     const api=this.api;
-    if(!this.hasAccount||!api||this.accountBusy())return false;
+    if(!this.hasAccount||!api||this.accountBusy()||(!refresh&&this.accountLocked()))return false;
     this.accountBusy.set(true);
     this.accountError.set('');
     try {
@@ -256,7 +306,7 @@ export class Desktop {
   }
   async syncDevice(enabled?:boolean){
     const api=this.api;
-    if(!api||this.deviceBusy())return;
+    if(!api||this.deviceBusy()||(enabled!==undefined&&this.accountLocked()))return;
     this.deviceBusy.set(true);
     this.deviceError.set('');
     const fallback=enabled===undefined?'Could not check this Mac’s sign-in setting.':'Could not change this Mac’s sign-in setting.';
@@ -304,7 +354,7 @@ export class Desktop {
   }
   async run(action:'stop'|'recover'|'add'|'render'|'save'|Tool){
     const api=this.api;
-    if(!api||this.busy())return;
+    if(!api||this.busy()||(action==='stop'&&this.accountLocked()))return;
     const labels={stop:'Stopping Studio…',recover:'Reconnecting…',add:'Adding folder…',render:'Rendering previews…',
       save:'Saving benchmark results…',Blender:'Starting Blender…',Godot:'Starting Godot…'};
     this.busy.set(action);

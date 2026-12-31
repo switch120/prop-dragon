@@ -9,7 +9,7 @@
         <a [href]="signIn()" target="_blank" rel="noopener noreferrer">Continue to Meshy ↗</a>
         <p>Keep this panel open. Return here after signing in.</p>
         <button (click)="cancel()" [disabled]="busy()">Cancel sign-in</button>
-      }@else{<button (click)="begin()" [disabled]="busy()">Connect Meshy</button>}
+      }@else{<button (click)="begin()" [disabled]="busy()||locked()">Connect Meshy</button>}
     }@else{
       @if(!concept()){
         <p>Meshy connected. Open a project’s Concept art gallery, approve an image and choose Build with Meshy.</p>
@@ -40,7 +40,7 @@
         }
         @if(j?.task){<small>Task {{j?.task}}</small>}
       }
-      <div><button [disabled]="busy()" (click)="refresh()">Refresh</button><button [disabled]="busy()" (click)="disconnect()">Disconnect</button></div>
+      <div><button [disabled]="busy()" (click)="refresh()">Refresh</button><button [disabled]="busy()||locked()" (click)="disconnect()">Disconnect</button></div>
     }
     @if(message()){<p role="status">{{message()}}</p>}
     @if(error()){<p role="alert">{{error()}}</p>@if(!connected()){<button [disabled]="busy()" (click)="refresh()">Retry connection</button>}}

@@ -202,11 +202,12 @@ function nativePilot({env,browser,shot,friction,title,stripeTest}){
   const projects=()=>page.getByLabel('Project',{exact:true}).locator('option');
   const selected=name=>page.locator('.switch span').filter({hasText:name}).waitFor();
   async function localAssets(create){
-    await button(page,'Project assets').click();
-    const panel=page.getByRole('region',{name:'Project assets'});
+    await button(page,'Manage asset library').click();
+    const panel=page.getByRole('region',{name:'Asset library'});
     await panel.getByText('Local · '+localTitle,{exact:true}).waitFor();
     if(create){
       const picker=page.waitForEvent('filechooser');
+      page.once('dialog',d=>d.accept());
       await button(panel,'Import files').click();
       await (await picker).setFiles(['rig.glb','silence.wav'].map(name=>path.join(root,'samples',name)));
     }
@@ -232,7 +233,7 @@ function nativePilot({env,browser,shot,friction,title,stripeTest}){
     if(!create)await shot(page,'native-local-assets');
     assert.equal(await field.inputValue(),note);
     console.log('Native · local GLB, WAV and model note',create?'saved':'reopened');
-    await button(panel,'Close project assets').click();
+    await button(panel,'Close asset library').click();
   }
   async function reopen(first){
     const picker=page.getByLabel('Project',{exact:true});

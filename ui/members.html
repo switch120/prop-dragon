@@ -48,7 +48,7 @@
             @else{Restore studio access for {{person.email}}?}
           </span>
           <button [disabled]="busy()" (click)="pending.set(null)">Cancel</button>
-          <button class="apply" [disabled]="busy()" (click)="confirm(person)">{{busy()?'Saving…':'Confirm'}}</button>
+          <button class="apply" [disabled]="desktop.accountLocked()||busy()" (click)="confirm(person)">{{busy()?'Saving…':'Confirm'}}</button>
         </div>
       }
     </div>

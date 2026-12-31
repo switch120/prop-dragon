@@ -1,4 +1,5 @@
 export interface Asset {
+  runtimeWorld?:{nodes:number;script:string};
   creation?:import('./revisions').CreationRef;
   id:string;name:string;path:string;kind:'model'|'sound'|'scene'|'procedural';
   bytes:number;mtime:number;version?:string;uses:string[];aliases:string[];runtime?:string[];
@@ -19,7 +20,7 @@ export interface Asset {
 export const priorities=['Critical','High','Medium','Low'] as const;
 export type Priority=typeof priorities[number];
 export type Choice={priority?:Priority;ack?:string};
-export type Rule='empty'|'link'|'copies'|'size'|'unknown'|'dense'|'nodes'|'paths';
+export type Rule='empty'|'link'|'copies'|'size'|'unknown'|'dense'|'nodes'|'paths'|'world';
 export type Finding={a:Asset;key:string;rule:Rule;reference:boolean;title:string;evidence:string;tip:string;automatic:Priority;priority:Priority;hits:number;ack:boolean;stamp:string};
 export function urgentCount(items:ReturnType<typeof findings>){
   return items.reduce((n,f)=>n+Number(!f.ack&&(f.priority==='Critical'||f.priority==='High')),0);
@@ -44,7 +45,12 @@ export function findings(assets:Asset[],choices:Record<string,Choice>,demo=false
       add('empty','Empty file','The file contains zero bytes.','Check the source export or restore a complete copy.','Critical');
       continue;
     }
-    if(checkLinks&&!a.uses.length){
+    if(a.runtimeWorld){
+      const w=a.runtimeWorld;
+      add('world','Review runtime world placement',w.nodes+' saved '+(w.nodes===1?'node':'nodes')+' in the 3D entry scene. '+w.script+' adds children and appears to build a world at runtime.',
+        'If placing props is difficult, try a named Marker3D or a saved scene for one fixed area. Preserve scripted behavior. Measure startup and map switching before baking more.','Low');
+    }
+    if(checkLinks&&!a.uses.length&&!a.runtimeWorld){
       const possible=a.runtime?.length;
       add('link',possible?'Check runtime link':'No direct link',possible?'Name matches '+a.runtime!.join(', '):'No literal reference or cue sheet entry.',
         'Play the scene and check dynamic loads, UIDs and cue banks. Keep the original until you confirm it is unused.',possible?'Low':'Medium',possible||1);

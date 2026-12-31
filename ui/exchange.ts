@@ -1,7 +1,8 @@
 import {Sterling} from './flight/sterling';
 import {GameFile} from './game-download';
 import {FieldLibrary,matchesField} from './field-library';
-import {Component,computed,input,output,signal,OnDestroy,afterNextRender,ElementRef,viewChild} from '@angular/core';
+import {Desktop} from './desktop';
+import {Component,inject,computed,input,output,signal,OnDestroy,afterNextRender,ElementRef,viewChild} from '@angular/core';
 import {Wildlife,wildlifeMatches,type Downloads} from './wildlife';
 import {wildlifePictures} from './wildlife-pictures';
 import {Icon} from './icon';
@@ -31,6 +32,7 @@ function image(p:Post){
 }
 @Component({selector:'pd-exchange',imports:[Sterling,GameFile,Icon,Wildlife,FieldLibrary],templateUrl:'./exchange.html',styleUrl:'./exchange.css'})
 export class Exchange implements OnDestroy{
+ locked=inject(Desktop).accountLocked;
  sharing=input(false);online=input(false);project=input('');recipe=input<Recipe>();openCopy=output<File>();
  top=output<void>();
  initialSearch=input('');
@@ -118,6 +120,7 @@ export class Exchange implements OnDestroy{
    this.alias.set(p?.name||'');this.bio.set(p?.bio||'');this.avatar.set(p?.avatar||'leaf');this.go('Edit');
  }
  saveProfile(){
+   if(this.locked())return;
    return this.run(async()=>{
      await request('profile',{name:this.alias().trim(),bio:this.bio().trim(),avatar:this.avatar(),consent});
      await this.load();
@@ -125,6 +128,7 @@ export class Exchange implements OnDestroy{
    });
  }
  change(action:string,id?:string,on?:boolean){
+   if(action==='hide'&&this.locked())return;
    return this.run(async()=>{
      await request(action,{...(id?{id}:{}),...(on===undefined?{}:{on})});
      await this.load();
