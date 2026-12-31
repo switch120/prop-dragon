@@ -397,6 +397,8 @@ dl+.art-actions,.clip-info {margin-top:12px}
 .chat-only .preview-stack{display:none}
 .drawer{display:flex;flex-direction:column;min-height:0;flex:0 0 50px;background:#14171b;border-top:1px solid #3a3d42;overflow:hidden}
 .split .drawer{flex-basis:51%}
+.split:has(pd-model-checks) .drawer{flex-basis:45%}
+.split:has(pd-model-checks [aria-expanded=true]) .drawer{flex-basis:38%}
 .chat-only .drawer{flex:1;border-top:0}
 .drawer-head,.copper-handle,.scope,.layout-switch{display:flex;align-items:center;min-width:0}
 .drawer-head{padding:0 14px;gap:14px;flex:0 0 49px;background:var(--surface);border-bottom:1px solid var(--line)}
@@ -499,6 +501,10 @@ body:has(.workspace.browser){min-width:0}
   .browser header{height:54px;padding-inline:10px;gap:6px}
   .browser .web-action{padding:7px 9px;font-size:12px}
   .browser .shell:not(.full)>main{height:clamp(500px,68dvh,750px)}
+  /* On stacked layouts let the steps add page height instead of shrinking the canvas. */
+  .browser .shell:not(.full)>main:has(pd-model-checks){height:auto}
+  .browser main:has(pd-model-checks) .preview-stack{flex:none;height:clamp(300px,42dvh,510px)}
+  .browser main.split:has(pd-model-checks) .drawer{flex-basis:clamp(285px,41dvh,410px)}
   .browser .shell>.library{height:310px}
   .browser .shell>.inspector{height:610px}
   .browser .shell>.unfold{height:38px;width:100%}

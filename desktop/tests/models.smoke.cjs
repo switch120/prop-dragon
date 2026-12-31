@@ -510,6 +510,27 @@ async function exercise(browser,compact){
     await types.selectOption('');
     await checkTotal('Open findings',2);
     await checkTotal('High priority',1);
+    // Follow the selected issue even when a higher priority one exists on the same model.
+    const modelChecks=page.getByRole('region',{name:'Model checks'});
+    await section('No direct link').locator('summary').click();
+    await button('Transmitter 19',section('No direct link')).click();
+    await modelChecks.getByText(/Play the scene or trigger/).waitFor();
+    await modelChecks.getByRole('button',{name:'Dense geometry',exact:true}).click();
+    await modelChecks.getByText('High priority',{exact:true}).waitFor();
+    assert(await page.locator('main h1').evaluate(el=>el.clientWidth>=100),'Leave room for the model name');
+    await modelChecks.getByText(/501,000 triangles/).waitFor();
+    await modelChecks.getByText(/Keep the original/).waitFor();
+    await shot('model-checks');
+    await page.keyboard.press('Escape');
+    await section('No direct link').locator('.recent').waitFor();
+    // An explicit guide request follows the local switch, even through a conflicting filter.
+    await totalFor('Medium priority').click();
+    await button('Transmitter 19',section('No direct link')).click();
+    await button('Dense geometry',modelChecks).click();
+    await button('View guide',modelChecks).click();
+    await page.locator('gam-performance .guide h3').filter({hasText:'501,000 triangles'}).waitFor();
+    await button('All checks').click();
+    assert.equal(await findingSearch.inputValue(),'Transmitter 19');
     await guidedReview(page,button,shot);
     assert.equal(await findingSearch.inputValue(),'Transmitter 19');
     await findingSearch.fill('');
@@ -542,6 +563,14 @@ async function exercise(browser,compact){
     await button('Show reviewed · 1').click();
     await checkTotal('Reviewed findings',1);
     await checkTotal('Critical priority',1);
+    await section('Critical').locator('summary').click();
+    await button('Transmitter 18',section('Critical')).click();
+    await modelChecks.getByText('Reviewed',{exact:true}).waitFor();
+    await button('Back to Checks').click();
+    await button('Models',rail).click();
+    await canvas.waitFor();
+    assert.equal(await modelChecks.count(),0,'A reviewed issue is not a new warning in Models');
+    await checks.click();
     await totalFor('Critical priority').click();
     await section('Critical').waitFor();
     await button('Show open · 0').waitFor();

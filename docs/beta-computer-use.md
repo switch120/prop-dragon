@@ -81,7 +81,7 @@ Run the [Checks walkthrough](library.md#project-checks) three ways using the sam
 
 | Tester's goal | Evidence to collect |
 |---|---|
-| First game · Find out why one model needs attention | Start with a clean project and then the populated game. Open two headings in turn using the keyboard. Only one group should remain open. Identify a model from its thumbnail, open **Review steps** and explain what to try and when to keep the original. Verify the on-screen steps require no AI call. |
+| First game · Find out why one model needs attention | Start with a clean project and then the populated game. Open two headings in turn using the keyboard. Only one group should remain open. Open a model from its thumbnail and explain what to try and when to keep the original. Choose **View guide** and verify the same issue appears. Verify the on-screen steps require no AI call. |
 | Regular developer · Finish a pass on weapons | In Models choose Weapons and a tag, then open the category's Checks. Verify the matching thumbnails and counts. Correct a category and restore Suggested. In **Quick review**, inspect a model, return, queue feedback for one issue and check that other issues on that asset remain independent. Skip one asset, go back, mark one issue reviewed, reopen it and verify the counts. |
 | Experienced developer · Verify a high-priority finding | Use **Technical**. Compare measurements with the source, change priority and restore Suggested. Keep the same issue in focus when it still matches. Verify that **Ask Copper** prepares a draft about that issue and sends nothing. Return to the saved filter and position. Confirm a changed source reopens the review. Check another project and member for leaked state. |
 

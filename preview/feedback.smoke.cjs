@@ -112,7 +112,7 @@ async function main(){
     const checks=page.locator('gam-performance');
     await checks.locator('summary').filter({hasText:'No direct link'}).click();
     await checks.locator('.thumb.sound gam-wave svg').nth(1).waitFor();
-    await checks.getByRole('button',{name:'Review steps'}).first().click();
+    await checks.getByRole('button',{name:'View guide'}).first().click();
     await checks.locator('.guide .thumb.sound gam-wave svg').waitFor();
     assert.equal(await checks.locator('.listen.sounding').count(),0);
     await checks.locator('.listen').click();

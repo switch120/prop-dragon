@@ -52,6 +52,15 @@ test('measured checks precede reference hints within a priority and manual prior
   assert.equal(manual.rule,'link');
   assert.equal(manual.automatic,'Medium');
 });
+test('a large model gets a reversible size test that respects the texture inventory',()=>{
+  const advice=a=>guidance(findings([a],{}).find(f=>f.rule==='size'));
+  const textured=advice(model);
+  assert.match(textured.first,/embedded textures/);
+  assert.match(textured.verify,/Keep the original if the export barely shrinks/);
+  const plain=advice({...model,facts:{...model.facts,textures:0}});
+  assert.doesNotMatch(plain.first+plain.technical,/texture/i);
+  assert.match(plain.first,/meshes/);
+});
 test('an unopened linked GLB reports known source size without claiming a failed inspection',()=>{
   const unopened={...model,facts:undefined,geometryPending:true};
   const rules=a=>findings([a],{},false,false).map(f=>f.rule);
