@@ -167,7 +167,12 @@ export class Showcase implements OnDestroy{
   }
   close(){
     this.stop();
-    (this.sterling()?this.trigger():this.guest()).nativeElement.focus({preventScroll:true});
+    // Native focus restoration happens before the queued close event. Only
+    // provide a fallback if the user has not already moved on to another control.
+    const panel=this.panel().nativeElement,active=panel.ownerDocument.activeElement;
+    if(!active||active===panel.ownerDocument.body||panel.contains(active)){
+      (this.sterling()?this.trigger():this.guest()).nativeElement.focus({preventScroll:true});
+    }
   }
   private stop(){
     cancelAnimationFrame(this.frame);this.release();this.silence();this.painter=undefined;this.state.set('closed');

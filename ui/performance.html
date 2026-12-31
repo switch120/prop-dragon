@@ -4,7 +4,7 @@
   <div class="top">
     <div>
       <h1>Project checks</h1>
-      <p>{{assets().length}} {{assets().length===1?'asset':'assets'}} · Local rules suggest priorities. You can change them.</p>
+      <p>{{assets().length}} {{assets().length===1?'asset':'assets'}} in Checks · Checks can include scenes and other files beyond library models and sounds.</p>
     </div>
     <div class="actions">
       <button class="toggle" (click)="showReviewed()">{{v.done()?'Show open':'Show reviewed'}} · {{otherCount()}}</button>
@@ -77,10 +77,11 @@
                 <ng-container [ngTemplateOutlet]="preview()" [ngTemplateOutletContext]="{$implicit:f.a,root:desk}"/>
                 <div>
                   <button class="link asset-name" [class.with-image]="f.a.kind!=='sound'" [title]="f.a.path" [attr.data-finding]="f.key" (click)="editable(f.a)?visit(f):review(f)">{{name(f.a)}}</button>
-                  <small>{{category(f.a)}} @if(hasNote(f)){ · <b>Feedback queued</b>}</small>
+                  <small>{{category(f.a)}} @if(hasNote(f)){ · <b>{{native()?'Feedback queued':'Reminder saved'}}</b>}</small>
                 </div>
               </div>
-              <div class="evidence">{{f.evidence}}<small>{{f.tip}}</small></div>
+              <div class="evidence">{{f.evidence}}<small>{{f.tip}}</small>
+                @if(f.a.kind==='model'){<small class="usage">{{references(f.a,native())}}</small>}</div>
               <ng-container [ngTemplateOutlet]="priority" [ngTemplateOutletContext]="{$implicit:f}"/>
               <button class="toggle" (click)="review(f)">View guide</button>
               <button class="link quiet" (click)="resolve(f)">{{f.ack?'Reopen':'Mark reviewed'}}</button>
@@ -122,13 +123,17 @@
       </div>
       <div class="instruction">
         <h3>{{f.evidence}}</h3>
+        @if(f.a.kind==='model'&&v.level()!=='Technical'){
+          <small class="usage">{{references(f.a,native())}}</small>
+        }
         @if(v.level()==='Step by step'){
           <p>{{advice.reason}}</p>
           <ol><li>{{advice.first}}</li><li>{{advice.verify}}</li></ol>
         }@else if(v.level()==='Technical'){
           <p>{{advice.technical}}</p>
-          <div class="metrics">{{f.a.bytes.toLocaleString()}} bytes · {{f.a.uses.length}} direct references · {{f.a.runtime?.length||0}} possible runtime matches
+          <div class="metrics">{{f.a.bytes.toLocaleString()}} bytes
             @if(f.a.facts;as facts){ · {{facts.triangles.toLocaleString()}} triangles · {{facts.textures}} textures · {{facts.bones}} bones}
+            <div>{{references(f.a,native())}}</div>
           </div>
         }@else{<p>{{f.tip}}</p>}
         <p class="record"><gam-icon name="pen-line"/>{{advice.record}}</p>
@@ -137,13 +142,13 @@
         <div class="check-line choices">
           <button class="toggle" [attr.data-finding]="f.key" (click)="visit(f)"><gam-icon name="eye"/>Inspect {{f.a.kind}}</button>
           @if(f.a.kind==='model'){
-            <button class="toggle" (click)="comparing.set(f.a);pairDialog.showModal()">Compare a copy</button>
+            <pd-model-comparison (batchReview)="batchReview.emit()" [scope]="scope()" [asset]="f.a" [resolve]="urlFor()" [project]="project()" [native]="native()"/>
           }
           <button class="toggle" (click)="visit(f,true)"><gam-icon name="copper-chat"/>Ask Copper</button>
-          <button class="toggle" (click)="feedback.emit(f)"><gam-icon name="pen-line"/>Record feedback</button>
-          @if(hasNote(f)){<b role="status">Feedback queued</b>}
+          <button class="toggle" (click)="feedback.emit(f)"><gam-icon name="pen-line"/>{{native()?'Record feedback':'Add private reminder'}}</button>
+          @if(hasNote(f)){<b role="status">{{native()?'Feedback queued':'Reminder saved'}}</b>}
         </div>
-        <small>Ask Copper opens a draft. Check the cost before sending. Feedback stays local until you choose to sync.</small>
+        <small>Ask Copper opens a draft. Check the cost before sending. Feedback stays local until you generate copies.</small>
       }
       <div class="check-line progress">
         <button class="link" [disabled]="index()===0" (click)="move(-1)"><gam-icon name="chevron-left"/>Previous</button>
@@ -158,7 +163,19 @@
       @else if(filtered()){<h2 tabindex="-1">No matching {{v.done()?'reviewed':'open'}} findings</h2><p>Try another category or clear the filters to see the full project.</p>}
       @else if(v.done()){<h2 tabindex="-1">No reviewed findings yet</h2><p>Mark an open check reviewed to keep it here.</p>}
       @else if(pending().length){<h2 tabindex="-1">No findings so far</h2><p>Use Inspect next model to finish checking geometry.</p>}
-      @else{<gam-icon name="circle-check"/><h2 tabindex="-1">No open asset checks</h2><p>New findings appear when the catalog changes.</p>}
+      @else{
+        <gam-icon name="circle-check"/><h2 tabindex="-1">No open asset checks</h2>
+        <p>Local rules flag technical issues. You decide how an asset should look or sound.</p>
+        @if(reviewTarget();as asset){
+          <div class="review-next">
+            <button class="primary" (click)="inspect.emit({asset})">Inspect {{name(asset)}}</button>
+            @if(native()&&asset.kind==='sound'&&asset.path.toLowerCase().endsWith('.wav')){
+              <button class="toggle" (click)="requestEdit.emit(asset)">Suggest a change to {{name(asset)}}</button>
+            }
+          </div>
+          @if(native()){<p>Queue a note, then open Feedback to check costs and preview a change.</p>}
+        }@else{<p>New findings appear when the catalog changes.</p>}
+      }
     </div>
   }
   @if(!v.guided()&&!filtered()){
@@ -188,9 +205,3 @@
     </select>
   </label>
 </ng-template>
-<dialog #pairDialog class="pair-dialog" aria-label="Compare a copy" (close)="comparing.set(null)">
-  @if(comparing();as asset){
-    <pd-optimization-queue [scope]="scope()" [native]="native()" [base]="''" [direct]="asset"
-      [resolve]="urlFor()" [project]="project()" (dismiss)="pairDialog.close()"/>
-  }
-</dialog>

@@ -246,6 +246,22 @@ export function poseStrip(viewer: {
   }
 }
 
+export function resizePreview(camera:THREE.PerspectiveCamera, renderer:Pick<THREE.WebGLRenderer,'setSize'>,
+  pane:Pick<HTMLElement,'clientWidth'|'clientHeight'>, fit?:()=>void, initial=false){
+  let w=pane.clientWidth, h=pane.clientHeight;
+  if(!w||!h){
+    // The project dialog can hide the viewer when the first local thumbnail
+    // is captured. Frame it once, then keep the last size while hidden.
+    if(!initial)return false;
+    w=h=144;
+  }
+  camera.aspect=w/h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w,h);
+  fit?.();
+  return true;
+}
+
 /** Fit all eight corners after projection, with a margin in both pane dimensions. */
 export function frame(camera: THREE.PerspectiveCamera, target: THREE.Vector3, bounds: THREE.Box3, name: string) {
   const view = new THREE.Vector3();

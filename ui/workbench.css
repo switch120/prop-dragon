@@ -77,3 +77,6 @@ details input{margin:10px 0}
 .earlier-row span{flex:1;min-width:140px}
 .earlier-row button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .copper .quiet{margin-top:8px}
+.file bdi{color:var(--mint);font-size:12px;margin-left:6px}
+.file .catalog-model{color:var(--ink);flex:1;justify-content:space-between;text-align:left;padding:6px 8px;min-height:36px;background:var(--raised);border-radius:6px;overflow-wrap:anywhere;min-width:0}
+.file .catalog-model:hover{color:var(--copper)}

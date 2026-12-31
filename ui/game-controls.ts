@@ -1,5 +1,12 @@
 import {Component,computed,input} from '@angular/core';
-import {type Recipe} from './foundation';
+import {type PlayPhase,type Recipe} from './foundation';
+
+// In the editor only Play, a board click or a game control may give the
+// engine focus. The Community player already has its own tab stop.
+export function activateGame(canvas:HTMLCanvasElement){
+  if(!canvas.hasAttribute('tabindex'))canvas.tabIndex=-1;
+  canvas.focus({preventScroll:true});
+}
 
 // Send the same key events as the keyboard, scoped to this one preview.
 // Pointer capture keeps a held control paired with its release outside the pad.
@@ -34,16 +41,20 @@ import {type Recipe} from './foundation';
 export class GameControls {
   canvas=input.required<HTMLCanvasElement>();
   recipe=input.required<Recipe>();
+  phase=input<PlayPhase>('opening');
   private held=new Map<number,{el:HTMLCanvasElement;code:string}>();
   controls=computed(()=>{
     const {scenario:g,mode}=this.recipe();
+    const phase=this.phase();
+    if(phase==='advance'||phase==='replay')return [['KeyE',phase==='advance'?'Next stage':'Replay'],['KeyR','Reset']];
+    if(phase==='finished')return [['KeyR','Reset']];
     const move=[['KeyA','←','Move left'],['KeyW','↑','Move up'],['KeyS','↓','Move down'],['KeyD','→','Move right']];
     const keys:string[][]=[];
     if(mode==='depth')keys.push(...move,['Space',g==='vault'?'Fire':'Punch'],['KeyE',g==='vault'?'Burst':'Leap']);
     else if(g==='cinder')keys.push(move[0],['KeyS','Brake'],move[3]);
     else if(g==='prism'||g==='corsair'){
       keys.push(['KeyA','Prev','Previous '+(g==='prism'?'mirror':'port')],['KeyD','Next','Next '+(g==='prism'?'mirror':'port')],['Space',g==='prism'?'Rotate':'Claim']);
-    }else if(g==='batter')keys.push(move[1],move[2],['Space','Fire'],['KeyE',this.recipe().v===3?'Volley / Next':'Volley']);
+    }else if(g==='batter')keys.push(move[1],move[2],['Space','Fire'],['KeyE','Volley']);
     else if(mode==='platform')keys.push(move[0],move[3],['Space',g==='clock'?'Low jump':'Jump']);
     else{
       keys.push(...move);
@@ -55,9 +66,8 @@ export class GameControls {
       if(mode==='sim'||mode==='rpg')keys.push(['KeyE','Interact']);
     }
     if(this.recipe().v===3){
-      if(!keys.some(([code])=>code==='KeyE')&&g!=='kindle'&&g!=='trail')keys.push(['KeyE','Next stage']);
-      if(g==='batter')keys.push(['KeyU','Jam']);
-      if(g==='kindle')keys.push(['KeyE','Build / Next']);
+      if(phase==='second'&&g==='batter')keys.push(['KeyU','Jam']);
+      if(phase==='second'&&g==='kindle')keys.push(['KeyE','Build']);
       if(g==='trail')keys.push(['KeyE','Interact']);
     }
     if(mode==='puzzle')keys.push(['KeyU','Undo']);
@@ -71,7 +81,7 @@ export class GameControls {
     if(event.button!==0)return;
     event.preventDefault();
     const el=this.canvas();
-    el.focus({preventScroll:true});
+    activateGame(el);
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     this.held.set(event.pointerId,{el,code});
     this.key(el,code,true);
@@ -85,7 +95,7 @@ export class GameControls {
   activate(event:MouseEvent,code:string){
     if(event.detail!==0)return;
     const el=this.canvas();
-    el.focus({preventScroll:true});
+    activateGame(el);
     this.key(el,code,true);this.key(el,code,false);
   }
 }

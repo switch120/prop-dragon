@@ -1,3 +1,5 @@
+import type {Fits} from './game-pieces';
+import {pngSize,spriteFiles} from './piece-fit';
 import {zipSync} from 'three/examples/jsm/libs/fflate.module.js';
 import firstScene from './first-scene.gd';
 import {firstHorizon,plume} from './first-platform';
@@ -333,12 +335,37 @@ function firstSceneCode(r:Recipe){
   const parts=JSON.stringify(data,(_,value)=>typeof value==='number'?Math.round(value*1e6)/1e6:value);
   return '\n'+firstScene.replace('__INTRO__',parts);
 }
-export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
+export async function generate(r:Recipe,name:string,pilot?:PrivateModel,fits:Fits={}){
   if(!valid(r))throw Error('Unsupported foundation version.');
   const files=await parts(r,pilot);
   const slots=catalog(r).map(slot=>pilot&&slot.role==='pilot'?{
     ...slot,model:pilot.spec.title,id:'private-'+pilot.sourceHash,fitted:true,fit:'Up to 1.8 m · base pivot'
   }:slot);
+  const replacement=spriteFiles(r,fits);
+  const replacements=new Map<string,string>();
+  const scenePaths=new Map<string,string>();
+  for(const slot of slots){
+    const item=fits[slot.role];
+    if(!item&&!r.swaps?.[slot.role])continue;
+    if(!item||item.piece.hash!==r.swaps?.[slot.role]||pilot)throw Error('Reopen the game and load its artwork before export.');
+    delete files[slot.path];
+    slot.id='private-'+item.piece.hash;
+    slot.model=item.piece.name;
+    slot.fitted=true;
+    slot.fit=item.size?'Camera-facing picture · base pivot':item.path.endsWith('.glb')?'Static model · base pivot':slot.fit;
+    if(item.size){
+      const path='assets/'+slot.role+'.tscn';
+      const height=pngSize(item.bytes)[1]*item.size;
+      files[path]=text('[gd_scene format=3]\n[ext_resource type="Texture2D" path="res://'+item.path+'" id="image"]\n'+
+        '[node name="Piece" type="Node3D"]\n[node name="Drawing" type="Sprite3D" parent="."]\n'+
+        'texture = ExtResource("image")\nbillboard = 1\npixel_size = '+item.size+'\nposition = Vector3(0, '+height/2+', 0)\n');
+      scenePaths.set(slot.path,path);
+      replacements.set(path,item.piece.hash);
+    }else scenePaths.set(slot.path,item.path);
+    slot.path=item.path;
+    for(const [path,bytes] of Object.entries(replacement))if(bytes===item.bytes)replacements.set(path,item.piece.hash);
+  }
+  Object.assign(files,replacement);
   const stock=new Map(slots.map(s=>[s.path,s.id]));
   const game=atlas(r);
   const act=expansion(r),baseRecipe=opening(r);
@@ -391,7 +418,7 @@ export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
   }
   const assets=await Promise.all(Object.entries(files).map(async([path,data])=>{
     const id=stock.get(path);
-    const source=pilot&&path==='assets/pilot.glb'?
+    const source=replacements.has(path)?{origin:'private-asset',sourceHash:replacements.get(path),visibility:'private'}:pilot&&path==='assets/pilot.glb'?
       {origin:'private-render',sourceHash:pilot.sourceHash,transform:'pilot-v1',visibility:'private'}:
       id?{origin:'prop-dragon',id}:{origin:'local-scenery'};
     return {path,sha256:await fingerprint(data),bytes:data.length,source};
@@ -419,7 +446,7 @@ export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
       files['base.gd']=intro;
       if(overhead)files['controller.gd']=text(overheadCode.replace('__OVERHEAD__',JSON.stringify(overheadPlan(r)))+firstSceneCode(r));
       else if(flat){
-        const extra=slots[0].model==='Runner'?[]:plume(slots[0].model==='Finch');
+        const extra=r.swaps?.pilot||slots[0].model==='Runner'?[]:plume(slots[0].model==='Finch');
         files['controller.gd']=text(platformCode.replace('__COURSE__',JSON.stringify(platformPlan(r)))
           .replace('__PLUME__',JSON.stringify(extra)).replace('__FINCH__',String(slots[0].model==='Finch')));
       }
@@ -433,9 +460,15 @@ export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
       }
     }else files['controller.gd']=intro;
   }
+  if(scenePaths.size){
+    let sceneText=new TextDecoder().decode(files['Main.tscn']);
+    for(const [before,after] of scenePaths)sceneText=sceneText.replaceAll('res://'+before,'res://'+after);
+    files['Main.tscn']=text(sceneText);
+  }
   files['foundation.json']=text(JSON.stringify({godot:stable,format:'pd-foundation/1',generator:'pd-foundation/'+r.v,recipe:r,slots,assets},null,2));
   files['CREDITS.txt']=text(['Prop Dragon · Foundation assets',...assets.map(a=>a.path+' · '+
-    (a.source.origin==='private-render'?'Private Copper render · fitted copy · no sharing rights granted':
+    (a.source.origin==='private-asset'?'Private library copy · original rights retained':
+     a.source.origin==='private-render'?'Private Copper render · fitted copy · no sharing rights granted':
       'Prop Dragon · '+(a.source.id??'Local scenery')))].join('\n'));
   files['README.txt']=text('Open project.godot in Godot '+stable+'. Press F5 to play. '+instructions(r)+
     (r.mode==='depth'?' Adjust PLAN at the top of controller.gd to change the encounters. Replace the transparent action frames in assets/ with the same feet pivot.':'')+
@@ -453,6 +486,6 @@ export async function generate(r:Recipe,name:string,pilot?:PrivateModel){
     ' Keep the node names. Changes made here stay local to this copy. No add-ons required.');
   return files;
 }
-export async function archive(r:Recipe,name:string,pilot?:PrivateModel){
-  return zipSync(await generate(r,name,pilot),{level:6});
+export async function archive(r:Recipe,name:string,pilot?:PrivateModel,fits:Fits={}){
+  return zipSync(await generate(r,name,pilot,fits),{level:6});
 }

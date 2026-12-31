@@ -182,6 +182,23 @@ export class ProjectFiles{
       await this.write([{...current,paused:!current.paused,token:crypto.randomUUID()}]);this.schedule();
     });
   }
+  // The device artwork shelf is separate from every project, including local
+  // projects. A stale confirmation cannot delete a replacement from another tab.
+  static readonly artworkShelf='@foundation-library';
+  static async removeArtwork(owner:string,id:string,token:string){
+    const tx=(await db()).transaction('assets','readwrite'),store=tx.objectStore('assets');
+    const key=[owner,ProjectFiles.artworkShelf,id];
+    await new Promise<void>((ok,no)=>{
+      tx.oncomplete=()=>ok();
+      tx.onabort=()=>no(Error('This copy changed or could not be removed. Reopen the library and try again.'));
+      const check=store.get(key);
+      check.onsuccess=()=>{
+        const row:Cached|undefined=check.result;
+        if(!row||!token||row.token!==token||row.entry.id!==id||row.entry.kind!=='image'||row.pending){tx.abort();return;}
+        store.delete(key);
+      };
+    });
+  }
   static async remove(owner:string,keys:string[]){
     if(!keys.length)return;
     const tx=(await db()).transaction('assets','readwrite'),store=tx.objectStore('assets');
@@ -202,6 +219,28 @@ export class ProjectFiles{
   }
   // A fast project switch or restart can interrupt a queued upload. Only
   // resume for the verified owner's still-available Cloud project IDs.
+  // Read the existing device cache without subscribing or starting background uploads.
+  async cached(){
+    await this.enqueue(this.stored);
+    return [...this.rows().values()];
+  }
+  // A viewer can open alongside project sync. Fetch a snapshot without
+  // starting a second sync writer or pushing pending edits as a side effect.
+  async browse(){
+    const rows=new Map(this.rows());
+    if(!this.cloud)return rows;
+    let after='';
+    do{
+      const page=await this.call('list',{after,since:''});
+      for(const entry of page.entries as Saved[]){
+        const old=rows.get(entry.id);
+        if(!old||(!old.pending&&old.version<entry.version))
+          rows.set(entry.id,{...this.received(entry,old),token:''});
+      }
+      after=page.after;
+    }while(after);
+    return rows;
+  }
   async resumePending(allowed:()=>boolean){
     try{
       await this.stored();
@@ -256,8 +295,17 @@ export class ProjectFiles{
       return row;
     });
   }
-  async import(file:File){
+  async import(file:File,duplicate?:(existing:Cached,copy:File)=>void){
     file=await uploadFileOrSource(file);
+    if(!this.cloud&&duplicate){
+      const candidates=[...this.rows().values()].filter(r=>r.file&&r.entry.file?.size===file.size);
+      if(candidates.length){
+        file=await prepare(file);
+        const {parts}=await content(file);
+        const match=candidates.find(r=>r.entry.file!.parts.join()===parts.join()&&this.rows().get(r.entry.id)===r);
+        if(match){duplicate(match,file);return match;}
+      }
+    }
     return this.save(fromFile(file),file);
   }
   async file(row:Cached){

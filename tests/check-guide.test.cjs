@@ -79,3 +79,41 @@ test('runtime world advice is low priority and omits the local builder path from
   assert.match(guidance(finding).technical,/Marker3D/);
   for(const level of levels)assert.doesNotMatch(checkQuestion(finding,level),/private|director.gd/);
 });
+
+test('Technical uses scene placements even without a Web file-reference index',()=>{
+  const {referenceEvidence}=logic('performance-evidence');
+  const direct={scene:'Platform.tscn',node:'StationRoof',depth:0};
+  const nested={scene:'Station.tscn',node:'Platform/StationRoof',depth:1};
+  const roof={...model,runtime:undefined,sceneUses:[direct,nested]};
+  const summary=referenceEvidence(roof,false);
+  assert.match(summary,/1 direct scene path/);
+  assert.match(summary,/1 nested scene path/);
+  assert.match(summary,/same node/);
+  assert.match(summary,/Scripted loads may be missing/);
+  assert.doesNotMatch(summary,/0 direct|0 possible/);
+  assert.match(referenceEvidence({...roof,sceneUses:undefined},false),/No verified scene paths/);
+  assert.equal(referenceEvidence({...roof,kind:'sound'},false),'References unknown');
+  const native=referenceEvidence({...roof,uses:['Platform.tscn'],runtime:['spawn.gd']},true);
+  assert.match(native,/1 direct file reference/);
+  assert.match(native,/1 possible runtime match/);
+  assert.doesNotMatch(native,/2 direct/);
+});
+
+test('model and comparison sizes use decimal units and preserve tiny sizes',()=>{
+  const {assetSize}=logic('asset-size');
+  assert.equal(assetSize(2_841_636),'2.84 MB');
+  assert.equal(assetSize(70_176),'70.18 KB');
+  assert.equal(assetSize(1_000_000),'1.00 MB');
+  assert.equal(assetSize(1_000),'1.00 KB');
+  assert.equal(assetSize(15),'15 bytes');
+  assert.equal(assetSize(1),'1 byte');
+  assert.equal(assetSize(0),'0 bytes');
+});
+
+test('script references do not count as verified scene paths',()=>{
+ const {referenceEvidence}=logic('performance-evidence');
+ const text=referenceEvidence({kind:'model',uses:[],scriptRefs:['station.gd']},false);
+ assert.match(text,/No verified scene paths/);
+ assert.match(text,/1 script reference/);
+ assert.match(text,/Scripted loads may be missing/);
+});

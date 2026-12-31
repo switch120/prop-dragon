@@ -1,6 +1,6 @@
 @let m=meta();
 @if(creation();as c){
-  <pd-revisions [modelId]="source().id" [hidden]="mode()!=='Modeling'" [ref]="c" [viewer]="viewer()"/>
+  <pd-revisions [modelId]="source().id" [name]="source().path.split('/').pop()||'Model.glb'" [modelUrl]="modelUrl()" [hidden]="mode()!=='Modeling'" [ref]="c" [viewer]="viewer()"/>
 }
 @if(mode()==='Modeling'){
   <section class="advanced-only">
@@ -29,7 +29,7 @@
         <input type="color" aria-label="Custom tint" title="Custom tint" [value]="colors()[material()]||'#ffffff'" (input)="tint($any($event.target).value)">
         <button class="icon" title="Restore material" aria-label="Restore material" (click)="tint(null)" [disabled]="!colors()[material()]"><gam-icon name="rotate-ccw"/></button>
       </div>
-      <small>Preview only. Choose a swatch to tint this material.</small>
+      <small>Preview only. Download GLB keeps the original finish.</small>
     </section>
   }
 }@else{

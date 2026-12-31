@@ -20,7 +20,7 @@ These are snapshots of different products and campaigns. They show a common sale
 
 | Membership | Monthly | Annual upfront | Annual equivalent per month | Agent / Render per month | Monday Agent | Projects | Project storage |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Community | $0 | $0 | $0 | 60 / 50 | 0 | 1 | 256 MiB |
+| Community | $0 | $0 | $0 | 60 / 50 | 0 | 2 | 256 MiB |
 | Creator | $19 | $190 | $15.83 | 600 / 500 | 50 | 10 | 5 GiB |
 | Workshop | $49 | $490 | $40.83 | 1,800 / 1,500 | 100 | 30 | 20 GiB |
 | Studio | $119 | $1,190 | $99.17 | 5,000 / 4,000 | 200 | Unlimited | 50 GiB |
@@ -28,6 +28,30 @@ These are snapshots of different products and campaigns. They show a common sale
 Creator is the suggested starting point for a solo developer. Workshop adds 3× Creator's monthly credits and projects at about 2.6× the price. Studio supports many parallel projects without a seat minimum. Annual billing costs ten monthly payments. Project storage covers synced project assets. The separate My Creations revision limits still apply.
 
 Plans differ by workspace capacity and hosted usage. The commercial roadmap also includes [Copper early access](#copper-early-access). Every member can use Copper to develop a concept, inspect the first mesh and refine the result in context. Show the cost of each action, including a feedback-only comparison, instead of advertising a monthly number of models. Local previews and GLB exports use no credits. [Meshy](meshy-roadmap.md) is optional and billed through the creator’s own Meshy account. No referral income or bundled Meshy access is assumed. The [pilot rates](usage.md#prop-dragon-ai-rates) are separate from paid launch economics.
+
+### Community project allowance · 29 December 2026
+
+**Beta decision.** Include two saved cloud projects for each Community member. Keep local projects free, including on connected Desktop. Apply the same limit to a new member and a returning Community member. Existing projects remain editable above a lower plan limit. A full account can still try a Community game and download a separate copy. No automatic upgrade, credit grant or additional storage allocation accompanies a project.
+
+| Choice | Creator experience | Business tradeoff |
+| --- | --- | --- |
+| One | A saved starter uses the only place to keep an experiment. | Strongest quantity incentive to upgrade. Earlier independent walkthroughs found cost uncertainty, with no evidence that it converts. |
+| Two | Keep the first game and test a second style or starter without replacing it. | Removes the first hard stop. Risks postponing an upgrade for people with exactly two active games. |
+| Three or more | Supports more parallel experiments. | No evidence yet of a third-project need. Reduces the gap to Creator further. |
+
+Creator remains a proposed $19 monthly or $190 yearly for 10 projects, 5 GiB, 600 Agent and 500 Render monthly plus a weekly bonus. That is 5× the project count, 20× the synced storage and 10× both monthly credit pools. Community keeps 60 Agent, 50 Render, no bonus, 256 MiB of synced storage and 1 GiB of transfers each way per month. These are per member across projects. See [file quotas](cloud-folders.md) and [usage policy](usage.md). Per-project metadata, gallery activity, version history, network requests and support can still grow. Existing member and pilot usage controls must remain in force.
+
+#### Cost sensitivity for 1,000 Community members
+
+Assume 25% use the second project and each adds 32 MiB of S3 Standard file data on average during a month. That adds 7.8125 GiB, about **$0.18 per month in object storage alone** using the [$0.023 example from AWS](https://aws.amazon.com/blogs/storage/monitor-data-transfer-costs-related-to-amazon-s3-replication/) and [binary GB accounting](https://aws.amazon.com/s3/pricing/). If all 1,000 filled the entire 256 MiB synced allowance with single-copy objects, the same calculation is $5.75 per month in total, the same theoretical allowance as before. These illustrations exclude request charges, transfers, database reads and writes, backups, other storage, support and generation. They are neither a bill nor a cap on service costs. If increased engagement adds $0.25 of service costs per second-project user in that example, it adds $62.50 per month. Measure the real change.
+
+The larger commercial risk is losing an upgrade motivated by project count. At proposed monthly pricing, one fewer Creator subscriber per 1,000 members means $19 less monthly gross revenue, a 0.1 percentage-point conversion difference. A gain of one paying creator elsewhere offsets that gross revenue difference before costs. There are no paid conversion data from these simulations. Keep paid checkout paused.
+
+#### When to revisit
+
+Observe the first approved human cohort using its existing feedback process. Ask what saving another game would cost and what they think will happen to the first game. Record second saves, successful reopen of both games, next-week return, third-project attempts, storage and hosted usage per active member in aggregate where available. Record requests for more projects separately from willingness to pay. No new tracking is enabled. Review after 30 days of observed use or sooner if costs breach the pilot budget or work is at risk. Compare retained use and actual cost with the one-project baseline if available. Do not infer paid conversion from clicks or a small invited cohort. If terms change later, preserve existing work and restrict only new creation above the limit.
+
+The [shared plan catalog](../shared/memberships.json) drives pricing and new-project enforcement. Release the service and matching clients together after approval. Verify the workspace response before announcing availability. Keep the legacy single-slot and stale-client behaviors covered during rollout.
 
 ### Copper early access
 

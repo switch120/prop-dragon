@@ -6,7 +6,8 @@ import {assetCategory,categoryCounts,tagCounts} from './asset-categories';
 import {guidance,checkQuestion,levels,type Level} from './check-guide';
 import {displayName,type Feedback} from './feedback';
 import {Icon} from './icon';
-import {OptimizationQueue} from './optimization-queue';
+import {ModelComparison} from './model-comparison';
+import {referenceEvidence} from './performance-evidence';
 
 // Electron already gives each member a separate storage partition. Keep
 // existing native reviews. Signed-in Web members share a browser origin.
@@ -50,7 +51,7 @@ export class ChecksView {
   }
 }
 
-@Component({selector:'gam-performance',imports:[Icon,NgTemplateOutlet,OptimizationQueue],templateUrl:'./performance.html',styleUrl:'./performance.css'})
+@Component({selector:'gam-performance',imports:[Icon,NgTemplateOutlet,ModelComparison],templateUrl:'./performance.html',styleUrl:'./performance.css'})
 export class PerformancePanel {
   @Input({required:true}) view!:ChecksView;
   preview=input.required<TemplateRef<{$implicit:Asset;root:HTMLElement}>>();
@@ -62,8 +63,15 @@ export class PerformancePanel {
   urlFor=input.required<(id:string,version:string)=>string>();
   scope=input.required<string>();
   native=input(false);
+  selected=input<Asset>();
+  reviewTarget=computed(()=>{
+    const supported=this.assets().filter(a=>a.kind==='model'||a.kind==='sound');
+    return supported.find(a=>a.id===this.selected()?.id)??supported[0];
+  });
+  requestEdit=output<Asset>();
+  batchReview=output<void>();
   measured=output<{asset:Asset;facts?:Asset['facts']}>();
-  comparing=signal<Asset|null>(null);
+  references=referenceEvidence;
   scanning=signal(false);progress=signal('');
   private batch?:AbortController;
   cancelBatch(){

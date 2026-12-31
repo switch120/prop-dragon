@@ -300,7 +300,7 @@ async function account(command,arg) {
       const result=await auth.workspace(request);
       if(source!==native||!usable())throw new Friendly('Workspace closed.');
       if(arg.op==='organize'||arg.op==='tune'||arg.op==='concept')win.webContents.send('usage-changed');
-      if(portable===true||!['creation','revise','rollback'].includes(arg.op))return result;
+      if(portable===true||!['creation','duplicate','revise','rollback'].includes(arg.op))return result;
       try{return await require('./native.cjs').keepCreation(home,result);}
       catch{throw new Friendly('Cloud version available. Could not update the local copy. Check disk space and local file changes, then reopen My Creations.');}
     }

@@ -54,7 +54,7 @@ async function verify(engine){
       await score.filter({hasText:'2 mail'}).waitFor();
       await checkLayout(hub,'play-'+width);
       await button(pad,'Interact').tap();
-      await button(hub,'Fork this game').tap();
+      await button(hub,'Customize a private copy').tap();
       await preview.locator('.score').filter({hasText:'2 mail'}).waitFor();
       await checkLayout(preview,'preview-'+width);
       if(width>height){
@@ -92,10 +92,10 @@ async function verify(engine){
     await button(hub,'Play').tap();
     await score.filter({hasText:/Fuel 100%/}).waitFor();
     await shot('drive');
-    assert(await pad.locator('button').evaluateAll(keys=>keys.length===5&&keys.every(k=>{
+    assert(await pad.locator('button').evaluateAll(keys=>keys.length===4&&keys.every(k=>{
       const b=k.getBoundingClientRect();return b.width>=44&&b.height>=44&&b.left>=0&&b.right<=innerWidth;
     })));
-    await button(pad,'Next stage').waitFor();
+    assert.equal(await button(pad,'Next stage').count(),0);
     await button(pad,'Move right').tap();
     await score.filter({hasText:/Fuel 9\d%/}).waitFor();
     await button(pad,'Reset').tap();
@@ -105,20 +105,39 @@ async function verify(engine){
     await button(hub,'Prismwake').tap();
     await hub.getByRole('heading',{exact:true,name:'Prismwake'}).waitFor();
     await button(hub,'Play').tap();
-    await score.filter({hasText:'0 / 6'}).waitFor();
+    await score.filter({hasText:'Beam progress 0 / 6'}).waitFor();
     await button(pad,'Next mirror').waitFor();
-    await button(pad,'Next stage').waitFor();
+    assert.equal(await button(pad,'Next stage').count(),0);
     assert(await score.evaluate(el=>el.getBoundingClientRect().top>=el.parentElement.querySelector('canvas').getBoundingClientRect().bottom));
     await button(pad,'Rotate').tap();
     await score.filter({hasText:'1 / 6'}).waitFor();
     await button(pad,'Undo').tap();
-    await score.filter({hasText:'0 / 6'}).waitFor();
-    await button(hub,'Fork this game').tap();
+    await score.filter({hasText:'Beam progress 0 / 6'}).waitFor();
+    // Solve the opening board on touch. Only then should Next stage appear.
+    const game=hub.locator('.player canvas');
+    for(const [x,y] of [[249,387],[249,201],[403,201],[557,387],[557,201]]){
+      const b=await game.boundingBox();
+      await page.touchscreen.tap(b.x+b.width*x/960,b.y+b.height*y/540);
+    }
+    await button(pad,'Next stage').waitFor();
+    await button(pad,'Next stage').tap();
+    await score.filter({hasText:/Stage 2 · Sunstones lit 0 \/ 2/}).waitFor();
+    await hub.locator('.mission .touch-help').filter({hasText:/both sunstones/}).waitFor();
+    await button(pad,'Reset').tap();
+    await score.filter({hasText:/0 \/ 6/}).waitFor();
+    assert.equal(await button(pad,'Next stage').count(),0);
+    await button(hub,'Customize a private copy').tap();
     const fork=page.locator('pd-foundation dialog[open]');
-    await fork.locator('.score').filter({hasText:'0 / 6'}).waitFor();
-    assert(await fork.locator('.score').evaluate(el=>el.getBoundingClientRect().top>=el.parentElement.querySelector('canvas').getBoundingClientRect().bottom));
+    await fork.locator('.score').filter({hasText:'Beam progress 0 / 6'}).waitFor();
+    assert(await fork.locator('.score').evaluate(el=>el.getBoundingClientRect().top>=el.closest('.stage').querySelector('canvas').getBoundingClientRect().bottom));
     await button(fork,'Rotate').tap();
     await fork.locator('.score').filter({hasText:'1 / 6'}).waitFor();
+    const playback=fork.locator('.play-toggle');
+    await playback.tap();
+    await fork.locator('.score').filter({hasText:/Paused/}).waitFor();
+    await playback.tap();
+    await fork.locator('canvas:focus').waitFor();
+    await fork.locator('.score').filter({hasText:/1 \/ 6/}).waitFor();
     await shot('fork');
     assert.deepEqual(errors,[]);
     console.log(engine.name(),'phone layout, steering, fuel, reset, rotation, undo and fork passed');

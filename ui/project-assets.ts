@@ -1,4 +1,5 @@
 import {Component,computed,ElementRef,inject,input,output,signal,viewChild} from '@angular/core';
+import {ListPlayer} from './list-player';
 import {WorkspaceFrame} from './frame';
 import {clean,identifier,ProjectFiles,type Cached,type Entry,type Saved} from './project-files';
 import {accept,formats,packStudio} from './asset-transfer';
@@ -88,12 +89,30 @@ export class ProjectAssets{
   current=computed(()=>this.rows().find(i=>i.key===this.selection()||i.saved?.entry.id===this.selection())??this.rows()[0]);
   sources=computed(()=>this.rows().filter(i=>i.source));
   displayName=displayName;
+  picker=viewChild<ElementRef<HTMLInputElement>>('picker');
+  importLocal(){
+    if(this.store().cloud||this.activity())return;
+    this.show();
+    this.picker()?.nativeElement.click();
+  }
+  duplicates=signal<{store:ProjectFiles;existing:Cached;copy:File}[]>([]);
+  private player=inject(ListPlayer);
+  playback=computed(()=>{
+    const state=this.player.state();
+    return state?.key==='project:'+this.current()?.saved?.entry.id?state:null;
+  });
+  audition(row:Cached){
+    if(this.store().cloud||!row.file||row.entry.kind!=='sound')return;
+    this.player.toggleFile('project:'+row.entry.id,row.file);
+  }
+  closed(){if(this.playback())this.player.transport.clear();this.duplicates.set([]);}
+  ngOnDestroy(){this.closed();}
   show(id=''){
     this.problem.set('');this.notice.set('');this.query.set('');this.collection.set('');this.filter.set('');this.candidates.set(null);
     this.pick(id||this.rows()[0]?.key||'');
     this.frame.open('Assets',this.sheet().nativeElement);
   }
-  pick(id:string){this.editing.set(null);this.selection.set(id);this.history.set([]);this.before.set(null);}
+  pick(id:string){this.player.transport.stop();this.editing.set(null);this.selection.set(id);this.history.set([]);this.before.set(null);}
   private async run(message:string,job:(store:ProjectFiles)=>Promise<void>){
     if(this.activity())return;
     this.activity.set(message);this.problem.set('');this.notice.set('');
@@ -176,10 +195,31 @@ export class ProjectAssets{
     void this.run('Adding files…',async store=>{
       const failed:string[]=[];
       for(const file of files){
-        try{this.pick((await store.import(file)).entry.id);}
+        if(store!==this.store()||!this.sheet().nativeElement.open)break;
+        try{
+          const row=await store.import(file,(existing,copy)=>{
+            if(store===this.store()&&this.sheet().nativeElement.open)
+              this.duplicates.update(list=>[...list,{store,existing,copy}]);
+          });
+          if(store===this.store())this.pick(row.entry.id);
+        }
         catch(e){failed.push(file.name+' · '+(e as Error).message);}
       }
       this.query.set('');this.collection.set('');this.filter.set('');this.problem.set(failed.join(' · '));
+    });
+  }
+  resolveDuplicate(another:boolean){
+    const item=this.duplicates()[0];
+    if(!item||this.activity())return;
+    void this.run('Checking copy…',async store=>{
+      if(item.store!==store||store.cloud||store.rows().get(item.existing.entry.id)?.token!==item.existing.token){
+        this.duplicates.set([]);throw Error('Project assets changed. Choose the file again.');
+      }
+      const row=another?await store.import(item.copy):item.existing;
+      if(store!==this.store())return;
+      this.duplicates.update(list=>list.slice(1));
+      this.pick(row.entry.id);
+      this.notice.set(another?'Added a separate local copy.':'Kept the existing copy and its tags.');
     });
   }
   studio(id:string){
@@ -235,6 +275,7 @@ export class ProjectAssets{
     void this.run('Restoring…',async store=>{await store.restore(row,version);this.history.set([]);});
   }
   open(row:Cached,download=false,place=false){
+    this.player.transport.stop();
     void this.run('Opening…',async store=>{
       const file=row.entry.file?await store.file(row):row.deviceFile!;
       if(place){

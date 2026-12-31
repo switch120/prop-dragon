@@ -6,7 +6,7 @@ const assert=require('node:assert/strict');
 async function run(){
   const html=readFileSync('dist/pilot/index.html','utf8');
   const {pilot:p}=JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]);
-  let projects=[],denied=true;
+  let projects=[],denied=true,accountOffline=false;
   const wildlife=require('../shared/wildlife.json'),bird=wildlife.find(a=>a.id==='grove-azure-kingfisher');
   const original=process.env.PD_WILDLIFE_FIXTURE?readFileSync(process.env.PD_WILDLIFE_FIXTURE):null;
   const downloads={month:new Date().toISOString().slice(0,7),remaining:5,limit:5,received:[]};
@@ -74,6 +74,10 @@ async function run(){
           return send({workspace:true,id:bird.id,version:bird.version,terms:data.consent,at:Date.now(),bytes:original.toString('base64')});
         }
         ops.push(data.op);
+        if(data.op==='account'){
+          if(accountOffline)return route.fulfill({headers,status:503,json:{error:'unavailable'}});
+          return send({...member,email:'visitor@example.test'});
+        }
         if(data.op==='billing'){
           assert.deepEqual(data,{op:'billing',action:'status'});
           return send({workspace:true,enabled:false});
@@ -195,6 +199,7 @@ async function run(){
       await tour.getByText('Start with a playable game').waitFor();
       await page.keyboard.press('Enter');
       await tour.getByText('Play a starter game').waitFor();
+      await tour.getByText(/Open Community, then Games/).waitFor();
       await page.keyboard.press('Enter');
       await tour.getByText('Make a prop together').waitFor();
       await page.keyboard.press('Tab');
@@ -203,6 +208,43 @@ async function run(){
       assert(await button('Next →').evaluate(el=>el===document.activeElement));
       await button('Back').click();
       await button('Skip tour').click();
+      const reminder=page.locator('.tour-return');
+      await reminder.getByText(/Account → App settings → General/).waitFor();
+      await page.locator('main h1').filter({hasText:'Beacon · Sample'}).waitFor();
+      await page.locator('main .single-clip').filter({hasText:'Wave'}).waitFor();
+      assert.equal(await page.locator('select[aria-label="Animation"]').count(),0);
+      await button('Replay from start').press('Enter');
+      await tour.getByText('1 / 8').waitFor();
+      await reminder.waitFor({state:'detached'});
+      await button('Skip tour').click();
+      await button('Dismiss tour reminder').press('Enter');
+      await page.waitForSelector('.skip-usage:focus');
+      await reminder.waitFor({state:'detached'});
+      const preferences=page.getByRole('button',{name:/^Email preferences/});
+      const consent=page.getByLabel(/Email me Prop Dragon/);
+      for(const enabled of [false,true]){
+        member.optedIn=enabled;
+        await button('Account menu').click();
+        await preferences.getByText(enabled?'On':'Off',{exact:true}).waitFor();
+        await preferences.getByText('visitor@example.test').waitFor();
+        await preferences.press('Enter');
+        await consent.waitFor();
+        assert.equal(await consent.isChecked(),enabled);
+        await page.getByText('Promotional emails are '+(enabled?'on':'off')+'.').waitFor();
+        await button('Close Copper Cloud').click();
+      }
+      accountOffline=true;
+      await button('Account menu').click();
+      await preferences.getByText('Unavailable').waitFor();
+      await preferences.click();
+      await page.getByText(/couldn’t check your email preferences/).waitFor();
+      assert.equal(await consent.count(),0);
+      accountOffline=false;member.optedIn=false;
+      await button('Try again').click();
+      await consent.waitFor();
+      assert.equal(await consent.isChecked(),false);
+      await button('Close Copper Cloud').click();
+      assert(!ops.includes('updates'),'Reading the status must never change consent');
       await button('Account menu').click();
       await page.getByRole('button',{name:/^App settings/}).click();
       await button('Replay tour').click();
@@ -231,6 +273,7 @@ async function run(){
         }
         await tour.waitFor({state:'hidden'});
         await page.waitForSelector('.workspace button[aria-label="New project"]:focus');
+        await reminder.waitFor({state:'detached'});
       }
       await page.reload();
       await button('Continue with Google').click();
@@ -295,7 +338,7 @@ async function run(){
     await button('Copper Cloud').click();
     await button('Create model · 4 Agent + 5 Render').click();
     const download=page.waitForEvent('download');
-    await button('Save model').click();
+    await button('Download GLB').click();
     assert.deepEqual(readFileSync(await (await download).path()),bytes);
     member.usage.agent.remaining=56;
     member.usage.render.remaining=45;
@@ -379,8 +422,8 @@ async function run(){
     const panel=page.locator('pd-foundation');
     await panel.locator('input[placeholder="Name your game"]').fill('Team adventure');
     await panel.locator('textarea').fill('A rover in the desert');
-    await button('Copper AI · 2 Agent').click();
-    await button('Restore Scout').waitFor();
+    await button('Copper AI · 2 Agent credits').click();
+    await page.getByRole('button',{name:'Rover',exact:true,pressed:true}).waitFor();
     assert.equal(projects.length,0);
     await button('Save game').click();
     await button('Download Godot ZIP').waitFor();
@@ -551,7 +594,7 @@ async function run(){
       await queue.getByRole('button',{name:'Compare A/B'}).first().click();
       await page.setViewportSize({width:1050,height:710});
       await queue.getByLabel('Optimization feedback').fill('Compare at gameplay distance');
-      await queue.locator('.decision .reminder').filter({hasText:/Original.*MB.*Optimized copy.*MB/}).waitFor();
+      await queue.locator('.decision .reminder').filter({hasText:/Original.*(?:MB|KB|bytes).*Candidate.*(?:MB|KB|bytes)/}).waitFor();
       await queue.locator('.decision a').waitFor({timeout:30000});
       const decision=queue.locator('.decision');
       assert(await decision.evaluate(el=>{
@@ -665,7 +708,7 @@ async function run(){
       if(process.env.REUSE_SHOT)await page.screenshot({path:process.env.REUSE_SHOT});
       await button('Try as foundation pilot').click();
       const game=page.locator('pd-foundation dialog[aria-labelledby="foundation-title"]');
-      await game.locator('.score').filter({hasText:'Click to play'}).waitFor();
+      await game.locator('.score').filter({hasText:'Select Play preview'}).waitFor();
       assert.equal(await game.getByText('Save changes').count(),0);
       const {unzipSync}=require('three/examples/jsm/libs/fflate.module.js');
       const copy=page.waitForEvent('download');
@@ -699,7 +742,7 @@ async function run(){
     assert.equal(projects.length,0);
     await page.goto(studio+'?updates=1');
     await button('Continue with Google').click();
-    await page.getByRole('heading',{name:'Prop Dragon updates'}).waitFor();
+    await page.getByRole('heading',{name:'Email preferences'}).waitFor();
     assert.deepEqual(steps,['image','image','mesh','review','refine','judge','refine','judge',
       'mesh','refine','judge','mesh','review']);
     assert.deepEqual(ops.filter(op=>!['workspace','account','history','artwork','approveArt','generateArt','gallery'].includes(op)),['join','updates','saveProject','model','chat','chat','library','creation','updates','deleteProject','billing','tune','saveProject','deleteProject','join']);

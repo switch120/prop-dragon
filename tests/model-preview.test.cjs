@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const ts = require('typescript');
-let THREE, flyCamera, inspectModel, frame, playback, rigOverlay, poseStrip;
+let THREE, flyCamera, inspectModel, frame, playback, rigOverlay, poseStrip, resizePreview;
 
 // Exercise the same Three.js scene, mixer and camera math without WebGL.
 const source = readFileSync(join(__dirname, '../ui/model-preview.ts'), 'utf8');
@@ -17,7 +17,7 @@ before(async () => {
     assert.equal(name, 'three');
     return THREE;
   });
-  ({flyCamera, inspectModel, frame, playback, rigOverlay, poseStrip} = preview);
+  ({flyCamera, inspectModel, frame, playback, rigOverlay, poseStrip, resizePreview} = preview);
 });
 function near(actual, expected) {
   assert.ok(Math.abs(actual - expected) < 1e-6, actual + ' vs ' + expected);
@@ -235,6 +235,28 @@ test('unavailable and oversized motion probes preserve the paused action', () =>
   near(hand.position.y,3);
   assert.equal(player.advance(0.25),false);
   player.dispose();
+});
+
+test('first model has a framed thumbnail even when the viewer is hidden during connection', () => {
+  const camera = new THREE.PerspectiveCamera(32,1,0.01,250);
+  const bounds = new THREE.Box3(new THREE.Vector3(-.6,-1.65,-.6),new THREE.Vector3(.6,1.65,.6));
+  const sizes = [], renderer = {setSize:(w,h)=>sizes.push([w,h])};
+  const pane = {clientWidth:0,clientHeight:0};
+  const fit = ()=>frame(camera,new THREE.Vector3(),bounds,'perspective');
+  resizePreview(camera,renderer,pane,fit,true);
+  assert.deepEqual(sizes,[[144,144]]);
+  camera.updateMatrixWorld(true);
+  for(const corner of [bounds.min,bounds.max]){
+    const point = corner.clone().project(camera);
+    assert.ok(Math.abs(point.x)<1 && Math.abs(point.y)<1 && Math.abs(point.z)<1);
+  }
+  pane.clientWidth=340;pane.clientHeight=510;
+  resizePreview(camera,renderer,pane,fit);
+  near(camera.aspect,340/510);
+  pane.clientHeight=0;
+  resizePreview(camera,renderer,pane,fit);
+  assert.deepEqual(sizes,[[144,144],[340,510]]);
+  near(camera.aspect,340/510);
 });
 
 test('every preset frames all corners of an offset model in portrait and landscape panes', () => {

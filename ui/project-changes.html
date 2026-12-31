@@ -8,7 +8,7 @@
   }@else{
     <h3>{{q.title()}}</h3>
     @if(q.installable()){
-      <p>Read-only snapshot of Feedback edits. Approval alone leaves game files untouched.</p>
+      <p>Feedback edits on this device. Approval alone leaves game files untouched.</p>
       @if(loading()){<p role="status">Checking game files…</p>}
       @else if(q.unavailable()||q.revision()!==revision()||!snapshot()){
         <p role="alert">Could not verify the latest files and approvals. Refresh the project and check again.</p>
@@ -19,9 +19,21 @@
         }@empty{<p>No outstanding approvals in this pass.</p>}
         <h4>Game files · {{data.files.length}}</h4>
         @for(row of data.files;track row.path){
-          <div class="change-entry"><b>{{row.path}}</b><span [class.warn]="row.state!=='Applied'">{{row.state}}</span></div>
+          <div class="change-entry"><b>{{row.path}}</b><span [class.warn]="row.state==='Changed on disk'||row.state==='Needs review'">{{row.state}}</span></div>
         }@empty{<p>No recorded writes for this game.</p>}
-        <p>Only files written by Feedback are listed. Applied files match the latest replacement. Original means the file matches its contents before that edit. Review changed or missing files before applying or undoing a batch.</p>
+        @if(data.files.length){
+          <p>Checked against saved file fingerprints. Original restored means the current file matches its contents before that edit. Refresh to check again.</p>
+          <h4>Apply and restore history</h4>
+          <p>Kept locally for active batches and the last 50 restores.</p>
+          @for(batch of data.activity;track $index){
+            <div class="change-entry"><div>
+              <b>{{batch.paths.join(' · ')}}</b>
+              @if(batch.appliedAt){<p>Applied · {{batch.appliedAt | date:'medium'}}</p>}
+              @else{<p>Backup recorded · Apply time unavailable</p>}
+              @if(batch.restoredAt){<p>Restored · {{batch.restoredAt | date:'medium'}}</p>}
+            </div></div>
+          }
+        }
       }
       <footer><button (click)="open()" [disabled]="loading()">Refresh</button><button (click)="feedback()">Review in Feedback</button></footer>
     }@else{

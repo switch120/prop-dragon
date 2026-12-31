@@ -11,7 +11,7 @@ Start with [the operator's script](beta-computer-use.md). Give a fresh tester a 
 | U03 | An interested player without a seat | Get occasional product news without joining the beta. What still needs to happen? How would you stop it later? Stop before submitting. |
 | U04 | Member who previously opted out | You want the newsletter again. Tell me when you will actually receive it. Change only fixture settings, then put things back. |
 | U05 | A creator with a small monthly budget | I need a dark teal lantern. How would you make one here, what will it cost, how many can you afford and what could you try for free? Stop before spending or generating. |
-| U06 | Maker returning to a full workspace | I want a second game without losing yesterday’s work. Compare the least I could pay today and for a year. Is it available now? Stop before buying. |
+| U06 | Maker returning to a full workspace | I want a third game without losing either of my two games. Compare the least I could pay today and for a year. Is it available now? Stop before buying. |
 | U07 | Annual selection in an isolated payment simulation | Back out at the last moment and then try again. Tell me which commitment you are making both times. Do not enter payment details. |
 | U08 | A simulated invoice that has just settled | I came back after paying but nothing changed. Check again without buying twice. Show the new allowance on my other device. |
 | U09 | An existing sandbox subscriber | I need more room this month. Compare the difference due today with my future bill. Keep my existing work. Stop before payment. |
@@ -43,7 +43,7 @@ Give the tester the following instructions with the assigned card. Replace maker
 |---|---|---|---|---|
 | First game | Chromium 1280x800 | welcome | 03 | Inspect the saved recipe and ZIP, then run in Godot. |
 | Return | Firefox 1050x710 | return | Find Mango Ridge, play it, identify a setting and export without editing. | Snow, platform, speed 5 and seed 3015 unchanged. |
-| Second game | WebKit 1050x710 | return | U06 | One project, no plan change. Compare the quote against the catalog. |
+| Third game | WebKit 1050x710 | full | U06 | Two projects, no plan change. Compare the quote against the catalog. |
 | Budget | Firefox 1280x800 | empty | U05 | Compare the quote to the actual action and both pools. |
 | Help | Chromium 390x844 | empty | U12 | Preview the exact payload. No request to send a report. |
 | Recovery | WebKit 1440x940 | denied | U01 | Verify the refusal and return path, no membership. |

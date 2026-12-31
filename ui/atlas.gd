@@ -573,8 +573,8 @@ func _draw():
         "corsair":
             header = "YOU  %d   /   FIRST TO %d   /   PIRATES  %d" % [score,b.n,pirates]
             hint = "Choose a cyan port  ·  Compass +2  ·  Red marks pirate target"
-            var available = ports(1)
-            var danger = rival()
+            var available = [] if outcome else ports(1)
+            var danger = -1 if outcome else rival()
             for pair in b.targets:
                 var a = b.pieces[pair[0]]
                 var z = b.pieces[pair[1]]
@@ -591,7 +591,7 @@ func _draw():
                 var p = b.pieces[i]
                 var center = Vector2(p[0],p[1])
                 var col = MINT if i in available or p[3]==1 else (ROSE if i==danger or p[3]==2 else CREAM)
-                if i==focus: draw_circle(center,57,GOLD,false,2 if opening else 4)
+                if not outcome and i==focus: draw_circle(center,57,GOLD,false,2 if opening else 4)
                 draw_circle(center,52,col)
                 draw_circle(center,48,INK)
                 if opening and p[3] and (i!=gesture_source or gesture_age>=0.35):
@@ -605,7 +605,7 @@ func _draw():
                 if p[3]:
                     draw_circle(badge,23,col)
                     text("You" if p[3]==1 else "Foe",badge,17,INK)
-                elif p[2]==2:
+                elif not outcome and p[2]==2:
                     sprite(4,badge,47)
                     pad(badge,31,25,INK)
                     text("+2",badge,17,GOLD)
@@ -727,8 +727,16 @@ func _draw():
             draw_rect(Rect2(310,52,max(0,3.4*reserve),8),ROSE if reserve<32 else MINT)
     pad(Vector2(480,31),406,41,INK)
     text(header,Vector2(480,31),19,GOLD)
-    pad(Vector2(82,31),122,41,INK)
-    text("%d / %d" % [score,b.n],Vector2(82,31))
+    if game == "prism" or game == "batter":
+        var unit = "Beam progress" if game == "prism" else "Waves cleared"
+        pad(Vector2(135,31),234,41,INK)
+        text("%s  %d / %d" % [unit,score,b.n],Vector2(135,31),18)
+        if not outcome:
+            pad(Vector2(804,31),222,41,INK)
+            text("One turn can link mirrors" if game == "prism" else "2 attackers per wave",Vector2(804,31),16)
+    else:
+        pad(Vector2(82,31),122,41,INK)
+        text("%d / %d" % [score,b.n],Vector2(82,31))
     pad(Vector2(480,505),810,44,INK)
     if not outcome: text(note if note else hint,Vector2(480,505))
     if outcome or paused:

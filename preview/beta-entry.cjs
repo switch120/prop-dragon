@@ -150,6 +150,11 @@ async function visit(browser, width, height) {
       const search=page.getByRole('searchbox');
       await search.waitFor();
       await view('guide',page.locator('#guide'));
+      const community=plans.find(p=>p.name==='Community');
+      const membership=await page.locator('#guide-access').innerText();
+      assert(membership.includes('Community includes '+community.projects+' cloud projects'),
+        'Guide must match the Community project allowance');
+      if(community.projects===2)assert.match(membership,/second game is free/i);
       const topics=await page.locator('article').count();
       assert(topics>0);
       for (const term of ['credits','save','new game','play','export','Godot project','start a game','make a game','download','open project','upgrade','sound','video','invitation','password','unmatchedxyz']) {
@@ -188,6 +193,7 @@ async function visit(browser, width, height) {
         for (const p of plans) {
           const card=pricing.locator('article').filter({has:page.getByRole('heading',{name:new RegExp('^'+p.name)})});
           const text=(await card.innerText()).replace(/\s+/g,' ');
+          if(p.name==='Community' && p.projects===2)assert.match(text,/second game is free/i);
           const period=p.monthly?cycle:'monthly';
           const rate=period==='annual'?(p.annual/12).toFixed(2):String(p.monthly);
           for(const part of ['$'+rate+' / month',p.agent.toLocaleString('en-US')+' Agent credits',p.render.toLocaleString('en-US')+' Render credits',p.storage,

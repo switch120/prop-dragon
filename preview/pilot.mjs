@@ -23,7 +23,7 @@ export function hosted(value,logo){
     <button id="reset-login" aria-describedby="reset-help" disabled>Set or reset password</button>
     <p class="help" id="reset-help">For an email you’ve already verified with a code.</p>
     <details id="vault-help"><summary>Using a password manager?</summary>
-      <p>Save your full invited email as the username for <bdi>${new URL(domain).hostname}</bdi>. In the same tab, choose <strong>Try another way → Password → Continue</strong>, then fill or save your password.</p>
+      <p>Prop Dragon uses Amazon Cognito for sign-in. Your password manager may show <bdi>${new URL(domain).hostname}</bdi>. Use your full invited email as the username. In the same tab, choose <strong>Try another way → Password → Continue</strong>, then fill or save your password.</p>
       <p>If there’s no save prompt, use your extension to update that login. Email codes are single-use.</p>
     </details>
     <a class="support" href="mailto:support@aethercode.com">Get sign-in help</a>

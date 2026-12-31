@@ -1,5 +1,5 @@
 <div class="heading">
-  <div><strong>Membership</strong> · {{active()}}
+  <div><strong>Membership</strong> · {{planLabel(active())}}
     @if(show()&&email()){<small>Signed in as <bdi>{{email()}}</bdi></small>}
     @if(status().subscribed){<small>Test subscription · {{status().cycle}} @if(status().renewal;as end){ · {{status().ending?'Ends':'Renews'}} {{end*1000|date:'mediumDate'}}}</small>}
   </div>

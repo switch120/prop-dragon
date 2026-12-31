@@ -2,6 +2,15 @@
   <div class="top"><h3>Model version {{start().version}}</h3>
     <button class="history" [disabled]="busy()" [attr.aria-expanded]="show()" (click)="history()"><gam-icon name="rotate-ccw"/>Version history</button>
   </div>
+  @if(modelUrl()){
+    <div class="art-actions">
+      <button [disabled]="blocked()" (click)="exportModel()"><gam-icon name="download"/>Download GLB · v{{exportVersion()}}</button>
+    </div>
+    @if(conflict()){<small>Resolve the conflict before downloading.</small>}
+    @else if(dirty()&&job()?.problem()){<small>Retry sync to download your changes.</small>}
+    @else if(dirty()||job()?.busy()){<small>Download available after sync.</small>}
+    @else if(preview()){<small>Downloads this preview without restoring it.</small>}
+  }
   @if(show()){
     <div class="log">
       @for(row of rows();track row.version){
@@ -71,6 +80,9 @@
         }
         <small>Include Studio files or select a .blend and its GLB preview together. A new Blender edit replaces the attached pair.</small>
       </div>
+      <strong class="active-model">{{name()}}</strong>
+      <pd-duplicate-creation [name]="name()" [modelId]="modelId()" [source]="ref().key" [version]="start().version"
+        [blocked]="blocked()||!!job()?.problem()"/>
       <label for="part-picker">Part &amp; finish</label>
       <select id="part-picker" aria-label="Material" [value]="index()" (change)="index.set(+$any($event.target).value)">
         @for(p of parts();track $index){<option [value]="$index">Finish {{$index+1}} · {{p[0]}}</option>}
@@ -94,7 +106,7 @@
       }
       <input class="note" aria-label="Version note" placeholder="Checkpoint name (optional)" maxlength="100" [value]="note()" (input)="note.set($any($event.target).value)">
       <button class="save" [disabled]="busy()||!!conflict()" (click)="save()">Save checkpoint</button>
-      <small>Auto-sync includes linked files and this model’s Copper chat in private My Creations.</small>
+      <small>A checkpoint marks this version in the same model’s history. Auto-sync includes linked files and this model’s Copper chat.</small>
     </fieldset>
   }
   @if(pending()){<p role="status">Loading…</p>}

@@ -14,6 +14,7 @@ export type StageContext={
   reduced:boolean;
 };
 export type Stage={
+  canReplay?:()=>boolean;
   step:(dt:number,keys:ReadonlySet<string>,pressed:ReadonlySet<string>)=>string;
   dispose:()=>void;
 };

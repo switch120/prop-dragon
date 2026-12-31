@@ -77,7 +77,9 @@ summary{cursor:pointer;color:var(--copper);margin-top:10px;font-size:13px}
 .games,.choice{margin:0;padding:0;border:0}
 .parts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .game-title,.genres{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
-.game-title h2:focus{outline:none}
+.game-title h2:focus-visible,.genres button:focus-visible,.game-title .skip-usage:focus-visible{outline:3px solid var(--mint);outline-offset:2px;border-radius:6px}
+.game-title .skip-usage{background:#192e2b;color:var(--mint);padding:10px 14px}
+.game-title .skip-usage:focus{position:static;max-width:100%;scroll-margin-block:72px}
 .genres{gap:4px;margin:12px 0 18px}
 .shelf{
   display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));align-content:start;grid-auto-rows:max-content;
@@ -199,6 +201,10 @@ summary{cursor:pointer;color:var(--copper);margin-top:10px;font-size:13px}
 @media(max-width:820px),(pointer:coarse){.download-note button{min-height:44px}.download-note a{display:block;padding-block:6px}}
 
 .touch-help,.zip-short{display:none}
+/* Keep the touch controls above the footer while playing on a phone. */
+@media(max-width:960px),(max-height:540px){
+  .playing .copy-detail{display:none}
+}
 @media(max-width:480px) and (max-height:700px){
   .playing .zip-label{display:none}
   .playing .zip-short{display:inline}
@@ -230,6 +236,7 @@ summary{cursor:pointer;color:var(--copper);margin-top:10px;font-size:13px}
 }
 .title-search{display:flex;align-items:center;gap:7px;margin-left:auto;background:var(--base);color:var(--muted);padding:6px 10px;border:1px solid var(--line);border-radius:8px}
 .title-search input{width:166px;font:inherit;color:var(--ink);background:none;border:0}
-.title-search:focus-within{border-color:var(--copper)}
+.title-search:focus-within{border-color:var(--mint);outline:2px solid var(--mint)}
+.title-search input:focus-visible{outline:none}
 .clear-title{color:var(--copper);text-decoration:underline}
 @media(max-width:600px){.title-search{margin:0;width:100%;min-height:44px}.title-search input{flex:1;min-width:0}}

@@ -56,3 +56,8 @@ button:disabled{opacity:.52;cursor:default}
 button:disabled:hover{color:inherit;border-color:var(--line)}
 .tools select{max-width:min(240px,100%)}
 @media(max-width:520px){.entry{gap:8px;padding:10px}.entry img{width:32px;height:32px}.origin{align-items:flex-start}.choosing{gap:7px}}
+
+.duplicate{margin:8px 24px 0;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;max-height:34vh;overflow:auto}
+.duplicate p{margin:0;flex:1 1 260px;min-width:0;color:var(--ink)}
+.sound-status{width:100%;color:#99ddbd}
+progress{max-width:100%;accent-color:var(--copper)}

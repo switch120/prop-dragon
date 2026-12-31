@@ -177,7 +177,7 @@ export function platformStage(r:Recipe,c:CanvasRenderingContext2D,sprites:HTMLIm
     show(sprites[0],run.x-18,run.y-22,36,44);
     c.restore();
   }
-  return {step(dt,keys,pressed){
+  return {canReplay:()=>run.complete,step(dt,keys,pressed){
     if(dt&&pressed.has('KeyE')&&run.complete)run=new Traverse(plan);
     run.tick(dt,Number(keys.has('KeyD'))-Number(keys.has('KeyA')),pressed.has('Space'),keys.has('Space'),sound);
     paint();

@@ -1,3 +1,4 @@
+import {planLabel} from './plan-label';
 import {ReuseMatch} from './reuse-match';
 import {estimate,quickPrice} from './credit-estimate';
 import {Component,afterNextRender,effect,ElementRef,input,output,signal,viewChild} from '@angular/core';
@@ -8,6 +9,7 @@ import {account,refreshAccount,starter,updatesOnly} from './pilot';
 @Component({selector:'pd-starter',imports:[ReuseMatch],templateUrl:'./cloud-starter.html',styleUrl:'./cloud-starter.css',
   host:{'(window:focus)':'refresh()'}})
 export class CloudStarter {
+  readonly planLabel=planLabel;
   reference=output<{kind:string;prompt:string}>();
   created=output<File>();
   logout=output<void>();
@@ -48,8 +50,14 @@ export class CloudStarter {
       if(updatesOnly)this.sheet().nativeElement.showModal();
     });
   }
-  open(){
-    this.mode.set('model');
+  emailStatus(){
+    if(this.pending()||this.refreshing())return 'Checking…';
+    const optedIn=this.member()?.optedIn;
+    return this.stale()||typeof optedIn!=='boolean'?'Unavailable':optedIn?'On':'Off';
+  }
+  open(mode:'model'|'updates'='model'){
+    this.error.set('');this.notice.set('');
+    this.mode.set(mode);
     this.sheet().nativeElement.showModal();
     this.sheet().nativeElement.scrollTop=0;
     void this.refresh();

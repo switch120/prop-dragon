@@ -1,4 +1,5 @@
-import {type Recipe} from './foundation';
+import {previewLabels} from './preview-labels';
+import {type PlayPhase,type Recipe} from './foundation';
 import {Round,at,board,ports,rivalMove,trace,type Cue} from './atlas';
 import {beams,gateOpen,nextWind} from './atlas-voyage';
 import {OpeningMotion} from './atlas-opening';
@@ -14,9 +15,9 @@ const openingTint:Partial<Record<Round['b']['game'],string>>={
 };
 const laneY=(i:number)=>207+102*i;
 
-export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>void,muted:()=>boolean){
+export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string,phase?:PlayPhase)=>void,muted:()=>boolean,pixel=()=>!!r.pixel,custom:Record<string,Uint8Array>={}){
   const ctx=canvas.getContext('2d')!;
-  const files=artFiles(r),urls:string[]=[],keys=new Set<string>();
+  const files={...artFiles(r),...custom},urls:string[]=[],keys=new Set<string>();
   const sounds=new Map<Cue,HTMLAudioElement>();
   function url(data:Uint8Array,type:string){
     const src=URL.createObjectURL(new Blob([new Uint8Array(data)],{type}));
@@ -36,6 +37,7 @@ export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>v
     const clip=sounds.get(cue)!;clip.currentTime=0;clip.volume=.32;void clip.play().catch(()=>{});
   }
   let state=new Round(board(r),sound),frame=0,prev=0,last='',clock=0;
+  let lastPhase:PlayPhase='opening';
   let motion=new OpeningMotion();
   const ctrl=new AbortController(),options={signal:ctrl.signal};
   const clear=()=>{keys.clear();prev=0;};
@@ -52,8 +54,15 @@ export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>v
     motion.action(state,d?.[0]||0,d?.[1]||0,e.code);
   },options);
   canvas.addEventListener('keyup',e=>keys.delete(e.code),options);
+  // A first board click can play a turn. After leaving play, the first
+  // click only resumes. Save that intent before pointer focus is restored.
+  let paused=false,resumeOnly=false;
+  canvas.addEventListener('blur',()=>{paused=true;},options);
+  canvas.addEventListener('focus',()=>{paused=false;},options);
+  canvas.addEventListener('pointerdown',()=>{resumeOnly=paused;},options);
   canvas.addEventListener('click',e=>{
     canvas.focus({preventScroll:true});
+    if(resumeOnly){resumeOnly=false;return;}
     const box=canvas.getBoundingClientRect(),x=960*(e.clientX-box.left)/box.width,y=540*(e.clientY-box.top)/box.height;
     if(state.done){
       if(state.next&&x>253&&x<707&&y>273&&y<325){
@@ -72,14 +81,16 @@ export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>v
       if(ports(b,1).includes(i)){state.focus=i;motion.action(state,0,0,'Space');}
       else state.note='Claim a linked, glowing port';
     }
-    if(b.game==='batter'&&y>155&&y<462){
+    // The cannon and castle are safe places to focus. Only a lane fires.
+    if(b.game==='batter'&&x>=272&&x<=925&&y>155&&y<462){
       state.focus=Math.floor((y-155)/103);motion.action(state,0,0,'Space');
     }
   },options);
   canvas.width=960;canvas.height=540;
   const low=document.createElement('canvas');low.width=320;low.height=180;
-  const lowCtx=r.pixel?low.getContext('2d'):null;
+  const lowCtx=low.getContext('2d');
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+  const touch=matchMedia('(pointer:coarse)');
   const compact=matchMedia('(max-width:820px),(pointer:coarse)');
   const tick=(t:number)=>{
     const focused=document.activeElement===canvas&&!document.hidden&&document.hasFocus();
@@ -93,7 +104,8 @@ export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>v
       const oldX=state.x,oldY=state.y;
       state.step(dt,Math.sign(x),Math.sign(y));
       motion.step(state,dt,oldX,oldY,reduce.matches);
-      let text=state.done?state.outcome+(state.next?' · '+state.next:'')+' · R to reset':(state.night?(state.b.after?.voyage?'Stage 2 · ':'Night · '):'')+state.score+' / '+state.goal+(state.b.game==='cinder'?' mi':state.moving?' delivered':'');
+      const progress=state.b.game==='prism'?(state.night?'Sunstones lit ':'Beam progress '):state.b.game==='batter'?'Waves cleared ':'';
+      let text=state.done?state.outcome+(state.next?' · '+state.next:'')+' · R to reset':(state.night?(state.b.after?.voyage?'Stage 2 · ':'Night · '):'')+progress+state.score+' / '+state.goal+(state.b.game==='cinder'?' mi':state.moving?' delivered':'');
       if(compact.matches&&!state.done){
         const g=state.b.game;
         if(state.moving){
@@ -103,9 +115,9 @@ export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>v
         else if(g==='corsair')text+=' · Pirates '+state.pirates;
         if(!focused&&state.active)text='Paused · Tap to resume';
       }
-      if(last!==text){report(text);last=text;}
-      render(ctx,images,state,clock,focused,motion,reduce.matches);
-      if(lowCtx){lowCtx.drawImage(canvas,0,0,320,180);ctx.imageSmoothingEnabled=false;ctx.drawImage(low,0,0,960,540);ctx.imageSmoothingEnabled=true;}
+      const phase:PlayPhase=state.done?(state.next?(state.night?'replay':'advance'):'finished'):state.night?'second':'opening';
+      if(last!==text||phase!==lastPhase){report(text,phase);last=text;lastPhase=phase;}
+      render(ctx,images,state,clock,focused,touch.matches,motion,reduce.matches,pixel()?lowCtx:null);
     }
     frame=requestAnimationFrame(tick);
   };
@@ -113,7 +125,7 @@ export function playAtlas(canvas:HTMLCanvasElement,r:Recipe,report:(s:string)=>v
   return ()=>{ctrl.abort();cancelAnimationFrame(frame);sounds.forEach(clip=>clip.pause());urls.forEach(src=>URL.revokeObjectURL(src));};
 }
 
-function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:number,focused:boolean,motion:OpeningMotion,reduced:boolean){
+function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:number,focused:boolean,touch:boolean,motion:OpeningMotion,reduced:boolean,low:CanvasRenderingContext2D|null){
   const b=s.b,g=b.game;
   function box(x:number,y:number,w:number,h:number,col:string,r=14,line=''){
     c.fillStyle=col;c.beginPath();c.roundRect(x,y,w,h,r);c.fill();
@@ -126,10 +138,8 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
   function glow(x:number,y:number,r:number,col:string){
     const gr=c.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,col);gr.addColorStop(1,col.slice(0,7)+'00');c.fillStyle=gr;c.fillRect(x-r,y-r,r*2,r*2);
   }
-  function label(v:string,x:number,y:number,size=21,col=cream){
-    c.textBaseline='middle';c.textAlign='center';c.font='bold '+size+'px system-ui, sans-serif';
-    c.fillStyle=col;c.fillText(v,x,y);
-  }
+  c.textBaseline='middle';
+  const {label,finishWorld}=previewLabels(c,low,cream);
   function line(x:number,y:number,a:number,z:number,width:number,color:string){
     c.beginPath();c.lineWidth=width;c.strokeStyle=color;c.moveTo(x,y);c.lineTo(a,z);c.stroke();
   }
@@ -178,6 +188,7 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
       }
       for(let x=0;x<9;x++)for(let y=0;y<5;y++)ring(prismX(x),prismY(y),2.6,'#bde9eb88');
       const {path,hits}=trace(b);
+      if(opening)banner('Gold = selected',118,60,178,gold);
       if(voyage){
         const {rays,lit}=beams(b);
         heading='TWIN SUNSTONES     '+lit.size+' / 2';
@@ -259,7 +270,10 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
             for(const side of [-1,1])line(a+side*7,z-40,a,z-34,4,gold);
           }
         }else ring(a,z,28,'#10254b91',i===s.focus?gold:'#79c8d6',i===s.focus?4:2);
-        if(b.after&&hits.indexOf(i)!==hits.lastIndexOf(i))ring(a,z,34,'#00000000',rose,3);
+        if(b.after&&hits.indexOf(i)!==hits.lastIndexOf(i)){
+          ring(a,z,34,'#00000000',rose,3);
+          hint='Double ring · The beam hits this mirror twice';
+        }
         const tilt=dir?-1:1;
         const swing=opening&&motion.source===i?Math.max(0,1-elapsed/.14):0;
         const angle=tilt*Math.PI*(.25-.5*swing*swing);
@@ -273,7 +287,7 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
       break;
     }
     case 'burrow':{
-      heading='PLANT EVERY ACORN';hint='Arrows  Walk & push   ·   U  Undo';
+      heading='PLANT EVERY ACORN';hint=touch?'Use the arrows to walk and push':'Arrows  Walk & push   ·   U  Undo';
       if(voyage){
         heading='ACORNS  '+s.score+' / '+b.n+'      LATCHES  '+(Number(!!(s.latches&1))+Number(!!(s.latches&2)))+' / 2';
         const stage=s.latches&1?1:0;
@@ -412,11 +426,12 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
     }
     case 'corsair':{
       heading='YOU  '+s.score+'    /    FIRST TO '+b.n+'    /    PIRATES  '+s.pirates;
-      hint='Claim cyan ports   ·   +1 each or +2 with compass   ·   Red marks rival';
+      hint='Click a cyan port to play a turn   ·   Compass +2   ·   Red marks rival';
       c.fillStyle='#2314373b';c.fillRect(0,0,960,540);
-      const available=ports(b,1),danger=rivalMove(b);
+      // Preserve claimed ports and the final score, but offer no further moves.
+      const available=s.done?[]:ports(b,1),danger=s.done?-1:rivalMove(b);
       const breeze=voyage?b.pieces.findIndex(p=>p[2]===2):-1;
-      const drift=voyage?nextWind(s):-1;
+      const drift=voyage&&!s.done?nextWind(s):-1;
       if(voyage)hint=s.turn?'Claim a + port   ·   Dock scores 2   ·   Dashed arrow shows drift':
         'Pirates lead by 1   ·   Click a + port or use arrows and Space';
       for(const [a,z] of b.targets){
@@ -442,9 +457,9 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
       actor(3,875,286-bob,149,opening ? .08*beat : 0);
       b.pieces.forEach(([x,y,value,owner],i)=>{
         const col=owner===1?mint:owner===2?rose:available.includes(i)?mint:i===danger?rose:cream+'88';
-        if(i===s.focus)ring(x,y,57,'#ffffff22',gold,opening?2:3);
+        if(!s.done&&i===s.focus)ring(x,y,57,'#ffffff22',gold,opening?2:3);
         ring(x,y,50,'#28223d',voyage&&owner===1?'#fff5d988':col,available.includes(i)?5:2);
-        if(voyage&&i===breeze){glow(x,y,86,'#ffbe53e4');actor(7,x,y+3,98);}
+        if(voyage&&!s.done&&i===breeze){glow(x,y,86,'#ffbe53e4');actor(7,x,y+3,98);}
         else if(voyage&&owner===1)actor(6,x,y+3,82,Math.sin(t*3)*.045);
         else if(opening&&owner&&(i!==motion.source||elapsed>=.35))actor(owner===1?1:3,x,y+8+bob,84,Math.sin(t*2+i)*.04);
         else actor(2,x,y+3,94);
@@ -452,7 +467,7 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
         if((voyage||opening)&&available.includes(i)){
           ring(x-40,y-33,15,mint,ink,2);label('+',x-40,y-33,25,ink);
         }
-        if(owner||value>1){
+        if(owner||(!s.done&&value>1)){
           ring(x+33,y-24,23,owner?col:ink);
           if(owner)label(owner===1?'You':'Foe',x+33,y-23,17,ink);else{actor(4,x+33,y-24,44);box(x+18,y-36,30,24,ink+'cc');label('+2',x+33,y-24,18,gold);}
         }
@@ -469,7 +484,7 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
     }
     case 'cinder':{
       heading='HULL  '+s.life+' / 3      FUEL  '+Math.max(0,Math.ceil(s.reserve))+'%';
-      hint=s.active?'Dodge fires   ·   Take blue cans   ·   ↓ Brake':'← →  Steer to start   ·   Collect blue fuel cans';
+      hint=s.active?'Dodge fires   ·   Take blue cans   ·   ↓ Brake':(touch?'Use ← → to steer':'← →  Steer to start')+'   ·   Collect blue fuel cans';
       if(voyage){
         c.fillStyle='#0508237d';c.fillRect(0,0,960,540);
         glow(217,258,327,'#f4983f7a');glow(772,263,304,'#203e944e');
@@ -559,7 +574,7 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
       const storm=ice&&phase>=(frost?6:8);
       heading=(ice?'WARMTH':'OXYGEN')+'  '+Math.max(0,Math.ceil(s.reserve))+'%    /    '+(ice?'PACK  '+s.bag+' of 2':'PEARLS  '+s.bag);
       hint=ice?(s.bag?'Return to fire or collect a second log':'Walk over logs   ·   Pines shelter you'):'Collect pearls   ·   Return to bell   ·   Dodge jellies';
-      if(!s.active)hint='Arrows or WASD to start   ·   '+(ice?'Walk over logs, then return to fire':'Avoid jellies, bring pearls to bell');
+      if(!s.active)hint=(touch?'Use the arrows to move':'Arrows or WASD to start')+'   ·   '+(ice?'Walk over logs, then return to fire':'Avoid jellies, bring pearls to bell');
       if(frost){
         c.fillStyle=storm?'#020c36b5':'#0c1b538c';c.fillRect(0,0,960,540);
         hint=s.hut===-1?'Walk over logs   ·   Deliver to the fire or build a shelter with E':'Deliver logs to camp   ·   Rest at the lean-to';
@@ -698,6 +713,7 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
       break;
     }
   }
+  finishWorld();
   box(277,10,406,41,ink+'ed',22,'#fff4cf72');label(heading,480,31,19,gold);
   if(s.moving){box(310,52,340,8,ink);box(310,52,Math.max(.1,3.4*s.reserve),8,s.reserve<32?rose:g==='kindle'?gold:mint);}
   if(voyage&&g==='trench'&&s.score>=2&&!s.usedAir&&s.bag){
@@ -705,7 +721,7 @@ function render(c:CanvasRenderingContext2D,art:HTMLImageElement[],s:Round,t:numb
     for(let i=start;i<end-5;i+=8)line(i,59,i+5,53,3,gold);
   }
   const cleared=s.score>=s.goal&&(!s.night||s.reserve>0);
-  const msg=s.done?(cleared?'Complete!':'Try again') :!focused&&s.active?'Paused · Click to resume':s.note||hint;
+  const msg=s.done?(cleared?'Complete!':'Try again') :!focused&&s.active?'Paused':s.note||hint;
   const w=Math.max(260,Math.min(880,msg.length*11.7+36));
   if(g==='batter'&&s.night&&!s.done&&focused){
     const ready=s.charge===3,cost=ready?'1 jar':'Needs full jar',lane=s.focus+1;

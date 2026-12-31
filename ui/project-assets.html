@@ -1,4 +1,4 @@
-<dialog #sheet aria-labelledby="files-title">
+<dialog #sheet aria-labelledby="files-title" (close)="closed()">
   @let s=store();
   <header>
     <gam-icon [name]="s.cloud?'cloud':'hard-drive'"/>
@@ -12,11 +12,20 @@
         <p>Choose Sync details only to save space. Deleting a project in settings also frees its private versions.</p>
       </details>}
     @if(hasHistory()){<button (click)="openHistory.emit(undefined)"><gam-icon name="clock"/>Project history</button>}
-    <button aria-label="Refresh asset library" (click)="s.refresh()" [disabled]="!!s.progress()"><gam-icon name="refresh-cw"/>{{s.status()}}</button>
+    <button aria-label="Refresh asset library" (click)="s.refresh()" [disabled]="!!s.progress()"><gam-icon name="refresh-cw"/>{{s.cloud?s.status():'Refresh'}}</button>
     <button aria-label="Close asset library" (click)="frame.leave()"><gam-icon name="x"/></button>
   </header>
   @if(problem()||s.problem()){<p role="alert">{{problem()||s.problem()}}</p>}
   @if(activity()||notice()){<p role="status">{{activity()||notice()}}</p>}
+  @if(duplicates()[0];as duplicate){
+    @if(duplicate.store===s){
+      <section class="duplicate actions" aria-label="Identical file">
+        <p role="status"><b>{{duplicate.copy.name}}</b> has the same contents as {{duplicate.existing.entry.name}}. Its tags and notes will stay with the existing file.</p>
+        <button class="primary" [disabled]="!!activity()" (click)="resolveDuplicate(false)">Use existing</button>
+        <button [disabled]="!!activity()" (click)="resolveDuplicate(true)">Add separate copy</button>
+      </section>
+    }
+  }
   <div class="body scroll">
   @if(candidates();as list){
     <div class="explanation">
@@ -113,15 +122,28 @@
               <button (click)="resolveConflict(r,false)">Use cloud and keep a local copy</button>
             }@else{
               <div class="actions">
+              @if(!s.cloud&&a.kind==='sound'&&a.source==='import'&&r.file){
+                <small class="sound-status">Saved locally · Importing a sound does not assign it to a game cue.</small>
+              }
                 @if(r.pending){<button (click)="pause(r)">{{r.paused?'Resume sync':'Pause sync for this asset'}}</button>}
                 @if(a.file||r.deviceFile){
-                  @if(a.kind!=='source'){<button class="primary" [disabled]="!!activity()" (click)="open(r)">{{item.source?'Open saved copy':a.kind==='model'?'Open model':'Open in Studio'}}</button>}
+                @if(!s.cloud&&a.kind==='sound'&&r.file){
+                  <button class="primary" (click)="audition(r)" [disabled]="!!activity()">
+                    {{playback()&&!playback()?.error?'Stop preview':'Play sound'}}
+                  </button>
+                  @if(playback();as progress){
+                    @if(progress.error){<small role="alert">{{progress.error}}</small>}
+                    @else{<progress [value]="progress.ratio" max="1" aria-label="Playback progress"></progress>}
+                  }
+                }
+                  @if(a.kind!=='source'){<button [class.primary]="s.cloud||a.kind!=='sound'||!r.file" [disabled]="!!activity()" (click)="open(r)">{{item.source?'Open saved copy':a.kind==='model'?'Open model':'Open in Studio'}}</button>}
                   <button [disabled]="!!activity()" (click)="open(r,true)">Download</button>
                   @if(canImport()&&a.kind==='model'&&(a.file?.name||r.deviceFile?.name||'').toLowerCase().endsWith('.glb')){
                     <button [disabled]="!!activity()" (click)="open(r,false,true)">Import into Godot…</button>
                   }
                   @if(s.cloud&&(!r.version||!a.file)&&!r.pending){<button (click)="keep(r)">Keep in cloud</button>}
-                  @if(s.cloud&&r.version&&a.file){<button (click)="replacement.click()">New version</button><input hidden #replacement type="file" (change)="replace(r,replacement)">}
+                  @if(a.source==='foundation'&&a.file&&a.id.length===64){<small>Saved game piece · Use Swap artwork in the game to replace it.</small>}
+                  @else if(s.cloud&&r.version&&a.file){<button (click)="replacement.click()">New version</button><input hidden #replacement type="file" (change)="replace(r,replacement)">}
                 }@else{<p>{{s.cloud?'Only details synced. Copy the file from the device with the original.':'Details saved on this device. No file copy.'}}</p>}
                 <button (click)="ask.emit(a)">Ask Copper</button>
               </div>
@@ -146,7 +168,7 @@
                 @if(history().at(0)?.id===a.id){
                   @for(v of history();track v.version){
                     <p>v{{v.version}} · {{v.updated|date:'medium'}} · {{v.file?fileSize(v.size):'Details only'}} · {{v.tags.join(', ')}} {{v.review}}
-                    @if(v.version!==r.version){<button [disabled]="!!r.pending" (click)="restore(r,v)">Restore as new version</button>}</p>
+                    @if(v.version!==r.version&&!(a.source==='foundation'&&a.id.length===64)){<button [disabled]="!!r.pending" (click)="restore(r,v)">Restore as new version</button>}</p>
                   }
                   @if(before();as n){<button (click)="versions(r,n)">Older versions</button>}
                 }

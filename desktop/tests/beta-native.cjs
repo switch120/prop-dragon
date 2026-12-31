@@ -139,7 +139,7 @@ function nativePilot({env,browser,shot,friction,title,stripeTest}){
       await app.evaluate(()=>{global.beta.quotaOffline=false;});
       await button(dialog,'Retry cloud limit').click();
     }
-    await dialog.getByText('1 cloud project · '+limit+' included',{exact:true}).waitFor();
+    await dialog.getByText('2 cloud projects · '+limit+' included',{exact:true}).waitFor();
     assert(await button(dialog,'Cloud').isEnabled());
     console.log('Native · confirmed cloud capacity',limit,retry?'after workspace recovery':'after automatic refresh');
     await page.keyboard.press('Escape');
@@ -212,7 +212,15 @@ function nativePilot({env,browser,shot,friction,title,stripeTest}){
       await (await picker).setFiles(['rig.glb','silence.wav'].map(name=>path.join(root,'samples',name)));
     }
     const entries=panel.locator('.entry');
-    await entries.filter({hasText:'silence.wav'}).waitFor();
+    await entries.filter({hasText:'silence.wav'}).click();
+    await button(panel,'Play sound').waitFor();
+    if(create){
+      const duplicate=page.waitForEvent('filechooser');
+      await button(panel,'Import files').click();
+      await (await duplicate).setFiles(path.join(root,'samples','silence.wav'));
+      await button(panel,'Use existing').click();
+      await panel.getByText('Kept the existing copy and its tags.').waitFor();
+    }
     await entries.filter({hasText:'rig.glb'}).click();
     await panel.getByRole('heading',{name:'rig.glb'}).waitFor();
     assert.equal(await entries.count(),2);
@@ -234,6 +242,9 @@ function nativePilot({env,browser,shot,friction,title,stripeTest}){
     assert.equal(await field.inputValue(),note);
     console.log('Native · local GLB, WAV and model note',create?'saved':'reopened');
     await button(panel,'Close asset library').click();
+    if(create){
+      await button(page,'Play silence.wav').click({trial:true});
+    }
   }
   async function reopen(first){
     const picker=page.getByLabel('Project',{exact:true});

@@ -73,9 +73,9 @@ export class BrowserLibrary {
       return {file,key:id+':'+version,title:file.name,category:'Game',tags:[path],
         cue:{id,name:file.name,version,kind:'sound',path,cueKeys:keys.get(path),bytes:file.size,mtime:file.lastModified,uses:[]}};
     });
-    const rows=this.assets().map(asset=>({path:asset.id.slice(5),aliases:[],asset,gameLinks:asset.gameLinks,sceneUses:asset.sceneUses}));
+    const rows=this.assets().map(asset=>({path:asset.id.slice(5),aliases:[],asset,scriptRefs:asset.scriptRefs,gameLinks:asset.gameLinks,sceneUses:asset.sceneUses}));
     index.connect(rows,new Set(this.gameSounds.map(s=>s.cue!.path)));
-    for(const row of rows){row.asset.gameLinks=row.gameLinks;row.asset.sceneUses=row.sceneUses;}
+    for(const row of rows){row.asset.gameLinks=row.gameLinks;row.asset.sceneUses=row.sceneUses;row.asset.scriptRefs=row.scriptRefs;}
     return first;
   }
   async link(files:File[],game=false){
@@ -98,12 +98,18 @@ export class BrowserLibrary {
     for(const entry of entries)this.folder.set(entry.asset.id,entry);
     return entries[0]?.asset;
   }
-  retainImports(old:BrowserLibrary){
+  async identify(id:string){
+    const entry=this.folder.get(id);
+    if(!entry)throw Error('Model no longer available');
+    return entry.asset.fileHash??=await digest(await entry.blob.arrayBuffer());
+  }
+  retainImports(old:BrowserLibrary,reuseModels=true){
     for(const [id,entry] of old.temporary)this.temporary.set(id,entry);
     old.temporary.clear();
+    if(!reuseModels)return;
     for(const [id,entry] of this.folder){
       const previous=old.folder.get(id);
-      if(previous&&previous.asset.version===entry.asset.version&&previous.asset.path===entry.asset.path){
+      if(previous&&previous.asset.fileHash===entry.asset.fileHash&&previous.asset.version===entry.asset.version&&previous.asset.path===entry.asset.path){
         entry.url=previous.url;
         entry.preview=previous.preview;
         entry.asset={...entry.asset,facts:previous.asset.facts,tags:previous.asset.tags,geometryPending:previous.asset.geometryPending};

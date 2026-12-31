@@ -183,7 +183,6 @@ export class Round {
         const t=trace(b);
         this.score=t.win?b.n:Math.max(0,new Set(t.hits).size-1);
         if(t.win)this.finish(true,'Sanctuary alight');
-        else if(b.after&&new Set(t.hits).size<t.hits.length)this.note='Double ring · Turn a revisited mirror';
       }else{
         const x=this.x+dx,y=this.y+dy;
         const blocked=(a:number,z:number)=>a<0||a>=9||z<0||z>=7||at(b.obstacles,a,z)>=0;

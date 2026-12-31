@@ -4,6 +4,34 @@
 @let overview=mode()==='Modeling';
 @if(overview){
   <section>
+    @if(a.sceneUses?.length){
+      <div class="uses-block">
+        <div class="heading"><h3>Used in</h3><span class="badge">{{a.sceneUses!.length}} scene {{a.sceneUses!.length===1?'path':'paths'}}</span></div>
+        <div class="placements" role="group" aria-label="Scene placements">
+          @for(place of a.sceneUses;track $index){
+            <button type="button" [attr.aria-pressed]="placement()===$index" (click)="placement.set($index)">
+              <span>{{place.scene}}</span><span class="use-kind">{{place.depth?'Nested':'Direct'}}</span>
+              <code>{{place.node}}</code>
+            </button>
+          }
+        </div>
+        <small>A nested path can show the same node in a parent scene.</small>
+        @if(advanced()){<small>Desktop scene tests and the saved plan use the selected path.</small>}
+      </div>
+    }@else{
+      <small>No verified scene paths.</small>
+    }
+    @if(a.scriptRefs?.length){
+      <div class="script-refs">
+        <small>Referenced in <code>{{a.scriptRefs![0]}}</code></small>
+        @if(a.scriptRefs!.length>1){
+          <details><summary>{{a.scriptRefs!.length-1}} more script {{a.scriptRefs!.length===2?'reference':'references'}}</summary>
+            @for(path of a.scriptRefs!.slice(1);track path){<code>{{path}}</code>}
+          </details>
+        }
+      </div>
+    }
+    <small>Scripted loads may be missing. Check in game before replacing this model.</small>
     <div class="heading"><h3>Motion &amp; sound</h3><span class="badge">Sources</span></div>
     <pd-playtest [project]="project()" [model]="a" [placement]="placement()" [viewer]="viewer()" (pauseEditor)="pauseEditor.emit()"/>
     <div class="grid" role="group" aria-label="Model sources">
@@ -47,19 +75,7 @@
         <small>Peak contact offset {{r.contactsMM|number:'1.1-2'}} mm · Reach {{r.reachMM|number:'1.1-2'}} mm · Imported evidence, verify the source.</small>
       }
     </details>
-    <details class="plan" [hidden]="!advanced()&&!target()">
-      <summary>Scene test · {{checks().placements}} {{checks().placements===1?'placement':'placements'}}</summary>
-      <p>{{checks().scene}}</p>
-      @if(target();as scene){
-        <label>Scene and node<select [value]="placement()" (change)="placement.set(+$any($event.target).value)">
-          @for(place of a.sceneUses;track $index){
-            <option [value]="$index" [selected]="placement()===$index">{{place.scene}} · {{place.node}}</option>
-          }
-        </select></label>
-        <small>{{scene.scene}} · {{scene.node}} · {{scene.depth?'Nested scene':'Direct instance'}}</small>
-        <p>Scene and Gameplay use this placement in Desktop. Save plan JSON includes this location.</p>
-      }
-    </details>
+
     @if(matched();as r){<small class="result">Matched report · {{r.samples}} roster changes</small>}
     @if(pair();as paired){
       <pd-motion-review [paired]="paired" [model]="a" [project]="project()" [assets]="assets()" [local]="local()" [viewer]="viewer()"

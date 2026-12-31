@@ -16,7 +16,13 @@ export function fitStarter(id:string,theme:Theme,base?:Recipe){
   const bit=1<<roles.indexOf(slot.role);
   const apply=(r:Recipe)=>{
     const next={...r,theme,fits:slot.fitted?r.fits|bit:r.fits&~bit};
-    if(catalog(next).some(s=>s.id===id))return next;
+    if(catalog(next).some(s=>s.id===id)){
+      if(next.swaps?.[slot.role]){
+        next.swaps={...next.swaps};delete next.swaps[slot.role];
+        if(!Object.keys(next.swaps).length)delete next.swaps;
+      }
+      return next;
+    }
     return;
   };
   if(base)return apply(base);

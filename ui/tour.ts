@@ -2,13 +2,13 @@ import {Component, ElementRef, HostListener, signal, viewChild} from '@angular/c
 
 const stops=[
   ['New project','Start with a playable game','Browse starter games, start a game from scratch or connect your Godot folder. Use Save game to keep your changes.'],
-  ['Community','Play a starter game','Open Games and choose a title. Select Play to try it for free. Choose Fork this game for a private copy you can change with Copper.'],
+  ['Community','Play a starter game','Open Community, then Games. Choose a title and select Play. Playing and customizing a private copy are free. Saving a new cloud game uses one project slot.'],
   ['Copper Cloud','Make a prop together','Describe an object you need, like a brass lantern for a foggy dock. Check the credit cost before you make it.'],
   ['Concept art','Try out a look','Describe the mood or sketch an idea. Use a concept as a reference before building the model.'],
   ['Models','Inspect your assets','Choose a model to see it up close. Rotate the view and check the details before bringing it into your game.'],
   ['My Creations','Find your work','Come back here to review the things you made with Copper and download the ones you want to keep.'],
   ['Usage','Keep track of credits','Check your Agent and Render balances here. This tour uses no credits.'],
-  ['Account menu','Find your way back','Open App settings, then General, to replay this tour whenever you like.']
+  ['Account menu','Find your way back','Choose Account → App settings → General → Replay tour to start again for free.']
 ] as const;
 
 @Component({selector:'pd-tour',template:`
@@ -59,12 +59,18 @@ export class Tour {
   card=viewChild.required<ElementRef<HTMLElement>>('card');
   steps=signal<ReadonlyArray<typeof stops[number]>>([]);
   index=signal(0);
+  showReplay=signal(false);
   keyboard=false;
   private frame=0;
   private target(label:string){
     return document.querySelector<HTMLElement>('.workspace button[aria-label="'+label+'"]');
   }
+  dismissReminder(){
+    this.showReplay.set(false);
+    document.querySelector<HTMLElement>('.workspace .skip-usage, .workspace .destination')?.focus();
+  }
   start(){
+    this.showReplay.set(false);
     this.keyboard=false;
     this.steps.set(stops.filter(([label])=>this.target(label)?.getClientRects().length));
     if(!this.steps().length)return;
@@ -76,6 +82,7 @@ export class Tour {
   reset(){cancelAnimationFrame(this.frame);}
   onClose(){
     this.reset();
+    this.showReplay.set(this.modal().nativeElement.returnValue!=='finished');
     // The welcome and replay buttons disappeared when the tour opened.
     if(this.keyboard&&!document.querySelector('dialog:modal')){
       const next=this.modal().nativeElement.returnValue==='finished'?this.target('New project'):null;

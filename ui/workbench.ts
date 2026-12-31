@@ -1,3 +1,4 @@
+import {planLabel} from './plan-label';
 import {plans,type BillingMode} from '../shared/membership';
 import {WorkspaceFrame} from './frame';
 import {HostListener,ChangeDetectorRef,Component,ElementRef,effect,computed,inject,input,output,signal,untracked,viewChild} from '@angular/core';
@@ -11,6 +12,8 @@ import {account,memberRequest,liveConnected} from './pilot';
 import type {GameInfo} from '../api/game-details';
 import {destinations,parsePlatforms,releaseWarnings,suggestedTargets,type Destination} from '../api/release-targets';
 import {cloudFile} from './revisions';
+import {distinguishingFolders,relativeResource} from './resource-paths';
+import type {Asset} from './findings';
 import {GameOrganizer} from './game-organizer';
 
 import {creationHome,gamePrompt,projectCreations,readyMeshes,releaseCreations,rememberCreation,type Creation} from './creation-home';
@@ -64,7 +67,14 @@ export class Workbench {
     const current=plans.findIndex(p=>p.name===(account()?.plan||this.desktop.usage()?.plan||this.desktop.member()?.plan));
     return plans.find((p,i)=>i>current&&(p.projects===null||p.projects>Math.max(limit,this.count())));
   });
-  capacity=computed(()=>this.count()+(this.count()===1?' cloud project':' cloud projects')+(this.limit()===null?' · Unlimited':' · '+this.limit()+' included'));
+  capacity=computed(()=>{
+    if(this.projectListState()==='offline')return 'Cloud project count unavailable offline';
+    if(this.projectListState()!=='ready'||this.checkingLimit())return 'Checking cloud projects…';
+    const used=this.count(),limit=this.limit();
+    if(limit===null)return used+(used===1?' cloud project':' cloud projects')+' · Unlimited';
+    const plan=account()?.plan||this.desktop.usage()?.plan||this.desktop.member()?.plan;
+    return (plan==='Community'?planLabel(plan)+' · ':'')+used+' of '+limit+(limit===1?' cloud project':' cloud projects')+' used';
+  });
   target=computed(()=>this.projects().find(p=>p.key===this.projectKey()&&p.key!=='workshop'));
   onDevice=computed(()=>!this.connected()||!!this.target()?.local||
     (!this.target()&&!this.desktop.browser&&this.projectKey()!=='workshop'));
@@ -109,7 +119,20 @@ export class Workbench {
   contextPrompt=gamePrompt;
   projects=signal<ProjectBrief[]>([]);
   filtered=computed(()=>this.items().filter(i=>(i.title+' '+(i.mesh?.summary||'')).toLowerCase().includes(this.query().toLowerCase().trim())));
-  results=computed(()=>this.organizer().entries().filter(a=>[a.name,a.kind,this.categories().get(a.id),...this.organizer().labels(a)].join(' ').toLowerCase().includes(this.query().toLowerCase().trim())));
+  catalogAssets=input<ReadonlyMap<string,Asset>>(new Map());
+  openAsset=output<string>();
+  firstModel=computed(()=>this.organizer().entries().find(a=>this.catalogAssets().get(a.id)?.kind==='model'));
+  catalogFolders=computed(()=>distinguishingFolders(this.organizer().entries().map(a=>this.catalogAssets().get(a.id)??a)));
+  results=computed(()=>{
+    const query=this.query().toLowerCase().trim();
+    return this.organizer().entries().filter(a=>{
+      if(!query)return true;
+      const asset=this.catalogAssets().get(a.id),path=relativeResource(asset??a);
+      if(query.startsWith('res://'))return path.toLowerCase().startsWith(query.slice(6));
+      return [a.name,a.kind,path,...asset?.sceneUses?.flatMap(p=>[p.scene,p.node])??[],
+        this.categories().get(a.id),...this.organizer().labels(a)].join(' ').toLowerCase().includes(query);
+    });
+  });
   form:Brief={name:'',genre:'',description:'',directions:'',platform:''};
   destinations=destinations;
   suggestions=computed(()=>suggestedTargets(this.game()?.releaseHints));
@@ -348,6 +371,13 @@ export class Workbench {
   inspect(result:{file:File;key:string}){
     if(result.key===this.projectKey()&&this.hasProject())this.opened.emit(result.file);
   }
+  async openDuplicate(copy:Parameters<typeof cloudFile>[0]&{key:string}){
+    const scope=this.scope(),owner=this.owner(),project=this.projectKey();
+    if(!owner||!this.hasProject())throw Error('Copy saved. Assign it to a game in My Creations.');
+    if(this.sharedCreations())await memberRequest({op:'assignCreation',project,key:copy.key});
+    else rememberCreation(owner,copy.key,project);
+    if(this.scope()===scope)this.opened.emit(cloudFile(copy));
+  }
   open(item:Creation,action:'open'|'save'|'import'='open'){
     void this.task(async()=>{
       const scope=this.scope(),project=this.projectKey(),owner=this.owner();
@@ -429,6 +459,7 @@ export class Workbench {
       if(!this.connected()||!this.onDevice()||this.full()||this.projectKey()!==this.key)return;
       const key=this.key,local=this.localRows(),prior=local.find(p=>p.key===key);
       if((prior?.rev??'')!==this.rev)throw Error('Local project changed. Reopen settings.');
+      if(prior?.foundation?.swaps)throw Error('This game uses local artwork. Download a Godot ZIP to keep it together, or restore the original pieces and save before moving to Cloud.');
       const data={...this.form,name:this.form.name.trim(),...(prior?.foundation?{foundation:prior.foundation}:{})};
       if(!data.name)throw Error('Enter a project name.');
       // Retain a recovery copy before lifting the same ID into the account.

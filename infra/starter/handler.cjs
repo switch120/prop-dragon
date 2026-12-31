@@ -124,13 +124,13 @@ async function workspace(r,actor,member,state,desktop=false){
   await transaction(changes);
   return ok({project:r.project});
  }
- if(['reference','creation','history','revise','rollback','restore','getPieces','putPieces'].includes(r.op)){
-  const row=r.key===legacy&&old?state:await read(art(actor.id,r.key));
-  if(r.project&&row?.project?.S!==r.project)return fail(404,'Creation unavailable.');
-  const raw=r.key===legacy&&old?state.lastModel.S:row?.design?.S;
+ if(['reference','creation','history','duplicate','revise','rollback','restore','getPieces','putPieces'].includes(r.op)){
+  const item=r.key===legacy&&old?{design:state.lastModel}:await read(art(actor.id,r.key));
+  if(r.project&&item?.project?.S!==r.project)return fail(404,'Creation unavailable.');
+  const raw=item?.design?.S,reference=item?.reference?.S;
   if(!raw)return fail(404,'Creation unavailable.');
-  if(r.op==='reference')return ok({key:r.key,reference:JSON.parse(raw)});
-  return versions({r,original:raw,desktop,member,pk,db,QueryCommand,catalog,read,transaction,design,output,ok,fail:storageFail,S});
+  if(r.op==='reference')return ok({key:r.key,reference:JSON.parse(reference||raw)});
+  return versions({r,original:raw,kind:item.kind?.S,reference,copied:item.copied?.S,desktop,member,pk,db,QueryCommand,catalog,read,transaction,design,output,ok,fail:storageFail,S});
  }
  if(r.op==='saveCreator'){
   const {displayName,studioName,...details}=r.data;
@@ -568,7 +568,9 @@ async function billed(actor,member,desktop,r,study){
   const counters=state?JSON.parse(state.counters.S):{};
   const totals=()=>allowance(plan,owner,{},now,counters,member.grant);
   const profile=()=>({memberId:actor.id,plan,communityMode:communityMode(),folders:owner,optedIn,usage:totals(),hasModel:!!state?.lastModel});
-  if(['join','account','updates'].includes(r.op))return respond(200,profile());
+  // Only the member's private Web account and preference views need the address.
+  if(r.op==='account'||r.op==='updates')return respond(200,desktop?profile():{...profile(),email:actor.email});
+  if(r.op==='join')return respond(200,profile());
   if(r.op==='restore'){
     if(!state?.lastModel)return fail(404,'No model saved.');
     const latest=await workspace({op:'restore',key:state.artKey?.S||legacy},actor,member,state);

@@ -7,7 +7,7 @@ test('only committed changes produce minimal, non-recursive hints',()=>{
   assert.equal(change(r,{...saved,body:'{"conflict":true}'}),undefined);
   for(const action of ['put','get','history','list'])assert.equal(change({...r,action},saved),undefined);
   for(const op of ['workspace','creation','gallery','library','account','history'])assert.equal(change({op},saved),undefined);
-  for(const op of ['model','concept','rollback','revise'])assert.deepEqual(change({op},saved),{kind:'creations'});
+  for(const op of ['model','concept','duplicate','rollback','revise'])assert.deepEqual(change({op},saved),{kind:'creations'});
   assert.deepEqual(change({op:'saveProject'},saved),{kind:'projects'});
 });
 test('publish is server only and Cognito subscription must match the complete channel',()=>{

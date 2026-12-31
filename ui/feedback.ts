@@ -9,7 +9,7 @@ export type Capture={
   modelPath?:string;trigger?:string;backing?:string;gain?:number;
 };
 export type Feedback={
-  id:string;asset:string;name:string;path:string;kind:Asset['kind'];version:string;
+  fileHash?:string;id:string;asset:string;name:string;path:string;kind:Asset['kind'];version:string;
   dependencies:Record<string,string>;format?:WaveFormat;capture:Capture;
   use:string;note:string;removedDraft?:boolean;state:'draft'|'queued'|'removed';updated:string;
 };
@@ -22,7 +22,11 @@ export function reason(a:Asset){
   return a.review?.reason||(!a.uses.length&&a.runtime?.length?'Check runtime use':'');
 }
 export function matches(a:Asset,query:string){
-  return !query||[a.name,a.path,a.review?.label,a.review?.context,...a.aliases,...a.uses,
+  if(query.startsWith('res://')){
+    const path=a.id.startsWith('file:')?a.id.slice(5):a.path;
+    return path.toLowerCase().replace(/^res:\/\//,'').startsWith(query.slice(6));
+  }
+  return !query||[...a.scriptRefs??[],...a.sceneUses?.flatMap(p=>[p.scene,p.node])??[],a.name,a.path,a.review?.label,a.review?.context,...a.aliases,...a.uses,
     ...a.gameLinks?.animation.flatMap(r=>[r.name,r.source])??[],...a.gameLinks?.rig.flatMap(r=>[r.name,r.source])??[],
     ...a.gameLinks?.sounds.flatMap(r=>[r.name,r.cue,r.path])??[],
     ...a.tags??[],...a.facts?.clips??[],...a.runtime??[],...a.indirect??[],...a.shaders??[]]
@@ -30,12 +34,21 @@ export function matches(a:Asset,query:string){
 }
 export function feedback(a:Asset,capture:Capture):Feedback{
   return {id:crypto.randomUUID(),asset:a.id,name:displayName(a),kind:a.kind,path:a.path,
-    version:String(a.version??a.mtime),format:a.wave,dependencies:{...a.referenceVersions},
+    version:String(a.version??a.mtime),fileHash:a.fileHash,format:a.wave,dependencies:{...a.referenceVersions},
     capture,use:capture.trigger||a.review?.context||'',note:'',state:'draft',updated:new Date().toISOString()};
+}
+// A stored hash alone is a baseline. Only a newly linked folder can confirm it.
+export function originalState(row:Feedback,a:Asset|undefined,baseline?:string){
+  if(!a)return 'missing';
+  if(row.asset!==a.id||row.path!==a.path||!row.fileHash||!a.fileHash||
+     !/^[a-f0-9]{64}$/.test(row.fileHash)||!/^[a-f0-9]{64}$/.test(a.fileHash))return 'unverified';
+  if(row.fileHash!==a.fileHash)return 'changed';
+  return baseline===row.fileHash?'matched':'saved';
 }
 export function conflict(row:Feedback,a?:Asset){
   if(!a||row.path!==a.path||row.asset!==a.id)return 'Source unavailable';
-  if(row.version!==String(a.version??a.mtime))return 'Source changed';
+  if(row.kind==='model'&&row.asset.startsWith('file:')&&originalState(row,a)==='unverified')return 'Source unverified';
+  if(row.fileHash?row.fileHash!==a.fileHash:row.version!==String(a.version??a.mtime))return 'Source changed';
   const deps=a.referenceVersions??{};
   if(Object.keys(deps).length!==Object.keys(row.dependencies).length||
     Object.entries(row.dependencies).some(([k,v])=>deps[k]!==v))return 'References changed';
@@ -76,6 +89,7 @@ export function restorePass(raw:string,project:string,assets:Asset[]):Feedback[]
   };
   return data.items.map((r:Feedback)=>{
     const a=index.get(r.asset);
+    if(a?.id.startsWith('file:')&&a.kind==='model'&&!r.fileHash)throw Error('Unverified linked model');
     if(!a||a.kind!==r.kind||!['model','sound'].includes(a.kind)||r.state!=='queued'||
        conflict(r,a)||!text(r.note).trim())throw Error('Missing or stale asset');
     const c=r.capture,capture:Capture={};
