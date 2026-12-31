@@ -89,6 +89,8 @@ function field(){
 test('indexed weapon paths, alternative file and timings come from the selected game',()=>{
   const [weapon,alt,other]=field();
   assert.deepEqual(weapon.gameLinks.field.beats,[.1,.4,.9]);
+  assert.equal(weapon.gameLinks.field.sourcePath,weapon.path);
+  assert.equal(alt.gameLinks.field.sourcePath,alt.path);
   assert.equal(weapon.gameLinks.field.reload,8);
   assert.equal(weapon.gameLinks.sounds[0].path,'7.wav');
   assert.equal(alt.gameLinks.sounds[0].path,'6.wav');

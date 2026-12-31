@@ -3,7 +3,7 @@ import type {GameLinks,GameSource} from './game-links';
 // Broadcast Zed builds its first-person models by slot. Read the tables from
 // the selected project, including the alternate path for the blaster.
 export type FieldPreview={
-  slot:number;length:number;center:number[];points:{name:string;position:number[]}[];
+  sourcePath:string;slot:number;length:number;center:number[];points:{name:string;position:number[]}[];
   kick:number;fire:number;reload:number;beats:number[];
 };
 type Tables={
@@ -112,7 +112,7 @@ export function linkFieldItems<T>(sources:Map<string,GameSource>,bank:Map<string
       for(const point of points)rig(point.name,item);
       if(fire&&fire>0&&fire<10&&load>0&&load<60&&kick>0&&kick<1&&beats?.length===3&&
         beats.every((b,j)=>b>0&&b<=1&&(!j||b>beats[j-1])))
-        data.field={slot:i,length:fit[0],center:[0,fit[1],fit[2]],points,kick,fire,reload:load,beats};
+        data.field={sourcePath:path,slot:i,length:fit[0],center:[0,fit[1],fit[2]],points,kick,fire,reload:load,beats};
     }
     if(!mixer?.shots||mixer.shots.length!==view.models!.length)return;
     const cue=(id:string,name:string)=>addCue(model,id,name);

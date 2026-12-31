@@ -76,7 +76,18 @@ Select a registered game on Desktop and open **Feedback → Optimizations**. Sta
 
 Each native profile holds private review folders under `optimizations/<registered-project-id>/`. In Web Studio, choose **Review a folder** beside **Compare a copy** or use **Feedback → Optimizations → Open optimization folder**. Workshop needs no project slot. To recover saved choices, reopen the same prepared folder on this device under the original account and workspace. A connected project and Workshop have separate histories. If a check fails, reopen a corrected folder. Previous choices remain saved. The browser verifies local snapshots and keeps its own decisions. The Desktop viewer checks the live registered source, including the external maps of a packed original. Neither client shares these pairs with the community. Avoid copying the private review set to a public folder.
 
-The [copy optimizer](../tools/optimize-copies/optimize.mjs) runs with its own pinned dependencies. Install them within that directory, then pass a game root, a private JSON array of {file, source, name} records with original SHA-256 values and an empty scratch output directory. Validate the output before staging a review set. The technical size target is 4,000,000 bytes. The size reduction and import checks alone do not establish visual quality, runtime performance or distribution rights.
+The [copy optimizer](../tools/optimize-copies/optimize.mjs) uses the [same automatic visual checks](copper.md) as Copper Optimize. Build the API with the installed root dependencies, then install the separate tool dependencies and run a private batch.
+
+```sh
+npm run build:api
+npm ci --prefix tools/optimize-copies
+node --test tools/optimize-copies/simplify.test.mjs
+node tools/optimize-copies/optimize.mjs GAME_ROOT PRIVATE_MANIFEST EMPTY_OUTPUT
+```
+
+The manifest is an array of records with file, source SHA-256 and name. Each geometry attempt starts with the original. Preserve UV seams, normals and UV coordinates. Try smaller maps before further reducing the geometry. Skinned and morph targets require a specialist for changes to their geometry. A texture-only pass may preserve those meshes. The target is 4,000,000 bytes. A budget miss is preferable to dropping seams.
+
+Each completed screen produces a digest-bound `.checks.json` report. A held or unscorable copy stays out of the output index. A repeat source in an existing index is skipped with a nonzero exit. Use a new empty output folder for rechecks. Review the evidence before staging any private Desktop pair. Keep superseded binaries by digest for comparison, and keep maker preferences associated with the original pair. No approval, project installation or distribution rights are implied.
 
 ### Wildlife pilot and free downloads
 

@@ -17,12 +17,13 @@ import {z} from 'zod';
 import {offer,measure,selection,type Lod} from './lod';
 import {levels,profileMesh,type Profile} from './reduction';
 import {difference,type Differences} from './render-diff';
+import {optimizationDecision,type OptimizationCheck} from './optimization-check';
 
 export const releaseSummary=z.string().max(210).refine(s=>!/[\p{Cc}\p{Cs}]|sk-(?:proj-)?[\w-]{18,}|-----BEGIN .*PRIVATE KEY-----/iu.test(s)).optional();
 const request=z.object({release:releaseSummary,fromThread:z.boolean().optional(),optimization:z.boolean().optional(),prompt:z.string().trim().min(1).max(1600),slots:z.number().int().min(1).max(2),version:z.string().max(100)}).strict();
 const decision=z.object({index:z.number().int().min(1).max(3),decision:z.enum(['approved','rejected'])}).strict();
 type Scope={project:string;asset:string};
-type Draft=Attempt&{profile?:Profile;diff?:Differences;mode?:'blender';proof?:Evidence;trianglesAdded?:number;digest?:string;nativeDigest?:string;decision?:'approved'|'rejected'};
+type Draft=Attempt&{profile?:Profile;regression?:OptimizationCheck;diff?:Differences;mode?:'blender';proof?:Evidence;trianglesAdded?:number;digest?:string;nativeDigest?:string;decision?:'approved'|'rejected'};
 type Job=Scope&z.infer<typeof request>&{
   id:string;assetName:string;created:string;phase:'working'|'done'|'failed'|'cancelled';step:string;message:string;
   installation?:{digest:string;status:string;expires:number;plan:{source:string;benchmark:string;original:string;take:number;candidate:string}};
@@ -343,7 +344,7 @@ export class Copper implements OnModuleInit,OnApplicationShutdown {
         for(const [i,level] of levels.entries()){
           const index=i+1,folder=join(root,job.id,'take-'+index),scope={...initial,pass:index};
           await step(level.title+' · Reducing geometry and benchmarking the preview');
-          const {profile,bytes}=await profileMesh(source,level.ratio,signal).catch(()=>{
+          const {profile,bytes,regression}=await profileMesh(source,level.ratio,signal).catch(()=>{
             throw new CopperError('No further reduction within the mesh constraints.');
           });
           if(!bytes||job.attempts.some(t=>t.profile?.triangles===profile.triangles))continue;
@@ -355,13 +356,12 @@ export class Copper implements OnModuleInit,OnApplicationShutdown {
             throw new CopperError('Reduced mesh failed comparison checks. '+(checks.safe?'No geometry savings.':checks.reason));
           await step(level.title+' · Comparing outlines and reviewing details');
           const diff={front:await difference(original,folder,'front'),side:await difference(original,folder,'side')};
-          const safe=Math.max(diff.front.outline,diff.side.outline)<5;
-          const reason=safe?'Blender confirmed the reduced counts and matching material and image inventory.':'At least 5% of the visible silhouette changed.';
-          const review=await this.artist.ask(verdict,{request:'Evaluate this intentional geometry reduction for '+['close','medium','distant'][i]+' views. No further edits. The second angle is a three-quarter view.',
+          const {safe,reason}=optimizationDecision(Math.max(diff.front.outline,diff.side.outline),regression);
+          const review=safe?await this.artist.ask(verdict,{request:'Evaluate this intentional geometry reduction for '+['close','medium','distant'][i]+' views. No further edits. The second angle is a three-quarter view.',
             brief:job.prompt,release:job.release,original:base,candidate:profile,checks:{safe,reason},outlineChangePercent:[diff.front.outline,diff.side.outline]},
-            [original,folder],signal,scope);
+            [original,folder],signal,scope):{decision:'stop' as const,critique:'Automatic checks stopped this reduction before artist review.',revision:{title:level.title,edits:[]}};
           signal.throwIfAborted();
-          job.attempts.push({index,profile,diff,idea:{title:level.title,edits:[]},review,safe,reason,accepted:safe&&review.decision==='ready',
+          job.attempts.push({index,profile,diff,regression,idea:{title:level.title,edits:[]},review,safe,reason,accepted:safe&&review.decision==='ready',
             digest:hash(edited),nativeDigest:await this.digest(folder,'model.blend')});
           await this.persist(job);
         }

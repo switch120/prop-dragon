@@ -151,3 +151,7 @@ The installed launcher connects to the private PostgreSQL socket for staging, li
 A fresh profile has visual samples only. Migrated profiles can retain the Workshop cue and starter library in the profile’s `samples` directory. Imported and recorded audio can be used in either case.
 
 Desktop packaging runs `verify-perch.cjs` in the signed executable. It compares Copper’s host bridge, window scripts and rendered poses inside the packaged archive against the release source, and checks the paste helper is executable.
+
+## Copper for engineering agents
+
+[Connect a local game to Copper](copper-agents.md) for asset reviews in Codex or Claude Code.
