@@ -2,6 +2,7 @@
   <header>
     <gam-icon name="image"/>
     <div><small>COPPER · {{bench().title()}}</small><h2 id="art-title">Concept art</h2></div>
+    <button #lessonStart class="lesson-start" type="button" aria-haspopup="dialog" (click)="showLesson(lessonStart)"><gam-icon name="book-open"/>How Copper builds a prop · 0 credits</button>
     <button aria-label="Close concept art" [disabled]="busy()" (click)="dialog.close()"><gam-icon name="x"/></button>
   </header>
   <div class="body scroll">
