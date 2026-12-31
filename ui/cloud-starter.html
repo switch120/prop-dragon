@@ -3,7 +3,7 @@
   @if(member();as m){
     <div class="top">
       <span class="copper-avatar" aria-hidden="true"></span>
-      <b>Copper · Prop Dragon AI · {{m.plan}}</b>
+      <b>Copper · Prop Dragon AI · {{planLabel(m.plan)}}</b>
       <button class="dismiss" aria-label="Close Copper Cloud" [disabled]="pending()" (click)="sheet.close()">×</button>
     </div>
     <div class="modes">
@@ -52,10 +52,20 @@
       <button class="web-action primary go" [disabled]="pending()||question().trim().length<3||forecast().short" (click)="run('chat')">{{pending()?'Thinking…':deep()?'Ask Astra · 4 Agent':'Ask Copper · 2 Agent'}}</button>
       @if(answer()){<div class="answer"><strong class="copper-by">Copper</strong><p>{{answer()}}</p></div>}
     }@else{
-      <h2 id="cloud-title">Prop Dragon updates</h2>
+      <h2 id="cloud-title">Email preferences</h2>
+      @if(m.email){<p class="signed-in">Signed in as <bdi>{{m.email}}</bdi></p>}
       <p>Get occasional news from the workshop. To join or rejoin Prop Dragon Weekly, open the link we email you and confirm within 24 hours. Turning this off also stops Weekly.</p>
     }
-    @if(mode()==='updates'){<label><input type="checkbox" [disabled]="pending()" [checked]="m.optedIn" (change)="$any($event.target).checked=m.optedIn;run('updates',!m.optedIn)">Email me Prop Dragon news and release notes (optional)</label>}
+    @if(mode()==='updates'){
+      @if(refreshing()){<p role="status">Checking email preferences…</p>}
+      @else if(stale()||m.optedIn==null){
+        <p role="alert">We couldn’t check your email preferences.</p>
+        <button class="plain" (click)="refresh()">Try again</button>
+      }@else{
+        <p role="status">Promotional emails are {{m.optedIn?'on':'off'}}.</p>
+        <label><input type="checkbox" [disabled]="pending()" [checked]="m.optedIn" (change)="$any($event.target).checked=m.optedIn;run('updates',!m.optedIn)">Email me Prop Dragon news and release notes (optional)</label>
+      }
+    }
     @if(error()){<p role="alert">{{error()}}</p>}
     @if(notice()){<p role="status">{{notice()}}</p>}
     <div class="links">

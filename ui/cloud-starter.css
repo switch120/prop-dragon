@@ -26,3 +26,4 @@ label{font-size:14px;cursor:pointer;border-top:1px solid #353b43;padding-top:16p
 input[type=checkbox]{appearance:auto;accent-color:var(--copper);width:17px;height:17px;flex-shrink:0}
 [role=alert]{color:#ffbea5}[role=status]{color:var(--mint)}.answer{white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:600px){dialog{padding:17px}.modes{gap:12px}.modes button{font-size:13px}.examples button{padding:6px 9px}button span{display:none}}
+.signed-in{overflow-wrap:anywhere}

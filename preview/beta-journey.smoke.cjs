@@ -366,7 +366,7 @@ async function run(){
     await page.setViewportSize({width:390,height:844});
     await page.locator('.open-project gam-icon:last-child').click();
     const savedGames=page.getByRole('dialog',{name:'Open project'});
-    await savedGames.getByText('Free plan · 1 of 2 cloud projects used').waitFor();
+    await savedGames.getByText('Community (free) · 1 of 2 cloud projects used').waitFor();
     const playSaved=button(savedGames,'Play & edit '+title);
     await playSaved.waitFor();
     assert(await inView(playSaved));
@@ -414,7 +414,7 @@ async function run(){
     await page.locator('.usage').waitFor({state:'hidden'});
     await usage(page).click();
     const capacity=page.locator('section.usage .cloud-capacity');
-    await capacity.getByText('Free plan · 2 of 2 cloud projects used').waitFor();
+    await capacity.getByText('Community (free) · 2 of 2 cloud projects used').waitFor();
     assert.match(await capacity.innerText(),/open saved projects.*Godot ZIP/);
     assert(!await page.locator('#usage-popover').isVisible());
     await plans(page).click();

@@ -1,3 +1,4 @@
+import {planLabel} from './plan-label';
 import {DatePipe} from '@angular/common';
 import {Component,computed,DestroyRef,inject,input,signal} from '@angular/core';
 import {plans,price,promotion,projectCount, type BillingMode, type Cycle, type Plan} from '../shared/membership';
@@ -8,6 +9,7 @@ type Status={enabled:boolean;email?:string;subscribed?:boolean;cycle?:Cycle;plan
   checkout?:{plan:string;cycle:Cycle;state:'open'|'complete'|'expired'|'interrupted'}};
 @Component({selector:'pd-membership',imports:[DatePipe],templateUrl:'./membership.html',styleUrl:'./membership.css'})
 export class Membership {
+  readonly planLabel=planLabel;
   current=input.required<string>();
   desktop=input.required<boolean>();
   billingMode=input<BillingMode>();

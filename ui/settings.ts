@@ -1,3 +1,4 @@
+import {planLabel} from './plan-label';
 import {WorkspaceFrame} from './frame';
 import {Component, computed, input, output, DestroyRef, ElementRef, HostListener, inject, signal, ViewChild, viewChild, afterRenderEffect} from '@angular/core';
 import type {BillingMode} from '../shared/membership';
@@ -20,6 +21,7 @@ function nameError(value:string,limit:number){
   templateUrl:'./settings.html',styleUrl:'./settings.css'
 })
 export class Settings {
+  readonly planLabel=planLabel;
   @ViewChild('modal') modal!:ElementRef<HTMLDialogElement>;
   private membership=viewChild(Membership);
   private plansRequested=signal(false);

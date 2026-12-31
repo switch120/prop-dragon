@@ -89,15 +89,22 @@
       <span class="avatar">@if(bench.connected()){{{bench.avatar()}}}@else if(account){{{desktop.initial()}}}@else{<gam-icon name="user-round"/>}</span>
       <span class="account-label">{{desktop.browser&&!webMember()?'Settings':'Account'}}<gam-icon name="chevron-up"/></span>
     </button>
-    <div popover="auto" id="profile-menu" #profile (toggle)="profile.matches(':popover-open')&&desktop.admin()&&desktop.syncUsage()">
+    <div popover="auto" id="profile-menu" #profile (toggle)="profile.matches(':popover-open')&&(webMember()?starterPanel?.refresh():desktop.admin()&&desktop.syncUsage())">
       @if(bench.connected()){
         <button class="identity" (click)="profile.hidePopover();bench.show('Creator profile')" aria-label="Creator profile">
           <span class="avatar">{{bench.avatar()}}</span>
           <span><b>{{bench.identity()}}</b><small>Edit profile</small></span>
         </button>
         @if(webMember()?.plan||desktop.usage()?.plan;as plan){
-          <button (click)="profile.hidePopover();settings.open('Usage')"><gam-icon name="coins"/>{{plan}} plan · Usage</button>
+          <button (click)="profile.hidePopover();settings.open('Usage')"><gam-icon name="coins"/>{{planLabel(plan)}} plan · Usage</button>
         }
+      }
+      @if(webMember();as member){
+        <button class="email-preferences" (click)="profile.hidePopover();starterPanel?.open('updates')">
+          <span>Email preferences</span>
+          <strong aria-live="polite">{{starterPanel?.emailStatus()}}</strong>
+          @if(member.email){<bdi>{{member.email}}</bdi>}
+        </button>
       }
       @if(webMember()?.usage?.owner){
         <button (click)="profile.hidePopover();metrics?.open()"><gam-icon name="chart-column"/>Cloud metrics</button>
@@ -109,7 +116,7 @@
       @if(desktop.hasAccount){
         <button class="identity" (click)="profile.hidePopover();settings.open('Account')" aria-label="Manage account">
           <span class="avatar"><gam-icon name="user-round"/></span>
-          <span><b dir="auto">{{desktop.accountName()||'Account'}}</b><small>{{desktop.usage()?.plan||account?.plan||'View account'}}{{desktop.admin()?' · Global admin':''}}</small></span>
+          <span><b dir="auto">{{desktop.accountName()||'Account'}}</b><small>{{planLabel(desktop.usage()?.plan||account?.plan)||'View account'}}{{desktop.admin()?' · Global admin':''}}</small></span>
         </button>
       }
       <button (click)="profile.hidePopover();settings.open()"><gam-icon name="settings"/>App settings<span class="space"></span><kbd>{{desktop.appleKeys?'⌘ ,':'Ctrl + ,'}}</kbd></button>
@@ -189,7 +196,7 @@
       </button>
     }@else{
     <div class="tag">
-      @if(webMember()?.plan;as plan){<gam-icon name="user-round"/>{{plan}} plan}
+      @if(webMember()?.plan;as plan){<gam-icon name="user-round"/>{{planLabel(plan)}} plan}
       @else{<gam-icon name="lock-keyhole"/>{{pilot.hosted?'Private pilot':desktop.browser?'Local to this tab':'Read-only'}}
       }
     </div>}
@@ -445,6 +452,13 @@
     </div>
   </aside>
   <main [class.split]="layout()==='split'" [class.chat-only]="layout()==='chat'">
+    @if(tour.showReplay()&&!full()&&!gameHome()){
+      <div class="tour-return">
+        <span role="status">Replay the tour anytime in Account → App settings → General.</span>
+        <button (click)="tour.start()">Replay from start</button>
+        <button aria-label="Dismiss tour reminder" (click)="tour.dismissReminder()"><gam-icon name="x"/></button>
+      </div>
+    }
     @if(!gameHome()&&!full()&&!fromChecks()&&!fromFeedback()&&continueGame();as recent){
       <button class="continue-game" aria-describedby="continue-detail" [disabled]="switchingBlocked" [title]="'Continue '+recent.game.name"
         (click)="chooseGroup(recent.id);foundry.show(recent.game.name,recent.game)">
@@ -457,7 +471,7 @@
       @if(fromFeedback()){<button class="feedback-link" title="Return to feedback queue (Esc)" (click)="returnToFeedback()"><gam-icon name="chevron-left"/>Feedback</button>}
       @if(fromChecks()){<button class="feedback-link" aria-label="Back to Checks" title="Back to Checks (Esc)" (click)="navigate('Project checks')"><gam-icon name="chevron-left"/>Checks</button>}
       @if(selected();as a){
-        <gam-icon [name]="icons[a.kind]"/><h1 [title]="a.path">@if(assetFolders().get(a.id);as parent){<span class="folder-prefix">{{parent}} / </span>}{{displayName(a)}}</h1><span class="format">{{a.path.split('.').pop()}}</span>
+        <gam-icon [name]="icons[a.kind]"/><h1 [title]="a.path">@if(assetFolders().get(a.id);as parent){<span class="folder-prefix">{{parent}} / </span>}{{displayName(a)}}{{(demo()||project()==='cloud-browser')&&!trying()&&a.id==='rig'?' · Sample':''}}</h1><span class="format">{{a.path.split('.').pop()}}</span>
       }
       <div class="space"></div>
       @if(selected();as a){
@@ -563,9 +577,15 @@
       @if(selected();as a){
         @if(a.kind==='model' && info()?.clips?.length && !still()){
           <button class="play" [attr.aria-label]="playing()?'Pause':'Play animation'" (click)="playback()"><gam-icon [name]="playing()?'pause':'play'"/></button>
-          <div class="selection"><select aria-label="Animation" [value]="clip()" (change)="playback(+$any($event.target).value,true)">
-            @for(c of info()?.clips;track $index){<option [value]="$index">{{c}}</option>}
-          </select><gam-icon name="chevron-down"/></div>
+          @if(info()?.clips;as clips){
+            @if(clips.length===1){
+              <span class="single-clip" [title]="clips[0]">{{clips[0]}}</span>
+            }@else{
+              <div class="selection"><select aria-label="Animation" [value]="clip()" (change)="playback(+$any($event.target).value,true)">
+                @for(c of clips;track $index){<option [value]="$index">{{c}}</option>}
+              </select><gam-icon name="chevron-down"/></div>
+            }
+          }
           @if(art()){
             <select class="speed" aria-label="Playback speed" [value]="speed()" (change)="rate(+$any($event.target).value)">
               @for(n of [0.25,0.5,1,1.5,2];track n){<option [value]="n" [selected]="n===speed()">{{n}}×</option>}
@@ -910,7 +930,7 @@
         <div><h2 id="new-title">Hi, I’m Copper.</h2>
         <p>Play and customize all {{foundry.starterCount}} starter games for free, or start your own game with me.</p>
         <div class="row"><button type="button" autofocus class="web-action primary" (click)="newGroup.close();tour.start()">Take the tour</button>
-          <button type="button" (click)="newGroup.close()">Skip tour</button></div></div>
+          <button type="button" (click)="newGroup.close();tour.showReplay.set(true)">Skip tour</button></div></div>
       </div>
     }@else{<h2 id="new-title">New project</h2>}
     @if(bench.localProblem()&&bench.localProblem()!==importError()){<p role="alert">{{bench.localProblem()}}</p>}

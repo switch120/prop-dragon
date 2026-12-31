@@ -1,3 +1,4 @@
+import {planLabel} from './plan-label';
 import {plans,type BillingMode} from '../shared/membership';
 import {WorkspaceFrame} from './frame';
 import {HostListener,ChangeDetectorRef,Component,ElementRef,effect,computed,inject,input,output,signal,untracked,viewChild} from '@angular/core';
@@ -63,7 +64,7 @@ export class Workbench {
     const used=this.count(),limit=this.limit();
     if(limit===null)return used+(used===1?' cloud project':' cloud projects')+' · Unlimited';
     const plan=account()?.plan||this.desktop.usage()?.plan||this.desktop.member()?.plan;
-    return (plan==='Community'?'Free plan · ':'')+used+' of '+limit+(limit===1?' cloud project':' cloud projects')+' used';
+    return (plan==='Community'?planLabel(plan)+' · ':'')+used+' of '+limit+(limit===1?' cloud project':' cloud projects')+' used';
   });
   target=computed(()=>this.projects().find(p=>p.key===this.projectKey()&&p.key!=='workshop'));
   onDevice=computed(()=>!this.connected()||!!this.target()?.local||

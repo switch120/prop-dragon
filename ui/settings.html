@@ -76,7 +76,7 @@
           @let u=desktop.usage()||webAccount()?.usage;
           <div class="section-head">
             <div>
-              <strong>{{u?.owner?'Owner pilot':u?(desktop.usage()?.plan||webAccount()?.plan)+' plan':'Account credits'}}</strong>
+              <strong>{{u?.owner?'Owner pilot':u?planLabel(desktop.usage()?.plan||webAccount()?.plan)+' plan':'Account credits'}}</strong>
               @if(u){<p>Monthly credits renew {{u.monthlyReset+'T00:00:00Z'|date:'MMM d':'UTC'}} at 00:00 UTC.</p>}
             </div>
             @if(desktop.hasUsage){
@@ -171,7 +171,7 @@
         @if(desktop.member();as account){
           <div class="profile">
             <span class="profile-icon"><gam-icon name="user-round"/></span>
-            <div class="space"><strong>{{account.email}}</strong><p>{{desktop.usage()?.plan||account.plan}} plan{{desktop.admin()?' · Global admin':''}}</p></div>
+            <div class="space"><strong>{{account.email}}</strong><p>{{planLabel(desktop.usage()?.plan||account.plan)}} plan{{desktop.admin()?' · Global admin':''}}</p></div>
             <button class="control" [disabled]="!desktop.canSignOut()" (click)="desktop.signOut()">Sign out</button>
           </div>
           <div class="membership">

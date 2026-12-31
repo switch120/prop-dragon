@@ -75,7 +75,7 @@ async function run(){
     await page.goto(studio);
     await button('Continue with email').click();
     // Use the workspace quota even when the test account differs from the default plan.
-    await page.locator('dialog.install[open]').getByText(/Free plan · 0 of 1 cloud project used/).waitFor();
+    await page.locator('dialog.install[open]').getByText(/Community \(free\) · 0 of 1 cloud project used/).waitFor();
     await page.getByText(/Play and customize all 22 starter games for free/).waitFor();
     await button(/Start a game/).click();
     const choice=(name,pressed)=>panel.getByRole('button',{name,exact:true,pressed});
@@ -265,7 +265,7 @@ async function run(){
     await page.locator('.open-project gam-icon:last-child').click();
     const summary=page.locator('.project-list[open] .cloud-capacity');
     await summary.waitFor();
-    assert.match(await summary.innerText(),/Free plan · 2 of 2 cloud projects used/);
+    assert.match(await summary.innerText(),/Community \(free\) · 2 of 2 cloud projects used/);
     assert.match(await summary.innerText(),/open saved projects.*Godot ZIP/);
     await button('Close project list').click();
     assert.match(await shortcut.innerText(),/Saved design · New playtest/);

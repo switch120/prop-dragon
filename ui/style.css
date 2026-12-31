@@ -80,6 +80,10 @@ h3 {font:500 11px/1.5 var(--mono);color:var(--muted);letter-spacing:1.35px;text-
 #profile-menu button:disabled{opacity:.5;cursor:default}
 #profile-menu kbd,#profile-menu gam-icon{color:#b2bac6}
 #profile-menu kbd{border:none;padding:0}
+#profile-menu{max-height:calc(100dvh - 124px);overflow-y:auto}
+#profile-menu .email-preferences{display:grid;grid-template-columns:1fr auto;gap:4px;text-align:left}
+.email-preferences strong{color:var(--mint);font-size:12px}
+.email-preferences bdi{grid-column:1/-1;overflow-wrap:anywhere;color:var(--muted);font-size:12px}
 .identity gam-icon{color:inherit!important}
 .register{background:#382b23;border:1px solid #704e38;color:var(--copper);font-size:13px;font-weight:640;white-space:nowrap;padding:8px 12px;border-radius:8px}
 .register:hover{background:#493429}
@@ -175,6 +179,12 @@ small,.mono,.lib-base,footer {color:var(--muted);font-size:12px}
 .continue-game:hover:enabled {background:#493429}
 .continue-game:focus-visible {outline:3px solid var(--mint);outline-offset:-4px}
 .continue-game:disabled {opacity:.55;cursor:default}
+.tour-return{display:flex;align-items:center;flex:none;gap:8px;padding:7px 10px 7px 14px;background:#192e2b;border-bottom:1px solid #385952;font-size:13px;line-height:1.35}
+.tour-return span{flex:1}
+.tour-return button{color:var(--mint);padding:6px 4px;max-width:7em;border-radius:6px}
+.tour-return button:hover{background:#ffffff0e}
+.tour-return button:focus-visible{outline:2px solid var(--mint)}
+.single-clip{color:var(--ink);max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bar,.bottom {height:57px;flex:none;padding:0 18px;background:#171a1e}
 .bar {border-bottom:1px solid var(--line);gap:9px}
 .bar>gam-icon {color:var(--copper)}

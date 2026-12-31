@@ -6,7 +6,7 @@ const assert=require('node:assert/strict');
 async function run(){
   const html=readFileSync('dist/pilot/index.html','utf8');
   const {pilot:p}=JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]);
-  let projects=[],denied=true;
+  let projects=[],denied=true,accountOffline=false;
   const wildlife=require('../shared/wildlife.json'),bird=wildlife.find(a=>a.id==='grove-azure-kingfisher');
   const original=process.env.PD_WILDLIFE_FIXTURE?readFileSync(process.env.PD_WILDLIFE_FIXTURE):null;
   const downloads={month:new Date().toISOString().slice(0,7),remaining:5,limit:5,received:[]};
@@ -72,6 +72,10 @@ async function run(){
           return send({workspace:true,id:bird.id,version:bird.version,terms:data.consent,at:Date.now(),bytes:original.toString('base64')});
         }
         ops.push(data.op);
+        if(data.op==='account'){
+          if(accountOffline)return route.fulfill({headers,status:503,json:{error:'unavailable'}});
+          return send({...member,email:'visitor@example.test'});
+        }
         if(data.op==='billing'){
           assert.deepEqual(data,{op:'billing',action:'status'});
           return send({workspace:true,enabled:false});
@@ -187,6 +191,7 @@ async function run(){
       await tour.getByText('Start with a playable game').waitFor();
       await page.keyboard.press('Enter');
       await tour.getByText('Play a starter game').waitFor();
+      await tour.getByText(/Open Community, then Games/).waitFor();
       await page.keyboard.press('Enter');
       await tour.getByText('Make a prop together').waitFor();
       await page.keyboard.press('Tab');
@@ -195,6 +200,43 @@ async function run(){
       assert(await button('Next →').evaluate(el=>el===document.activeElement));
       await button('Back').click();
       await button('Skip tour').click();
+      const reminder=page.locator('.tour-return');
+      await reminder.getByText(/Account → App settings → General/).waitFor();
+      await page.locator('main h1').filter({hasText:'Beacon · Sample'}).waitFor();
+      await page.locator('main .single-clip').filter({hasText:'Wave'}).waitFor();
+      assert.equal(await page.locator('select[aria-label="Animation"]').count(),0);
+      await button('Replay from start').press('Enter');
+      await tour.getByText('1 / 8').waitFor();
+      await reminder.waitFor({state:'detached'});
+      await button('Skip tour').click();
+      await button('Dismiss tour reminder').press('Enter');
+      await page.waitForSelector('.skip-usage:focus');
+      await reminder.waitFor({state:'detached'});
+      const preferences=page.getByRole('button',{name:/^Email preferences/});
+      const consent=page.getByLabel(/Email me Prop Dragon/);
+      for(const enabled of [false,true]){
+        member.optedIn=enabled;
+        await button('Account menu').click();
+        await preferences.getByText(enabled?'On':'Off',{exact:true}).waitFor();
+        await preferences.getByText('visitor@example.test').waitFor();
+        await preferences.press('Enter');
+        await consent.waitFor();
+        assert.equal(await consent.isChecked(),enabled);
+        await page.getByText('Promotional emails are '+(enabled?'on':'off')+'.').waitFor();
+        await button('Close Copper Cloud').click();
+      }
+      accountOffline=true;
+      await button('Account menu').click();
+      await preferences.getByText('Unavailable').waitFor();
+      await preferences.click();
+      await page.getByText(/couldn’t check your email preferences/).waitFor();
+      assert.equal(await consent.count(),0);
+      accountOffline=false;member.optedIn=false;
+      await button('Try again').click();
+      await consent.waitFor();
+      assert.equal(await consent.isChecked(),false);
+      await button('Close Copper Cloud').click();
+      assert(!ops.includes('updates'),'Reading the status must never change consent');
       await button('Account menu').click();
       await page.getByRole('button',{name:/^App settings/}).click();
       await button('Replay tour').click();
@@ -223,6 +265,7 @@ async function run(){
         }
         await tour.waitFor({state:'hidden'});
         await page.waitForSelector('.workspace button[aria-label="New project"]:focus');
+        await reminder.waitFor({state:'detached'});
       }
       await page.reload();
       await button('Continue with Google').click();
@@ -678,7 +721,7 @@ async function run(){
     assert.equal(projects.length,0);
     await page.goto(studio+'?updates=1');
     await button('Continue with Google').click();
-    await page.getByRole('heading',{name:'Prop Dragon updates'}).waitFor();
+    await page.getByRole('heading',{name:'Email preferences'}).waitFor();
     assert.deepEqual(steps,['image','image','mesh','review','refine','judge','refine','judge',
       'mesh','refine','judge','mesh','review']);
     assert.deepEqual(ops.filter(op=>!['workspace','account','history','artwork','approveArt','generateArt','gallery'].includes(op)),['join','updates','model','chat','chat','restore','updates','billing','tune','saveProject','deleteProject','join']);

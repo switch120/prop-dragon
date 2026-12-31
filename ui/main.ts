@@ -1,3 +1,4 @@
+import {planLabel} from './plan-label';
 import workshopPortrait from './workshop.webp';
 import {Companion,type Question} from './companion';
 import {base64} from './collection';
@@ -91,6 +92,7 @@ type Tool='animation'|'rig'|'sound';
   host:{'[style.--copper-portrait]':'portrait'},
   imports:[DeviceArt,Companion,HybridPanel,NgTemplateOutlet,ProjectChanges,BugReport,Tour,RunHistory,FeedbackModel,ModelComparison,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,GameMotion,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
 class Workspace implements OnDestroy {
+  readonly planLabel=planLabel;
   frame=inject(WorkspaceFrame);
   preview=inject(ListPlayer);
   @ViewChild('player') player?:ElementRef<HTMLAudioElement>;

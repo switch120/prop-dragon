@@ -537,7 +537,9 @@ async function billed(actor,member,desktop,r,study){
   const counters=state?JSON.parse(state.counters.S):{};
   const totals=()=>allowance(plan,owner,{},now,counters,member.grant);
   const profile=()=>({memberId:actor.id,plan,communityMode:communityMode(),folders:owner,optedIn,usage:totals(),hasModel:!!state?.lastModel});
-  if(['join','account','updates'].includes(r.op))return respond(200,profile());
+  // Only the member's private Web account and preference views need the address.
+  if(r.op==='account'||r.op==='updates')return respond(200,desktop?profile():{...profile(),email:actor.email});
+  if(r.op==='join')return respond(200,profile());
   if(r.op==='restore'){
     if(!state?.lastModel)return fail(404,'No model saved.');
     const latest=await workspace({op:'restore',key:state.artKey?.S||legacy},actor,member,state);

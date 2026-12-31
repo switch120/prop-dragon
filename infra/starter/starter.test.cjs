@@ -256,6 +256,10 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal((await call(seat)).code,403);
   assert.equal((await call(seat,{aud:'desktop'},true)).code,400);
   assert.equal(member.code,200);assert.equal(member.folders,false);assert.equal(member.optedIn,false);
+  assert.equal(member.email,undefined);
+  const privateAccount=await call({op:'account'});
+  assert.equal(privateAccount.email,'local@example.test');
+  assert.equal(privateAccount.optedIn,false);
   assert.equal(member.usage.agent.remaining,60);assert.equal(member.usage.render.remaining,50);
   assert.equal((await call({op:'updates',enabled:true})).optedIn,true);
   assert.equal((await call(join)).optedIn,true);
