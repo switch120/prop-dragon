@@ -218,6 +218,8 @@ func _initialize():
     s.get_node("Pickup").body_entered.emit(s)
     var good = a.position.is_equal_approx(Vector3(1,-2,3))
     good = good and a.basis.is_equal_approx(Basis(Vector3.UP, PI/2.0).scaled(Vector3.ONE*2))
+    # A positive quarter-turn about Y must carry local +X toward global -Z.
+    good = good and (a.basis * Vector3.RIGHT).is_equal_approx(Vector3(0,0,-2))
     good = good and b.position.is_equal_approx(Vector3(5,4,3))
     good = good and b.scene_file_path == "res://prop_dragon/field_radio_2.glb"
     good = good and s.get_node("Other").scene_file_path == "res://old.glb"

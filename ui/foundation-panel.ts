@@ -92,7 +92,7 @@ export class FoundationPanel {
       this.guard();
       try{loaded.push(...await load());}catch{failures++;}
     };
-    await add(creations);
+    await add(()=>creations(!this.bench().desktop.browser));
     for(const row of this.bench().projects().filter(p=>!p.local&&p.key!=='workshop')){
       if(this.bench().syncAvailable())await add(()=>projectSources(this.scope,row,true));
       await add(()=>concepts(row));

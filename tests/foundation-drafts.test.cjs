@@ -452,6 +452,26 @@ test('free artwork requests resolve roles and names, leaving ambiguity and extra
   assert.equal(pick('Fit Rover'),undefined);
 });
 
+test('Swap artwork requests portable GLB bytes only on Desktop',async()=>{
+  const lib={},requests=[];
+  const memberRequest=async request=>{
+    requests.push(request);
+    if(request.op==='library')return {items:[{key:'original',title:'Lantern'}]};
+    return {key:'original',name:'Lantern.glb',bytes:Buffer.from('glTF').toString('base64')};
+  };
+  new Function('exports','require',ts.transpileModule(readFileSync(join(__dirname,'../ui/piece-library.ts'),'utf8'),{
+    compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}
+  }).outputText)(lib,name=>name==='./foundation'?foundation:{ProjectFiles:{},memberRequest});
+  for(const desktop of [true,false]){
+    const [source]=await lib.creations(desktop);
+    const file=await source.load();
+    assert.equal(file.name,'Lantern.glb');
+    assert.equal(await file.text(),'glTF');
+    assert.deepEqual(requests.pop(),desktop?{op:'creation',key:'original',portable:true}:{op:'creation',key:'original'});
+    assert.deepEqual(requests.pop(),{op:'library'});
+  }
+});
+
 test('opening the viewer with the inspector shares one read and keeps the welcome card local',async()=>{
   const lib={},hash='f'.repeat(64),recipe=pieces.assign(foundation.initial,'pilot',hash);
   let reads=0,downloads=0;

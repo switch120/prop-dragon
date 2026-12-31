@@ -104,13 +104,14 @@ export async function projectSources(owner:string,row?:ProjectBrief,refresh=fals
     return sources;
   }finally{store.close();}
 }
-export async function creations(){
+export async function creations(desktop:boolean){
   const items:Source[]=[];
   let cursor='';
   do{
     const page=await memberRequest(cursor?{op:'library',cursor}:{op:'library'});
     for(const item of page.items)items.push({name:item.title,model:true,origin:'My Creations',remote:true,load:async()=>{
-      const data=await memberRequest({op:'creation',key:item.key});
+      // Desktop normally keeps a native copy. The picker needs the bytes on both hosts.
+      const data=await memberRequest({op:'creation',key:item.key,...(desktop?{portable:true}:{})});
       return new File([Uint8Array.from(atob(data.bytes),c=>c.charCodeAt(0))],data.name,{type:'model/gltf-binary'});
     }});
     cursor=page.cursor;
