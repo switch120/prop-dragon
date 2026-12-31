@@ -33,6 +33,21 @@ export class ChecksView {
     this.category.set(category);this.active.set('');this.expanded.set('');
     this.focus='';this.listTop=this.guideTop=0;
   }
+  private search=computed(()=>this.query().toLowerCase().trim());
+  matches(f:Finding){
+    const query=this.search(),type=this.group(),tag=this.tag();
+    return (!this.category()||assetCategory(f.a)===this.category())&&
+      (!type||type===f.title||type==='references'&&f.reference||type==='other'&&!f.reference)&&
+      (!tag||f.a.tags?.includes(tag))&&(!query||[f.a.path,f.a.name,displayName(f.a),f.title,assetCategory(f.a),...f.a.tags??[]]
+        .join(' ').toLowerCase().includes(query));
+  }
+  openGuide(f:Finding){
+    // From Models, the last Checks filters may hide the requested finding.
+    if(!this.matches(f))this.reset();
+    if(this.priority()&&this.priority()!==f.priority)this.priority.set('');
+    this.done.set(f.ack);this.active.set(f.key);this.guided.set(true);
+    this.guideTop=0;this.focus=f.key;
+  }
 }
 
 @Component({selector:'gam-performance',imports:[Icon,NgTemplateOutlet,OptimizationQueue],templateUrl:'./performance.html',styleUrl:'./performance.css'})
@@ -125,12 +140,7 @@ export class PerformancePanel {
   hasCategory=computed(()=>this.categories().some(c=>c.name===this.view.category()));
   hasTag=computed(()=>this.tags().some(t=>t.name===this.view.tag()));
   filtered=computed(()=>!!(this.view.query()||this.view.group()||this.view.tag()||this.view.priority()||this.view.category()));
-  private matches=computed(()=>{
-    const v=this.view,query=v.query().toLowerCase().trim(),type=v.group(),tag=v.tag();
-    return this.inCategory().filter(f=>(!type||type===f.title||type==='references'&&f.reference||type==='other'&&!f.reference)&&
-      (!tag||f.a.tags?.includes(tag))&&(!query||[f.a.path,f.a.name,displayName(f.a),f.title,assetCategory(f.a),...f.a.tags??[]]
-        .join(' ').toLowerCase().includes(query)));
-  });
+  private matches=computed(()=>this.all().filter(f=>this.view.matches(f)));
   current=computed(()=>this.matches().filter(f=>f.ack===this.view.done()));
   otherCount=computed(()=>this.matches().length-this.current().length);
   totals=computed(()=>priorities.map(priority=>({priority,n:this.current().filter(f=>f.priority===priority).length})));

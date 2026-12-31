@@ -455,6 +455,10 @@
       <button class="icon" [attr.aria-label]="full()?'Exit focus':'Focus preview'" [title]="full()?'Exit focus':'Focus preview'" (click)="full.set(!full())"><gam-icon [name]="full()?'shrink':'expand'"/></button>
     </div>
     @if(offline() || stale()){<div class="warn">Connection or scan failed. Showing the last available catalog.</div>}
+    @if(art()&&!full()&&layout()!=='chat'&&modelFindings().length){
+      <pd-model-checks [items]="modelFindings()" [origin]="checkOrigin()" [split]="layout()==='split'"
+        [canInspectTextures]="!!info()?.textured" (inspectTextures)="inspectTextures()" (guide)="openCheckGuide($event)"/>
+    }
     <div class="preview-stack">
     <div class="viewport">
       <div #surface class="surface" [hidden]="still() || selected()?.kind!=='model'" aria-label="Orbit the 3D model"></div>
@@ -716,7 +720,7 @@
               <gam-perform [viewer]="active" [name]="a.name" [modelId]="a.id" [project]="project()"/>
             }
             @if(mode()==='Textures'){
-              <section><h3>Embedded textures</h3>
+              <section><h3 id="embedded-textures" tabindex="-1">Embedded textures</h3>
                 @for(t of textures();track $index){<figure><img [src]="t.src" [alt]="t.label"><figcaption>{{t.label}} · {{t.size}}</figcaption></figure>}
                 @empty{<p>No previewable textures in this model.</p>}
               </section>

@@ -84,9 +84,15 @@ The **Checks** badge counts open Critical and High findings across the project. 
 
 **Rule priority** comes from local thresholds. For example, an empty model starts at Critical and a model above 400,000 triangles starts at High. Change the dropdown to set **Your priority** or choose **Suggested** to undo it. Priorities and review decisions stay on this device. Changed evidence or a replacement file reopens the check.
 
+### Check a model in the editor
+
+Open a model from Checks to see that issue and its steps beneath the model name. If you open the model from Models, choose **Show steps**. Switch between issues there or choose **View guide** to review the selected issue in Checks.
+
+For **Large source**, compare the exported game size before and after a change. **Inspect textures** opens the Textures tab when textures are available. Try reducing one large texture in a copy. Keep the original if the export barely shrinks or the model loses detail at normal play distance.
+
 ### Review one asset
 
-1. Choose **Review steps** on a row or **Guided review** for the filtered list. The guide starts with the highest priority and groups checks for the same asset together. At equal priority, it puts measurable issues ahead of uncertain references.
+1. Choose **View guide** on a row or **Guided review** for the filtered list. The guide starts with the highest priority and groups checks for the same asset together. At equal priority, it puts measurable issues ahead of uncertain references.
 2. Choose **Step by step** for the reason and a pair of checks, **Quick review** for a short action, or **Technical** for measurements and verification. Switch issues above the instructions to review the same asset from another angle.
 3. For a model or sound, choose **Inspect** to see or hear it. **Ask Copper** opens an editable question focused on this issue. Review the draft and any provider cost before sending. Guided steps and filtering run locally.
 4. **Record feedback** opens a note linked to that issue. Describe the scene, what happened and what you want to preserve. **Queue feedback** saves the note locally. Sending feedback for AI sync and installing an approved change are separate actions.

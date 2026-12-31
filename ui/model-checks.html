@@ -1,0 +1,37 @@
+@if(active();as f){
+  <div class="panel" role="region" aria-label="Model checks" [attr.data-priority]="f.priority">
+    <button class="summary" [attr.aria-expanded]="expanded()" (click)="expanded.set(!expanded())">
+      <gam-icon name="scan-search"/>
+      <span class="subject">
+        @if(f.ack){<span class="reviewed">Reviewed</span>}
+        @else{<span class="priority">{{f.priority}} priority</span>}
+        <strong>{{f.title}}</strong>
+        @if(items().length>1&&!expanded()){<span>+{{items().length-1}}</span>}
+      </span>
+      <span class="evidence" [title]="f.evidence">{{f.evidence}}</span>
+      <span class="toggle">{{expanded()?'Hide steps':'Show steps'}}<gam-icon [name]="expanded()?'chevron-up':'chevron-down'"/></span>
+    </button>
+    @if(expanded()){
+      @let steps=advice(f);
+      <div class="steps scroll">
+        @if(items().length>1){
+          <div class="issues" role="group" aria-label="Checks on this model">
+            @for(issue of items();track issue.key){
+              <button [attr.aria-pressed]="issue.key===f.key" (click)="choice.set(issue.key)">{{issue.title}}</button>
+            }
+          </div>
+        }
+        <div aria-live="polite">
+          <p>{{steps.reason}}</p>
+          <ol><li>{{steps.first}}</li><li>{{steps.verify}}</li></ol>
+        </div>
+        <div class="actions">
+          @if(f.rule==='size'&&canInspectTextures()){
+            <button (click)="inspectTextures.emit()"><gam-icon name="image"/>Inspect textures</button>
+          }
+          <button (click)="guide.emit(f)">View guide<gam-icon name="chevron-right"/></button>
+        </div>
+      </div>
+    }
+  </div>
+}

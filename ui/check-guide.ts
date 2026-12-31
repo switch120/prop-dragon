@@ -71,10 +71,15 @@ const guide:Record<Rule,Guidance>={
 };
 export function guidance(f:Finding):Guidance{
   const g=guide[f.rule];
-  if(f.rule==='size'&&f.a.kind==='model')return {...g,
-    first:'Check embedded texture sizes and the exported game size. Try lowering just one texture in a copy.',
-    technical:'Measure the texture share first. Test one lower-resolution texture in a copy with unchanged geometry. Compare source bytes, export size, runtime memory and close-range detail separately.',
-    verify:'Compare both versions at player distance and up close. Check edges, grip, seams and surface wear in the same light.'};
+  if(f.rule==='size'&&f.a.kind==='model'){
+    const textures=f.a.facts?.textures!==0;
+    return {...g,
+      reason:'This is the size of the source file. Game exports can compress it.',
+      first:textures?'Check the exported game size and inspect the embedded textures. If one is large, try a lower resolution in a copy.':
+        'Check the exported game size. Look for unused meshes or animation clips in a copy of the model.',
+      technical:textures?'Measure the texture share first. Test one lower-resolution texture in a copy with unchanged geometry. Compare source bytes, export size, runtime memory and close-range detail separately.':g.technical,
+      verify:'Export again with the same settings. Keep the original if the export barely shrinks or you lose detail in play.'};
+  }
   if(f.a.kind==='sound'&&(f.rule==='link'||f.rule==='size'))return {...g,
     first:f.reference?'Trigger the cue in play. Check sound banks, random variations and the ambient mix.':'Compare the exported clip size. Test a compressed copy at the original volume.',
     verify:f.reference?'Keep alternate takes and library sources until you can rule out every use.':'Listen for timing, clicks at loop joins and warnings that disappear under other sounds.',
