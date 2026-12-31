@@ -337,9 +337,9 @@ async function run(){
     await button('Create project').click();
     await button('Copper Cloud').click();
     await button('Create model · 4 Agent + 5 Render').click();
-    const download=page.waitForEvent('download');
-    await button('Download GLB').click();
-    assert.deepEqual(readFileSync(await (await download).path()),bytes);
+    const [download]=await Promise.all([page.waitForEvent('download'),button('Download GLB · v1').click()]);
+    assert.equal(download.suggestedFilename(),'Copper lantern-v1.glb');
+    assert.deepEqual(readFileSync(await download.path()),bytes);
     member.usage.agent.remaining=56;
     member.usage.render.remaining=45;
     await button('Copper Cloud').click();
