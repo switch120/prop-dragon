@@ -12,7 +12,9 @@
   @if(library()){
     <div class="kitlist">
       <h3>Reuse a game kit</h3>
-      <p>Load a saved kit into this preview. Save changes separately to keep it in your project.</p>
+      <p>A kit loads game settings and pieces into this preview. Loading it doesn’t create a project.
+        @if(record()?.foundation){Save changes updates this project. Save as copy keeps a separate game.}
+        @else{Choose Save game to keep a new project.}</p>
       @for(k of kits();track k.id){
         <button [disabled]="busy()" (click)="reuse(k)"><gam-icon name="layers"/>{{kitTitle(k)}}</button>
       }@empty{ @if(!error()){<p>{{busy()?'Opening your library…':'Save a foundation to keep its assets here.'}}</p>} }
@@ -154,6 +156,9 @@
         @if(!record()&&!pilot()){
           <label>Project name<input maxlength="64" placeholder="Name your game" [value]="name()" (input)="name.set($any($event.target).value)"></label>
         }
+        @if(lastEdit()){
+          <div class="saved-edit"><strong>Saved design</strong> · {{lastEdit()}} <span>Recorded on this device</span></div>
+        }
         <ng-template #tune>
         <label class="ask"><span class="copper-by">{{communityGame()?'Tell Copper what to change':'Change your game with Copper'}}</span>
           @if(!pilot()&&tips()){<small>Try “Use my picture as the {{targetLabel(r,r.mode==='shooter'?2:0)}}”. Use its name to pick a specific file.</small>}
@@ -235,11 +240,19 @@
   @if(open()&&!library()){
     <div class="footbar">
       @if(downloadName();as zip){
-        <div class="export-result" role="status">Download started · <bdi>{{zip}}</bdi>. Unzip the folder, then import <strong>project.godot</strong> in Godot 4.</div>
+        <div class="export-result" role="status">Download started · <bdi>{{zip}}</bdi>. Unzip the folder, then import <strong>project.godot</strong> in Godot 4.
+          For a first edit, open Project Settings → Application → Config, change Name and press F5 to play.</div>
       }
+      <ng-template #exportGame>
+        <button class="export-game" [class.primary]="pilot()" aria-label="Download Godot ZIP" aria-describedby="zip-help"
+          [attr.aria-disabled]="busy()" (click)="download()">
+          <span><gam-icon name="download"/>Download Godot ZIP</span>
+          <span id="zip-help">Editable files for the separate Godot editor</span>
+        </button>
+      </ng-template>
       @if(pilot()){
         <p>Private preview only. Download a playable copy with your fitted model. Nothing is saved to your project or shared.</p>
-        <button class="primary" [attr.aria-disabled]="busy()" (click)="download()">Download Godot ZIP</button>
+        <ng-container *ngTemplateOutlet="exportGame"/>
       }@else{
       <p #saveStatus id="save-status" role="status" tabindex="-1">
         @if(saving()&&busy()){Saving your game…}
@@ -264,15 +277,48 @@
         }
         @else if(dirty()){Unsaved changes. A download won’t update your saved project.}
         @else{ {{local()?'Saved on this device.':'Saved to your cloud projects.'}} {{recipe().scenario==='trail'?'Checkpoints stay on this device.':'Reopening keeps your design and starts a new playtest.'}}}
+        @if(copied()&&!dirty()){ You’re editing <bdi>{{name()}}</bdi>. The original is unchanged.}
+        @if(record()?.foundation&&copyBlocked()){
+          @if(bench().projectListState()!=='ready'||bench().checkingLimit()){ Cloud availability must be confirmed before copying.}
+          @else{ Your cloud projects are full. Download the ZIP for a separate copy without using a slot.}
+        }
         @if(recipe().swaps&&dirty()&&!local()&&!cloudSlotsFull()){ Saving uploads any new files to this private cloud project.}
       </p>
       @if(record()&&!recipe().swaps&&bench().desktop.api?.foundation){
         <button [disabled]="busy()||dirty()" (click)="createGame()" title="Save changes first. Creates a new folder and attaches it read-only.">Create local game</button>
       }
-      @if(record()||recipe().swaps||communityGame()||cloudSlotsFull()){<button [attr.aria-disabled]="busy()" (click)="download()"><gam-icon name="download"/>Download Godot ZIP</button>}
+      @if(record()||recipe().swaps||communityGame()||cloudSlotsFull()){<ng-container *ngTemplateOutlet="exportGame"/>}
+      @if(record()?.foundation){
+        <button class="save-copy" [disabled]="busy()||copyBlocked()" aria-describedby="save-status" (click)="startCopy(copyDialog,copyInput)">Save as copy</button>
+      }
       <button #saveAction class="primary" aria-describedby="save-status" [disabled]="busy()||!dirty()||!name().trim()||cloudSlotsFull()" (click)="save()">{{busy()?'Working…':!record()?'Save game':dirty()?'Save changes':'Saved'}}</button>}
     </div>
   }
+</dialog>
+<dialog #copyDialog class="copy-dialog" aria-labelledby="copy-heading" aria-describedby="copy-help">
+  <form (submit)="$event.preventDefault();confirmCopy(copyDialog)">
+    <h2 id="copy-heading">Save as copy</h2>
+    <p id="copy-help">Keep this design, layout and selected pieces in a new {{local()?'local':'cloud'}} project.
+      <strong>{{record()?.name}}</strong> stays unchanged. You’ll continue editing the copy.</p>
+    <label>New project name
+      <input #copyInput autofocus required maxlength="64" [value]="copyName()" (input)="copyName.set(copyInput.value)"
+        [attr.aria-invalid]="!copyValid()" aria-describedby="copy-check">
+    </label>
+    <p id="copy-check" role="status">
+      @if(!copyValid()){Choose a different, unused name.}
+      @else if(local()){Saved on this device. No cloud slot needed.}
+      @else if(copyBlocked()){No cloud slot available. Cancel to download an editable ZIP.}
+      @else if(bench().limit()!==null){
+        @let left=bench().limit()!-bench().count()-1;
+        This uses one included cloud slot. {{left}} of {{bench().limit()}} left after saving. No charge.
+      }@else{Your plan includes unlimited cloud projects.}
+      @if(!local()&&recipe().swaps){ Selected artwork will upload to the new private project.}
+    </p>
+    <div class="actions">
+      <button type="button" (click)="copyDialog.close()">Cancel</button>
+      <button type="submit" class="primary" [disabled]="busy()||!copyValid()||copyBlocked()">Save copy</button>
+    </div>
+  </form>
 </dialog>
 <dialog #picker class="piece-picker" aria-labelledby="picker-heading" (cancel)="busy()&&$event.preventDefault()">
   <div class="top">

@@ -9,7 +9,7 @@ A foundation gives a creator a running project with reusable assets. The first v
 3. Try “snow, faster and 6 objectives” with **Try locally · free**. The local parser supports palette keywords, faster/slower, 3–8 objectives, shuffle, shooter seconds and named swaps such as “fit Rover”. **Copper AI** is optional on connected clients. It sends the request and recipe to OpenAI via the metered service for 2 Agent credits. Review the preview, undo the last change or save. Changing game type resets the fitted slots.
 4. On Desktop, save your changes and choose **Create local game**. Choose a parent outside existing games. Studio builds a fresh subfolder using the saved versioned recipe, registers it read-only and indexes it under this same project. A name collision stops creation. Subsequent edits to the recipe only change the starter. Local Godot edits stay in your game folder.
 5. On either surface, choose **Download Godot ZIP**. Extract into a new folder, import `project.godot` in Godot 4.8 (also tested on 4.7.2) and press F5. Each download reflects the current preview, including unsaved adjustments. It contains the editable scene, controller, local art, input map, slot manifest and instructions. No runtime service, add-on, API key or account is required.
-6. Edit your copy in Godot. To inspect it in Studio, choose **Project → Add Godot root**. An attached root stays read-only. New downloads never merge changes from that folder. Keep the original if you have edited it.
+6. For a first edit in Godot, open **Project Settings → Application → Config**, change **Name** and press F5 to try the renamed game. To inspect it in Studio, choose **Project → Add Godot root**. An attached root stays read-only. New downloads never merge changes from that folder. Keep the original if you have edited it.
 
 | Starting point | First interaction |
 |---|---|
@@ -88,6 +88,14 @@ Pick **Puzzle**, **Strategy** or **Survival** under **Game type** and choose a g
 Try “8 mirrors”, “3 acorns”, “8 waves”, “4 points”, “6 log bundles”, “4 pearls” or “5 miles” in the corresponding game. Ask for another palette to tint the setting, or shuffle to change its layout. Only Survival uses movement speed in these three genres. Puzzle and Strategy wait for your next move. Play with a keyboard. Click a mirror, lane or available port for direct control. Narrow screens and touch devices also show controls under the game. Use a desktop or laptop keyboard for precise movement and turns.
 
 The four illustrated sprites are specific to each game. Use the game detail to download all four, or edit the PNGs in your own Godot copy. Automatic mesh fitting is available in compatible 3D projects.
+
+## Keep a second version
+
+**Save changes** updates the open project. To experiment, change the preview and choose **Save as copy**. Review the new name and slot count, then choose **Save copy**. You continue in the new project with the current layout, settings and selected artwork. The original game stays unchanged. Linked folders, unrelated files and play progress stay with the original.
+
+A cloud copy uses one included project slot. At the limit you can still edit your saved games and take away an editable **Godot ZIP** without adding a project. Local copies use no cloud slots. A **Saved game kit** loads settings and pieces into a preview. Loading the kit alone does not create a second project.
+
+Use **Open project** to compare styles, palettes, objectives and layout numbers. The editor shows a dated comparison for the last design saved on this device when it matches the current revision. The first save compares with the starting preview. A copy compares with its source design. Other devices and older saves may show only current settings.
 
 ## Start with an existing model
 

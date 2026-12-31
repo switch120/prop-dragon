@@ -182,7 +182,11 @@ async function run(){
     }),'Save confirmation should be visible');
     const alert=panel.getByRole('alert');
     assert.deepEqual(await alert.allTextContents(),[],'Saving a game should also save the local asset inventory');
+    await panel.locator('.saved-edit').filter({hasText:/From starter/}).waitFor();
+    await panel.getByText(/Editable files for the separate Godot editor/).waitFor();
+    assert(await button('Save as copy').isDisabled(),'The one-slot test account is full');
     const files=unzipSync(await download('Download Godot ZIP'));
+    await panel.locator('.export-result').filter({hasText:/project.godot.*Project Settings.*F5/}).waitFor();
     const manifest=JSON.parse(Buffer.from(files['foundation.json']));
     assert.equal(manifest.recipe.v,2);
     assert.equal(manifest.slots[0].model,'Fox');

@@ -373,6 +373,18 @@ async function run(){
     await shot(page,'saved-games');
     await playSaved.click();
     await button(page,'Download Godot ZIP').waitFor();
+    await button(page,'Save as copy').click();
+    const copy=page.locator('dialog.copy-dialog[open]');
+    const name=copy.getByRole('textbox');
+    await name.waitFor();
+    assert.equal(await name.inputValue(),title+' copy');
+    await copy.getByText(/0 of 2 left after saving/).waitFor();
+    await name.fill(title.toUpperCase());
+    assert(await button(page,'Save copy').isDisabled());
+    await name.press('Escape');
+    await copy.waitFor({state:'hidden'});
+    assert(await button(page,'Save as copy').evaluate(e=>e===document.activeElement));
+    assert.deepEqual(await projects(maker),original);
     await button(page,'Close game preview').click();
     step('Use the second included project without replacing the first game');
     await button(page,'New project').click();
@@ -401,6 +413,7 @@ async function run(){
     await page.getByLabel('Open an existing project').selectOption({label:title});
     await button(page,'Play & edit game').click();
     await button(page,'Download Godot ZIP').waitFor();
+    assert(await button(page,'Save as copy').isDisabled());
     await shot(page,'reopen');
     await button(page,'Close game preview').click();
     assert.deepEqual((await account()).usage,before.usage);
@@ -463,7 +476,7 @@ async function run(){
       await login(maker,renderer.annual);
       await status.waitFor();
       await page.getByText('$190 billed yearly',{exact:true}).waitFor();
-      await page.getByText(maker.email,{exact:true}).waitFor();
+      await page.locator('pd-membership').getByText(maker.email,{exact:true}).waitFor();
       assert.equal(choices,0);
     }
     await login(maker,annualTest?renderer.annual:href);

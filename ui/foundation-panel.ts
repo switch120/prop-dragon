@@ -9,6 +9,7 @@ import {NgTemplateOutlet} from '@angular/common';
 import {fitStarter,type Starter,type PrivateModel} from './reuse';
 import {Icon} from './icon';
 import {choiceTip,guidance,localPreview,objectiveLabel,speedLabel} from './foundation-guidance';
+import {saveComparison,savedComparison} from './game-change';
 import {gameKits} from './game-kits';
 import {firstAction,keyboardStart,playHelp,type PlayPhase,illustrated,turnBased,suggestedSeconds,instructions,brief,catalog,initial,keys,modes,palettes,valid,type Mode,type Recipe} from './foundation';
 import type {ProjectBrief,Workbench} from './workbench';
@@ -332,6 +333,36 @@ export class FoundationPanel {
     const usage=account()?.usage??(desktop.usageError()?null:desktop.usage());
     return estimate(usage,{agent:2,render:0});
   });
+  lastEdit=signal('');
+  copied=signal(false);
+  copyName=signal('');
+  private copySource=signal<Recipe|undefined>(undefined);
+  copyBlocked=computed(()=>!this.local()&&(this.bench().full()||this.bench().projectListState()!=='ready'));
+  private available(name:string){
+    const key=name.toLowerCase();
+    return !!name&&name.length<=64&&this.record()?.name.toLowerCase()!==key&&
+      !this.names().some(n=>n.trim().toLowerCase()===key);
+  }
+  copyValid=computed(()=>this.available(this.copyName().trim()));
+  startCopy(dialog:HTMLDialogElement,input:HTMLInputElement){
+    const row=this.record();
+    if(!row?.foundation||this.busy()||this.copyBlocked())return;
+    let name='',index=1;
+    do{
+      const suffix=index===1?' copy':' copy '+index;
+      name=row.name.slice(0,64-suffix.length).trimEnd()+suffix;
+      index++;
+    }while(!this.available(name));
+    this.copyName.set(name);
+    input.value=name;
+    dialog.showModal();
+    input.select();
+  }
+  confirmCopy(dialog:HTMLDialogElement){
+    if(!this.copyValid()||this.busy()||this.copyBlocked()||!this.record()?.foundation)return;
+    dialog.close();
+    this.save(true);
+  }
   dirty=computed(()=>!sameRecipe(this.record()?.foundation,this.recipe()));
   private startingRecipe=initial;
   private startingName='';
@@ -353,7 +384,7 @@ export class FoundationPanel {
   });
   private unsaved=computed(()=>{
     if(!this.open()||this.pilot())return false;
-    if(this.unappliedPrompt())return true;
+    if(this.unappliedPrompt()||this.copySource())return true;
     // A fresh random layout or an untouched Community preview isn't a user edit.
     return this.dirty()&&(!sameRecipe(this.startingRecipe,this.recipe())||
       !this.record()&&this.name().trim()!==this.startingName);
@@ -442,7 +473,7 @@ export class FoundationPanel {
       const dialog=this.dialog().nativeElement,status=this.saveStatus()?.nativeElement;
       if(!status||!dialog.open)return;
       const active=document.activeElement;
-      if(active!==document.body&&active!==this.saveAction()?.nativeElement&&active!==status){
+      if(active!==document.body&&active!==this.saveAction()?.nativeElement&&active!==status&&!active?.matches('.save-copy')){
         if(active instanceof HTMLElement&&active.closest('.footbar')&&dialog.contains(active)){
           this.keepVisible(active);
         }
@@ -536,6 +567,9 @@ export class FoundationPanel {
     this.pilot.set(pilot);this.releaseFiles();this.library.set(false);
     this.error.set('');this.note.set(null);this.prompt.set('');this.appliedPrompt.set('');this.previous.set(null);
     this.playKey.set(row?.key??'pd-'+crypto.randomUUID());
+    this.copySource.set(undefined);
+    this.copied.set(false);
+    this.lastEdit.set(row?.foundation?savedComparison(this.scope,row):'');
     this.record.set(row);this.name.set(name);this.status.set('');
     const r=preview??row?.foundation??{...initial,seed:1+Math.floor(Math.random()*99999)};
     if(!valid(r)){this.error.set('This recipe needs a newer version of Studio.');}
@@ -690,12 +724,17 @@ export class FoundationPanel {
     const last=prior.length&&prior.every(Boolean)?'Last confirmed design used '+[...new Set(prior)].join(', ')+'. ':'';
     return Error(stored+'We couldn’t confirm the game design was saved. '+last+'Keep this preview open and retry Save changes. '+reason);
   }
-  save(){
+  save(copy=false){
     if(this.pilot()||this.cloudSlotsFull()||this.busy())return;
+    const source=this.record();
+    if(copy&&(!source?.foundation||this.copyBlocked()))return;
     this.saving.set(true);
     void this.run(async()=>{
-      const row=this.record(),name=this.name().trim(),foundation=this.recipe();
-      if(!name||(!row&&this.names().some(n=>n.toLowerCase()===name.toLowerCase())))throw Error('Choose a unique project name.');
+      this.guard();
+      const row=copy?undefined:source,foundation=this.recipe();
+      const name=(copy?this.copyName():this.name()).trim();
+      if(!name||(!row&&!this.available(name)))throw Error('Choose a unique project name.');
+      const origin=copy?source?.foundation:this.copySource();
       const genre=modes[foundation.mode][0],directions=instructions(foundation);
       const data={name,foundation,genre,platform:row?.platform??'',directions,description:brief(foundation)};
       if(row?.foundation){
@@ -704,9 +743,20 @@ export class FoundationPanel {
         if(row.directions!==oldDirections)data.directions=row.directions;
         if(row.description!==brief(row.foundation))data.description=row.description;
       }
-      const progress=this.trail();
+      const progress=copy?undefined:this.trail();
       let revision=row?.rev??'';
-      const key=row?.key??this.playKey();
+      const key=copy?'pd-'+crypto.randomUUID():row?.key??this.playKey();
+      // Switch away from the original only after a new project exists.
+      // A cloud artwork transfer can reserve the last slot before it finishes.
+      const adopt=(project:ProjectBrief)=>{
+        this.record.set(project);
+        if(copy){
+          this.playKey.set(key);
+          this.name.set(name);
+          this.lastEdit.set('');
+          this.copySource.set(origin);
+        }
+      };
       let storedFiles:string[]=[];
       if(foundation.swaps){
         this.guard();
@@ -718,7 +768,8 @@ export class FoundationPanel {
           // Reserve it once. A failed transfer can retry on that same project.
           const {foundation:_,...details}=data;
           const created=await this.bench().saveBrief(key,'',details,false);
-          this.record.set(created);revision=created.rev;
+          this.guard();
+          adopt(created);revision=created.rev;
         }
         try{
           await (await import('./piece-library')).storePieces(this.scope,key,this.local(),bound,this.activeFiles());
@@ -734,9 +785,15 @@ export class FoundationPanel {
         this.guard();
         throw this.artworkSaveError(row,storedFiles,e);
       }
+      this.guard();
       progress?.commit(foundation);
+      adopt(saved);
+      this.copied.set(!!origin);
+      this.lastEdit.set(saveComparison(this.scope,saved,origin?'Copy':row?.foundation?'Last edit':'First save',
+        origin??row?.foundation??this.startingRecipe,foundation));
+      this.copySource.set(undefined);
       this.startingRecipe=foundation;
-      this.record.set(saved);this.saved.emit(saved);
+      this.saved.emit(saved);
       await this.inventory({project:saved.key,id:saved.rev,name,recipe:foundation,updated:Date.now()});
     });
   }

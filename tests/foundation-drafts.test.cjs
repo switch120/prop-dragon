@@ -31,6 +31,10 @@ function fixture(browser=true,artwork={}){
     getItem(key){return this[key]??null;},setItem(key,value){this[key]=value;},removeItem(key){delete this[key];}
   });
   new Function('exports','require','localStorage',trailCode)(route,()=>foundation,storage);
+  const comparison={};
+  new Function('exports','require','localStorage',ts.transpileModule(readFileSync(join(__dirname,'../ui/game-change.ts'),'utf8'),{
+    compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}
+  }).outputText)(comparison,()=>foundation,storage);
   const noop=()=>{},query=Object.assign(noop,{required:noop});
   let effect,cleanup;
   new Function('exports','require','window',outputText)(mod,name=>{
@@ -38,6 +42,7 @@ function fixture(browser=true,artwork={}){
       Component:noop,HostListener:noop,afterRenderEffect:noop,effect:fn=>{effect=fn;}};
     if(name==='./foundation-guidance')return advice;
     if(name==='./foundation')return foundation;
+    if(name==='./game-change')return comparison;
     if(name==='./game-pieces')return pieces;
     if(name==='./piece-library')return artwork;
     if(name==='./piece-fit')return {prepareFits:async()=>({})};
@@ -47,7 +52,7 @@ function fixture(browser=true,artwork={}){
     return {};
   },win);
   const panel=new mod.FoundationPanel();
-  const bench={desktop:{browser,api:browser?undefined:{}},full,connected:()=>true};
+  const bench={desktop:{browser,api:browser?undefined:{}},full,projectListState:()=>'ready',connected:()=>true};
   panel.bench=()=>bench;
   panel.names=()=>[];panel.saved={emit:noop};panel.opened={emit:noop};panel.canvas=noop;panel.inventory=noop;
   panel.dialog=()=>({nativeElement:{showModal:noop,close:()=>panel.close()}});
@@ -62,7 +67,7 @@ function fixture(browser=true,artwork={}){
     assert.equal(event.defaultPrevented,active);
     assert.equal(event.returnValue,active?true:'');
   }
-  return {panel,expectGuard,full,route,storage};
+  return {panel,expectGuard,full,route,storage,comparison};
 }
 
 test('the same scene survives style changes but a layout edit starts a new game',()=>{
@@ -225,7 +230,7 @@ test('closing a Lantern draft discards unsaved progress and saving transfers jus
   assert.deepEqual(Object.keys(storage),[]);
   panel.save();await new Promise(resolve=>setImmediate(resolve));
   assert.equal(panel.error(),'');
-  assert.equal(Object.keys(storage).length,1);
+  assert.equal(Object.keys(storage).filter(key=>key.startsWith('pd-trail-v3:')).length,1);
   const row=panel.record();
   panel.close();panel.show('Renamed',row);
   const resumed=play();assert.equal(resumed.flags,4);
@@ -234,7 +239,7 @@ test('closing a Lantern draft discards unsaved progress and saving transfers jus
   const discarded=play();discarded.flags=1;panel.trail().checkpoint(discarded);
   panel.close();panel.show('Renamed',row);
   assert.equal(play().flags,5);
-  assert.equal(Object.keys(storage).length,1);
+  assert.equal(Object.keys(storage).filter(key=>key.startsWith('pd-trail-v3:')).length,1);
 });
 
 test('project deletion clears all its Lantern layouts while keeping the shelf, other projects and other owners',()=>{
@@ -508,4 +513,104 @@ test('a local copy wins over the same remote digest without losing partial-chang
   const request='Use my Lantern-Moth drawing as a glowing player.';
   assert.equal(await panel.copperPiece(request,foundation.initial),true);
   assert.deepEqual(applied,[[file,0,request,true]]);
+});
+
+test('copy takes the current design to a unique project, leaves the source intact and observes cloud capacity',async()=>{
+  const {panel,full,expectGuard}=fixture();
+  const source={key:'pd-old',rev:'first',name:'Orchard',foundation:{...foundation.initial,seed:47294}};
+  const calls=[];
+  panel.names=()=>['Orchard','Orchard copy'];
+  panel.bench().saveBrief=async(key,rev,data,local)=>{
+    calls.push({key,rev,local});
+    return {...data,key,rev:'rev-'+calls.length};
+  };
+  const tick=()=>new Promise(resolve=>setImmediate(resolve));
+  panel.show(source.name,source);await new Promise(resolve=>setImmediate(resolve));
+  panel.update({theme:'snow',count:8,pixel:true});
+  const modal={showModal(){},close(){}};
+  panel.startCopy(modal,{select(){}});
+  assert.equal(panel.copyName(),'Orchard copy 2');
+  for(const bad of ['   ',' ORCHARD ','orchard COPY','x'.repeat(65)]){
+    panel.copyName.set(bad);panel.confirmCopy(modal);
+  }
+  panel.copyName.set(' Snow ');
+  full.set(true);panel.confirmCopy(modal);await tick();
+  assert.equal(calls.length,0);assert.equal(panel.record(),source);expectGuard(true);
+  full.set(false);panel.confirmCopy(modal);panel.confirmCopy(modal);await tick();
+  assert.equal(calls.length,1);assert.equal(calls[0].rev,'');assert.notEqual(calls[0].key,source.key);
+  assert.deepEqual(panel.record().foundation,{...source.foundation,theme:'snow',count:8,pixel:true});
+  assert.equal(panel.name(),'Snow');assert.equal(source.foundation.theme,'forest');expectGuard(false);
+  assert.match(panel.lastEdit(),/Copy .*Pine valley → Frost peak.*Modern → 8-bit.*Objectives 5 → 8/);
+  full.set(true);panel.update({theme:'dusk'});panel.save();await tick();
+  assert.deepEqual(calls[1],{key:calls[0].key,rev:'rev-1',local:false});
+  assert.match(panel.lastEdit(),/Last edit .*Frost peak → Violet dusk/);
+});
+
+test('a failed copy keeps the draft and a reserved artwork project can retry in its own slot',async()=>{
+  const art={storePieces:async()=>{throw Error('Offline');}};
+  const {panel,expectGuard,full}=fixture(true,art);
+  const source={key:'pd-old',rev:'first',name:'Orchard',foundation:foundation.initial};
+  panel.activeFiles=()=>null;
+  panel.bench().syncAvailable=()=>true;
+  panel.show(source.name,source);await new Promise(resolve=>setImmediate(resolve));
+  panel.copyName.set('Snow');
+  const copy=async()=>{panel.save(true);await new Promise(resolve=>setImmediate(resolve));};
+  panel.update({theme:'snow'});
+  panel.bench().saveBrief=async()=>{throw Error('Project limit reached');};
+  await copy();
+  assert.equal(panel.record(),source);assert.equal(panel.name(),'Orchard');expectGuard(true);
+  const hash='a'.repeat(64);
+  panel.pieceMap.set(new Map([[hash,{file:{name:'Moth.png'}}]]));
+  panel.update({swaps:{pilot:hash}});
+  const calls=[];
+  panel.bench().saveBrief=async(key,rev,data)=>{
+    calls.push([key,rev]);full.set(true);
+    return {...data,key,rev:'new-'+calls.length};
+  };
+  await copy();
+  assert.match(panel.error(),/transfer incomplete/);
+  assert.equal(panel.name(),'Snow');assert.notEqual(panel.record().key,source.key);
+  assert.equal(panel.record().foundation,undefined);expectGuard(true);
+  let stored;
+  art.storePieces=async(owner,key)=>{stored=key;};
+  panel.save();await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls,[[stored,''],[stored,'new-1']]);
+  assert.equal(panel.record().foundation.swaps.pilot,hash);expectGuard(false);
+});
+
+test('last design comparison uses a real baseline and is isolated by owner, project and revision',async()=>{
+  const {panel,comparison}=fixture();
+  panel.bench().saveBrief=async(key,rev,data)=>({...data,key,rev:'saved'});
+  panel.show('First');
+  panel.update({theme:'desert',count:8});
+  panel.save();await new Promise(resolve=>setImmediate(resolve));
+  const row=panel.record();
+  assert.match(panel.lastEdit(),/From starter .*Pine valley → Copper canyon.*Objectives 5 → 8/);
+  assert.equal(comparison.savedComparison('alice',row),panel.lastEdit());
+  assert.equal(comparison.savedComparison('bob',row),'');
+  assert.equal(comparison.savedComparison('alice',{...row,rev:'other'}),'');
+  assert.equal(comparison.savedComparison('alice',{...row,key:'other'}),'');
+  comparison.clearComparisons('alice',[row.key]);
+  assert.equal(comparison.savedComparison('alice',row),'');
+});
+
+test('a local copy uses no cloud slot and copies no trail checkpoint from the original',async()=>{
+  const {panel,full,route}=fixture(false);
+  const recipe={...foundation.initial,scenario:'trail',v:3,fits:7};
+  panel.show('Trail',{name:'Trail',key:'pd-old',rev:'old',foundation:recipe,local:true});
+  full.set(true);
+  panel.bench().saveBrief=async(key,rev,data,local)=>{
+    assert.equal(local,true);assert.equal(rev,'');assert.notEqual(key,'pd-old');
+    return {...data,key,rev:'copy',local};
+  };
+  await new Promise(resolve=>setImmediate(resolve));
+  const before=panel.trail(),run=new route.TrailRun(recipe);
+  run.flags=3;before.checkpoint(run);
+  panel.copyName.set('New trail');panel.save(true);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(panel.record().name,'New trail');
+  assert.notEqual(panel.trail(),before);
+  const next=new route.TrailRun(recipe);
+  panel.trail().restore(next);assert.equal(next.flags,0);
+  before.restore(next);assert.equal(next.flags,3);
 });

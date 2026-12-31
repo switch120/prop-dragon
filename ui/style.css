@@ -770,6 +770,7 @@ header .game-toggle:hover:enabled{border-color:currentColor}
 .last-landscape::before,.last-landscape::after{content:"";position:absolute;inset:0;background:var(--ridge);clip-path:polygon(0 52%,17% 27%,27% 41%,33% 36%,50% 53%,62% 42%,73% 51%,91% 31%,100% 46%,100% 100%,0 100%)}
 .last-landscape::after{background:linear-gradient(165deg,var(--ridge) 25%,var(--ground) 85%);clip-path:polygon(0 53%,60% 68%,100% 52%,100% 100%,0 100%)}
 .last-landscape img{position:absolute;z-index:1;object-fit:contain;filter:drop-shadow(0 9px 7px #0004)}
+.last-landscape.pixel img{image-rendering:pixelated}
 .last-landscape .pilot{width:70%;height:53%;left:8%;bottom:5%;z-index:2}
 .last-landscape .landmark{width:50%;height:42%;right:-2%;bottom:26%}
 .last-landscape .objective{width:26%;height:24%;left:1%;bottom:37%}
@@ -847,3 +848,4 @@ header .game-toggle:hover:enabled{border-color:currentColor}
 .game-choice h2{margin:0 0 12px}
 .game-choice code{display:block;padding:8px;background:var(--raised);margin:6px 0;font:12px var(--mono)}
 .game-choice .row{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;margin-top:20px}
+.project-entry .game-details{display:block;margin-top:4px;font-size:12px;font-weight:400;color:var(--muted);line-height:1.45;white-space:normal}

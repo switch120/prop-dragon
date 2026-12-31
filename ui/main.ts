@@ -27,7 +27,8 @@ import {cloudFile} from './revisions';
 import type {Source} from './game-pieces';
 import {skeleton,type Body} from './motion-library';
 import {FoundationPanel} from './foundation-panel';
-import {valid as validFoundation,catalog,modes,palettes} from './foundation';
+import {clearComparisons} from './game-change';
+import {brief as gameDetails,valid as validFoundation,catalog,modes,palettes} from './foundation';
 import {liveUpdates,memberRequest,updatesOnly,ownerPanel,billingIntent} from './pilot';
 import {Workbench,type ProjectBrief} from './workbench';
 import {GameOrganizer,type Indexed} from './game-organizer';
@@ -450,7 +451,9 @@ class Workspace implements OnDestroy {
     .filter(g=>!['browser','workshop','creations'].includes(g.id))
     .map(g=>{
       const row=this.briefs().find(p=>p.key===this.sharedKey(g.id));
-      return {id:g.id,name:g.name,cloud:this.cloudGroup(g.id)||!!(!row&&g.remote),game:row?.foundation?row:undefined};
+      const r=row?.foundation;
+      const design=r&&validFoundation(r)?(r.pixel?'':'Modern · ')+gameDetails(r):'';
+      return {id:g.id,name:g.name,design,cloud:this.cloudGroup(g.id)||!!(!row&&g.remote),game:row?.foundation?row:undefined};
     }));
   private recentKey=computed(()=>'pd.last-game.'+this.feedbackOwner());
   private recentGame=linkedSignal(()=>{
@@ -578,6 +581,7 @@ class Workspace implements OnDestroy {
     for(const id of ids)localStorage.removeItem(reviewKey(this.feedbackOwner(),id));
     const owner=account()?.memberId||this.desktop.member()?.id||'local';
     purgeTrailCheckpoints(owner,keys);
+    clearComparisons(owner,keys);
     void Promise.all([ProjectFiles.remove(owner,keys),purgeKits(owner,keys,rev),this.library.removeProjects(browserScope()||(this.desktop.hasAccount?owner:'local'),ids)])
       .catch(()=>this.importError.set('The project was removed. Local cache cleanup could not finish.'));
   }

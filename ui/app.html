@@ -296,7 +296,7 @@
     <section class="last-game" aria-labelledby="last-title" [style.--sky]="home.palette[1]"
       [style.--ridge]="home.palette[2]" [style.--ground]="home.palette[3]" [style.--sun]="home.palette[6]">
       <div class="last-card">
-        <div class="last-landscape" aria-hidden="true">
+        <div class="last-landscape" [class.pixel]="home.recipe.pixel" aria-hidden="true">
           @for(part of home.parts;track part.role){
             @if(gamePictures()[part.id];as art){<img [class]="part.role" [src]="art" alt="">}
           }
@@ -304,7 +304,7 @@
         <div class="last-copy">
           <small>Welcome back</small>
           <h1 id="last-title">{{home.game.name}}</h1>
-          <p>{{home.genre}} · {{home.palette[0]}} · {{home.recipe.pixel?'8-bit':'Modern'}}</p>
+          <p>{{home.genre}} · {{home.palette[0]}} · {{home.recipe.pixel?'8-bit':'Modern'}} · {{home.recipe.count}} objectives</p>
           <p class="last-parts">{{gamePartNames()}}</p>
           <button #resumeGame class="continue-game" [attr.aria-label]="'Continue '+home.game.name" aria-describedby="resume-detail"
             [disabled]="switchingBlocked" (click)="chooseGroup(home.id);foundry.show(home.game.name,home.game)">
@@ -892,9 +892,11 @@
           <h3><gam-icon [name]="section.icon"/>{{section.name}}</h3>
           @for(item of section.items;track item.id){
             <div class="project-entry">
-              <button [attr.aria-label]="'Open '+item.name" [disabled]="switchingBlocked"
+              <button [attr.aria-label]="'Open '+item.name" [attr.aria-describedby]="item.design?'design-'+item.id:null" [disabled]="switchingBlocked"
                 (click)="projectList.close();chooseGroup(item.id)">
-                <gam-icon name="folder"/><strong dir="auto">{{item.name}}</strong>
+                <gam-icon name="folder"/><strong dir="auto">{{item.name}}
+                  @if(item.design){<span class="game-details" [id]="'design-'+item.id">{{item.design}}</span>}
+                </strong>
                 @if(group()?.id===item.id){<small>Current</small>}
                 <gam-icon name="chevron-right"/>
               </button>

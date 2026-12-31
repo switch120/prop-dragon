@@ -22,6 +22,21 @@ export async function savedImages(recipe:Recipe,binding:import('./game-pieces').
       Object.assign(images,model);
     }
   }
+  // Show the saved 8-bit style on the welcome card. Downsample a
+  // display copy only, leaving the original artwork and export intact.
+  if(recipe.pixel)await Promise.all(Object.entries(images).map(async([id,url])=>{
+    const img=new Image();
+    img.src=url;
+    try{await img.decode();}catch{return;}
+    const canvas=document.createElement('canvas');
+    const scale=Math.min(1,48/Math.max(img.naturalWidth,img.naturalHeight));
+    canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+    canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+    const ctx=canvas.getContext('2d');
+    if(!ctx)return;
+    ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    images[id]=canvas.toDataURL();
+  }));
   return images;
 }
 
