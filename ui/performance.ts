@@ -48,6 +48,12 @@ export class PerformancePanel {
   urlFor=input.required<(id:string,version:string)=>string>();
   scope=input.required<string>();
   native=input(false);
+  selected=input<Asset>();
+  reviewTarget=computed(()=>{
+    const supported=this.assets().filter(a=>a.kind==='model'||a.kind==='sound');
+    return supported.find(a=>a.id===this.selected()?.id)??supported[0];
+  });
+  requestEdit=output<Asset>();
   batchReview=output<void>();
   measured=output<{asset:Asset;facts?:Asset['facts']}>();
   references=referenceEvidence;

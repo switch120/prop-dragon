@@ -128,13 +128,13 @@ async function main(){
     const routes=join(game,'catalog_swaps','sounds.json');
     fs.mkdirSync(join(game,'catalog_swaps'),{recursive:true});
     fs.writeFileSync(routes,'{"foot.wav":"slide.wav"}');
-    await button('AI sync · 2').click();
+    await button('Preview changes · 2').click();
     await page.getByText(/This cue is redirected/).waitFor();
     assert.equal(await page.getByRole('checkbox',{name:'Footstep',exact:true}).isChecked(),false);
     assert.equal(await page.getByRole('checkbox',{name:'Slide',exact:true}).isChecked(),true);
     await button('Cancel').click();
     fs.unlinkSync(routes);
-    await button('AI sync · 2').click();
+    await button('Preview changes · 2').click();
     await button('Generate copies').waitFor();
     assert.equal(await page.getByText(/Applying this WAV changes every use/).count(),2);
     await button('Generate copies').click();
@@ -152,7 +152,7 @@ async function main(){
     await button('Changes').click();
     await changes.getByText('Current review pass · 2').waitFor();
     await changes.getByText('Game files · 0').waitFor();
-    const readable=async()=>assert(await changes.locator('.change-entry').evaluateAll(rows=>rows.length===2&&
+    const readable=async()=>assert(await changes.locator('.change-entry').evaluateAll(rows=>rows.length>=2&&
       rows.every(row=>row.clientWidth>220&&row.scrollHeight<=row.clientHeight+1&&row.scrollWidth<=row.clientWidth+1)));
     await readable();
     await shot('proposals');
@@ -199,6 +199,15 @@ async function main(){
     await page.getByText(/Restored 2 files/).waitFor();
     assert.deepEqual(fs.readFileSync(file),b);
     assert.deepEqual(fs.readFileSync(second),b);
+    await button('Changes').click();
+    await changes.getByText('Game files · 2').waitFor();
+    assert.equal(await changes.getByText('Original restored',{exact:true}).count(),2);
+    await changes.getByText('Current review pass · 0').waitFor();
+    await changes.getByText(/Restored · /).waitFor();
+    await readable();
+    await button('Close changes').click();
+    await button('Apply to game · 0').waitFor();
+    assert.equal(await button('Undo last batch').count(),0);
     await page.setViewportSize({width:1050,height:710});
     await shot('compact');
     assert(await page.locator('header').first().evaluate(el=>el.scrollWidth<=el.clientWidth));
@@ -211,7 +220,7 @@ async function main(){
       await page.goto('about:blank');
       await page.goto(origin+'/#'+scenario);
       await button('Feedback queue').click();
-      await button('AI sync · 1').click();
+      await button('Preview changes · 1').click();
       const scale=page.getByLabel('Flight scale',{exact:true});
       await scale.waitFor();
       if(scenario==='unknown'){

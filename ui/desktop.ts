@@ -40,6 +40,12 @@ type Status = {
 };
 type Reply<T> = Promise<{value?:T; error?:string}>;
 export type GameCompatibility={canPatchThrows?:boolean;redirectedSounds?:string[]|null};
+export type GameChangeStatus=GameCompatibility&{
+  undo:string[];installed?:string[];restoredTokens?:string[];
+  files?:{path:string;state:string}[];
+  activity?:{paths:string[];appliedAt?:number;restoredAt?:number}[];
+  cancelled?:boolean;applied?:number;restored?:number;
+};
 interface DesktopBridge {
   companion?(action:'still'|'idle'|'pause'|'resume'|'float'|'dock'):Reply<string|boolean|{shortcut:boolean}>;
   companionEvent?(callback:(event:'ask'|'docked'|'ready')=>void):()=>void;
@@ -52,7 +58,7 @@ interface DesktopBridge {
   stopGame?():Reply<GameState>;
   gameState?(callback:(state:GameState)=>void):()=>void;
   gameChanges?(request:{project:string;action:'status'|'undo'|'apply';items?:{token:string;digest:string;key:string}[]}):
-    Reply<GameCompatibility&{undo:string[];installed?:string[];files?:{path:string;state:string}[];cancelled?:boolean;applied?:number;restored?:number}>;
+    Reply<GameChangeStatus>;
   provider?(choice:ChatProvider):Reply<boolean>;
   usage?():Reply<Usage>;
   live?(callback:(notice:import('../desktop/live.cjs').Notice)=>void):()=>void;

@@ -295,8 +295,17 @@ export class ProjectFiles{
       return row;
     });
   }
-  async import(file:File){
+  async import(file:File,duplicate?:(existing:Cached,copy:File)=>void){
     file=await uploadFileOrSource(file);
+    if(!this.cloud&&duplicate){
+      const candidates=[...this.rows().values()].filter(r=>r.file&&r.entry.file?.size===file.size);
+      if(candidates.length){
+        file=await prepare(file);
+        const {parts}=await content(file);
+        const match=candidates.find(r=>r.entry.file!.parts.join()===parts.join()&&this.rows().get(r.entry.id)===r);
+        if(match){duplicate(match,file);return match;}
+      }
+    }
     return this.save(fromFile(file),file);
   }
   async file(row:Cached){

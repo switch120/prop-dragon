@@ -13,12 +13,12 @@
     @for(s of cues();track s.key){
       <div class="asset split-row" [class.chosen]="target()?.key===s.key" [title]="s.cue?.path">
         <span class="thumb sound"><gam-wave [sound]="s" (beforePlay)="stop()"/></span>
-        <div class="asset-label"><button class="name row-choice" (click)="cueId.set(s.cue!.id)" [attr.aria-pressed]="target()?.key===s.key"><b>{{s.title}}</b><small>@if(queue().ids().has(s.cue!.id)){<span class="queued">Queued · </span>}{{s.cue?.path}}</small>
+        <div class="asset-label"><button class="name row-choice" (click)="cueId.set(s.cue!.id)" [attr.aria-pressed]="target()?.key===s.key"><b>{{s.title}}</b><small>@if(queue().ids().has(s.cue!.id)){<span class="queued">{{queue().fileLabel(s.cue!.path)}} · </span>}{{s.cue?.path}}</small>
           @if(needsFit()){<small>{{s.cue?.review?.reason||'Check runtime use'}}</small>}</button>
           <div class="chips">@for(t of s.cue?.tags?.slice(0,3);track t){<button (click)="filterCues(t)">{{t}}</button>}</div></div>
         @if(s.cue?.credit?.warning){<gam-icon class="amber" name="triangle-alert"/>}
       </div>
-    }@empty{<p>No matching project sounds. You can still audition the library.</p>}
+    }@empty{<p>{{sounds().length?'No game cues match these filters.':'No game cues yet. Saved sounds are in the Project tab. You can play them without assigning a cue.'}}</p>}
   </div>
   <button class="lib-base" (click)="folder.click()"><gam-icon name="folder"/>Add local sound folder</button>
   <input hidden type="file" webkitdirectory multiple #folder (change)="addFolder(folder)">
@@ -177,7 +177,7 @@
             <div class="controls row"><button class="amber" (click)="forget(id)" [disabled]="saving()">Confirm removal</button>
               <button (click)="removing.set('')">Cancel</button></div>
           }@else{
-            <button class="secondary" [disabled]="saving()" (click)="removing.set(id)">Remove saved copy</button>
+            <div class="controls row"><button class="secondary" [disabled]="saving()" (click)="removing.set(id)">Remove saved copy</button></div>
           }
         }
         @if(item.cue?.credit;as credit){
@@ -200,7 +200,7 @@
           </details>
         }
         @if(slot==='B'&&data?.format;as f){<small>{{formatName(f)}}</small>}
-      }@else{<p>{{slot==='A'?'No project sound selected.':'Select a sound from the library to compare it here.'}}</p>}
+      }@else{<p>{{slot==='A'?'No game cue selected.':'Select a sound from the library to compare it here.'}}</p>}
     </section>
   }
   <section>

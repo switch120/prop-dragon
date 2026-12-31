@@ -159,3 +159,6 @@ li::marker,.record gam-icon{color:var(--copper)}
 .coverage .actions{flex-wrap:wrap}
 
 .usage{display:block;margin-top:5px;line-height:1.4;color:var(--ink)}
+
+.review-next{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:16px auto}
+.review-next button{max-width:100%;white-space:normal;overflow-wrap:anywhere;height:auto;min-height:38px}

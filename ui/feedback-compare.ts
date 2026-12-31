@@ -20,6 +20,7 @@ export class FeedbackCompare{
   busy=input(false);
   blocked=input(false);
   applied=input(false);
+  restored=input(false);
   next=input(false);
   decide=output<Decision>();
   canvas=viewChild<ElementRef<HTMLCanvasElement>>('canvas');

@@ -1,6 +1,6 @@
 import {NgTemplateOutlet} from '@angular/common';
 import {OptimizationQueue} from './optimization-queue';
-import {Desktop,type GameCompatibility} from './desktop';
+import {Desktop,type GameCompatibility,type GameChangeStatus} from './desktop';
 import {WorkspaceFrame} from './frame';
 import {FeedbackCompare,digest,type Decision,type Preview} from './feedback-compare';
 import {FeedbackMedia} from './feedback-media';
@@ -47,6 +47,7 @@ export class FeedbackPanel {
   label(row:Feedback){
     if(row.state==='removed')return 'Removed';
     if(this.installed(row))return 'Applied';
+    if(this.restored(row))return 'Original restored';
     const status=this.status(row);
     if(status==='Folder disconnected'||status==='Source unavailable')return status;
     if(status==='Source unverified')return 'Unverified';
@@ -55,7 +56,11 @@ export class FeedbackPanel {
     const p=this.previews()[row.id];
     return !p?(this.native()?'Queued':'Private reminder'):p.decision==='pending'?'To review':p.decision==='approved'?'Approved':'Rejected';
   }
-  installed(row:Feedback){return this.installedTokens().includes(this.previews()[row.id]?.token);}
+  installed(row:Feedback){return this.disk()?.installed?.includes(this.previews()[row.id]?.token)??false;}
+  restored(row:Feedback){return this.disk()?.restoredTokens?.includes(this.previews()[row.id]?.token)??false;}
+  fileLabel(path:string){
+    return this.disk()?.files?.find(f=>f.path===path)?.state??'Feedback saved';
+  }
   eligible(row:Feedback){return this.installable()&&this.approved().includes(row)&&this.supported(row);}
   openBatch(){
     this.open();
@@ -211,11 +216,14 @@ export class FeedbackPanel {
   missing=computed(()=>this.ready().filter(r=>!this.previews()[r.id]&&
     (r.kind==='model'&&/\.glb$/i.test(r.path)||r.kind==='sound'&&/\.wav$/i.test(r.path))));
   installable=computed(()=>this.enabled()&&!!window.dragon?.gameChanges);
-  undoFiles=linkedSignal<string[]>(()=>{this.scope();return [];});
-  installedTokens=linkedSignal<string[]>(()=>{this.scope();return [];});
+  // Never carry verified file states across a project switch or a new scan.
+  private disk=linkedSignal<GameChangeStatus|undefined>(()=>{
+    this.scope();this.project();this.revision();this.unavailable();return undefined;
+  });
+  undoFiles=computed(()=>this.disk()?.undo??[]);
   private passKey=computed(()=>JSON.stringify([this.scope(),this.review().pass]));
   excluded=linkedSignal<string[]>(()=>{this.passKey();return [];});
-  approved=computed(()=>this.ready().filter(row=>this.previews()[row.id]?.decision==='approved'&&!this.installed(row)));
+  approved=computed(()=>this.ready().filter(row=>this.previews()[row.id]?.decision==='approved'&&!this.installed(row)&&!this.restored(row)));
   supported(row:Feedback,preview=this.previews()[row.id],compatibility=this.compatibility()){
     if(row.kind==='sound')return /\.wav$/i.test(row.path)&&!this.soundWarning(row,compatibility);
     return !!compatibility.canPatchThrows&&matchesThrow(row.path,preview?.info.profile);
@@ -240,10 +248,12 @@ export class FeedbackPanel {
       const result=await window.dragon?.gameChanges?.({project,action:'status'});
       if(request!==this.historyRequest||this.scope()!==scope||this.project()!==project)return;
       this.compatibility.set(result?.value??{});
-      if(result?.value){
-        this.undoFiles.set(result.value.undo);this.installedTokens.set(result.value.installed??[]);
+      this.disk.set(result?.value);
+    }catch{
+      if(request===this.historyRequest&&this.scope()===scope){
+        this.compatibility.set({});this.disk.set(undefined);
       }
-    }catch{if(request===this.historyRequest&&this.scope()===scope)this.compatibility.set({});}
+    }
   }
   async changeGame(action:'apply'|'undo'){
     const send=window.dragon?.gameChanges;
@@ -268,9 +278,8 @@ export class FeedbackPanel {
       const {value,error}=await send(action==='apply'?{...request,items}:request);
       if(this.scope()!==scope)return;
       if(!value)throw Error(error||'Could not confirm the game changes.');
-      this.undoFiles.set(value.undo);
+      this.disk.set(value);
       if(value.cancelled){this.notice.set('Cancelled. No game files changed.');return;}
-      this.installedTokens.set(value.installed??[]);
       if(action==='undo')this.excluded.set(this.approved().map(row=>row.id));
       this.notice.set((action==='undo'?'Restored '+value.restored+(value.restored===1?' file.':' files.'):
         'Applied '+value.applied+(value.applied===1?' approved copy.':' approved copies.'))+
@@ -281,11 +290,12 @@ export class FeedbackPanel {
   private serial=0;
   constructor(){
     effect(()=>{
-      if(this.frame.page()==='Feedback'&&!this.unavailable()){
-        this.scope();this.revision();
-        untracked(()=>{if(!this.busy())void this.history();});
-        untracked(()=>void this.refresh());
-      }
+      const reviewing=this.frame.page()==='Feedback';
+      this.scope();this.project();this.revision();this.unavailable();
+      this.historyRequest++;
+      if(this.unavailable())return;
+      if(reviewing||this.ids().size)untracked(()=>{if(!this.busy())void this.history();});
+      if(reviewing)untracked(()=>void this.refresh());
     });
   }
   private hash(value:unknown){return digest(new TextEncoder().encode(JSON.stringify(value)));}
@@ -308,7 +318,7 @@ export class FeedbackPanel {
     const current=()=>this.scope()===scope&&this.project()===project&&this.review().pass===pass&&this.queued()===items;
     const history=await window.dragon?.gameChanges?.({project,action:'status'});
     if(!history?.value||!current())throw Error('Unavailable');
-    const {files=[],installed=[]}=history.value;
+    const {files=[],installed=[],restoredTokens=[],activity=[]}=history.value;
     const proposals:{path:string;state:string;summary:string}[]=[];
     for(let i=0;i<items.length;i+=100){
       const rows=items.slice(i,i+100),keys=await Promise.all(rows.map(r=>this.key(r)));
@@ -317,7 +327,7 @@ export class FeedbackPanel {
       if(!current())throw Error('Changed');
       for(const p of result.rows as Preview[]){
         const row=rows[keys.indexOf(p.key)];
-        if(!row||p.decision!=='approved'||installed.includes(p.token))continue;
+        if(!row||p.decision!=='approved'||installed.includes(p.token)||restoredTokens.includes(p.token))continue;
         const script=p.info.profile&&/^assets\/supplies\/(shockwave|snare|vortex)\.glb$/.test(row.path);
         const supported=this.supported(row,p,history.value);
         proposals.push({path:script?'game/field_supplies.gd':row.path,
@@ -325,7 +335,7 @@ export class FeedbackPanel {
           summary:(script?row.path+' · ':'')+p.info.summary});
       }
     }
-    return {files,proposals};
+    return {files,proposals,activity};
   }
   private async refresh(){
     const id=++this.serial,scope=this.scope();

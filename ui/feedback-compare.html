@@ -73,7 +73,9 @@
 </div>
 </div>
 <div class="lineup decision">
-  @if(applied()){
+  @if(restored()){
+    <small>Original restored. This comparison is saved for reference. Queue new feedback for another change.</small>
+  }@else if(applied()){
     <small>Applied to the game. Use Undo last batch to restore the files.</small>
   }@else if(p.decision==='pending'){
     <small>{{next()?'After your decision the next comparison opens.':'Approval saves this copy for a separate apply step.'}}</small>

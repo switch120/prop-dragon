@@ -1,4 +1,4 @@
-<dialog #sheet aria-labelledby="files-title">
+<dialog #sheet aria-labelledby="files-title" (close)="closed()">
   @let s=store();
   <header>
     <gam-icon [name]="s.cloud?'cloud':'hard-drive'"/>
@@ -11,11 +11,20 @@
         <button [disabled]="!!activity()" (click)="evict()">Clear downloaded copies on this device</button>
         <p>Choose catalog only to save space. Deleting a project in settings also frees its private versions.</p>
       </details>}
-    <button aria-label="Refresh project assets" (click)="s.refresh()" [disabled]="!!s.progress()"><gam-icon name="refresh-cw"/>{{s.status()}}</button>
+    <button aria-label="Refresh project assets" (click)="s.refresh()" [disabled]="!!s.progress()"><gam-icon name="refresh-cw"/>{{s.cloud?s.status():'Refresh'}}</button>
     <button aria-label="Close project assets" (click)="frame.leave()"><gam-icon name="x"/></button>
   </header>
   @if(problem()||s.problem()){<p role="alert">{{problem()||s.problem()}}</p>}
   @if(activity()||notice()){<p role="status">{{activity()||notice()}}</p>}
+  @if(duplicates()[0];as duplicate){
+    @if(duplicate.store===s){
+      <section class="duplicate actions" aria-label="Identical file">
+        <p role="status"><b>{{duplicate.copy.name}}</b> has the same contents as {{duplicate.existing.entry.name}}. Its tags and notes will stay with the existing file.</p>
+        <button class="primary" [disabled]="!!activity()" (click)="resolveDuplicate(false)">Use existing</button>
+        <button [disabled]="!!activity()" (click)="resolveDuplicate(true)">Add separate copy</button>
+      </section>
+    }
+  }
   <div class="body scroll">
   @if(candidates();as list){
     <h3>Review your catalog</h3>
@@ -57,8 +66,8 @@
       <section>
         @for(r of rows();track r.entry.id){
           <button class="entry" [attr.aria-pressed]="selection()===r.entry.id" (click)="pick(r.entry.id)">
-            @if(r.entry.preview){<img [src]="r.entry.preview" alt="">}@else{<gam-icon [name]="r.entry.kind==='model'?'box':'file-code'"/>}
-            <span>{{r.entry.name}}<small>{{r.entry.kind}} · {{fileSize(r.entry.size)}} · {{r.entry.tags.join(', ')}}</small></span>
+            @if(r.entry.preview){<img [src]="r.entry.preview" alt="">}@else{<gam-icon [name]="r.entry.kind==='model'?'box':r.entry.kind==='sound'?'audio-lines':'file-code'"/>}
+            <span>{{r.entry.name}}<small>{{r.entry.kind}} · {{fileSize(r.entry.size)}}@if(r.entry.tags.length){ · {{r.entry.tags.join(', ')}}}</small></span>
             <small>{{availability(r,s)}}</small>
           </button>
         }@empty{<p>{{query()||collection()?'No matching assets.':'Import an asset or review a game catalog to get started.'}}</p>}
@@ -77,9 +86,21 @@
             <button (click)="resolveConflict(r,false)">Use cloud and keep a local copy</button>
           }@else{
             <div class="actions">
+              @if(!s.cloud&&a.kind==='sound'&&a.source==='import'&&r.file){
+                <small class="sound-status">Saved locally · Importing a sound does not assign it to a game cue.</small>
+              }
               @if(r.pending){<button (click)="pause(r)">{{r.paused?'Resume sync':'Pause sync for this asset'}}</button>}
               @if(a.file||r.deviceFile){
-                @if(a.kind!=='source'){<button class="primary" [disabled]="!!activity()" (click)="open(r)">{{a.kind==='model'?'Open model':'Open in Studio'}}</button>}
+                @if(!s.cloud&&a.kind==='sound'&&r.file){
+                  <button class="primary" (click)="audition(r)" [disabled]="!!activity()">
+                    {{playback()&&!playback()?.error?'Stop preview':'Play sound'}}
+                  </button>
+                  @if(playback();as progress){
+                    @if(progress.error){<small role="alert">{{progress.error}}</small>}
+                    @else{<progress [value]="progress.ratio" max="1" aria-label="Playback progress"></progress>}
+                  }
+                }
+                @if(a.kind!=='source'){<button [class.primary]="s.cloud||a.kind!=='sound'||!r.file" [disabled]="!!activity()" (click)="open(r)">{{a.kind==='model'?'Open model':'Open in Studio'}}</button>}
                 <button [disabled]="!!activity()" (click)="open(r,true)">Download</button>
                 @if(s.cloud&&(!r.version||!a.file)&&!r.pending){<button (click)="keep(r)">Keep in cloud</button>}
                 @if(a.source==='foundation'&&a.file&&a.id.length===64){<small>Saved game piece · Use Swap artwork in the game to replace it.</small>}

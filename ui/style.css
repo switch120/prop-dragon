@@ -849,3 +849,7 @@ header .game-toggle:hover:enabled{border-color:currentColor}
 .game-choice code{display:block;padding:8px;background:var(--raised);margin:6px 0;font:12px var(--mono)}
 .game-choice .row{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;margin-top:20px}
 .project-entry .game-details{display:block;margin-top:4px;font-size:12px;font-weight:400;color:var(--muted);line-height:1.45;white-space:normal}
+
+/* Keep the audition control above the full-row selection target. */
+.thumb.sound .local-audition{position:relative;z-index:1;display:grid;place-items:center;min-width:44px;min-height:32px;padding:0;color:inherit;margin:-4px 0;border-radius:6px}
+.thumb.sound .local-audition:hover{background:#285047}

@@ -24,7 +24,14 @@ const approval=z.object({token:z.uuid(),key:hash,decision:z.literal('approved'),
 type Choice=z.infer<typeof choice>;
 type Change={path:string;before:Buffer;after:Buffer};
 type Confirm=(message:string,detail:string,action:string)=>Promise<boolean>;
-const receipt=z.object({id:z.uuid(),root:z.string(),reviews:z.array(z.object({token:z.uuid(),path:z.string()})).max(8).optional(),changes:z.array(z.object({path:z.string(),before:hash,after:hash})).min(1).max(8)});
+const receipt=z.object({id:z.uuid(),appliedAt:z.number().optional(),root:z.string(),reviews:z.array(z.object({token:z.uuid(),path:z.string()})).max(8).optional(),changes:z.array(z.object({path:z.string(),before:hash,after:hash})).min(1).max(8)});
+// Keep completed restores separate from undoable work, in the same atomic file.
+// Existing installations have only an array of active receipts.
+const ledger=z.object({
+  active:z.array(receipt),
+  restores:z.array(receipt.extend({restoredAt:z.number()}))
+});
+type Activity={paths:string[];appliedAt?:number;restoredAt?:number};
 const script='game/field_supplies.gd';
 const originalScript='8adc858a75d7e240dfa1293e796e15a57f0536e875646b647502f139b7d50a3e';
 export class InstallError extends Error{}
@@ -167,7 +174,7 @@ export async function gameChanges(home:string,input:unknown,lookup:(c:Choice)=>P
   const dir=dirname(store);
   for(const d of [dir,store]){
     if(!existsSync(d)){
-      if(req.action==='status')return {...compatibility(root),undo:[] as string[],installed:[] as string[],files:[] as {path:string;state:string}[]};
+      if(req.action==='status')return {...compatibility(root),undo:[] as string[],installed:[] as string[],restoredTokens:[] as string[],activity:[] as Activity[],files:[] as {path:string;state:string}[]};
       check(req.action==='apply','No matching feedback backup for this game.');
       mkdirSync(d,{mode:0o700});
     }
@@ -176,30 +183,48 @@ export async function gameChanges(home:string,input:unknown,lookup:(c:Choice)=>P
   }
   const index=join(store,'history.json');
   const history=existsSync(index)?read(index):undefined;
-  const stack=history?z.array(receipt).parse(JSON.parse(history.toString())):[];
+  const stored=history?JSON.parse(history.toString()):[];
+  const {active:stack,restores}=ledger.parse(Array.isArray(stored)?{active:stored,restores:[]}:stored);
   const last=stack.at(-1);
   const status=()=>{
     const files:{path:string;state:string}[]=[];
-    const installed:string[]=[],seen=new Set<string>();
-    for(const batch of [...stack].reverse()){
-      if(batch.root!==root)continue;
+    const installed:string[]=[],restoredTokens:string[]=[],activity:Activity[]=[];
+    const seen=new Set<string>();
+    // Check each path once. An older batch can still be active when a
+    // subsequent edit to the same file was undone.
+    const record=(batch:z.infer<typeof receipt>,restoredAt?:number)=>{
+      if(batch.root!==root)return;
+      activity.push({paths:batch.changes.map(c=>c.path),appliedAt:batch.appliedAt,restoredAt});
       for(const change of batch.changes){
         if(seen.has(change.path))continue;
         seen.add(change.path);
         try{
           const digest=sha(read(safe(root,change.path)));
-          if(digest===change.after)
-            installed.push(...(batch.reviews??[]).filter(r=>r.path===change.path).map(r=>r.token));
-          files.push({path:change.path,state:digest===change.after?'Applied':digest===change.before?'Original on disk':'Changed on disk'});
+          const tokens=(batch.reviews??[]).filter(r=>r.path===change.path).map(r=>r.token);
+          let state='Changed on disk';
+          if(restoredAt!==undefined){
+            if(digest===change.before){state='Original restored';restoredTokens.push(...tokens);}
+          }else if(digest===change.after){
+            state='Applied';installed.push(...tokens);
+          }else if(digest===change.before)state='Original on disk';
+          files.push({path:change.path,state});
         }catch{files.push({path:change.path,state:'Needs review'});}
       }
-    }
-    return {...compatibility(root),undo:last?.root===root?last.changes.map(c=>c.path):[],installed,files};
+    };
+    for(const batch of [...stack].reverse())record(batch);
+    for(const batch of [...restores].reverse())record(batch,batch.restoredAt);
+    activity.sort((a,b)=>(b.restoredAt??b.appliedAt??0)-(a.restoredAt??a.appliedAt??0));
+    return {...compatibility(root),undo:last?.root===root?last.changes.map(c=>c.path):[],installed,restoredTokens,files,activity};
   };
   if(req.action==='status')return status();
   const guard=()=>check(active()&&registered()===root&&config===sha(read(safe(root,'project.godot')))&&
     (history?read(index).equals(history):!existsSync(index)),'Project or session changed. Reopen Feedback.');
-  const save=()=>atomic(index,Buffer.from(JSON.stringify(stack)),history&&sha(history));
+  let expected=history&&sha(history);
+  const save=()=>{
+    const data=Buffer.from(JSON.stringify({active:stack,restores}));
+    atomic(index,data,expected);
+    expected=sha(data);
+  };
   if(req.action==='undo'){
     check(last&&last.root===root,'No matching feedback backup for this game.');
     const restore=()=>last.changes.map(c=>{
@@ -214,7 +239,11 @@ export async function gameChanges(home:string,input:unknown,lookup:(c:Choice)=>P
     if(!await confirm('Undo the last feedback batch?',root+'\n\n'+last.changes.map(c=>c.path).join('\n')+'\n\nRestore these files from the private backup. Reopen the project afterward.','Restore files'))return {...status(),cancelled:true};
     guard();
     for(const item of restore())if(item.changed)atomic(item.file,item.bytes,item.expected);
-    stack.pop();save();
+    for(const c of last.changes)check(sha(read(safe(root,c.path)))===c.before);
+    stack.pop();
+    restores.push({...last,restoredAt:Date.now()});
+    if(restores.length>50)restores.shift();
+    save();
     return {...status(),restored:last.changes.length};
   }
   const build=()=>prepare(root,req.items,lookup);
@@ -231,7 +260,7 @@ export async function gameChanges(home:string,input:unknown,lookup:(c:Choice)=>P
     check(read(backup).equals(c.before));
   }
   // Persist undo before the first replacement, including interrupted batches.
-  const batch={id:randomUUID(),root,reviews:fresh.reviews,changes:records(fresh.changes)};
+  const batch:z.infer<typeof receipt>={id:randomUUID(),root,reviews:fresh.reviews,changes:records(fresh.changes)};
   stack.push(batch);save();
   const written:Change[]=[];
   try{
@@ -240,6 +269,8 @@ export async function gameChanges(home:string,input:unknown,lookup:(c:Choice)=>P
       written.push(c);
     }
     for(const c of written)check(read(safe(root,c.path)).equals(c.after));
+    batch.appliedAt=Date.now();
+    save();
   }catch{
     for(const c of written.reverse()){
       try{atomic(safe(root,c.path),c.before,sha(c.after));}catch{/* Preserve a later edit and the recovery record. */}

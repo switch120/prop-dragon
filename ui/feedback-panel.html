@@ -3,8 +3,13 @@
   @else if(preparing()){
     <div class="lineup trail"><button (click)="back()" [disabled]="busy()"><gam-icon name="chevron-left"/>Feedback</button>
       <h2 id="feedback-title" tabindex="-1">{{title()}} · Pass {{review().pass+1}}</h2></div>
-    <h2>AI sync · {{count()}} selected</h2>
-    <p>Send selected notes, use labels and asset types to {{provider()==='propdragon'?'Prop Dragon AI · 2 Agent credits per batch':provider()+' · provider usage applies'}}. Files stay on this device.</p>
+    <h2>Preview changes · {{count()}} selected</h2>
+    <p>When you choose Generate copies, Studio sends item numbers, asset types, usage labels and selected notes to <b>{{provider()==='propdragon'?'Prop Dragon AI':provider()==='openai'?'OpenAI':provider()==='codex'?'Codex':provider()}}</b>. Files stay on this device.</p>
+    @if(provider()==='propdragon'){
+      <p><b>2 Agent credits per batch</b> · Up to 8 items in one request.</p>
+    }@else{
+      <p><b>Provider usage applies.</b> Studio cannot estimate this request. Check your provider’s plan or rates before generating.</p>
+    }
     <small>Choose up to 8 cues or rigid props. Generating or approving a copy leaves your game unchanged.</small>
     @for(v of plans();track v.row.id;let i=$index){
       <article>
@@ -57,7 +62,7 @@
           <button [disabled]="!ready().length" (click)="tools.hidePopover();download()">Export JSON · {{ready().length}}</button>
         </div>
         @if(enabled()&&missing().length&&provider()){
-          <button [disabled]="busy()||provider()==='offline'" [title]="provider()==='offline'?'Connect an AI provider':'Generate comparison copies'" (click)="prepare()">AI sync · {{missing().length}}</button>
+          <button [disabled]="busy()||provider()==='offline'" [title]="provider()==='offline'?'Connect an AI provider':'Generate comparison copies'" (click)="prepare()">Preview changes · {{missing().length}}</button>
         }
         @if(installable()){
           <div class="batch lineup" role="region" aria-label="Game changes">
@@ -89,7 +94,7 @@
               <button class="ticket" [attr.aria-current]="active()?.id===row.id" (click)="focusRow(row)" [disabled]="busy()"
                 (keydown.arrowdown)="$event.preventDefault();move(1)" (keydown.arrowup)="$event.preventDefault();move(-1)">
                 <gam-icon [name]="row.kind==='sound'?'audio-lines':'box'"/>
-                <b>{{row.name}}</b><small class="state" [class.ok]="label(row)==='Approved'||installed(row)">{{label(row)}}</small>
+                <b>{{row.name}}</b><small class="state" [class.ok]="label(row)==='Approved'||installed(row)||restored(row)">{{label(row)}}</small>
                 <small class="context">{{row.use||row.note||row.path}}</small>
               </button>
               @if(eligible(row)){
@@ -101,7 +106,8 @@
           @if(installable()){
             <div class="guide">
               <b>{{selections().length}} selected for the game</b>
-              <small>Checked copies are ready to apply. Confirm the files on your Mac, then choose Play game.</small>
+              @if(selections().length){<small>Confirm the files on your Mac before applying.</small>}
+              @else{<small>Reviewing a copy leaves game files untouched.</small>}
             </div>
           }
         </div>
@@ -159,9 +165,11 @@
                       <button [class.primary]="check!=='matched'" [disabled]="busy()" (click)="reconnect.emit()">{{check==='matched'?'Reconnect to check again':'Reconnect Godot folder'}}</button>
                     }
                   </div>
+                }@else if(restored(row)){
+                  <p role="status">Original restored · Verified against the saved backup. See Changes for the file history.</p>
                 }@else if(status(row)&&!installed(row)){<p role="alert">{{status(row)}}. Review the current asset before applying.</p>}
                 @if(preview){
-                  @if(installable()){
+                  @if(installable()&&!restored(row)){
                     <small class="scope-note">
                       @if(installed(row)&&row.kind==='model'){Applied to flight code. The original model file is unchanged.}
                       @else if(row.kind==='sound'&&soundWarning(row)){Preview only · {{soundWarning(row)}}}
@@ -171,12 +179,12 @@
                     </small>
                   }
                   @for(copy of [preview];track copy.token){
-                    <pd-feedback-compare [preview]="copy" [row]="row" [base]="base()" [busy]="busy()" [blocked]="!!status(row)" [next]="pending().length>1" [applied]="installed(row)" (decide)="decide(row,$event)"/>
+                    <pd-feedback-compare [preview]="copy" [row]="row" [base]="base()" [busy]="busy()" [blocked]="!!status(row)" [next]="pending().length>1" [applied]="installed(row)" [restored]="restored(row)" (decide)="decide(row,$event)"/>
                   }
                 }@else{
                   <pd-feedback-media [row]="row" [project]="project()" [asset]="status(row)?undefined:a" [thumb]="thumbnail(row)" [original]="original(row)" (inspect)="inspect(row)"/>
                   @if(provider()==='offline'){<p>Connect an AI provider for comparisons.</p>}
-                  @else if(enabled()&&missing().includes(row)){<p>Use AI sync to generate a copy for comparison.</p>}
+                  @else if(enabled()&&missing().includes(row)){<p>Choose Preview changes to review the cost and what will be sent. Generate a copy only when you’re ready.</p>}
                 }
               }
             </div>
@@ -210,6 +218,9 @@
       }
     </div>
     @if(status(row)){<p role="alert">{{status(row)}}. Reopen the current asset to review it again.</p>}
+    @if(enabled()&&row.state==='draft'){
+      <p class="scope-note">Your queued note stays on this device. Open Feedback → Preview changes to check provider use before generating a copy.</p>
+    }
     @if(!native()){<p class="scope-note">Your draft and reminder stay on this device. Saving sends nothing.</p>}
     <label>{{!native()?'Reminder title':'Where or when?'}}<input maxlength="200" [placeholder]="!native()&&row.asset.startsWith('file:')?'Search for this title in Models':'e.g. First-person throw'"  [value]="row.use" (input)="edit(row,{use:$any($event.target).value})"></label>
     <label>What should change or stay the same?

@@ -1,9 +1,10 @@
 import {Component,ElementRef,input,output,signal,viewChild} from '@angular/core';
+import {DatePipe} from '@angular/common';
 import type {FeedbackPanel} from './feedback-panel';
 import type {ProjectFiles} from './project-files';
 import {Icon} from './icon';
 
-@Component({selector:'pd-changes',imports:[Icon],templateUrl:'./project-changes.html',styleUrl:'./project-changes.css'})
+@Component({selector:'pd-changes',imports:[Icon,DatePipe],templateUrl:'./project-changes.html',styleUrl:'./project-changes.css'})
 export class ProjectChanges {
   queue=input.required<FeedbackPanel>();
   files=input<ProjectFiles|null>();

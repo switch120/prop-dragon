@@ -40,3 +40,8 @@ img{width:50px;height:50px;border-radius:7px;object-fit:contain}
 .details textarea{min-height:58px;height:62px}
 @media(max-height:620px){header{padding:8px 14px}.tools{padding-block:6px}.storage[open]{max-height:110px;overflow:auto}}
 @media(max-width:760px){.columns{display:flex;flex-direction:column-reverse}.columns section{width:100%}.details,.tools{position:static}.body{padding:8px 12px}}
+
+.duplicate{margin:8px 24px 0;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;max-height:34vh;overflow:auto}
+.duplicate p{margin:0;flex:1 1 260px;min-width:0;color:var(--ink)}
+.sound-status{width:100%;color:#99ddbd}
+progress{max-width:100%;accent-color:var(--copper)}
