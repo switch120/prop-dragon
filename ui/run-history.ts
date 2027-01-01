@@ -2,6 +2,7 @@ import {afterNextRender,Component,computed,effect,Injector,ElementRef,inject,inp
 import {DatePipe,DecimalPipe,JsonPipe} from '@angular/common';
 import {Desktop,type PlaytestPreset,type PlaytestSettings,type PlaytestChange} from './desktop';
 import {Icon} from './icon';
+import {samePlaySettings} from '../api/play-settings';
 import type {GameReport} from '../api/game-runs';
 
 type Analysis={reply:string;provider:string;baselineStart?:number};
@@ -108,8 +109,10 @@ export class RunHistory {
     return live?[live,...rows.filter(r=>r.id!==live.id)]:rows;
   });
   current=computed(()=>this.all().find(r=>r.id===this.selected())??this.all()[0]);
-  prior=computed(()=>this.rows().find(r=>!!r.quick===!!this.current()?.quick&&
-    (r.preset??'standard')===(this.current()?.preset??'standard')&&r.start<this.current()?.start&&r.samples&&['Exited','Stopped'].includes(r.outcome||'')));
+  prior=computed(()=>{
+    const current=this.current();
+    return current&&this.rows().find(r=>samePlaySettings(current,r)&&r.start<current.start&&r.samples&&['Exited','Stopped'].includes(r.outcome||''));
+  });
   maxFps=computed(()=>Math.max(1,...(this.current()?.series??[])));
   series=computed(()=>{
     const data=this.current()?.series??[];
@@ -125,7 +128,7 @@ export class RunHistory {
     });
   }
   show(){
-    this.selected.set('');this.preview.set(false);this.message.set('');
+    this.selected.set('');this.copied.set('');this.preview.set(false);this.message.set('');
     this.dialog().nativeElement.showModal();
     this.dialog().nativeElement.querySelector('.report')?.scrollTo(0,0);
     this.open.set(true);void this.load();
@@ -148,6 +151,24 @@ export class RunHistory {
       if(data.missing)this.message.set('Some reports could not be read.');
     }catch{if(v===this.version)this.message.set('Could not read local reports. Reopen Run history to retry.');}
     finally{if(v===this.version)this.busy.set(false);}
+  }
+  handoff=computed(()=>{
+    const row=this.current();
+    if(!row?.outcome||row.unsaved||!this.rows().slice(0,25).includes(row))return '';
+    return '@Copper use copper-playthrough to review Desktop run '+row.id+
+      '. How well did it hold 30 and 60 FPS? Walk me through errors and slow stretches, compare a similar run if available, and suggest one test. Make no changes.';
+  });
+  copied=signal('');
+  async copyPrompt(field:HTMLTextAreaElement){
+    const text=this.handoff();
+    if(!text)return;
+    try{
+      await navigator.clipboard.writeText(text);
+      this.copied.set(text);
+    }catch{
+      field.select();
+      this.copied.set('');
+    }
   }
   async analyze(){
     const row=this.current(),prior=this.prior();

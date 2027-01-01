@@ -1,6 +1,8 @@
 # Copper for Codex and Claude Code
 
-**Copper plugin 0.10.1 · Local developer preview**
+**Copper plugin 0.13.0 · Local developer preview**
+
+For one plugin that follows the active game in Codex and Claude Code, use the [workspace setup](copper-check-handoff.md#test-one-copper-installation-per-assistant-profile). With Desktop reviews enabled, try “@Copper, walk me through my last playthrough. Did it hold 30 FPS? What should I investigate first?” See [playthrough review](copper-check-handoff.md#review-a-playthrough) for the evidence and limits. The pinned setup below remains available for individual projects.
 
 Ask your engineering assistant which model a scene uses, what travels with that model and what the game controls. The maker directs the game. The engineering agent owns code and integration. Copper explains the asset and the evidence behind its advice.
 

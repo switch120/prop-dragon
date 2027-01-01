@@ -29,7 +29,7 @@ async function setup(t){
     await client.connect(new StdioClientTransport({...params,cwd:root,env:{CLAUDE_PROJECT_DIR:root}}));
     t.after(()=>client.close());
     const tools=(await client.listTools()).tools;
-    assert.equal(tools.length,9);
+    assert.equal(tools.length,10);
     assert.deepEqual(tools.filter(x=>!x.annotations.readOnlyHint).map(t=>t.name).sort(),['copper_compare_optimization','copper_decide_check']);
     return async(name,args={},fail=false)=>{
       const r=await client.callTool({name:'copper_'+name,arguments:args});

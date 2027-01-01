@@ -1,5 +1,6 @@
 import {specialistNotes} from './sandbox-copper';
 import {motionContext} from './motion-advice';
+import {samePlaySettings} from './play-settings';
 import {comparison,readRun,runPage,metrics} from './game-runs';
 import {optimizationList,optimizationMedia} from './optimization';
 import {preparedPair} from './review-set';
@@ -69,8 +70,8 @@ export class LibraryController implements OnModuleInit,OnApplicationShutdown{
     const current=await readRun(project,id),prior=baseline?await readRun(project,baseline):undefined;
     if(current.outcome==='Interrupted'||prior&&(prior.start>=current.start||prior.outcome==='Interrupted'))
       throw new BadRequestException('Choose completed runs from this project.');
-    if(prior&&(!!current.quick!==!!prior.quick||(current.preset??'standard')!==(prior.preset??'standard')))
-      throw new BadRequestException('Compare runs with the same play mode and preset.');
+    if(prior&&!samePlaySettings(current,prior))
+      throw new BadRequestException('Compare runs with matching play mode, preset, GPU profiling and engine settings.');
     const context={topic:'Game run',question:'Review these Godot play sessions. Summarize observed differences, likely risks and the next concrete test. FPS values are periodic engine samples, not frame times or a profiler. Flag short runs and uncertainty. Do not assume matching scenes, hardware, caps, or a CPU or GPU cause. Distinguish import from gameplay.',
       run:metrics(current),previous:prior?metrics(prior):undefined};
     return this.answer([project,'play',id],()=>this.metered(project,'project','Game run analysis','play',async run=>{

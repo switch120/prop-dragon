@@ -28,7 +28,7 @@ try {
   for (const file of [...localFiles,...(localOnly?[]:['auth.cjs','live.cjs','browser-login.cjs','session-store.cjs','installation.cjs','identity.json'])])
     await copyFile(join(here,file),join(client,file));
   // Include only fixed production entry points. No local profile or development tree.
-  const files=['plugins/copper/build.cjs','plugins/copper/SKILL.md','plugins/copper/IMPORT.md','desktop/creation-inbox.cjs',
+  const files=['plugins/copper/build.cjs','plugins/copper/SKILL.md','plugins/copper/IMPORT.md','plugins/copper/PLAYTHROUGH.md','desktop/creation-inbox.cjs',
     'gam','package.json','package-lock.json','scripts/lod-bridge.cjs','scripts/lod_host.py','scripts/rotate-key.py',
     'desktop/service.cjs','desktop/render.py','desktop/bench/blender.py','desktop/bench/blender_job.py',
     'desktop/bench/godot.py','desktop/bench/godot.gd','workers/codex/worker.cjs',

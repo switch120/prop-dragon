@@ -379,8 +379,9 @@ async function confirm(message,detail,button,back='Cancel') {
 
 async function confirmPlay(message,detail,button,cold,parallel=false){
   const options=playDialog(message,detail,button,cold,parallel);
-  const {response}=await dialog.showMessageBox(win,options);
-  return options.buttons[response]==='Quick Play'?'quick':response===1;
+  const {response,checkboxChecked}=await dialog.showMessageBox(win,options);
+  if(options.buttons[response]==='Quick Play')return checkboxChecked?'quick-gpu':'quick';
+  return response===1&&(checkboxChecked?'gpu':true);
 }
 
 async function idle() {
@@ -558,7 +559,7 @@ async function perform(name, arg) {
           !closing&&usable()&&win.webContents.getURL()===url+'/');
       }
       case 'joinImport':
-        return withImports(await runner.join(arg,confirm));
+        return withImports(await runner.join(arg,confirmPlay));
       case 'playGame': {
         const source=native,home=profile,window=win;
         const job=runner.state();

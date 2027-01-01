@@ -567,3 +567,63 @@ test('Copper follows GDScript argument iterators only inside their own loop and 
   const info=await playtestPreset(profile,id);
   assert.deepEqual(info.options.map(o=>o.flag),['--skip-intro','--new-game','--sandbox','--training','--extra-life']);
 });
+
+test('optional GPU capture keeps only fixed engine timings and never changes an ordinary play',async t=>{
+  const {start,children,events,root,runner}=setup(t);
+  assert.equal(playDialog('Play','test','Play game',false).checkboxChecked,false);
+  await start(async()=> 'gpu');
+  assert.deepEqual(children[0].args,['--headless','--path',root,'--import']);
+  const ready=once(events,'status');
+  children[0].emit('close',0);
+  await ready;
+  assert.deepEqual(children[1].args,['--path',root,'--print-fps','--gpu-profile']);
+  children[1].stdout.write('Godot Engine v4.7.2.stable.official.private\nMetal 3.0 - Forward+ - Using Device private\n');
+  children[1].stdout.write('-Glow: 19ms\nGPU PRO');
+  children[1].stdout.write('FILE (total 0ms): \nGPU PROFILE (total 20ms): \n\t-Render Opaque Pass: 6.1ms\n\t-private: 3ms\n\t-Glow: 2ms\n');
+  children[1].stdout.write('GPU PROFILE (total 10ms): \n\t-Render Opaque Pass: 4.1ms\nProject FPS: 45\n-Glow: 900ms\n');
+  children[1].emit('close',0);
+  const report=runner.state().report;
+  assert.equal(report.engine,'4.7.2');
+  assert.equal(report.renderer,'Metal Forward+');
+  assert(!JSON.stringify(report).includes('private'));
+  assert.deepEqual(report.gpu.map(({pass,count,meanMs,maxMs})=>[pass,count,meanMs,maxMs]),
+    [['Total',2,15,20],['Render Opaque Pass',2,5.1,6.1],['Glow',1,2,2]]);
+  await start();
+  const again=once(events,'status');
+  children[2].emit('close',0);await again;
+  assert.deepEqual(children[3].args,['--path',root,'--print-fps']);
+  children[3].stdout.write('GPU PROFILE (total 20ms): \n');
+  children[3].emit('close',0);
+  assert.equal(runner.state().report.gpu,undefined);
+});
+
+test('timed slow stretches include samples omitted from the bounded chart',()=>{
+  const r={samples:0,below30:0,below60:0,stride:1,series:[],recent:[]};
+  const {sample}=require('../game-profile.cjs').capture(r);
+  for(let i=0;i<1250;i++)sample(i===1?10:i>=611&&i<=619?20:i===620?30:60,i*1000);
+  assert.equal(r.stride,4);
+  assert.equal(r.samples,1250);
+  assert.equal(r.lowAtMs,1000);
+  assert.equal(r.below30,10);
+  assert.equal(r.maxGapMs,1000);
+  assert.deepEqual(r.slow30,{samples:9,fromMs:611000,toMs:619000});
+  assert.deepEqual(r.slow60,{samples:10,fromMs:611000,toMs:620000});
+});
+
+for(const mode of ['join','quick'])test('GPU capture via '+mode+' stays ahead of user flags and out of import',async t=>{
+  const {start,children,events,root,profile,runner}=setup(t,async(src,dst)=>zedFixture(dst));
+  zedFixture(root);
+  await playtestPreset(profile,id,{action:'select',id:await onlyOption(profile)});
+  if(mode==='join'){
+    await runner.start(profile,id,null,()=>true,root);
+    await runner.join(id,async()=> 'gpu');
+  }else{
+    await start(async()=> 'quick-gpu');
+    await once(events,'status');
+  }
+  const ready=once(events,'status');
+  assert(!children[0].args.includes('--gpu-profile'));
+  children[0].emit('close',0);await ready;
+  assert.deepEqual(children[1].args.slice(2),['--print-fps','--gpu-profile','--','--open-routes']);
+  children[1].emit('close',0);
+});

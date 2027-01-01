@@ -1,5 +1,6 @@
 'use strict';
 const fs=require('node:fs');
+const {capture}=require('./game-profile.cjs');
 const {randomUUID}=require('node:crypto');
 const {spawn}=require('node:child_process');
 const {readFile,lstat,realpath,access,mkdtemp,rm,writeFile}=require('node:fs/promises');
@@ -146,11 +147,14 @@ function recordImport(current,success){
 }
 
 function playDialog(message,detail,button,cold,parallel=false){
+  const dialog={type:'question',message,cancelId:0,checkboxLabel:'Capture GPU timings for Copper (may affect FPS)',checkboxChecked:false};
+  // Joining an existing full import cannot switch to Quick Play.
+  if(cold===undefined)return {...dialog,detail,buttons:['Cancel',button],defaultId:0};
   const note=parallel?'Full import continues in the background.':
     cold?'The full import is not ready. Quick Play is recommended.':'The full import is ready. Godot will check for changes.';
-  return {type:'question',message,detail:detail+'\n\n'+note+
+  return {...dialog,detail:detail+'\n\n'+note+
     '\n\nQuick Play uses a temporary copy with lighter textures (up to 1,024 px where supported) and a separate Godot save folder. Linked files and native plugins are skipped.',
-    buttons:parallel?['Cancel','Quick Play']:['Cancel',button,'Quick Play'],defaultId:parallel?1:cold?2:1,cancelId:0};
+    buttons:parallel?['Cancel','Quick Play']:['Cancel',button,'Quick Play'],defaultId:parallel?1:cold?2:1};
 }
 
 function importTime(current){
@@ -172,37 +176,28 @@ function gameRunner(notify,{launch=spawn,available=()=>access(engine,constants.X
   // retain stdout, arbitrary print() contents, absolute paths or credentials.
   function observe(current,stream,phase){
     if(!stream)return;
-    let partial='';
+    let partial='',pendingIssue;
     function line(value){
       const text=value.replace(/\x1b\[[0-9;]*m/g,'').trim();
       if(phase==='importing')progress(current,text);
       const report=current.report;
-      const fps=/^(?:Project )?FPS:\s*(\d+(?:\.\d+)?)\b/i.exec(text);
-      if(fps&&phase==='running'&&Number(fps[1])<=100000){
-        const n=Number(fps[1]);
-        report.fps=n;
-        if(report.min===undefined||n<report.min){
-          report.min=n;report.lowAtMs=Date.now()-current.launched;
-        }
-        if(n<30)report.below30++;
-        if(n<60)report.below60++;
-        if(!report.samples)report.firstSampleMs=Date.now()-current.launched;
-        if(report.samples%report.stride===0)report.series.push(n);
-        if(report.series.length===601){
-          report.series=report.series.filter((_,i)=>i%2===0);report.stride*=2;
-        }
-        report.samples++;
-        report.mean=(report.mean??0)+(n-(report.mean??0))/report.samples;
-        report.recent=[...report.recent.slice(-29),n];
+      if(phase==='running'){
+        const atMs=Math.max(0,Date.now()-current.launched);
+        if(stream===current.child.stdout)current.capture.output(text,atMs);
+        const fps=/^(?:Project )?FPS:\s*(\d+(?:\.\d+)?)\b/i.exec(text);
+        if(fps&&Number(fps[1])<=100000)current.capture.sample(Number(fps[1]),atMs);
       }
       const issue=/^(SCRIPT ERROR|ERROR|WARNING):/.exec(text);
       if(issue){
         if(issue[1]==='WARNING')report.warnings++;else report.errors++;
-        report.issues=[{type:issue[1],phase,atMs:current.launched?Date.now()-current.launched:importTime(current)},...report.issues.slice(0,19)];
+        pendingIssue={type:issue[1],phase,atMs:current.launched?Date.now()-current.launched:importTime(current)};
+        report.issues=[pendingIssue,...report.issues.slice(0,19)];
       }
-      if(report.issues[0]&&!report.issues[0].location){
+      // Keep a location on its own stream and diagnostic, never a later print.
+      if(pendingIssue&&text){
+        if(!issue&&!/^(?:at:|GDScript backtrace|\[\d+\])/.test(text)){pendingIssue=undefined;return;}
         const location=/(res:\/\/[a-zA-Z0-9_ ./-]{1,160}\.(?:gd|cs|gdshader):[0-9]+)/.exec(text);
-        if(location)report.issues[0].location=location[1];
+        if(location){pendingIssue.location=location[1];pendingIssue=undefined;}
       }
     }
     stream.setEncoding('utf8');
@@ -231,6 +226,7 @@ function gameRunner(notify,{launch=spawn,available=()=>access(engine,constants.X
   function startPhase(current,phase){
     const root=current.copy||current.root;
     const args=phase==='importing'?['--headless','--path',root,'--import']:['--path',root,'--print-fps'];
+    if(phase==='running'&&current.report.gpu)args.push('--gpu-profile');
     if(phase==='running'&&current.preset.flags.length)args.push('--',...current.preset.flags);
     if(phase==='importing')recordImport(current,false);
     const child=launch(engine,args,{cwd:root,shell:false,stdio:['ignore','pipe','pipe'],env:{
@@ -238,7 +234,7 @@ function gameRunner(notify,{launch=spawn,available=()=>access(engine,constants.X
     }});
     current.child=child;
     current.phase=phase;
-    if(phase==='running')current.launched=Date.now();
+    if(phase==='running'){current.launched=Date.now();current.capture=capture(current.report);}
     update(current);
     observe(current,child.stdout,phase);
     observe(current,child.stderr,phase);
@@ -308,7 +304,7 @@ function gameRunner(notify,{launch=spawn,available=()=>access(engine,constants.X
       if(task||!active())throw Error();
       const choice=backgroundRoot||await confirm('Play this project in Godot?',root+preset.note+'\n\nOnly run projects you trust. Godot will import assets, update its cache and run project code on this Mac. Only applied changes will play. A private report records performance, diagnostic locations and local Git status when available.','Play game',cold);
       if(!choice)return state();
-      const quick=choice==='quick';
+      const quick=choice==='quick'||choice==='quick-gpu';
       if(quick&&!stage)throw Error();
       if(!active()||task)throw Error();
       const git=await revision(root);
@@ -316,7 +312,7 @@ function gameRunner(notify,{launch=spawn,available=()=>access(engine,constants.X
       if(task||!active()||root!==next.root||!config.equals(next.config))throw Error();
       const start=Date.now();
       const current={home,project,root,config,active,start,cold,catalog,preset,pausedMs:0,background:!!backgroundRoot,report:{
-        id:start+'-'+randomUUID(),start,...(git?{git}:{}),...(quick?{quick:true}:{}),...preset?.report,series:[],stride:1,below30:0,below60:0,
+        id:start+'-'+randomUUID(),start,...(git?{git}:{}),...(quick?{quick:true}:{}),...(choice==='gpu'||choice==='quick-gpu'?{gpu:[]}:{}),...preset?.report,series:[],stride:1,below30:0,below60:0,
         project,importMs:0,playMs:0,samples:0,recent:[],warnings:0,errors:0,issues:[]
       }};
       task=current;
@@ -342,9 +338,11 @@ function gameRunner(notify,{launch=spawn,available=()=>access(engine,constants.X
       if(!current?.background||current.project!==project||current.phase!=='importing')throw Error();
       const preset=await currentPreset(current.home,project,current.root);
       if(task!==current||!current.active()||!current.background||current.phase!=='importing')throw Error();
-      if(!await confirm('Play when the import finishes?',current.root+preset.note+'\n\nGodot will run this project on this Mac. A private run report includes performance, diagnostic locations and local Git status.','Play when ready'))return state();
+      const choice=await confirm('Play when the import finishes?',current.root+preset.note+'\n\nGodot will run this project on this Mac. A private run report includes performance, diagnostic locations and local Git status.','Play when ready');
+      if(!choice)return state();
       if(task!==current||!current.active()||!current.background||current.phase!=='importing')throw Error();
       current.preset=preset;
+      if(choice==='gpu')current.report.gpu=[];
       Object.assign(current.report,preset.report);
       current.background=false;
       checkpoint(current);
@@ -448,7 +446,10 @@ function gameSessions(notify,options){
       const bg=background.state();
       const quickOnly=occupied(background);
       if(quickOnly&&(!bg.progress?.background||bg.project!==project||bg.phase!=='importing'))throw Error();
-      const choose=quickOnly?async(...args)=>(await confirm(...args,true))==='quick'?'quick':false:confirm;
+      const choose=quickOnly?async(...args)=>{
+        const choice=await confirm(...args,true);
+        return choice==='quick'||choice==='quick-gpu'?choice:false;
+      }:confirm;
       await foreground.start(home,project,choose,active);
       return state();
     }
