@@ -1473,7 +1473,8 @@ export class Workspace implements OnDestroy {
       if(page==='Project')this.bench?.show('Project settings');
     },{injector:this.injector});
     const row=this.foundation();
-    if(row&&!mount)void this.loadFoundation(row);
+    if(row&&!mount)return this.loadFoundation(row);
+    return;
   }
   private mountsFor(ids:string[]){return ids.find(id=>this.projects().some(m=>m.id===id));}
   folder(id:string){

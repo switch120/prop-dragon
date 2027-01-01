@@ -61,8 +61,13 @@ export class StudioHome {
     };
     if(b.projectKey()===project.key)show();
     else{
-      a.navigate('Models');a.chooseGroup(project.id);
-      afterNextRender(show,{injector:this.injector});
+      a.navigate('Models');
+      // The generated game refreshes the asset selection and can close the
+      // library. Finish that refresh before opening a specific creation.
+      const ready=a.chooseGroup(project.id);
+      afterNextRender(()=>void Promise.resolve(ready).then(()=>{
+        if(!a.homeVisible()&&!a.frame.page()&&a.space()==='Models')show();
+      }),{injector:this.injector});
     }
   }
   private catalog=signal<{owner:string;key:string;items:Creation[];error?:boolean}|null>(null);
