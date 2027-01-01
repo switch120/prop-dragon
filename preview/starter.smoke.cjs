@@ -282,6 +282,8 @@ async function run(){
       await page.reload();
       await button('Continue with Google').click();
       await button('New project').click();
+      // The permanent Home tour action remains visible until Angular opens the modal.
+      await page.getByRole('dialog',{name:'New project',exact:true}).waitFor();
       assert.equal(await button('Take the tour').count(),0);
       assert.ok(await page.getByRole('textbox',{name:'Project name'}).evaluate(el=>el===document.activeElement));
       const starters=page.getByRole('button',{name:/^Browse \d+ starter games/});
