@@ -166,3 +166,23 @@ test('a replacement copy reopens its predecessor’s rejection without applying 
   assert.equal(check.desktop.history[0].differentCandidate,true);
   assert.equal(check.comparison.candidate.review,next.caution);
 });
+
+test('a small unreferenced model keeps its Desktop review context without optimization signals',async t=>{
+  const {root,store,connect}=await setup(t);
+  fs.writeFileSync(join(root,'assets','lantern.glb'),fixture(25));
+  await store.commit('',()=>{},true);
+  const call=await connect('codex');
+  const result=await call('review_assets',{query:'assets/lantern.glb',check:'link'});
+  const checks=result.models[0].propDragonChecks;
+  assert.deepEqual(checks.checks,[]);
+  assert.equal(checks.desktop.finding.rule,'link');
+  assert.ok(checks.desktop.decisionToken);
+  await call('review_assets',{query:'assets/lantern.glb',check:'dense'},true);
+});
+
+test('triangle evidence is stable on a non-English host',()=>{
+  const {execFileSync}=require('node:child_process');
+  const source="process.stdout.write(require('./dist/api/asset-checks').optimizationSignals({kind:'model',bytes:0,facts:{triangles:110000,instances:1250}})[0].evidence)";
+  const text=execFileSync(process.execPath,['-e',source],{encoding:'utf8',env:{...process.env,LC_ALL:'de_DE.UTF-8',LANG:'de_DE.UTF-8'}});
+  assert.equal(text,'110,000 triangles across 1,250 mesh nodes');
+});

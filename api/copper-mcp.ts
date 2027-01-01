@@ -478,14 +478,15 @@ export async function configure(args:string[]){
           if(!a.facts){entries.push({path:a.path,unavailable:true});continue;}
           const m=await inspectModel(root,a,receipt);
           const links=dependencies(a);
-          const signal=matches.length===1&&selectedPath===a.path?
+          const exact=matches.length===1&&selectedPath===a.path;
+          const signal=exact?
             await modelChecks(a,m.source,m.mesh,lookup):undefined;
-          const state=reviews&&signal?await queue(checks!,root,assets).catch(()=>undefined):undefined;
+          const state=reviews&&exact?await queue(checks!,root,assets).catch(()=>undefined):undefined;
           const candidate=signal?.comparison.status==='matched'?signal.comparison.candidate:undefined;
           const context=reviewContext(state,sessionID+revision,a,m.source,candidate?.sha256,check);
-          if(check&&signal&&!signal.checks.some(c=>c.rule===check)&&!context)throw new Problem('That check is not present. Refresh the queue.');
-          const propDragonChecks=signal&&{
-            ...signal,
+          if(check&&exact&&!signal?.checks.some(c=>c.rule===check)&&!context)throw new Problem('That check is not present. Refresh the queue.');
+          const propDragonChecks=(signal||context)&&{
+            checks:[],...signal,
             usage:usageEvidence(a.path,m.mesh.parts,index.files),
             ...(reviews?{
               desktop:context??{status:'unavailable',guidance:'Open this project in Desktop to sync decisions. Never assume status.'},

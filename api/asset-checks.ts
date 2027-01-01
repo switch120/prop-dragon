@@ -6,7 +6,8 @@ export function optimizationSignals(a:Inventory){
   const rows:Signal[]=[],f=a.kind==='model'?a.facts:undefined;
   if(a.bytes>=16*1048576)rows.push({rule:'size',title:'Large source',evidence:(a.bytes/1048576).toFixed(1)+' MiB on disk',
     tip:'Inspect embedded images and import compression. Compare the exported size.',priority:a.bytes>=48*1048576?'High':'Medium'});
-  if(f&&f.triangles>100000)rows.push({rule:'dense',title:'Dense geometry',evidence:f.triangles.toLocaleString()+' triangles across '+f.instances.toLocaleString()+(f.instances===1?' mesh node':' mesh nodes'),
+  // Evidence is part of a shared finding stamp. Keep it stable across host locales.
+  if(f&&f.triangles>100000)rows.push({rule:'dense',title:'Dense geometry',evidence:f.triangles.toLocaleString('en-US')+' triangles across '+f.instances.toLocaleString('en-US')+(f.instances===1?' mesh node':' mesh nodes'),
     tip:'Check visible instances and LODs. Benchmark before simplifying.',priority:f.triangles>400000?'High':'Medium',hits:f.instances});
   if(f&&f.instances>=250)rows.push({rule:'nodes',title:'Many mesh instances',evidence:f.instances+' mesh nodes',
     tip:'Check instancing, culling and baking static regions.',priority:f.instances>2000?'High':'Medium',hits:f.instances});
