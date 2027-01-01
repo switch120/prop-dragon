@@ -34,9 +34,7 @@ dialog::backdrop{background:#05080bba}
 .scene{height:65vh;width:100%;position:relative;overflow:hidden}
 summary{color:var(--ink);font-size:12px;cursor:pointer;padding:5px 0}p{overflow-wrap:anywhere}
 
-.sync{display:flex;align-items:center;gap:7px;font-size:12px;margin:0 0 10px;color:var(--copper)}
-.sync:before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
-.sync.clean{color:var(--mint)}
+.export-note{margin-bottom:10px}
 .clash{padding:12px;border:1px solid #87583c;background:#32251f;border-radius:8px;margin-bottom:12px;font-size:13px}
 .clash strong{color:var(--copper)}
 .clash .art-actions{margin-top:10px;flex-wrap:wrap}

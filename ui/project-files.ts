@@ -1,3 +1,4 @@
+import {NoteDrafts} from './note-drafts';
 import {computed,signal} from '@angular/core';
 import {memberRequest,liveConnected} from './pilot';
 import {category,uploadFile,validateFile} from './asset-transfer';
@@ -13,7 +14,7 @@ export type Entry={
 };
 export type Saved=Entry&{version:number;updated:number;nonce:string};
 type Change={base:number;nonce:string;entry:Entry};
-export type Cached={deviceFile?:File;paused?:boolean;entry:Entry;version:number;pending?:Change;send?:boolean;conflict?:Saved;binding?:string;studio?:string;file?:File;token:string};
+export type Cached={savedAt?:number;deviceFile?:File;paused?:boolean;entry:Entry;version:number;pending?:Change;send?:boolean;conflict?:Saved;binding?:string;studio?:string;file?:File;token:string};
 type Totals={stored:number;capacity:number;upload:number;download:number;transfer:number};
 const block=2097152;
 function base64(data:Uint8Array){
@@ -65,10 +66,33 @@ function db(){
   return database;
 }
 
+// Read cached labels for Home without instantiating a sync client, migrating
+// rows, reading file contents or opening an inactive project.
+export async function homeFiles(owner:string,key:string){
+  const scope=[owner,key];
+  const range=IDBKeyRange.bound(scope,[...scope,[]]);
+  const store=(await db()).transaction('assets','readonly').objectStore('assets');
+  const rows:Cached[]=await result(store.getAll(range));
+  const pending=rows.filter(row=>row.pending);
+  const conflict=pending.find(row=>row.conflict);
+  const items=rows.filter(r=>r.entry.source!=='foundation')
+    .sort((a,b)=>(b.savedAt||0)-(a.savedAt||0)).slice(0,4)
+    .map(({entry,savedAt})=>({id:entry.id,name:entry.name,kind:entry.kind,at:savedAt||0}));
+  return {key,items,pending:pending.length,conflict:conflict?.entry.id,first:pending[0]?.entry.id};
+}
+
 // Owned by one verified account and one stable project. Bindings stay in
 // IndexedDB. Only the allowlisted Entry crosses the workspace boundary.
 export class ProjectFiles{
+  readonly notes:NoteDrafts;
   rows=signal(new Map<string,Cached>());
+  recoverableNote=computed(()=>{
+    for(const id of this.notes.records().keys()){
+      const row=this.rows().get(id);
+      if(row)return row;
+    }
+    return undefined;
+  });
   ready=signal(false);
   problem=signal('');
   progress=signal('');
@@ -94,6 +118,7 @@ export class ProjectFiles{
   constructor(readonly owner:string,readonly key:string,readonly cloud:boolean,
     private request=memberRequest){
     this.scope=[owner,key];
+    this.notes=new NoteDrafts(owner,key);
   }
   private enqueue<T>(job:()=>Promise<T>){
     const run=this.work.then(job);
@@ -202,7 +227,7 @@ export class ProjectFiles{
   static async remove(owner:string,keys:string[]){
     if(!keys.length)return;
     const tx=(await db()).transaction('assets','readwrite'),store=tx.objectStore('assets');
-    return new Promise<void>((ok,no)=>{
+    await new Promise<void>((ok,no)=>{
       tx.oncomplete=()=>ok();tx.onabort=()=>no(tx.error);
       for(const key of keys){
         const cursor=store.openCursor(IDBKeyRange.bound([owner,key],[owner,key,[]]));
@@ -216,6 +241,7 @@ export class ProjectFiles{
         };
       }
     });
+    for(const key of keys)new NoteDrafts(owner,key).clear();
   }
   // A fast project switch or restart can interrupt a queued upload. Only
   // resume for the verified owner's still-available Cloud project IDs.
@@ -253,6 +279,7 @@ export class ProjectFiles{
   async open(){
     await this.enqueue(this.stored);
     if(this.stopped)return;
+    this.notes.load();
     this.ready.set(true);
     if(this.cloud){
       this.clock=window.setInterval(()=>{
@@ -286,7 +313,7 @@ export class ProjectFiles{
       // into upload. Keep its bytes separate until an explicit file save.
       const privateCopy=this.cloud&&!file&&!version&&!old?.pending&&old?.file;
       if(privateCopy)entry={...entry,file:undefined};
-      const row:Cached={entry,version,binding:binding??old?.binding,token:nonce,
+      const row:Cached={entry,version,savedAt:Date.now(),binding:binding??old?.binding,token:nonce,
         deviceFile:file?undefined:privateCopy||old?.deviceFile,
         studio:studio??(equalFile(entry.file,old?.entry.file)?old?.studio:undefined),
         send:!!file||!!(entry.file&&old?.send),file:file??(equalFile(entry.file,old?.entry.file)?old?.file:undefined),
@@ -355,7 +382,7 @@ export class ProjectFiles{
     });
   }
   private received(saved:Saved,old?:Cached):Cached{
-    return {entry:unpack(saved),version:saved.version,token:crypto.randomUUID(),binding:old?.binding,deviceFile:old?.deviceFile,
+    return {entry:unpack(saved),version:saved.version,savedAt:saved.updated,token:crypto.randomUUID(),binding:old?.binding,deviceFile:old?.deviceFile,
       studio:equalFile(saved.file,old?.entry.file)?old?.studio:undefined,
       file:equalFile(saved.file,old?.entry.file)?old?.file:undefined};
   }

@@ -42,6 +42,7 @@ export class StudioLibrary {
     if(item.kind!=='animation'&&item.kind!=='sound')return true;
     return item.cloudAttachment??!!this.session(id)?.stamp.split('|').includes(item.id+':'+item.updated);
   }
+  isAttachment(item:StudioItem){return !!item.modelId&&this.included(item,item.modelId);}
   linked(id:string){return linked(this.items().filter(item=>this.included(item,id)),id);}
   private stamp(id:string){return stamp(this.linked(id));}
   dirty(id:string){

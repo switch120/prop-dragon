@@ -28,5 +28,9 @@ button:disabled{opacity:.45;cursor:default}
 .embedded button{padding:6px 10px;font-size:12px}
 .embedded small{font-size:11.5px}
 .embedded .actions:empty{display:none}
-:host-context(.split) textarea{height:42px}
+:host-context(.split) textarea{field-sizing:content;min-height:60px;max-height:clamp(96px,20dvh,170px);line-height:1.4}
 :host-context(.split) .embedded>.compose{padding-block:6px}
+
+:host-context(.split) .embedded.check-draft[open]{min-height:0;grid-template-rows:minmax(32px,1fr) auto}
+:host-context(.split) .check-draft .scroll{min-height:0;padding-block:4px}
+:host-context(.split) .check-draft .actions small{line-height:1.3}

@@ -17,7 +17,7 @@ if (process.isMainFrame && location.protocol==='file:') {
     ...(process.argv.includes('--pd-local')?{}:{
     live:callback=>listen('live',callback),
     workspace:request=>run('workspace',request),
-    cloud:request=>run('cloud',request),member:()=>run('member'),consent:enabled=>run('consent',enabled),signOut:()=>run('signOut'),
+    cloud:request=>run('cloud',request),member:()=>run('member'),consent:enabled=>run('consent',enabled),signOut:flags=>run('signOut',flags),
     saveProfile:values=>run('saveProfile',values),remember:enabled=>run('remember',enabled),remembered:()=>run('remembered'),
     usage:()=>run('usage'),usageChanged:callback=>listen('usage-changed',callback),
     testRefill:order=>run('testRefill',order),
@@ -37,7 +37,7 @@ if (process.isMainFrame && location.protocol==='file:') {
     gameState:callback=>listen('game-state',callback),
     gameChanges:request=>run('gameChanges',request),
     provider:choice=>run('provider',choice),
-    status:()=>run('status'), stop:()=>run('stop'), recover:()=>run('recover'),
+    status:()=>run('status'), stop:flags=>run('stop',flags), recover:()=>run('recover'),
     foundation:request=>run('foundation',request),add:()=>run('add'), render:()=>run('render'),
     compare:tool=>run('compare',tool), save:()=>run('export'),
     progress:callback=>listen('progress',callback), settings:callback=>listen('settings',callback)

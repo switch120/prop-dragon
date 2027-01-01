@@ -82,7 +82,16 @@
       <div class="results scroll">
         @for(m of matches().slice(0,40);track m.id){
           <button [title]="m.path" (click)="chooseModel(m.id)"><gam-icon name="box"/><span>{{m.name}}</span><small>{{m.facts?.bones?m.facts?.bones+' bones':''}}</small></button>
-        }@empty{<p>{{models().length?'No matching models.':'No models in this project.'}}</p>}
+        }@empty{
+          @if(models().length){<p>No matching models.</p>}
+          @else if(!unloaded().length){<p>No models loaded. Open a model in Models to use it here.</p>}
+        }
+        @if(unloaded().length){
+          <p>In Project assets · Open a model there to use it in Studio.</p>
+          @for(m of projectMatches().slice(0,40);track m.id){
+            <button (click)="viewAsset.emit(m.id)" [attr.aria-label]="'View '+m.name+' in Project assets'"><gam-icon name="box"/><span>{{m.name}}</span><small>View asset</small></button>
+          }@empty{<p>No matching project assets.</p>}
+        }
         @if(matches().length>40){<small>Refine your search for more results.</small>}
       </div>
       <small>Leave blank to fit later.</small>

@@ -76,6 +76,7 @@ const art=(id,key)=>catalog('HOSTED#'+id,'ART#'+key);
 const {renderReceipt}=require('./render-receipt.cjs');
 const archive=(id,key,model,kind,providerModel,project)=>({Put:{TableName:CATALOG,Item:{
  ...art(id,key).Key,...(project?{project:S(project)}:{}),design:S(model),kind:S(kind),title:S(JSON.parse(model).title),
+ ...(key!==legacy?{modelVersion:N(1)}:{}),
  ...(providerModel?{render:S(JSON.stringify(renderReceipt('design',JSON.parse(model),providerModel)))}:{})}}});
 async function workspace(r,actor,member,state,desktop=false){
  const pk='HOSTED#'+actor.id,ok=data=>respond(200,{workspace:true,...data});
@@ -96,12 +97,12 @@ async function workspace(r,actor,member,state,desktop=false){
   const scoped=r.project&&r.project!=='unassigned';
   const page=await db.send(new QueryCommand({TableName:CATALOG,ConsistentRead:true,
    KeyConditionExpression:'pk=:p AND begins_with(sk,:s)',ExpressionAttributeValues:{':p':S(pk),':s':S('ART#'),...(scoped?{':game':S(r.project)}:{})},
-   ExpressionAttributeNames:{'#game':'project'},ProjectionExpression:'sk,title,kind,#game',
+   ExpressionAttributeNames:{'#game':'project'},ProjectionExpression:'sk,title,kind,modelVersion,#game',
    ...(scoped?{FilterExpression:'#game=:game'}:{}),ScanIndexForward:false,Limit:30,
    ...(r.cursor?{ExclusiveStartKey:art(actor.id,r.cursor).Key}:{})}));
   // DynamoDB advances the cursor even when its filter yields an empty page.
   const items=page.Items.filter(x=>!r.project||(scoped?x.project?.S===r.project:!owns(x.project?.S)))
-    .map(x=>({key:x.sk.S.slice(4),title:x.title.S,kind:x.kind.S,...(r.project==='unassigned'?{}:{project:x.project?.S})}));
+    .map(x=>({key:x.sk.S.slice(4),title:x.title.S,kind:x.kind.S,version:x.modelVersion?Number(x.modelVersion.N):undefined,...(r.project==='unassigned'?{}:{project:x.project?.S})}));
   if(old&&!scoped&&!page.LastEvaluatedKey)items.push({key:legacy,title:JSON.parse(state.lastModel.S).title,kind:'original'});
   return ok({items,cursor:page.LastEvaluatedKey?.sk.S.slice(4)});
  }
@@ -483,7 +484,7 @@ function decode(r,text,desktop,meter){
   if(r.op==='chat')return {answer:text};
   return {model:r.kind==='custom'?design(text):fitted(r.kind,text,r.prompt)};
 }
-const output=result=>result.model?{name:result.model.title+'.glb',bytes:glb(result.model).toString('base64')}:result;
+const output=result=>result.model?{...(result.spent?{spent:result.spent}:{}),name:result.model.title+'.glb',bytes:glb(result.model).toString('base64')}:result;
 async function handle(event){
   if(ENABLED!=='yes')return fail(503,'Registration is paused.');
   const started=Date.now();
@@ -506,7 +507,7 @@ async function handle(event){
     return signIn.link(actor,r,event.requestContext.authorizer.jwt.claims,{MEMBERS,read,transaction,respond,fail,uuid});
   if(!valid(r,desktop))return fail(400,r?.op==='community'?'Check the model or profile fields. Use plain text without links or email addresses.':'Use a short prompt of at least three characters.');
   const member=await membership(actor,r);
-  if(!member)return fail(403,r.op==='join'?'invitation_required':'Account unavailable.');
+  if(!member)return r.op==='join'?invitations.denied({MEMBERS,read,respond}):fail(403,'Account unavailable.');
   if(r.op==='reportBug')return reports.submit(r,actor,member,desktop,{catalog,read,transaction,respond,fail});
   const run=()=>execute(r,actor,member,desktop);
   const result=await (monitoring?health.save(r,run,console.warn):run());
@@ -686,7 +687,7 @@ async function billed(actor,member,desktop,r,study){
     }
     await transaction([release,...reconcile]);
     console.warn('Unfinished Copper request',task,meter.status||0,meter.sent===true);
-    return fail(422,'Copper could not finish this request. No credits spent.');
+    return respond(422,{error:'Copper could not finish this request. No credits spent.',...(['model','chat'].includes(r.op)?{noCharge:true}:{})});
   }
   for(const [source,rows] of Object.entries(counters)){
     for(const d of Object.keys(rows))if(d<new Date(now-37*86400000).toISOString().slice(0,10))delete rows[d];
@@ -700,6 +701,9 @@ async function billed(actor,member,desktop,r,study){
     await transaction([check,release,...reconcile,...study.finish('ready',result,undefined,price.model),{Put:{TableName:CATALOG,Item:item,...previous}}]);
     return respond(200,{workspace:true});
   }
+  // The response and an idempotent replay report this step, independent of
+  // other activity on the account. No charge is inferred from a balance delta.
+  if(r.op==='model')result.spent={agent,render};
   const data=result.reference??result.model;
   const writes=[],artKey=model?now+'#'+r.id:state?.artKey?.S;
   if(model){

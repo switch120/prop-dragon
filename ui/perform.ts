@@ -94,6 +94,19 @@ export class Perform implements OnDestroy {
     this.tracks.set([{...track,index,bone:this.bones()[index]}]);
     this.poseAt(this.time());
   }
+  exitRisk(){
+    const status=this.status();
+    if(status==='asking'||status==='recording'||status==='saving')return 'recording';
+    if(this.saving())return 'performance';
+    if(status!=='ready')return this.notes().length?'performance':undefined;
+    const item=this.saved();
+    if(!item)return 'performance';
+    const before=this.notes().filter(n=>n.phase==='Before').map(n=>n.text).join('\n');
+    const cues=this.notes().filter(n=>n.phase!=='Before');
+    if(before!==item.notes||JSON.stringify(cues)!==JSON.stringify(item.meta?.['cues']??[])||
+       JSON.stringify(this.tracks())!==JSON.stringify(item.meta?.['tracks']??[]))return 'performance';
+    return undefined;
+  }
   async save(){
     const project=this.project(),modelId=this.modelId(),source=this.saved();
     if(!project||!modelId||this.saving()||this.status()!=='ready'||this.pending().length||!this.duration())return;

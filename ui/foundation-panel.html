@@ -13,7 +13,7 @@
     <div class="kitlist">
       <h3>Reuse a game kit</h3>
       <p>A kit loads game settings and pieces into this preview. Loading it doesn’t create a project.
-        @if(record()?.foundation){Save changes updates this project. Save as copy keeps a separate game.}
+        @if(record()?.foundation){Save as copy keeps a separate game. Updating replaces this project’s design.}
         @else{Choose Save game to keep a new project.}</p>
       @for(k of kits();track k.id){
         <button [disabled]="busy()" (click)="reuse(k)"><gam-icon name="layers"/>{{kitTitle(k)}}</button>
@@ -111,15 +111,16 @@
                 }@else{
                 @for(item of choices()[i];track item.fitted){
                   @let selected=slot.fitted===item.fitted;
+                  @let original=!selected&&savedPieces()[i]===item.id;
                   <ng-template #picture>
                     @if(pictures()[item.id];as url){<img alt="" [src]="url"/>}
                     @else{<gam-icon name="box"/>}
-                    <span>{{item.model}}</span>
+                    <span>{{item.model}}@if(original){<small aria-hidden="true">In saved game</small>}</span>
                   </ng-template>
                   @if(illustrated(r.mode)){
                     <div class="art"><ng-container *ngTemplateOutlet="picture"/></div>
                   }@else{
-                    <button class="option" [attr.aria-pressed]="selected" [disabled]="busy()"
+                    <button class="option" [attr.aria-description]="original?'In saved game':null" [attr.aria-pressed]="selected" [disabled]="busy()"
                       (click)="selectAsset(i,item.fitted)">
                       <ng-container *ngTemplateOutlet="picture"/>
                       @if(selected){<gam-icon name="circle-check"/>}
@@ -156,8 +157,10 @@
         @if(!record()&&!pilot()){
           <label>Project name<input maxlength="64" placeholder="Name your game" [value]="name()" (input)="name.set($any($event.target).value)"></label>
         }
-        @if(lastEdit()){
-          <div class="saved-edit"><strong>Saved design</strong> · {{lastEdit()}} <span>Recorded on this device</span></div>
+        @if(pending()){
+          <div class="saved-edit" role="status"><strong>Pending changes</strong> · {{pending()}}</div>
+        }@else if(lastEdit()){
+          <div class="saved-edit"><strong>Saved design</strong> · {{lastEdit()}} <span>This change summary stays on this device.</span></div>
         }
         <ng-template #tune>
         <label class="ask"><span class="copper-by">{{communityGame()?'Tell Copper what to change':'Change your game with Copper'}}</span>
@@ -201,7 +204,18 @@
           <ng-container *ngTemplateOutlet="tune"/>
         }
         <p class="restart-hint">@if(artwork){Changing the palette, starter or game settings restarts play. Undo restores the design only.}@else{Switching between Modern and 8-bit keeps your progress. Changing characters, scenery or other settings restarts the preview.}</p>
-        <label>Game type<select [value]="r.mode" (change)="changeMode($any($event.target).value)">
+        @if(!pilot()){
+          <div class="draft-tools">
+            <span>Changing type edits this preview. @if(r.swaps){Use Undo to restore artwork.}@else{Switch back before closing to restore its layout.}</span>
+            @if(canPark()){
+              <button type="button" (click)="park()">Set aside and try another</button>
+            }
+            @if(previous() && previous()?.mode!==r.mode && !note()?.copper){
+              <button class="undo" (click)="undo(gameType)">Undo last change</button>
+            }
+          </div>
+        }
+        <label>Game type<select #gameType [value]="r.mode" (change)="changeMode($any($event.target).value)">
           @for(k of types;track k){@if(!pilot()||(!illustrated(k)&&k!=='shooter'&&k!=='platform')){<option [value]="k" [selected]="r.mode===k">{{modes[k][0]}}</option>}}
         </select></label>
         @if(illustrated(r.mode)){
@@ -210,7 +224,7 @@
           </select></label>
         }
         @if(!artwork){<ng-container *ngTemplateOutlet="styles"/>}
-        <div class="section"><strong>Palette</strong><span>{{palettes[r.theme][0]}}</span></div>
+        <div class="section"><strong>{{artwork?'Palette':'Landscape & colors'}}</strong><span>{{palettes[r.theme][0]}}</span></div>
         <div class="colors">
           @for(t of themes;track t){
             <button class="swatch" [attr.aria-label]="palettes[t][0]" [title]="palettes[t][0]" [attr.aria-pressed]="r.theme===t" (click)="update({theme:t})">
@@ -231,7 +245,7 @@
         @if(!pilot()){
           @if(!communityGame()){<ng-container *ngTemplateOutlet="tune"/>}
         }
-        @if(!note()?.copper&&previous()){<button class="undo" (click)="undo(shuffle)">Undo last change</button>}
+        @if(!note()?.copper&&previous()&&(pilot()||previous()?.mode===r.mode)){<button class="undo" (click)="undo(shuffle)">Undo last change</button>}
       </fieldset>
     </div>
   }
@@ -255,6 +269,16 @@
         <ng-container *ngTemplateOutlet="exportGame"/>
       }@else{
       <p #saveStatus id="save-status" role="status" tabindex="-1">
+        @if(storageFailed()){<strong>Device storage unavailable. Keep this window open and save your game.</strong> }
+        @else if(recipe().swaps){Artwork previews need Save game to keep them. }
+        @else if(canPark()&&unsaved()){7-day device draft · Design only. }
+        @if(stale()){
+          @if(record()){The saved game changed. Compare pending changes before saving a separate copy. }
+          @else{Original unavailable. Use a new name to save separately. }
+        }@else if(recovered()&&record()&&dirty()){
+          Update uses no extra slot. @if(!copyBlocked()){ {{local()?'A copy stays on this device.':'A copy uses one cloud slot.'}} }
+        }
+        @if(!record()){Previews use no slots. }
         @if(saving()&&busy()){Saving your game…}
         @else if(cloudSlotsFull()){
           @if(bench().checkingLimit()){Checking your cloud project limit.}
@@ -265,11 +289,11 @@
         }
         @else if(!record()){
           @if(!name().trim()){Name your game to save it {{local()?'on this device':'in your cloud projects'}}.}
-          @else{Preview only. Choose Save game to keep it {{local()?'on this device':'in your cloud projects'}}.}
+          @else{Preview only. Save game keeps it {{local()?'on this device':'in your cloud projects'}}.}
           @if(!local()&&bench().projectListState()==='ready'&&bench().limit()!==null){
             &ngsp;@if(bench().limit()===1){Your plan includes one cloud project. Editing it is included. A second game needs its own slot.}
             @else if(bench().limit()===2){
-              @if(bench().count()===0){Your plan includes two cloud projects. After saving this one, you can save another game for free.}
+              @if(bench().count()===0){Your plan includes two cloud projects. One free slot will remain.}
               @else{This is your second included cloud project. Saving won’t replace your first or start a paid plan.}
             }
             @else{Saving uses 1 of {{bench().limit()}} included cloud slots.}
@@ -277,6 +301,10 @@
         }
         @else if(dirty()){Unsaved changes. A download won’t update your saved project.}
         @else{ {{local()?'Saved on this device.':'Saved to your cloud projects.'}} {{recipe().scenario==='trail'?'Checkpoints stay on this device.':'Reopening keeps your design and starts a new playtest.'}}}
+        @if(!saving()&&dirty()&&!cloudSlotsFull()){
+          &ngsp;@if(recipe().scenario==='trail'){Checkpoints stay on this device.}
+          @else{Reopening keeps your design and starts a new playtest.}
+        }
         @if(copied()&&!dirty()){ You’re editing <bdi>{{name()}}</bdi>. The original is unchanged.}
         @if(record()?.foundation&&copyBlocked()){
           @if(bench().projectListState()!=='ready'||bench().checkingLimit()){ Cloud availability must be confirmed before copying.}
@@ -291,9 +319,19 @@
       @if(record()?.foundation){
         <button class="save-copy" [disabled]="busy()||copyBlocked()" aria-describedby="save-status" (click)="startCopy(copyDialog,copyInput)">Save as copy</button>
       }
-      <button #saveAction class="primary" aria-describedby="save-status" [disabled]="busy()||!dirty()||!name().trim()||cloudSlotsFull()" (click)="save()">{{busy()?'Working…':!record()?'Save game':dirty()?'Save changes':'Saved'}}</button>}
+      <button #saveAction class="primary" aria-describedby="save-status" [disabled]="busy()||!dirty()||!name().trim()||cloudSlotsFull()||!!record()&&stale()" (click)="requestSave(updateDialog)">{{busy()?'Working…':!record()?'Save game':dirty()?(recovered()?'Update saved game':'Save changes'):'Saved'}}</button>}
     </div>
   }
+</dialog>
+<dialog #updateDialog class="copy-dialog" aria-labelledby="update-heading" aria-describedby="update-help">
+  <h2 id="update-heading">Update {{record()?.name}}?</h2>
+  <p id="update-help">Replace the saved design with these changes. No extra project slot is used.</p>
+  <p>{{pending()}}</p>
+  @if(stale()){<p role="alert">The saved game changed. Cancel to compare or save a copy.</p>}
+  <div class="actions">
+    <button autofocus (click)="updateDialog.close()">Cancel</button>
+    <button class="primary" [disabled]="busy()||stale()" (click)="confirmUpdate(updateDialog)">Confirm update</button>
+  </div>
 </dialog>
 <dialog #copyDialog class="copy-dialog" aria-labelledby="copy-heading" aria-describedby="copy-help">
   <form (submit)="$event.preventDefault();confirmCopy(copyDialog)">
@@ -370,8 +408,36 @@
       @else{Choose Keep editing, {{name().trim()?'':'name your game, '}}then Save game to keep your work.}
     }
   </p>
+  @if(canPark()){<p>Set aside keeps a separate design on this device for 7 days. No slots or credits. Discard removes this draft.</p>}
   <div class="actions">
     <button autofocus class="primary" (click)="discard.close()">Keep editing</button>
-    <button (click)="discard.close();sheet.close()">{{record()?'Discard changes':'Discard draft'}}</button>
+    @if(canPark()){
+      <button (click)="park(discard)">Set aside and try another</button>
+    }
+    @if(storageFailed()){<p role="alert">Device storage unavailable. Keep editing and save your work.</p>}
+    <button (click)="discardDraft(discard)">{{record()?'Discard changes':'Discard draft'}}</button>
   </div>
+</dialog>
+
+@if(!open()&&!hiddenShelf()&&(feedback()||(!onHome()&&drafts().length))){
+  <aside class="draft-return" aria-label="Game previews">
+    @if(feedback()){<p role="status">{{feedback()}}</p>}
+    @if(!onHome()&&drafts().length){
+      <button class="primary" (click)="openDrafts()">Resume a draft · {{drafts().length}}</button>
+    }
+    @if(feedback()){
+      <button (click)="show('')">Start another game</button>
+    }
+    <button aria-label="Dismiss game message" (click)="dismissFeedback()">×</button>
+  </aside>
+}
+<dialog #shelf class="draft-shelf" aria-labelledby="draft-heading">
+  <h2 id="draft-heading">Game drafts on this device</h2>
+  <p>Designs last 7 days after your last edit. Resume opens a separate preview with fresh play. Saved games stay unchanged. No credits or slots used.</p>
+  @for(item of drafts();track item.id){
+    <button (click)="shelf.close();resumeDraft(item.id)">Resume {{item.name||'Untitled game'}}
+      <small>{{modes[item.recipe.mode][0]}} · {{palettes[item.recipe.theme][0]}} · Layout {{item.recipe.seed}}
+        @if(draftDifference(item);as diff){ · {{diff}}}</small></button>
+  }@empty{<p>No drafts remain on this device.</p>}
+  <button (click)="shelf.close()">Close</button>
 </dialog>

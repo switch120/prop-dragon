@@ -1,3 +1,4 @@
+import {saveCloudGame} from './game-save';
 import {planLabel} from './plan-label';
 import {plans,type BillingMode} from '../shared/membership';
 import {WorkspaceFrame} from './frame';
@@ -16,10 +17,11 @@ import {distinguishingFolders,relativeResource} from './resource-paths';
 import type {Asset} from './findings';
 import {GameOrganizer} from './game-organizer';
 
-import {creationHome,gamePrompt,projectCreations,readyMeshes,releaseCreations,rememberCreation,type Creation} from './creation-home';
+import {creationHome,gamePrompt,projectCreations,readyMeshes,releaseCreations,rememberCreation,type Creation as ProjectCreation} from './creation-home';
 import {estimate,quickPrice} from './credit-estimate';
+export type Creation=ProjectCreation&{version?:number};
 type Creator={displayName:string;studioName:string;role:string;experience:string;avatar:string;bio:string};
-type Brief={foundation?:import('./foundation').Recipe;name:string;genre:string;platform:string;description:string;directions:string};
+export type Brief={foundation?:import('./foundation').Recipe;name:string;genre:string;platform:string;description:string;directions:string};
 export type ProjectBrief=Brief&{key:string;rev:string;local?:boolean;folder?:string};
 type Panel='My Creations'|'Creator profile'|'Project settings';
 const avatars:Record<string,string>={initials:'',dragon:'🐉',leaf:'🌿',flame:'🔥',moon:'🌙',star:'⭐'};
@@ -44,9 +46,11 @@ export class Workbench {
   sharedCreations=computed(()=>!!this.target()&&!this.target()?.local&&this.creationSync());
   organizer=input.required<GameOrganizer>();
   categories=input(new Map<string,string>());
+  privacy=output<void>();
   inspectChanges=output<void>();
   create=output<void>();add=output<void>();checks=output<void>();
   opened=output<File>();
+  visited=output<string>();
   transfer=output<{file:File;key:string;version:number;title:string;action:'save'|'import'}>();
   deleted=output<string>();
   cleanup=output<string[]>();
@@ -61,6 +65,9 @@ export class Workbench {
   syncAvailable=signal(false);
   count=computed(()=>this.projects().filter(p=>!p.local&&p.key!=='workshop').length);
   full=computed(()=>this.checkingLimit()||this.limit()!==null&&this.count()>=this.limit()!);
+  lastFreeSlot=computed(()=>this.connected()&&this.projectListState()==='ready'&&!this.checkingLimit()
+    &&(account()?.plan||this.desktop.usage()?.plan||this.desktop.member()?.plan)==='Community'
+    &&this.limit()===2&&this.count()===1);
   largerPlan=computed(()=>{
     const limit=this.limit();
     if(limit===null)return;
@@ -106,6 +113,8 @@ export class Workbench {
   ready=signal(false);busy=signal(false);error=signal('');notice=signal('');
   creator=signal<Creator>(blank);avatarOptions=Object.keys(avatars);
   identity=computed(()=>this.desktop.member()?.displayName||this.creator().displayName||this.desktop.accountName()||'My profile');
+  memberLabel=computed(()=>this.desktop.member()?.displayName?.trim()||this.creator().displayName.trim()||
+    this.desktop.member()?.email.split('@')[0]||'Account');
   avatar=computed(()=>this.symbol(this.creator().avatar,this.identity()));
   symbol(option:string,name:string){return avatars[option]||name.trim().charAt(0).toUpperCase()||'P';}
   edit={...blank};
@@ -269,7 +278,7 @@ export class Workbench {
     catch(e){this.error.set(e instanceof Error?e.message:'Could not connect. Please retry.');}
     finally{this.busy.set(false);}
   }
-  show(mode:Panel,earlier=false){
+  show(mode:Panel,earlier=false,openKey?:string){
     if(this.busy())return;
     this.deleting.set(false);this.confirmation.set('');
     this.clearCreations();this.itemScope=this.scope();
@@ -278,7 +287,19 @@ export class Workbench {
       if(this.sheet().nativeElement.open)this.frame.leave();
       this.sheet().nativeElement.showModal();
     }else this.frame.open(mode==='My Creations'?'Creations':'Project',this.sheet().nativeElement);
-    if(mode==='My Creations'){this.list();return;}
+    if(mode==='My Creations'){
+      if(!openKey){this.list();return;}
+      // Re-read before opening a Home shortcut. A model may have moved or
+      // the active project may have changed since Home showed its label.
+      const scope=this.scope();
+      void this.task(()=>this.collection()).then(()=>{
+        if(!this.reading(scope)||this.error())return;
+        const item=this.items().find(row=>row.key===openKey);
+        if(item)this.open(item);
+        else this.error.set('This model is no longer available in this project.');
+      });
+      return;
+    }
     void this.task(async()=>{
       await this.load();
       this.ready.set(true);this.edit={...this.creator()};
@@ -290,6 +311,26 @@ export class Workbench {
       this.setRelease(this.form.platform);
       if(earlier)await this.collection(true);
     });
+  }
+  // Only fetch first-page metadata for Home. Keep the same local assignment
+  // filter as the full library, including pre-sync project associations.
+  private homeList?:{scope:string;at:number;items:Creation[]};
+  async homeCreations(owner:string,key:string,refresh:boolean):Promise<Creation[]>{
+    const target=this.projects().find(p=>p.key===key);
+    if(!owner||owner!==this.owner()||!target||key==='workshop')return [];
+    const filter=this.creationSync()?(target.local?'unassigned':key):'';
+    const scope=JSON.stringify([owner,key,filter]);
+    const cached=this.homeList;
+    if(!refresh&&cached?.scope===scope&&Date.now()-cached.at<30000)return cached.items;
+    const current=()=>owner===this.owner()&&this.projects().includes(target);
+    const items=await projectCreations(owner,key,filter,async request=>{
+      const page=await memberRequest(request);
+      if(!Array.isArray(page.items))throw Error();
+      return {items:page.items};
+    },current);
+    if(!current())return [];
+    this.homeList={scope,at:Date.now(),items};
+    return items;
   }
   private clearCreations(){
     this.items.set([]);this.earlier.set(null);this.assigning.set('');
@@ -305,6 +346,7 @@ export class Workbench {
     if(!owner)throw Error('Sign in to view this project’s creations.');
     const current=()=>this.reading(scope);
     const filter=this.creationSync()?(!earlier&&this.sharedCreations()?key:'unassigned'):'';
+    this.homeList=undefined;
     const quick=await projectCreations(owner,earlier?'':key,filter,memberRequest,current);
     if(!current())return;
     if(earlier){this.earlier.set(quick);return;}
@@ -399,6 +441,7 @@ export class Workbench {
       }
       if(!valid())return;
       if(action==='open'){
+        this.visited.emit(item.key);
         this.opened.emit(file);this.review().nativeElement.close();this.sheet().nativeElement.close();
       }else if(this.desktop.browser&&action==='save')downloadFile(file,file.name);
       else this.transfer.emit({file,key:item.key,version,title:item.title,action});
@@ -433,7 +476,7 @@ export class Workbench {
       this.sequence++;this.deleted.emit(key);this.update(next);this.sheet().nativeElement.close();
     });
   }
-  async saveBrief(key:string,rev:string,data:Brief,local=!this.connected()||!!this.projects().find(p=>p.key===key)?.local){
+  async saveBrief(key:string,rev:string,data:Brief,local=!this.connected()||!!this.projects().find(p=>p.key===key)?.local,gameSave=!!data.foundation){
     const seq=++this.sequence;
     let rows:ProjectBrief[];
     if(local){
@@ -444,7 +487,10 @@ export class Workbench {
       localStorage.setItem('pd.local.projects',JSON.stringify(updated));
       rows=[...this.projects().filter(p=>!p.local),...updated];
     }else{
-      const request=memberRequest({op:'saveProject',key,rev,data});
+      const identity=()=>account()?.memberId||this.desktop.member()?.id;
+      const owner=identity();
+      const request=gameSave?saveCloudGame(key,rev,data,()=>!!owner&&identity()===owner&&seq===this.sequence):
+        memberRequest({op:'saveProject',key,rev,data});
       this.pendingSave=request;
       try{rows=this.combine((await request).projects);}
       finally{if(this.pendingSave===request)this.pendingSave=undefined;}

@@ -38,8 +38,8 @@ export type Asset = {
 
 const maxSource = 2 * 1024 * 1024;
 export const maxMedia = 256 * 1024 * 1024;
-const skipFolder = /^(?:builds?|dist|out|exports?|node_modules|vendor|coverage|tests?|test-results|tools|docs|previews?|cache|history|catalog_swaps|backups?|artifacts|tmp|temp|__pycache__|.*\.app)$/i;
-const sensitive = /(?:^|[-_. ])(?:secrets?|credentials?|passwords?|api[-_]?keys?|tokens?|private[-_]?keys?)(?:[-_. ]|$)/i;
+export const skipFolder = /^(?:builds?|dist|out|exports?|node_modules|vendor|coverage|tests?|test-results|tools|docs|previews?|cache|history|catalog_swaps|backups?|artifacts|tmp|temp|__pycache__|.*\.app)$/i;
+export const sensitive = /(?:^|[-_. ])(?:secrets?|credentials?|passwords?|api[-_]?keys?|tokens?|private[-_]?keys?)(?:[-_. ]|$)/i;
 const sourceTypes = new Set(['.gd', '.tscn', '.tres']);
 const soundTypes = new Set(['.wav', '.ogg', '.mp3']);
 type Entry = { path: string; ext: string; stat: Stats };

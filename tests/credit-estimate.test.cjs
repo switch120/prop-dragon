@@ -25,3 +25,12 @@ test('estimate spends the bonus first and never counts local equivalents or test
   assert.equal(estimate(balance(0,0,2),checkPrice).short,false);
   assert.match(estimate(undefined,artPrice).text,/unavailable/);
 });
+
+test('quick receipt uses the settled step and returned balance including bonus, never an estimated debit',()=>{
+  const {modelReceipt}=require('../ui/credit-estimate.ts');
+  assert.equal(modelReceipt(balance(56,45),{agent:4,render:5}),'Used 4 Agent + 5 Render · 56 Agent · 45 Render left');
+  assert.equal(modelReceipt(balance(3,0,7),{agent:2,render:1}),'Used 2 Agent + 1 Render · 10 Agent · 0 Render left');
+  for(const missing of [undefined,{agent:-1,render:0},{agent:0}]){
+    assert.equal(modelReceipt(balance(0,0),missing),'Check Usage for cost · 0 Agent · 0 Render left');
+  }
+});

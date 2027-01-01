@@ -81,7 +81,7 @@
         <gam-wave [sound]="s"/>
         <select aria-label="Sound to attach" [value]="s.key" (change)="key.set($any($event.target).value);status.set('')">
           @for(option of options();track option.key){
-            <option [value]="option.key" [selected]="option.key===s.key">{{option.title}} · {{option.cue?.path||'Saved'}}</option>
+            <option [value]="option.key" [selected]="option.key===s.key">{{option.title}} · {{option.cue?.path||option.storage||'Saved'}}</option>
           }
         </select>
       </div>

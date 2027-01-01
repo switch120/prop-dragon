@@ -3,6 +3,12 @@ const {randomUUID}=require('node:crypto');
 const {fitted,glb,design}=require('./model.cjs');
 const bundle=require('./template.cjs').Resources.Starter.Properties.Code.ZipFile;
 const palette='{"body":"E47700","trim":"142536","accent":"FFF551","height":1.2}';
+test('a failed gate read returns a neutral denial with no per-address details',async()=>{
+  const {denied}=require('./invitations.cjs');
+  const reply=await denied({MEMBERS:'fixture',respond:(code,data)=>({code,...data}),
+    read:async()=>{throw Error('offline');}});
+  assert.deepEqual(reply,{code:403,error:'invitation_required'});
+});
 test('only bounded geometry data can become GLB',()=>{
   const lamp=fitted('lantern',palette,'A copper lantern with dark teal trim and amber light');
   assert.deepEqual(lamp.parts.slice(0,3).map(p=>p[1]),['104d4f','c96b3c','f6b936']);
@@ -162,7 +168,9 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
     GetObjectCommand:class{constructor(input){this.input=input;}}};
   const local=name=>name.endsWith('client-s3')?s3:name.endsWith('client-lambda')?{LambdaClient:class{async send(v){queue.push(JSON.parse(v.input.Payload.toString()));}},InvokeCommand:class{constructor(input){this.input=input;}}}:name==='node:crypto'?require(name):name.endsWith('dynamodb')?{...sdk,DynamoDBClient:class{constructor(){return db;}}}:
     {SSMClient:class{async send(){return {Parameter:{Value:Buffer.alloc(32,7).toString('base64')}};}},GetParameterCommand:class{}};
-  let now=Date.now();
+  // The queue simulation advances time by more than thirteen minutes.
+  // Keep its credit assertions within one UTC month, even on a reset night.
+  let now=Date.UTC(2026,11,15,12);
   class Clock extends Date{static now(){return now;}}
   const out={};
   new Function('exports','require','process','Date','fetch',fixtureBundle)(out,local,{env},Clock,fakeFetch);
@@ -198,11 +206,13 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   const putMemberRow=(id,fields)=>db.send(new sdk.PutItemCommand({TableName:env.MEMBERS,Item:{id:{S:id},...fields}}));
   const invite=email=>putMemberRow(inviteKey(email),{invited:{BOOL:true}});
   const admissions=accepting=>putMemberRow('!admission',{accepting:{BOOL:accepting}});
-  assert.equal((await call(join)).error,'invitation_required');
+  const paused={code:403,error:'invitation_required',admissionsPaused:true};
+  const open={...paused,admissionsPaused:false};
+  assert.deepEqual(await call(join),paused);
   await invite('LOCAL@example.test');
-  assert.equal((await call(join)).code,403); // Closed until explicitly enabled.
+  assert.deepEqual(await call(join),paused); // Same reply with and without a reservation.
   await admissions(true);
-  assert.equal((await call(join,{email:'unlisted@example.test'})).code,403);
+  assert.deepEqual(await call(join,{email:'unlisted@example.test'}),open);
   const bug={op:'reportBug',id:randomUUID(),area:'Studio',message:'The cube froze while rotating.',blocked:true};
   assert.equal((await call(bug)).code,403);
   const member=await call(join);
@@ -500,11 +510,16 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   const concurrent=await Promise.all([call(first),call(first)]);
   assert.deepEqual(concurrent.map(r=>r.code).sort(),[200,429]);
   const success=concurrent.find(r=>r.code===200);
-  assert.equal((await call(first)).bytes,success.bytes);
+  const replay=await call(first);
+  assert.equal(replay.bytes,success.bytes);
+  assert.deepEqual(success.spent,{agent:4,render:5});
+  assert.deepEqual(replay.spent,success.spent);
+  assert.deepEqual(replay.usage.activity,success.usage.activity);
   const page=await call(library,{aud:'desktop'},true);
   assert.equal(page.items.length,2);
   assert.equal((await call({...library,project:make.key})).items.length,2);
   assert.equal(success.key,page.items[0].key);
+  assert.equal(page.items[0].version,1);
   assert.equal(success.revision.version,1);
   assert.deepEqual((await call(history,desk,true)).rows.map(x=>x.version),[3,2,1]);
   for(let base=3;base<24;base++){
@@ -544,6 +559,7 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal((await call({...revert,key:success.key,base:5})).revision.work,undefined);
   assert.deepEqual((await call({...revert,key:success.key,base:6,target:4})).revision.work,work);
   assert.equal(calls,1);
+  assert.equal((await call(library)).items.find(item=>item.key===success.key).version,7);
   const watch={op:'history',key:success.key,after:7};
   assert.deepEqual((await call(watch)).rows,[]);
   const checkpoint={...save,base:7,note:'Before export',checkpoint:true};
@@ -562,7 +578,10 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal(success.usage.render.remaining,45);
   assert.deepEqual(success.usage.activity,[{day:success.usage.asOf,agent:4,bonus:0,render:5}]);
   now+=4000;broken=true;
-  assert.equal((await call(model())).code,422);
+  const rejected=await call(model());
+  assert.equal(rejected.code,422);
+  assert.equal(rejected.noCharge,true);
+  assert.equal(rejected.spent,undefined);
   assert.deepEqual((await call({op:'account'})).usage.activity,success.usage.activity);
   broken=false;now+=4000;
   const chat=await call({...model(),op:'chat',kind:'custom'});
@@ -892,11 +911,12 @@ test('offline enrollment, consent, grants, race, rollback, suspension and ceilin
   assert.equal((await call(seat)).state,'reserved');
   assert.equal((await call(seat)).code,409);
   const guest={email:seat.email.toLowerCase(),sub:randomUUID()};
-  assert.equal((await call(join,guest)).code,403);
+  assert.deepEqual(await call(join,guest),paused);
   assert.equal((await call({...check,email:guest.email})).state,'reserved');
   assert.equal((await call(revoke)).state,'available');
+  assert.deepEqual(await call(join,guest),paused);
   await admissions(true);
-  assert.equal((await call(join,guest)).code,403);
+  assert.deepEqual(await call(join,guest),open);
   assert.equal((await call(seat)).state,'reserved');
   assert.equal((await call(join,guest)).code,200);
   assert.equal((await call(check)).state,'claimed');

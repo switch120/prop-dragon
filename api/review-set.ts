@@ -24,3 +24,15 @@ export function reviewSet(raw:string):ReviewSet{
   }
   return data;
 }
+
+// Callers must check the live file and its external
+// dependencies against this index. Never infer a match from a display name.
+export function preparedPair(a:{path:string;bytes:number},items:Pair[]){
+  const matches=items.filter(p=>p.file===a.path);
+  const replaced=new Set(matches.map(p=>p.supersedes));
+  const current=matches.filter(p=>!replaced.has(p.digest)&&p.bytes===a.bytes);
+  if(current.length>1)
+    throw Error('Several saved copies match. Use Feedback → Optimizations to choose one.');
+  if(matches.length&&!current.length)throw Error('The saved comparison is out of date. Choose a new copy.');
+  return current[0];
+}

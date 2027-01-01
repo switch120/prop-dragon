@@ -27,7 +27,7 @@ module.exports=async function keyboard(page,download){
   };
 
   // Search shortcuts do not start a game on focus or bypass the genre buttons.
-  const titleSearch=hub.getByRole('searchbox',{name:'Search all game titles'});
+  const titleSearch=hub.getByRole('searchbox',{name:'Search games by title, type or goal'});
   const shortcut=async(query,name)=>{
     await titleSearch.fill(query);
     await press('Tab');
@@ -38,6 +38,13 @@ module.exports=async function keyboard(page,download){
     }),name+' should have visible keyboard focus');
     assert.equal(await hub.locator('.player canvas').count(),0);
   };
+  await shortcut('crystals',/Collect crystals.*adventure/i);
+  await press('Enter');
+  await panel.locator('.score').filter({hasText:'0 / 5'}).waitFor();
+  await press('Escape');
+  await panel.waitFor({state:'hidden'});
+  await titleSearch.focus();
+  await shortcut('tadpole','Play Lilylight');
   await shortcut('missing title','Clear search');
   await press('Enter');
   assert.equal(await titleSearch.inputValue(),'');

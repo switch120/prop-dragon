@@ -85,6 +85,7 @@ export class Studio implements OnDestroy {
   context=signal('');
   saving=signal(false);
   outcome=signal('');
+  localSave=signal(false);
   active=computed(()=>this.audition()?.sound??this.target());
   editor=viewChild(AddSound);
   removing=signal('');
@@ -346,11 +347,13 @@ export class Studio implements OnDestroy {
       for(const take of takes){
         this.session.signal.throwIfAborted();
         const item=await this.store(take);
+        this.editor()?.markSaved(take);
         first??=item;added++;
       }
       this.session.signal.throwIfAborted();
       this.search.set('');this.selectSource('Project');
       if(first)await this.pick(first);
+      this.localSave.set(true);
       this.outcome.set(added===1?'Saved in this project.':added+' takes saved in this project.');
     }catch(e){this.message.set((added?added+' saved. ':'')+this.error(e)+' Your drafts are still in New sound.');}
     finally{this.saving.set(false);}
@@ -369,6 +372,7 @@ export class Studio implements OnDestroy {
       if(s!==item){
         this.search.set('');this.selectSource('Project');await this.pick(item);
       }
+      this.localSave.set(!model);
       this.outcome.set(model?item.title+' attached to '+model.name+'.':item.title+' saved to this project.');
     }catch(e){this.message.set(this.error(e));}
     finally{this.saving.set(false);}
@@ -384,6 +388,7 @@ export class Studio implements OnDestroy {
       this.listPlayer.transport.clear();
       for(const [key,pair] of this.pairs)if(pair.sound.savedId===id)this.pairs.delete(key);
       if(this.active()?.savedId===id)this.audition.set(null);
+      this.localSave.set(false);
       this.outcome.set('Removed the saved copy from this project on this device.');
     }catch(e){this.message.set(this.error(e));}
     finally{this.saving.set(false);this.removing.set('');}

@@ -1,4 +1,4 @@
-<dialog #sheet [class.embedded]="embedded()" (close)="dismiss.emit()" aria-label="Talk to Copper" (keydown)="$event.stopPropagation()">
+<dialog #sheet [class.embedded]="embedded()" [class.check-draft]="evidence()&&topic()==='Discuss'" (close)="dismiss.emit()" aria-label="Talk to Copper" (keydown)="$event.stopPropagation()">
   <div class="head"><span class="copper-avatar" aria-hidden="true"></span><div><b>Copper · {{topic()}}</b><small>{{asset().name}} @if(asset().tags?.length){ · {{asset().tags?.slice(0,4)?.join(' · ')}}}</small></div>@if(!embedded()){<button aria-label="Close conversation" (click)="sheet.close()">Close</button>}</div>
   <div class="scroll" #log>
     @if(asset().facts;as f){<small>{{f.triangles.toLocaleString()}} triangles · {{f.bones}} {{f.bones===1?'joint':'joints'}} · {{f.clips.length}} {{f.clips.length===1?'clip':'clips'}} · {{asset().uses.length}} direct {{asset().uses.length===1?'reference':'references'}}</small>}
@@ -16,14 +16,14 @@
         @else{<small>Video tools require a loaded 3D preview.</small>}
       }
       @if(topic()==='Optimize'&&asset().kind==='model'){<button class="send" [disabled]="busy()" (click)="brief()">Compare lower-poly versions →</button>}
-      @else if(asset().kind==='model'&&topic()!=='Add sound'){<button [disabled]="busy()||(!text()&&!turns().length)" (click)="brief()">Open in Blender review →</button>}
+      @else if(asset().kind==='model'&&topic()!=='Add sound'&&(!evidence()||topic()!=='Discuss')){<button [disabled]="busy()||(!text()&&!turns().length)" (click)="brief()">Open in Blender review →</button>}
     </div>
     @if(error()){<small role="alert">{{error()}}</small>}
     <textarea #message rows="2" aria-label="Message Copper" [disabled]="busy()" maxlength="1200" placeholder="Message Copper…" [value]="text()" (input)="text.set($any($event.target).value)" (keydown.control.enter)="send()" (keydown.meta.enter)="send()"></textarea>
     <div class="actions"><small>
       @if(provider()==='propdragon'){Prop Dragon AI · {{topic()==='Optimize'?4:2}} Agent per reply.}
       @else{0 Prop Dragon credits. Your provider’s rates apply.}
-      {{provider()==='codex'?'Codex · ChatGPT plan':'OpenAI API'}} receives your message, asset details, relevant measurements, project notes and recent replies. @if(asset().creation){This conversation syncs to My Creations.}@else{This can include caller filenames. Local recordings stay here. Save takes before closing.}</small>
+      {{provider()==='codex'?'Codex · ChatGPT plan':'OpenAI API'}} receives your message, asset details, relevant measurements, project notes and recent replies. @if(asset().creation){This conversation syncs to My Creations.}@else{This can include caller filenames. @if(!evidence()||topic()!=='Discuss'||clips().length){Local recordings stay here. Save takes before closing.}}</small>
       <button class="send" [disabled]="blocked()||!enabled()||!text().trim()" (click)="send()">{{busy()?'Working…':'Send'}}</button></div>
   </div>
 </dialog>

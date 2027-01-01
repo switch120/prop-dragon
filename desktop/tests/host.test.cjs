@@ -139,3 +139,32 @@ test('only allow the fixed Meshy public client with PKCE in the system browser',
   url.searchParams.set('redirect_uri','https://example.com');
   assert.equal(sourceLink(url.href),false);
 });
+
+test('new sign-ins are temporary by default and explain the shared Mac choice',()=>{
+  const html=require('node:fs').readFileSync(require('node:path').join(__dirname,'../index.html'),'utf8');
+  const checkbox=html.match(/<input type="checkbox"[^>]*>/)[0];
+  assert.doesNotMatch(checkbox,/\bchecked\b/);
+  assert.match(checkbox,/aria-describedby="shared-mac"/);
+  assert.match(html,/id="shared-mac".*anyone using this Mac login/);
+});
+
+test('only known work categories can reach a native sign-out confirmation',()=>{
+  const {permits,exitPrompt}=require('../host.cjs');
+  for(const command of ['signOut','stop']){
+    const ok=(v,active=true,online=true)=>permits('studio','boot','studio',online,command,v,active);
+    assert(ok([]));assert(ok(undefined));assert(ok(['message','sound','waiting']));
+    assert.equal(ok(['model'],true,false),command==='signOut');
+    assert(!ok(['model'],false));
+    for(const v of [null,'model',{},['toString'],['__proto__'],['profile','profile'],['arbitrary text'],[null],Array(2)])assert(!ok(v));
+    assert(!permits('boot','boot','studio',true,command,[],true));
+    assert(!permits('studio','boot','studio',true,'member',[],true));
+  }
+  assert.match(exitPrompt().detail,/could not be checked/);
+  assert.match(exitPrompt([]).detail,/No pending edits detected/);
+  assert.equal(exitPrompt([]).back,'Cancel');
+  const mixed=exitPrompt(['recording','message','profile']);
+  assert.equal(mixed.back,'Review work');
+  assert.match(mixed.detail,/recording is in progress.*unsent Copper message.*account changes.*review history will be preserved/s);
+  assert.match(exitPrompt(['waiting']).detail,/saved on this Mac and waiting/);
+  assert.match(exitPrompt(['model']).detail,/not safely saved/);
+});

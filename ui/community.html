@@ -4,29 +4,40 @@
     @if(tab!=='My renders'||galleryKey()){
     <button [attr.aria-pressed]="tab===page()" [disabled]="saving()" (click)="changePage(tab)">{{tab}} @if(tab==='Private drafts'){<small>{{library.drafts().length}}</small>}</button>}
   }
-  <span class="space"></span><small><gam-icon name="lock-keyhole"/> Private by default</small>
+  <span class="space"></span><button class="privacy" aria-haspopup="dialog" (click)="privacy.emit()"><gam-icon name="lock-keyhole"/>Privacy &amp; reuse</button>
 </div>
 <div #scroller class="scroll">
   <div class="content">
     @if(message()&&page()!=='Prepare to share'){<p role="status">{{message()}}</p>}
     @if(page()==='Games'){
-      @if(!playing() && (!filter() || filter()==='depth')){<pd-first-flight/>}
+      @if(!playing() && !titleQuery().trim() && (!filter() || filter()==='depth')){<pd-first-flight/>}
       @let game=gameChoice();
       <section class="games" [class.playing]="playing()" (keydown.escape)="stopGame($event)">
         <div class="game-title"><h2 #gamesHeading tabindex="-1">Game foundations</h2><small>Free to play and reuse · 0 credits</small>
           @if(!playing()){
-            <label class="title-search"><gam-icon name="search"/><input #titleSearch type="search" aria-label="Search all game titles" placeholder="Search all games" [value]="titleQuery()" (input)="searchTitles(titleSearch.value)"></label>
+            <label class="title-search"><gam-icon name="search"/><input #titleSearch type="search" aria-label="Search games by title, type or goal" placeholder="Title, type or goal" [value]="titleQuery()" (input)="searchTitles(titleSearch.value)"></label>
             @if(titleQuery().trim()){
               @if(games().length===1){
                 <button class="skip-usage" aria-describedby="game-goal" (click)="playing.set(true)">Play {{game.title}}</button>
               }@else if(games().length){
                 <button class="skip-usage" (click)="focusResults()">Jump to {{games().length}} results</button>
-              }@else{
+              }@else if(!matchingTypes().length){
                 <button class="skip-usage" (click)="filterGames(null);titleSearch.focus()">Clear search</button>
               }
             }
           }
         </div>
+        @if(!playing()&&matchingTypes().length){
+          <div class="type-results" role="group" aria-label="Start a game">
+            <strong>Start a game</strong>
+            @for(option of matchingTypes();track option.mode){
+              <button aria-haspopup="dialog" (click)="startType.emit(option.mode)">
+                <gam-icon name="play"/>{{option.goal}} <small>{{option.type}}</small>
+              </button>
+            }
+            <small>Preview for free</small>
+          </div>
+        }
         <div class="genres" role="group" aria-label="Filter games">
           <button [attr.aria-pressed]="!filter()" (click)="filterGames(null)">All {{totalGames}}</button>
           @for(mode of modes;track mode){
@@ -34,7 +45,7 @@
           }
         </div>
         @if(!games().length){
-          <p role="status">No matching titles. <button class="clear-title" (click)="filterGames(null)">Show all games</button></p>
+          <p role="status">@if(!matchingTypes().length){No matching games.} <button class="clear-title" (click)="filterGames(null)">Show all games</button></p>
         }@else{
         <div class="showcase">
           <div #shelfView class="shelf" tabindex="-1" role="group" aria-label="Choose a game" [class.pair]="games().length===2" [class.trio]="games().length===3">
@@ -114,7 +125,7 @@
       }
     }@else if(page()==='Library'){
       <h2>Prop Dragon starters</h2>
-      <p>Try a starter in Studio or fit a model to a playable foundation for zero credits. @if(galleryKey()){Your saved Copper versions are private in <b>My renders</b>.}</p>
+      <p>Try a starter in Studio or fit a model to a playable foundation for zero credits. @if(galleryKey()){This project’s private concepts and meshes are in <b>My renders</b>. Find your account models in <b>My Creations</b>.}</p>
       <div class="filter">
         @for(k of kinds;track k){<button [attr.aria-pressed]="k===kind()" (click)="kind.set(k)">{{label[k]}}</button>}
         <span class="space"></span>
@@ -221,9 +232,11 @@
             <small>Source SHA-256 · {{asset.sourceHash.slice(0,12)}}</small>
           </div>
         </div>
-      }@else if(!message()){<p>Finished concepts and meshes from this project will appear here.</p>}
+      }@else if(!message()){<p>Finished concepts and meshes from this project will appear here.</p>
+        <button class="use" (click)="creations.emit()">View My Creations across projects</button>}
     }@else if(page()==='Prepare to share'){
       <h2>Prepare a contribution</h2>
+      <button class="privacy" (click)="privacy.emit()"><gam-icon name="lock-keyhole"/>Check who can see your work</button>
       <p>Save credits for {{name()}} privately. The draft includes metadata only. No files, reference footage or chats leave this device.</p>
       @if(primary();as part){
         <form (submit)="save($event)">

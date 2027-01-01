@@ -8,7 +8,7 @@
     </div>
     <div class="modes">
       @for(tab of ['model','chat','updates'];track tab){
-        <button [disabled]="pending()" [attr.aria-pressed]="mode()===tab" (click)="mode.set($any(tab));error.set('');notice.set('')">
+        <button [disabled]="pending()" [attr.aria-pressed]="mode()===tab" (click)="mode.set($any(tab));clearFailure();notice.set('')">
           {{tab==='model'?'Make a prop':tab==='chat'?'Ask Copper':'Email updates'}}
         </button>
       }
@@ -31,16 +31,19 @@
           <button [attr.aria-pressed]="kind()===item.id" [disabled]="pending()" (click)="select(item)">{{item.label}}</button>
         }
       </div>
-      <textarea aria-label="Describe your prop" rows="2" maxlength="1100" placeholder="A wooden crate with dark iron corner braces" [value]="prompt()" (input)="prompt.set($any($event.target).value)"></textarea>
+      <textarea aria-label="Describe your prop" rows="2" maxlength="1100" placeholder="A wooden crate with dark iron corner braces" [value]="prompt()" (input)="clearFailure();prompt.set($any($event.target).value)"></textarea>
       @if(projectKey()&&context()){
         <button class="plain" [disabled]="pending()||prompt().length>=1080" (click)="prompt.set(contextPrompt(prompt(),context(),1100))">Add game context to prompt</button>
       }
       <pd-reuse-match [brief]="prompt()"/>
       <small>Quick models use simple shapes. Your balance covers {{capacity(4,5)}}. Prompts go to OpenAI on creation. Leave out sensitive information.</small>
       @if(!stale()){<small class="forecast" [class.short]="forecast().short">{{forecast().text}}</small>}
-      <button class="web-action primary go" [disabled]="pending()||!projectKey()||prompt().trim().length<3||forecast().short" (click)="run('model')">
-        {{pending()?'Working…':'Create model · 4 Agent + 5 Render'}}
-      </button>
+      <div #feedback class="step-result">
+        @if(error()){<p role="alert">{{error()}}</p>}
+        <button class="web-action primary go" [disabled]="pending()||!projectKey()||prompt().trim().length<3||forecast().short" (click)="run('model')">
+          {{pending()?'Working…':canRetry()?'Try again · 4 Agent + 5 Render':'Create model · 4 Agent + 5 Render'}}
+        </button>
+      </div>
       <button class="web-action go" aria-describedby="reference-cost" [disabled]="pending()" (click)="sheet.close();reference.emit({kind:kind(),prompt:prompt()})">Start with reference art</button>
       <small id="reference-cost">Opens Concepts for free. A cloud project is required. Art costs 2 Agent + 5 Render. A Copper mesh adds 4 Agent + 10 Render. Together that’s 6 Agent + 15 Render, enough for {{capacity(6,15)}} with this balance.</small>
       <p>Find this game’s models in <b>My Creations</b> or save a GLB for Godot.</p>
@@ -48,12 +51,15 @@
       <h2 id="cloud-title">Ask Copper</h2>
       <p>Ask about Godot or a game asset. Chat sends your question to OpenAI. Leave out sensitive information. To create a model, choose Make a prop.</p>
       <div class="examples">
-        <button [disabled]="pending()" [attr.aria-pressed]="!deep()" (click)="deep.set(false)">Sol · Everyday</button>
-        <button [disabled]="pending()" [attr.aria-pressed]="deep()" (click)="deep.set(true)">Astra · In depth</button>
+        <button [disabled]="pending()" [attr.aria-pressed]="!deep()" (click)="clearFailure();deep.set(false)">Sol · Everyday</button>
+        <button [disabled]="pending()" [attr.aria-pressed]="deep()" (click)="clearFailure();deep.set(true)">Astra · In depth</button>
       </div>
-      <textarea aria-label="Question for Copper" rows="4" maxlength="1100" placeholder="How do I import a GLB into Godot?" [value]="question()" (input)="question.set($any($event.target).value)"></textarea>
+      <textarea aria-label="Question for Copper" rows="4" maxlength="1100" placeholder="How do I import a GLB into Godot?" [value]="question()" (input)="clearFailure();question.set($any($event.target).value)"></textarea>
       @if(!stale()){<small class="forecast" [class.short]="forecast().short">{{forecast().text}}</small>}
-      <button class="web-action primary go" [disabled]="pending()||question().trim().length<3||forecast().short" (click)="run('chat')">{{pending()?'Thinking…':deep()?'Ask Astra · 4 Agent':'Ask Copper · 2 Agent'}}</button>
+      <div #feedback class="step-result">
+        @if(error()){<p role="alert">{{error()}}</p>}
+        <button class="web-action primary go" [disabled]="pending()||question().trim().length<3||forecast().short" (click)="run('chat')">{{pending()?'Thinking…':canRetry()?(deep()?'Try again · 4 Agent':'Try again · 2 Agent'):deep()?'Ask Astra · 4 Agent':'Ask Copper · 2 Agent'}}</button>
+      </div>
       @if(answer()){<div class="answer"><strong class="copper-by">Copper</strong><p>{{answer()}}</p></div>}
     }@else{
       <h2 id="cloud-title">Email preferences</h2>
@@ -70,7 +76,7 @@
         <label><input type="checkbox" [disabled]="pending()" [checked]="m.optedIn" (change)="$any($event.target).checked=m.optedIn;run('updates',!m.optedIn)">Email me Prop Dragon news and release notes (optional)</label>
       }
     }
-    @if(error()){<p role="alert">{{error()}}</p>}
+    @if(error()&&mode()==='updates'){<p #feedback role="alert">{{error()}}</p>}
     @if(notice()){<p role="status">{{notice()}}</p>}
     <div class="links">
       <button class="plain" [disabled]="pending()" (click)="sheet.close()">Explore Studio</button>

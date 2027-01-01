@@ -488,6 +488,8 @@ test('both local packages keep the same review criteria and different host workf
   assert.equal(codex.slice(codex.indexOf('- Identify')),claude.slice(claude.indexOf('- Identify')));
   for(const guide of [codex,claude]){
     assert.match(guide,/copper_review_assets/);
+    assert.match(guide,/why.*rejected.*nextCheck/i);
+    assert.match(guide,/Mark reviewed.*leave this open.*next check/);
     assert.match(guide,/question.*unresolved gameplay/i);
     assert.match(guide,/Only if a dependency remains unclear.*copper_review_assets is available/);
     assert.match(guide,/continue locally without discovery/);

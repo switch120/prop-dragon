@@ -1,7 +1,11 @@
+import {engineeringAdvice,type CheckBrief} from '../api/asset-checks';
+import {CheckHandoff} from './check-handoff';
 import {maxPacket} from '../api/motion-data';
-import type {Asset} from './findings';
+import type {Asset,Finding} from './findings';
+import {dispositions,type Decision as CheckDecision,type Disposition} from '../api/finding-queue';
+import {optimizationAdvice,triangleChange} from './optimization-advice';
 import {Component,HostListener,computed,input,signal,output,viewChildren,effect,untracked} from '@angular/core';
-import {reviewSet,type Pair,type ReviewSet} from '../api/review-set';
+import {preparedPair,reviewSet,type Pair,type ReviewSet} from '../api/review-set';
 import {FeedbackModel} from './feedback-model';
 import {digest} from './feedback-compare';
 import {assetSize} from './asset-size';
@@ -10,7 +14,7 @@ import {checkModel,handoff,reviewStatus,type Check,type Checks} from './batch-re
 import {comparisonRevision} from './comparison-history';
 
 type Active={pair:Pair;a:string;b:string;copy?:string};
-@Component({selector:'pd-optimization-queue',host:{'[class.comparing]':'!!viewing()'},imports:[FeedbackModel],templateUrl:'./optimization-queue.html',
+@Component({selector:'pd-optimization-queue',host:{'[class.comparing]':'!!viewing()','[class.guided]':'!!finding()'},imports:[FeedbackModel,CheckHandoff],templateUrl:'./optimization-queue.html',
  styleUrls:['./feedback-panel.css','./optimization-queue.css']})
 export class OptimizationQueue{
  base=input.required<string>();scope=input.required<string>();native=input(false);
@@ -50,6 +54,78 @@ export class OptimizationQueue{
  }
  key(p:Pair){return decisionKey(this.scope(),p);}
  direct=input<Asset|null>(null);
+ finding=input<Finding>();
+ nextFinding=input<Finding>();
+ continueReview=output<Finding>();
+ reviewError=input('');
+ sharedReviews=input(false);
+ decisions=input<CheckDecision[]>();
+ dispositions=dispositions;
+ when=(at:number)=>new Date(at).toLocaleString();
+ outcomes=(Object.keys(dispositions) as Disposition[]).filter(d=>d!=='reviewed'&&d!=='reopen');
+ resolveFinding=output<Disposition>();
+ limit=maxPacket;
+ advice=optimizationAdvice;
+ details=computed(()=>{
+   if(!this.finding()||!this.ready())return [];
+   const original=this.previews()[0]?.viewer();
+   if(!original)return [];
+   return original.detailViews().map(view=>{
+     const percent=100*view.triangles/original.stats.triangles;
+     return {...view,share:percent<1?'<1%':percent>99&&percent<100?'>99%':Math.round(percent)+'%'};
+   });
+ });
+ // A private note never enters the default brief. Only a verified, loaded
+ // comparison can contribute its measurements and saved decision.
+ brief=computed<CheckBrief|undefined>(()=>{
+   const f=this.finding();
+   if(!f)return;
+   const a=f.a,v=this.ready()?this.viewing():null,p=v?.pair;
+   return {project:this.workspace(),path:a.path,rule:f.rule,title:f.title,priority:f.priority,evidence:f.evidence,reviewed:f.ack,
+     bytes:a.bytes,source:p?.source??a.fileHash,triangles:a.facts?.triangles,instances:a.facts?.instances,
+     references:this.native()?a.uses.length:undefined,scenePaths:a.sceneUses?.map(r=>r.scene),
+     parts:this.details().map(({name,triangles})=>({name,triangles})),
+     comparison:p?{sha256:p.digest,bytes:p.optimized,triangles:this.previews()[1].viewer()!.stats.triangles,
+       review:v?.copy?undefined:p.caution,packedOriginalBytes:p.packed?this.originalSize(p):undefined,packedOriginalSha256:p.packed}:undefined,
+     preference:p?this.choices()[p.digest]?.choice:undefined};
+ });
+ handoffNote=computed(()=>{
+   const v=this.viewing();
+   return v&&this.ready()?this.choices()[v.pair.digest]?.note??'':'';
+ });
+ engineering=computed(()=>{
+   const b=this.brief();
+   return b&&engineeringAdvice(b.rule,b.instances??0,b.parts,b.comparison?.review);
+ });
+ showNotes=signal(false);
+ geometryChange=computed(()=>{
+   const [a,b]=this.previews().map(p=>p.viewer()?.stats.triangles);
+   return a&&b?triangleChange(a,b):'';
+ });
+ ngOnInit(){
+   if(this.finding()&&this.native()&&/^[0-9a-f]{16}$/.test(this.project()))void this.openPrepared();
+ }
+ private async openPrepared(){
+   const a=this.direct();
+   if(!a||this.busy())return;
+   this.busy.set(true);
+   this.progress.set('Looking for a saved comparison…');
+   try{
+     const data=reviewSet(await this.index());
+     let pair:Pair|undefined;
+     try{pair=preparedPair(a,data.items);}
+     catch(error){if(error instanceof Error)this.message.set(error.message);return;}
+     if(!pair)return;
+     this.progress.set('Verifying the original and saved copy…');
+     const files=await this.checked(pair);
+     this.stop.signal.throwIfAborted();
+     if(!files){this.message.set('Couldn’t verify the saved comparison against this model. Choose a new copy.');return;}
+     this.choices.set(this.saved(pair));
+     this.viewing.set({pair,a:URL.createObjectURL(files.a),b:URL.createObjectURL(files.b)});
+   }catch{
+     if(!this.stop.signal.aborted)this.message.set('Couldn’t read saved comparisons. You can still choose a copy.');
+   }finally{this.busy.set(false);this.progress.set('');}
+ }
  project=input('');
  resolve=input<(id:string,version:string)=>string>();
  dismiss=output<void>();
@@ -273,7 +349,7 @@ export class OptimizationQueue{
    const row=route.value.trim()+' · A '+a.valueAsNumber+' ms/frame · B '+b.valueAsNumber+' ms/frame';
    const text=[note.value,row].filter(Boolean).join('\n');
    if(text.length>note.maxLength){this.message.set('Shorten the note to fit these results.');return;}
-   note.value=text;this.edit(text);note.focus();
+   this.showNotes.set(true);note.value=text;this.edit(text);note.focus();
  }
  mark(pair:Pair,choice:Choice,note:string,writing=false){
    const active=this.viewing();
@@ -330,7 +406,7 @@ export class OptimizationQueue{
    return true;
  }
  private release(){
-   this.seq++;this.preview.set(false);this.includeNotes.set(false);
+   this.seq++;this.preview.set(false);this.includeNotes.set(false);this.showNotes.set(false);
    if(this.changed){comparisonRevision.update(n=>n+1);this.changed=false;}
    this.unsaved.set(null);
    const pair=this.viewing();

@@ -1,3 +1,4 @@
+import {studioLocation} from './asset-privacy';
 import type {Cue,Sound} from './audio-tools';
 import type {StudioInput,StudioItem} from './studio-library';
 
@@ -7,7 +8,7 @@ export function projectTakes(items:StudioItem[]):Sound[] {
     const meta=item.meta??{};
     const tags=Array.isArray(meta['tags']) ? meta['tags'].filter((s):s is string=>typeof s==='string') : [];
     return [{
-      key:'saved:'+item.id+':'+item.updated, savedId:item.id, title:item.title, category:'Saved', tags,
+      key:'saved:'+item.id+':'+item.updated, savedId:item.id, storage:studioLocation(item), title:item.title, category:'Saved', tags,
       file:item.blob instanceof File ? item.blob : new File([item.blob],item.filename??item.title,{type:item.blob.type}),
       duration:typeof meta['duration']==='number'?meta['duration']:undefined,
       origin:typeof meta['source']==='string'?meta['source']:undefined,

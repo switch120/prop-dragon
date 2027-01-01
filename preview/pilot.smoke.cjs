@@ -38,7 +38,7 @@ async function run(){
           invites.push(action);
           if(action==='status')return send({workspace:true,accepting:false});
           assert.equal(email,'guest@example.test');
-          if(action==='reserve')reserved=true;
+          if(action==='reserve'){reserved=true;return send({workspace:true,accepting:false,state:'reserved',emailPrepared:true});}
           if(action==='revoke')reserved=false;
           return send({workspace:true,accepting:false,state:reserved?'reserved':'available'});
         }
@@ -87,12 +87,33 @@ async function run(){
     const sheet=page.getByRole('dialog',{name:'Beta invites'});
     await sheet.getByText(/Admissions paused/).waitFor();
     await sheet.getByLabel('Email address').fill('Guest@example.test');
-    await button('Check address').click();
-    await button('Create invite').click();
-    await button('Cancel').click();
+    const focused=async name=>assert(await button(name).evaluate(el=>el===document.activeElement),name);
+    await sheet.getByText('Desktop → Manage members',{exact:true}).waitFor();
+    await button('Check invitation').click();
+    await sheet.getByText(/may already be a member/).waitFor();
+    await button('Reserve spot').click();
+    await focused('Go back');
+    await page.keyboard.press('Escape');
+    await focused('Reserve spot');
     assert.deepEqual(invites,['status','check']);
-    await button('Create invite').click();
-    await button('Confirm invite').click();
+    await button('Reserve spot').click();
+    await page.keyboard.press('Tab');
+    await focused('Confirm reservation');
+    await page.keyboard.press('Enter');
+    await sheet.getByText('Spot reserved. No email sent.').waitFor();
+    if(pilot.emailLogin){
+      const help=sheet.getByText(/Email sign-in is set up/);
+      await help.waitFor();
+      await page.setViewportSize({width:390,height:844});
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      const bounds=await help.boundingBox();
+      for(const label of ['Copy invitation','Revoke invite']){
+        const box=await button(label).boundingBox();
+        assert.ok(bounds.y>=box.y+box.height,'Setup instructions must be below '+label);
+      }
+      await page.setViewportSize({width:1400,height:920});
+      assert.equal(await button('Prepare email sign-in').count(),0);
+    }
     await button('Copy invitation').click();
     await sheet.getByText(/Invitation copied/).waitFor();
     const invitation=await page.evaluate(()=>window.copied);
@@ -102,7 +123,14 @@ async function run(){
     if(pilot.emailLogin)assert.match(invitation,/Continue with email/);
     if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/invites.png'});
     await button('Revoke invite').click();
-    await button('Confirm revocation').click();
+    await focused('Keep invite');
+    await page.keyboard.press('Enter');
+    await focused('Revoke invite');
+    assert.deepEqual(invites,['status','check','reserve']);
+    await button('Revoke invite').click();
+    await page.keyboard.press('Tab');
+    await focused('Confirm revocation');
+    await page.keyboard.press('Enter');
     await sheet.getByText(/Unused invite revoked/).waitFor();
     assert.deepEqual(invites,['status','check','reserve','revoke']);
     await sheet.getByRole('button',{name:'Close'}).click();

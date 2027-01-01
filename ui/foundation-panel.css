@@ -129,10 +129,11 @@ dialog:not(.discard){scroll-padding-bottom:100px}
 #asset-tips{scroll-margin-bottom:86px;border-left:2px solid var(--copper);padding:4px 12px;margin:8px 0 12px}
 #asset-tips p{color:var(--ink);margin-bottom:4px}
 #asset-tips p:last-child{color:var(--muted);margin:0}
-.asset-row{display:grid;grid-template-columns:80px 1fr 1fr 40px;gap:8px;align-items:center;margin-top:8px;font-size:13px}
+.asset-row{display:grid;grid-template-columns:90px 1fr 1fr 40px;gap:8px;align-items:center;margin-top:8px;font-size:13px}
 .asset-row.single{grid-template-columns:80px 1fr 40px}
 .asset-row img{width:68px;height:48px;object-fit:contain;flex-shrink:0}
 .art,.option{justify-content:flex-start;min-width:0;text-align:left;min-height:56px;padding:2px 8px}
+.option span small{display:block;font-size:11px;color:var(--copper)}
 .option span,.art span{overflow-wrap:anywhere}
 .option[aria-pressed=true]{background:#1d3432;border-color:var(--mint);color:var(--mint)}
 .option gam-icon:last-child{margin-left:auto}
@@ -258,3 +259,14 @@ dialog:not(.discard){scroll-padding-bottom:100px}
   .footbar .export-game{flex:1 0 100%}
   .saved-edit{padding-inline:10px}
 }
+
+.draft-tools,.draft-return{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.draft-tools{font-size:12px;color:var(--muted);line-height:1.4;margin-bottom:10px}
+.draft-tools button{padding:6px 9px;color:var(--copper)}
+.draft-return{position:fixed;z-index:12;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:max-content;max-width:94vw;justify-content:center;background:#191d22;border:1px solid #555e65;border-radius:14px;box-shadow:0 8px 32px #0009;padding:8px;color:var(--ink)}
+.draft-return p{margin:4px 8px;line-height:1.45;max-width:min(390px,80vw);overflow-wrap:anywhere;font-size:14px}
+.draft-shelf{width:min(440px,94vw);padding:20px}
+.draft-shelf p{margin:12px 0;line-height:1.5}
+.draft-shelf button{display:block;width:100%;text-align:left;margin:8px 0;overflow-wrap:anywhere}
+.draft-shelf small{display:block;margin-top:5px}
+.draft-return button:focus-visible,.draft-shelf button:focus-visible{outline:3px solid var(--mint)}

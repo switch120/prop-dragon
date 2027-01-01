@@ -18,6 +18,9 @@ export class Thread{
   visit=output<{model:Asset;run?:string}>();
   @ViewChild('log',{static:true}) log!:ElementRef<HTMLElement>;
   @ViewChild('message',{static:true}) message!:ElementRef<HTMLTextAreaElement>;
+  static hasDraft(active?:Thread){
+    return !!active?.text().trim()||[...drafts].some(([project,d])=>project!==active?.project()&&!!d.text.trim());
+  }
   focusComposer(){this.message.nativeElement.focus({preventScroll:true});}
   history=signal<History|null>(null);text=signal('');selected=signal('');
   error=signal('');sending=signal(false);loading=signal(false);

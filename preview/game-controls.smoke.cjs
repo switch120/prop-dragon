@@ -19,7 +19,14 @@ async function verify(engine){
     await button(page,'Community').tap();
     await button(hub,'All 22').waitFor();
     await button(hub,'Simulation').tap();
-    const search=hub.getByRole('searchbox',{name:'Search all game titles'});
+    const search=hub.getByRole('searchbox',{name:'Search games by title, type or goal'});
+    await search.fill('crystal');
+    await hub.getByRole('button',{name:/Collect crystals.*adventure/i}).tap();
+    const preview=page.locator('pd-foundation dialog[open]');
+    await preview.locator('.score').filter({hasText:'0 / 5'}).waitFor();
+    assert.equal(await preview.locator('select').first().inputValue(),'adventure');
+    await preview.locator('#save-status').filter({hasText:/starts a new playtest/}).waitFor();
+    await button(preview,'Close game preview').tap();
     await search.fill('maple post');
     await button(hub,'Maple Post').waitFor();
     assert.equal(await hub.locator('.shelf button').count(),1);
@@ -46,7 +53,6 @@ async function verify(engine){
       await shot(label);
       assert.deepEqual(issues,[],label);
     };
-    const preview=page.locator('pd-foundation dialog[open]');
     for(const [width,height] of [[320,568],[568,320],[844,390],[375,667],[390,844]]){
       await page.setViewportSize({width,height});
       await button(hub,'Maple Post').tap();

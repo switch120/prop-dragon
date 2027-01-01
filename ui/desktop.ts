@@ -45,10 +45,11 @@ type Status = {
   version:string; python:boolean; blender:boolean; godot:boolean; native:boolean;
   reports:Partial<Record<Tool,Report>>;
 };
+export type ExitRisk='recording'|'sound'|'performance'|'game'|'model'|'conflict'|'waiting'|'assets'|'profile'|'details'|'message'|'decision'|'unknown';
 type Reply<T> = Promise<{value?:T; error?:string}>;
 export type GameCompatibility={canPatchThrows?:boolean;redirectedSounds?:string[]|null};
 export type GameChangeStatus=GameCompatibility&{
-  undo:string[];installed?:string[];restoredTokens?:string[];
+  undo:string[];installed?:string[];reviewAgain?:string[];restoredTokens?:string[];
   files?:{path:string;state:string}[];
   activity?:{paths:string[];appliedAt?:number;restoredAt?:number}[];
   cancelled?:boolean;applied?:number;restored?:number;
@@ -85,10 +86,10 @@ interface DesktopBridge {
   consent(enabled:boolean):Reply<Member>;
   members(cursor?:string):Reply<{members:Member[];cursor:string|null}>;
   manage(change:MemberChange):Reply<Member>;
-  signOut():Reply<boolean>;
+  signOut(flags?:ExitRisk[]):Reply<boolean>;
   status():Reply<Status>;
   add():Reply<string>;
-  stop():Reply<void>;
+  stop(flags?:ExitRisk[]):Reply<boolean>;
   recover():Reply<boolean>;
   render():Reply<{seconds:number;triangles:number;recorded?:boolean}>;
   compare(tool:Tool):Reply<Report>;
@@ -105,16 +106,17 @@ export class Preferences {
   private load() {
     try {
       const data=JSON.parse(localStorage.getItem(this.key)??'{}');
-      return {compact:data?.compact===true, restore:data?.restore!==false, companion:data?.companion!==false, still:data?.still===true};
-    } catch {return {compact:false,restore:true,companion:true,still:false};}
+      return {home:data?.home===true,compact:data?.compact===true, restore:data?.restore!==false, companion:data?.companion!==false, still:data?.still===true};
+    } catch {return {home:false,compact:false,restore:true,companion:true,still:false};}
   }
   private values=signal(this.load());
   compact=computed(()=>this.values().compact);
+  home=computed(()=>this.values().home);
   restore=computed(()=>this.values().restore);
   companion=computed(()=>this.values().companion);
   still=computed(()=>this.values().still);
   failed=signal(false);
-  set(key:'compact'|'restore'|'companion'|'still',enabled:boolean) {
+  set(key:'home'|'compact'|'restore'|'companion'|'still',enabled:boolean) {
     this.values.update(previous=>({...previous,[key]:enabled}));
     try { localStorage.setItem(this.key,JSON.stringify(this.values()));this.failed.set(false); }
     catch { this.failed.set(true); }
@@ -326,11 +328,21 @@ export class Desktop {
       this.deviceBusy.set(false);
     }
   }
+  exitReview?:()=>{flags:ExitRisk[];review:()=>void};
+  private async confirmExit(action:'stop'|'signOut'){
+    const api=this.api!;
+    if(!this.hasAccount)return api[action]();
+    let state;
+    try{state=this.exitReview?.();}catch{/* Keep the native fallback if a panel is unavailable. */}
+    const result=await api[action](state?.flags);
+    if(result.value===false&&!result.error&&state?.flags.length)state.review();
+    return result;
+  }
   async signOut(){
     if(!this.api||!this.canSignOut())return;
     this.accountBusy.set(true);
     try{
-      const {error}=await this.api.signOut();
+      const {error}=await this.confirmExit('signOut');
       if(error)this.notice(error,true);
     }catch{this.notice('Could not sign out. Please try again.',true);}
     finally{this.accountBusy.set(false);}
@@ -380,7 +392,7 @@ export class Desktop {
           this.notice(action+' benchmark complete.');
         }
       }else{
-        const {value,error}=await api[action]();
+        const {value,error}=action==='stop'?await this.confirmExit('stop'):await api[action]();
         if(error)this.notice(error,true);
         else this.notice(!value?'':action==='add'?'Folder registered.':
           action==='save'?'Benchmark results saved.':'Studio reconnected.');

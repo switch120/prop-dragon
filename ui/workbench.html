@@ -19,6 +19,7 @@
   <div class="body scroll">
   @if(mode()==='My Creations'){
     <ng-content/>
+    <button class="quiet" (click)="privacy.emit()"><gam-icon name="lock-keyhole"/>Privacy &amp; reuse</button>
     @if(!hasProject()){
       <div class="first">
         <h2>Choose a game for My Creations</h2>
@@ -50,7 +51,7 @@
         <div>
           <button class="creation" [attr.aria-label]="'Open '+item.title" [disabled]="busy()" (click)="open(item)">
             <span class="tile"><gam-icon name="box"/></span>
-            <span class="name"><strong>{{item.title}}</strong>@if(item.mesh?.summary){<span>{{item.mesh?.summary}}</span>}<span>{{item.mesh?'Concept mesh':'Quick model · Latest version'}} · {{date(item)?(date(item)|date:'MMM d, y · h:mm a'):'Original creation'}}</span></span>
+            <span class="name"><strong>{{item.title}}</strong>@if(item.mesh?.summary){<span>{{item.mesh?.summary}}</span>}<span>{{item.mesh?'Concept mesh':item.version?'Quick model · Saved v'+item.version:'Quick model · Latest version'}} · {{date(item)?(date(item)|date:'MMM d, y · h:mm a'):'Original creation'}}</span></span>
             <b>Open in Studio</b><gam-icon name="chevron-right"/>
           </button>
           <div class="actions">

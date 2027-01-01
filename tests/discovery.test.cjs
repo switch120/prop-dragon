@@ -6,7 +6,7 @@ const ts=require('typescript');
 const {cleanTags,labelInput}=require('../dist/api/library');
 const {localTags}=require('../dist/api/discovery');
 const logic={};
-new Function('exports',ts.transpileModule(readFileSync(join(__dirname,'../ui/findings.ts'),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText)(logic);
+new Function('exports','require',ts.transpileModule(readFileSync(join(__dirname,'../ui/findings.ts'),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText)(logic,path=>require(path.endsWith('/finding-queue')?'../dist/api/finding-queue':'../dist/api/asset-checks'));
 const a={kind:'model',path:'worlds/valley.glb',id:'a',name:'Valley',version:'1',uses:[],aliases:[],bytes:20,
   facts:{triangles:501000,instances:2,bones:0,textures:1,clips:[]}};
 test('model metadata drives tags and AI cannot claim technical or licensing status',()=>{

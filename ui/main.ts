@@ -1,3 +1,6 @@
+import {StudioHome} from './home';
+import {recentId,rememberVisit} from './home-history';
+import {PrivacyOverview} from './privacy-overview';
 import {planLabel} from './plan-label';
 import workshopPortrait from './workshop.webp';
 import {Companion,type Question} from './companion';
@@ -18,6 +21,7 @@ import {WorkspaceFrame} from './frame';
 import {ProjectChanges} from './project-changes';
 import {BugReport} from './bug-report';
 import {FeedbackModel} from './feedback-model';
+import {OptimizationQueue} from './optimization-queue';
 import {ModelComparison} from './model-comparison';
 import {assetSize} from './asset-size';
 import {FeedbackPanel} from './feedback-panel';
@@ -27,7 +31,7 @@ import {displayName,matches,reviewKey,reason} from './feedback';
 import {CreationSync} from './model-sync';
 import {DuplicateOpener} from './duplicate-creation';
 import {cloudFile} from './revisions';
-import type {Source} from './game-pieces';
+import {compatible,label as pieceLabel,type Source} from './game-pieces';
 import {skeleton,type Body} from './motion-library';
 import {FoundationPanel} from './foundation-panel';
 import {clearComparisons} from './game-change';
@@ -60,7 +64,7 @@ import {MetricsPanel} from './metrics';
 import {Perform} from './perform';
 import {ArtTools,type Viewer} from './art-tools';
 
-import {Desktop,Preferences} from './desktop';
+import {Desktop,Preferences,type ExitRisk} from './desktop';
 import {Settings} from './settings';
 import {Icon} from './icon';
 import {DeviceArt} from './device-art';
@@ -75,9 +79,12 @@ import {Drawing} from './motion-drawing';
 import {MotionStudio,RigReference} from './motion-studio';
 import {Community,type BrowseItem} from './community';
 
-import {findings,urgentCount,type Asset,type Finding} from './findings';
+import {canReview} from './optimization-advice';
+import {findings,urgentCount,nextOpenCheck,type Asset,type Finding} from './findings';
 import {ModelChecks} from './model-checks';
 import {ChecksView,checksKey,PerformancePanel,savedChoices} from './performance';
+import {DesktopChecks,type CheckEdit} from './desktop-checks';
+import {type Disposition} from '../api/finding-queue';
 import {Guide,type Topic} from './guide';
 type Tags={byId:Record<string,string[]>;count:number;running:boolean;enabled:boolean;error?:string;revision:string};
 interface Project {
@@ -95,8 +102,8 @@ type Tool='animation'|'rig'|'sound';
 
 @Component({selector:'gam-root',
   host:{'[style.--copper-portrait]':'portrait'},
-  imports:[DeviceArt,ModelComparison,CreationImport,Companion,HybridPanel,NgTemplateOutlet,ProjectChanges,BugReport,Tour,RunHistory,GameImport,FeedbackModel,AssetHistory,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,GameMotion,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,ModelChecks,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
-class Workspace implements OnDestroy {
+  imports:[StudioHome,PrivacyOverview,DeviceArt,ModelComparison,OptimizationQueue,CreationImport,Companion,HybridPanel,NgTemplateOutlet,ProjectChanges,BugReport,Tour,RunHistory,GameImport,FeedbackModel,AssetHistory,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,GameMotion,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,ModelChecks,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
+export class Workspace implements OnDestroy {
   readonly planLabel=planLabel;
   frame=inject(WorkspaceFrame);
   preview=inject(ListPlayer);
@@ -176,6 +183,65 @@ class Workspace implements OnDestroy {
     this.inspect(asset);
     if(question)this.ask('Discuss',question);
   }
+  private reviewDialog=viewChild<ElementRef<HTMLDialogElement>>('reviewDialog');
+  reviewRequest=linkedSignal(()=>{this.feedbackScope();return null as Finding|null;});
+  reviewError=signal('');
+  reviewFinding=computed(()=>{
+    const request=this.reviewRequest();
+    return request&&this.findings().find(f=>f.key===request.key&&f.stamp===request.stamp&&
+      f.a.id===request.a.id&&f.a.path===request.a.path);
+  });
+  reviewRows=computed(()=>{
+    const finding=this.reviewFinding();
+    return finding?[finding]:[];
+  });
+  nextReview=computed(()=>{
+    const f=this.reviewFinding();
+    if(!f?.ack)return;
+    const view=this.checksView();
+    const scoped=this.space()==='Project checks'||this.fromChecks();
+    const items=this.findings().filter(item=>!scoped||view.matches(item)&&(!view.priority()||view.priority()===item.priority));
+    return nextOpenCheck(f,items);
+  });
+  continueReview(next:Finding){
+    // The list may have changed since the previous render.
+    if(next!==this.nextReview())return;
+    if(!canReview(next)){
+      this.reviewDialog()?.nativeElement.close();
+      this.openCheckGuide(next);
+      return;
+    }
+    this.reviewModel(next);
+  }
+  reviewModel(f:Finding){
+    this.reviewError.set('');
+    this.reviewRequest.set(f);
+    afterNextRender(()=>{
+      const dialog=this.reviewDialog()?.nativeElement;
+      if(!dialog)return;
+      if(!dialog.open)dialog.showModal();
+      dialog.scrollTo(0,0);
+      dialog.querySelector<HTMLElement>('h2')?.focus({preventScroll:true});
+    },{injector:this.injector});
+  }
+  checkSync=signal<DesktopChecks|undefined>(undefined);
+  syncError=signal('');
+  saveCheck(edit:CheckEdit){this.checkSync()?.refresh(edit);}
+  toggleReviewed(disposition:Disposition='reviewed'){
+    const f=this.reviewFinding();
+    if(!f)return;
+    if(this.checkSync()){
+      this.saveCheck({op:'decision',key:f.key,stamp:f.stamp,disposition:f.ack?'reopen':disposition});
+      return;
+    }
+    const choices=this.findingChoices();
+    const next={...choices,[f.key]:{...choices[f.key],ack:f.ack?'':f.stamp}};
+    try{
+      localStorage.setItem(this.findingKey(),JSON.stringify(next));
+      this.findingChoices.set(next);
+      this.reviewError.set('');
+    }catch{this.reviewError.set('Couldn’t save the check on this device. Try again.');}
+  }
   openCheckGuide(f:Finding){
     this.checksView().openGuide(f);
     this.navigate('Project checks');
@@ -227,6 +293,7 @@ class Workspace implements OnDestroy {
   @ViewChild('newGroup') newGroup?:ElementRef<HTMLDialogElement>;
   private linkedFoldersInFlight=new Set<string>();
   tourOffer=signal(false);
+  projectPrompt=signal(false);
   private communityView=viewChild(Community);
   browseGames(){
     this.navigate('Community');
@@ -257,7 +324,7 @@ class Workspace implements OnDestroy {
       this.checkedRoot=true;
       const key=this.lastRoot(),owner=this.feedbackOwner();
       if(key&&!rows.some(r=>r.key===key&&!r.foundation))this.rememberRoot(null);
-      if(key&&this.lastRoot()===key&&this.preferences.restore()&&!ownerPanel&&!billingIntent&&!updatesOnly){
+      if(key&&!this.startOnHome&&this.lastRoot()===key&&this.preferences.restore()&&!ownerPanel&&!billingIntent&&!updatesOnly){
         afterNextRender(()=>{
           if(this.feedbackOwner()!==owner||this.epoch||this.project()!=='cloud-browser'||this.frame.page()||
             document.querySelector('dialog[open]')||!this.preferences.restore()||this.lastRoot()!==key)return;
@@ -288,6 +355,7 @@ class Workspace implements OnDestroy {
           return;
         }
         this.newGroup.nativeElement.showModal();
+        this.projectPrompt.set(true);
         localStorage.setItem(key,'seen');
       },{injector:this.injector});
     }
@@ -296,6 +364,12 @@ class Workspace implements OnDestroy {
   @ViewChild(AssetHistory) historyPanel?:AssetHistory;
   hasHistory=computed(()=>!!this.desktop.api?.assetHistory&&!this.portable()&&/^[a-f0-9]{16}$/.test(this.project())&&this.doc()?.id===this.project());
   files=signal<ProjectFiles|null>(null);
+  studioOwner=computed(()=>{
+    const owner=account()?.memberId||this.desktop.member()?.id||'';
+    const creations=this.desktop.browser?'cloud-browser':'creations';
+    if(this.project()===creations&&owner)return owner;
+    return browserScope()||(this.desktop.hasAccount?owner:'local');
+  });
   private fileScope=computed(()=>{
     const key=this.projectKey(),cloud=!!this.cloudProject();
     const owner=account()?.memberId||this.desktop.member()?.id;
@@ -363,6 +437,7 @@ class Workspace implements OnDestroy {
     const source=a.id.startsWith('project:')?'':this.assetOrigin();
     return [source,row?this.rowStatus(row):''].filter(Boolean).join(' · ');
   }
+  unloadedModels=computed(()=>this.catalogExtras().filter(a=>a.kind==='model').map(a=>({id:a.id.slice('project:'.length),name:a.name})));
   rowStatus(r:Cached){return availability(r,this.files()!);}
   activateAsset(a:Asset){
     const row=this.projectRow(a.id);
@@ -405,6 +480,7 @@ class Workspace implements OnDestroy {
   async openProjectFile({row,file}:{row:Cached;file:File}){
     const store=this.files(),project=this.project(),group=this.group();
     if(!store||!group)return;
+    this.recordVisit('file',row.entry.id,store.key);
     if(row.entry.kind==='model'){
       const id='cloud-'+group.id;
       const asset=await this.folder(id).import(file,row.entry.id);
@@ -464,7 +540,10 @@ class Workspace implements OnDestroy {
     this.importError.set('');
     // Apply the location and enabled controls before showModal chooses focus.
     afterNextRender(()=>{
-      if(!document.querySelector('dialog:modal'))dialog.showModal();
+      if(document.querySelector('dialog:modal'))return;
+      dialog.showModal();
+      this.projectPrompt.set(true);
+      if(this.bench?.lastFreeSlot())dialog.scrollTop=0;
     },{injector:this.injector});
   }
   cloudProject=computed(()=>this.briefs().find(p=>p.key===this.projectKey()&&!p.local&&p.key!=='workshop'));
@@ -481,10 +560,10 @@ class Workspace implements OnDestroy {
   savedProjects=computed(()=>this.groups()
     .filter(g=>!['browser','workshop','creations'].includes(g.id))
     .map(g=>{
-      const row=this.briefs().find(p=>p.key===this.sharedKey(g.id));
+      const key=this.sharedKey(g.id),row=this.briefs().find(p=>p.key===key);
       const r=row?.foundation;
       const design=r&&validFoundation(r)?(r.pixel?'':'Modern · ')+gameDetails(r):'';
-      return {id:g.id,name:g.name,design,cloud:this.cloudGroup(g.id)||!!(!row&&g.remote),game:row?.foundation?row:undefined};
+      return {id:g.id,key,name:g.name,design,cloud:this.cloudGroup(g.id)||!!(!row&&g.remote),game:row?.foundation?row:undefined};
     }));
   private recentKey=computed(()=>'pd.last-game.'+this.feedbackOwner());
   private recentGame=linkedSignal(()=>{
@@ -493,6 +572,8 @@ class Workspace implements OnDestroy {
   });
   rememberGame(key:string){
     this.rememberRoot(null);
+    const project=this.savedProjects().find(p=>p.game?.key===key);
+    if(project)this.recordVisit('project',project.id);
     this.recentGame.set(key);
     try{localStorage.setItem(this.recentKey(),key);}catch{/* This visit only. */}
   }
@@ -504,17 +585,68 @@ class Workspace implements OnDestroy {
       game?.foundation&&validFoundation(game.foundation)?[{id,game}]:[]);
     return games.find(p=>p.game.key===this.recentGame())??(games.length===1?games[0]:undefined);
   });
-  // Only give a game the whole landing area after this member has actually
-  // opened or saved it here. The single-game fallback stays a shortcut.
-  showWorkshop=signal(false);
-  gameHome=computed(()=>{
-    if(this.showWorkshop()||ownerPanel||billingIntent||updatesOnly||this.separate()||this.frame.page()||
-      this.full()||this.fromChecks()||this.fromFeedback()||this.trying()||this.layout()!=='preview')return;
-    const recent=this.continueGame(),recipe=recent?.game.foundation;
-    if(!recent||!recipe||this.recentGame()!==recent.game.key)return;
-    return {...recent,recipe,parts:catalog(recipe),palette:palettes[recipe.theme],genre:modes[recipe.mode][0]};
+  // Explicit startup choices win over restoration. An existing folder or
+  // project can still open directly when the creator prefers that workflow.
+  preferences=inject(Preferences);
+  private readonly startOnHome=this.preferences.home();
+  private landing=signal<'auto'|'home'|'work'>('auto');
+  homeVisible=computed(()=>{
+    if(this.frame.page()||this.full()||this.landing()==='work')return false;
+    if(this.landing()==='home')return true;
+    if(ownerPanel||billingIntent||updatesOnly||this.separate()||this.trying()||
+       this.fromFeedback()||this.fromChecks()||this.layout()!=='preview')return false;
+    if(this.startOnHome)return true;
+    if(!this.preferences.restore()||!['workshop','cloud-browser'].includes(this.project()))return false;
+    return !!(this.webMember()||this.desktop.member()||this.recentGame());
   });
-  private resumeGame=viewChild<ElementRef<HTMLButtonElement>>('resumeGame');
+  goHome(){
+    this.frame.leave();
+    this.stopForFeedback();
+    this.alerts.set(false);
+    this.landing.set('home');
+    afterNextRender(()=>this.homeView()?.focusPrimary(),{injector:this.injector});
+  }
+  recordVisit(kind:Parameters<typeof recentId>[0],key:string,project=''){
+    rememberVisit(this.feedbackOwner(),recentId(kind,key,project));
+  }
+  gameHome=computed(()=>{
+    if(!this.homeVisible())return;
+    const recent=this.savedProjects().find(p=>p.game?.key===this.recentGame()&&p.game);
+    const game=recent?.game,recipe=game?.foundation;
+    if(!recent||!game||!recipe||!validFoundation(recipe))return;
+    return {id:recent.id,game,recipe,parts:catalog(recipe),palette:palettes[recipe.theme],genre:modes[recipe.mode][0]};
+  });
+  private homeView=viewChild(StudioHome);
+  private resumeGame=computed(()=>this.homeView()?.resumeGame());
+  openHomeFiles(key:string,entry:string){
+    const owner=this.feedbackOwner(),project=this.savedProjects().find(p=>p.key===key);
+    if(!project)return;
+    this.navigate('Models');
+    this.chooseGroup(project.id);
+    afterNextRender(()=>{
+      const store=this.files();
+      if(this.feedbackOwner()!==owner||store?.owner!==owner||store.key!==key)return;
+      this.recordVisit('file',entry,key);
+      this.projectPanel?.show(entry);
+    },{injector:this.injector});
+  }
+  private gameFromHome=false;
+  openHomeGame(panel:FoundationPanel,id?:string,draft?:string){
+    const project=this.savedProjects().find(p=>p.id===id);
+    if(id&&!project?.game)return;
+    this.gameFromHome=true;
+    if(project){this.navigate('Models');this.chooseGroup(project.id);}
+    if(draft)panel.resumeDraft(draft);
+    else if(project?.game)panel.show(project.game.name,project.game);
+    else panel.show('',undefined,undefined,undefined,!panel.bench().connected());
+    if(!panel.open())this.gameFromHome=false;
+  }
+  closeGame(){
+    if(this.gameFromHome){
+      this.gameFromHome=false;
+      this.goHome();
+    }else this.restoreGameFocus();
+  }
   private editGame=viewChild<ElementRef<HTMLButtonElement>>('editGame');
   restoreGameFocus(){
     // A first save or Continue can remove the opener. Chromium may still
@@ -820,7 +952,7 @@ class Workspace implements OnDestroy {
       }
     }finally{this.refreshingGame=false;}
   }
-  async openGenerated(file:File){
+  async openGenerated(file:File,receipt?:string){
     const scope=this.projectKey(),group=this.group(),owner=this.feedbackOwner();
     if(!group||['browser','workshop','creations'].includes(group.id))return;
     const id='cloud-'+group.id;
@@ -830,6 +962,9 @@ class Workspace implements OnDestroy {
       this.frame.leave();
       this.switchProject(id,true,asset);
       this.details.set(true);
+      const gameKey=this.foundation()?.key;
+      if(asset.creation?.key)this.recordVisit('creation',asset.creation.key);
+      if(receipt||gameKey)this.lastModel.set({file,creationKey:asset.creation?.key,text:receipt,owner,id:asset.id,project:id,copy:'',gameKey});
     }catch(e){this.importError.set(e instanceof Error?e.message:'Reopen the model from My Creations.');}
   }
   importScope=computed(()=>JSON.stringify([this.feedbackOwner(),this.projectKey()]));
@@ -840,6 +975,32 @@ class Workspace implements OnDestroy {
   discussImport(q:Question){
     if(!this.importTarget()||q.project!==this.importTarget())return q.done('The destination changed. Reopen My Creations.');
     this.prepareQuestion({...q,project:this.project()});
+  }
+  private lastModel=signal<{file:File;creationKey?:string;text?:string;owner:string;id:string;project:string;copy:string;gameKey?:string} | null>(null);
+  modelReceipt=computed(()=>{
+    const saved=this.lastModel();
+    if(!saved||saved.owner!==this.feedbackOwner()||saved.id!==this.selected()?.id||saved.project!==this.project())return;
+    const game=this.briefs().find(r=>r.key===saved.gameKey);
+    const recipe=game?.foundation;
+    const slots=recipe&&validFoundation(recipe)?catalog(recipe).flatMap((item,i)=>
+      compatible(recipe,i,true)?[{index:i,label:pieceLabel(recipe,i),part:recipe.swaps?.[item.role]?'custom piece':item.model}]:[]):[];
+    const ref=this.selected()?.creation;
+    const file=this.folder(saved.project).creationFile(saved.id);
+    const sync=this.modelSync.get(saved.id);
+    const version=ref?.revision.version??1;
+    const pending=!!saved.creationKey&&(
+      ref?.key!==saved.creationKey||file?.creation?.key!==saved.creationKey||file.creation.revision.version!==version||
+      !sync||sync.key!==saved.creationKey||sync.busy()||sync.dirty()||sync.unsafe()||!!sync.conflict()||
+      sync.base().version!==version||this.library.loading().has(saved.id)||this.library.errors().has(saved.id));
+    return {...saved,file:file??saved.file,version,pending,game,slots};
+  });
+  dismissReceipt(){this.lastModel.set(null);}
+  previewProp(panel:FoundationPanel,index:number){
+    const saved=this.modelReceipt();
+    if(!saved?.game||saved.pending||!saved.slots.some(s=>s.index===index))return;
+    panel.previewModel(saved.file,saved.game,index);
+    this.dismissReceipt();
+
   }
   progress=signal('');
   transferError=signal('');
@@ -1292,6 +1453,7 @@ class Workspace implements OnDestroy {
   chooseGroup(id:string){
     const group=this.groups().find(g=>g.id===id);
     if(!group)return;
+    this.recordVisit('project',id);
     const mount=this.mountsFor(group.folders);
     if(this.desktop.browser){
       const root=this.gameRoots().has('cloud-'+id);
@@ -1365,6 +1527,8 @@ class Workspace implements OnDestroy {
       if(asset){this.panel.nativeElement.close();this.switchProject(id,true,asset);}
     });
   }
+  private homePicker=viewChild<ElementRef<HTMLInputElement>>('homePicker');
+  pickHomeAsset(){this.homePicker()?.nativeElement.click();}
   async importAsset(input:HTMLInputElement){
     const file=input.files?.[0];input.value='';
     const group=this.group();
@@ -1399,7 +1563,6 @@ class Workspace implements OnDestroy {
     const link=document.createElement('a');
     link.href=viewer.capture();link.download='Prop-Dragon.png';link.click();
   }
-  preferences=inject(Preferences);
   destinations:{name:Space;icon:string;label:string}[]=[
     {name:'Models',icon:'boxes',label:'Models'},
     {name:'Studio',icon:'sliders-horizontal',label:'Studio'},
@@ -1482,7 +1645,7 @@ class Workspace implements OnDestroy {
     this.openSpace('Studio');
   }
   navigate(name:Space){
-    this.showWorkshop.set(true);
+    this.landing.set('work');
     this.checksLink.set('');
     this.feedbackLink.set('');
     this.frame.leave();
@@ -1686,6 +1849,7 @@ class Workspace implements OnDestroy {
     this.changeLayout(this.layout()==='chat'||!this.selected()?'chat':'split');
   }
   openSpace(name:Space,chosen?:Asset){
+    if(name!=='Models')this.landing.set('work');
     this.frame.leave();
     if(this.space()===name&&!chosen)return;
     this.preview.transport.clear();this.brief.set('');
@@ -1713,7 +1877,7 @@ class Workspace implements OnDestroy {
   private restoreLocal?:string;
   private initialProject(){
     if(this.desktop.browser)return 'cloud-browser';
-    if(!this.preferences.restore())return 'workshop';
+    if(this.startOnHome||!this.preferences.restore())return 'workshop';
     const id=localStorage.getItem('project')||'workshop';
     if(id==='creations')return 'workshop';
     if(!id.startsWith('cloud-'))return id;
@@ -1968,8 +2132,66 @@ class Workspace implements OnDestroy {
   private running=false;
   private timer = this.desktop.browser?undefined:setInterval(()=>{void this.sync();void this.poll();},4000);
 
+  private foundationView=viewChild(FoundationPanel);
+  private performanceView=viewChild(Perform);
+  private checkExit(){
+    const flags=new Set<ExitRisk>();
+    const studio=this.soundPanel,editor=studio?.editor(),settings=this.settingsPanel;
+    const performance=this.performanceView()?.exitRisk();
+    if(performance)flags.add(performance);
+    if(editor?.recording())flags.add('recording');
+    if(editor?.hasUnsaved()||studio?.saving())flags.add('sound');
+    if(this.foundationView()?.unsaved())flags.add('game');
+    if(Thread.hasDraft(this.thread)||Guide.hasDraft(this.guide)||
+        this.portableChat?.question().trim()||this.reviewChat?.text().trim())flags.add('message');
+    if(this.feedbackView()?.optimizations()?.unsaved())flags.add('decision');
+    if(settings?.unsaved()||settings?.saving())flags.add('profile');
+    const assets=this.projectPanel;
+    if(assets?.sheet().nativeElement.open&&assets.editing())flags.add('details');
+    const files=this.files();
+    if(files?.pending().length)flags.add('assets');
+    const risk=this.modelSync.exitRisk();
+    if(risk)flags.add(risk);
+    if(!this.library.ready()||this.library.problem()||this.library.loading().size||this.library.errors().size||
+        files?.problem()||assets?.activity()||editor?.busy())flags.add('unknown');
+    return {flags:[...flags],review:()=>{
+      if(flags.has('profile')&&settings){settings.open('Account');return;}
+      if(settings?.modal.nativeElement.open)settings.modal.nativeElement.close();
+      if(document.querySelector('dialog:modal'))return;
+      if(flags.has('sound')&&editor){editor.open();return;}
+      if(flags.has('message')){
+        if(this.portableChat?.question().trim()){this.portableChat.focusComposer();return;}
+        if(this.thread?.text().trim()){this.openProjectChat();this.thread.focusComposer();return;}
+        if(this.reviewChat?.text().trim()){document.querySelector<HTMLTextAreaElement>('gam-copper textarea')?.focus();return;}
+        if(this.guide?.text().trim()){this.guide.focusComposer();return;}
+      }
+      if(flags.has('assets')){assets?.show();return;}
+      if(risk)document.querySelector('[aria-label="Model sync"]')?.scrollIntoView({block:'nearest'});
+    }};
+  }
   constructor(){
+    effect(cleanup=>{
+      const game=this.project(),key=this.findingKey();
+      this.syncError.set('');
+      if(this.portable()||!/^[a-f0-9]{16}$/.test(game)){this.checkSync.set(undefined);return;}
+      const sync=new DesktopChecks(game,savedChoices(key),choices=>{
+        if(this.checkSync()!==sync||this.findingKey()!==key)return;
+        this.findingChoices.set(choices);
+        const mirror=Object.fromEntries(Object.entries(choices).map(([id,{priority,ack}])=>[id,{priority,ack}]));
+        try{localStorage.setItem(key,JSON.stringify(mirror));}catch{}
+      },message=>{if(this.checkSync()===sync)this.syncError.set(message);});
+      this.checkSync.set(sync);
+      const refresh=()=>{if(!document.hidden)sync.refresh();};
+      window.addEventListener('focus',refresh);
+      document.addEventListener('visibilitychange',refresh);
+      cleanup(()=>{
+        window.removeEventListener('focus',refresh);
+        document.removeEventListener('visibilitychange',refresh);
+      });
+      sync.refresh();
+    });
     inject(DuplicateOpener).open=result=>this.bench!.openDuplicate(result);
+    this.desktop.exitReview=()=>this.checkExit();
     // Focus the landing action once, after account loading. Never pull focus
     // back from someone already exploring the workspace.
     let landing:HTMLButtonElement|undefined;
@@ -2074,9 +2296,9 @@ class Workspace implements OnDestroy {
     });
     effect(()=>{
       const owner=member(),project=this.project(),creations=this.desktop.browser?'cloud-browser':'creations';
-      const local=browserScope()||(this.desktop.hasAccount?owner:'local');
+      const scope=this.studioOwner();
       untracked(()=>{
-        void this.library.open(project===creations&&owner?owner:local,project);
+        void this.library.open(scope,project);
         void this.modelSync.resumeFor(owner,creations,project);
       });
     });
@@ -2117,7 +2339,7 @@ class Workspace implements OnDestroy {
     this.drawerMounted.set(false);this.flight.set(false);this.perf.set('');
     this.media?.abort();this.viewer.set(null);this.playing.set(false);this.loading.set(false);
   }
-  ngOnDestroy(){this.clearTrial();clearTimeout(this.resumeClock);clearInterval(this.gameTimer);clearInterval(this.pollClock);this.clearFile();this.tagGeneration++;clearTimeout(this.tagTimer);clearInterval(this.timer);this.unload();this.folders.forEach(folder=>folder.dispose());}
+  ngOnDestroy(){this.desktop.exitReview=undefined;this.clearTrial();clearTimeout(this.resumeClock);clearInterval(this.gameTimer);clearInterval(this.pollClock);this.clearFile();this.tagGeneration++;clearTimeout(this.tagTimer);clearInterval(this.timer);this.unload();this.folders.forEach(folder=>folder.dispose());}
   @HostListener('window:keydown',['$event'])
   shortcuts(e:KeyboardEvent) {
     if(document.querySelector('dialog[open]:not(.embedded),:popover-open'))return;
@@ -2127,7 +2349,7 @@ class Workspace implements OnDestroy {
     if(e.key==='Escape'&&!e.defaultPrevented&&!e.repeat&&this.fromFeedback()&&!this.flight()&&!this.full()&&!(e.target instanceof HTMLInputElement)){
       e.preventDefault();this.returnToFeedback();return;
     }
-    if(this.separate())return;
+    if(this.separate()||this.homeVisible())return;
     if(e.key==='Escape'&&this.flight()){this.fly(false);return;}
     if(e.key==='Escape'&&!e.defaultPrevented&&!e.repeat&&this.fromChecks()&&!this.full()&&!(e.target instanceof HTMLInputElement)){
       e.preventDefault();this.navigate('Project checks');return;
@@ -2174,11 +2396,12 @@ class Workspace implements OnDestroy {
     finally {this.running=false;if(this.epoch!==epoch)void this.sync();}
   }
   switchProject(id:string,refresh=false,chosen?:Asset){
-    this.showWorkshop.set(true);
+    this.landing.set('work');
     this.checksLink.set('');
     this.feedbackLink.set('');
     if(this.desktop.browser&&id==='workshop')id='cloud-browser';
     if(id===this.project()&&!refresh)return;
+    this.dismissReceipt();
     this.importError.set('');
     this.contextFocus.set('');this.reviewOnly.set(false);this.pendingNotice=undefined;this.mode.set('Modeling');this.pendingTake.set(null);
     this.studioStart.set('');this.studioModel.set('');this.contribution.set('');

@@ -26,8 +26,9 @@ const trailCode=ts.transpileModule(readFileSync(join(__dirname,'../ui/trail-rout
 
 // Exercise the panel's actual signals and event handler without starting the renderer.
 function fixture(browser=true,artwork={}){
-  const win=new EventTarget(),mod={},full=signal(false);
+  const win=new EventTarget(),mod={},full=signal(false),owner=signal('alice');
   const route={},storage=Object.create({
+    get length(){return Object.keys(this).length;},key(i){return Object.keys(this)[i];},
     getItem(key){return this[key]??null;},setItem(key,value){this[key]=value;},removeItem(key){delete this[key];}
   });
   new Function('exports','require','localStorage',trailCode)(route,()=>foundation,storage);
@@ -35,6 +36,10 @@ function fixture(browser=true,artwork={}){
   new Function('exports','require','localStorage',ts.transpileModule(readFileSync(join(__dirname,'../ui/game-change.ts'),'utf8'),{
     compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}
   }).outputText)(comparison,()=>foundation,storage);
+  const drafts={};
+  new Function('exports','require','localStorage',ts.transpileModule(readFileSync(join(__dirname,'../ui/game-drafts.ts'),'utf8'),{
+    compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}
+  }).outputText)(drafts,()=>foundation,storage);
   const noop=()=>{},query=Object.assign(noop,{required:noop});
   let effect,cleanup;
   new Function('exports','require','window',outputText)(mod,name=>{
@@ -42,13 +47,14 @@ function fixture(browser=true,artwork={}){
       Component:noop,HostListener:noop,afterRenderEffect:noop,effect:fn=>{effect=fn;}};
     if(name==='./foundation-guidance')return advice;
     if(name==='./foundation')return foundation;
+    if(name==='./game-drafts')return drafts;
     if(name==='./game-change')return comparison;
     if(name==='./game-pieces')return pieces;
     if(name==='./piece-library')return artwork;
     if(name==='./piece-fit')return {prepareFits:async()=>({})};
     if(name==='./game-kits')return {gameKits:[game]};
     if(name==='./trail-route')return route;
-    if(name==='./pilot')return {account:()=>({memberId:'alice'})};
+    if(name==='./pilot')return {account:()=>({memberId:owner()})};
     return {};
   },win);
   const panel=new mod.FoundationPanel();
@@ -67,7 +73,7 @@ function fixture(browser=true,artwork={}){
     assert.equal(event.defaultPrevented,active);
     assert.equal(event.returnValue,active?true:'');
   }
-  return {panel,expectGuard,full,route,storage,comparison};
+  return {panel,expectGuard,full,route,storage,comparison,drafts,owner};
 }
 
 test('the same scene survives style changes but a layout edit starts a new game',()=>{
@@ -633,4 +639,165 @@ test('a local copy uses no cloud slot and copies no trail checkpoint from the or
   const next=new route.TrailRun(recipe);
   panel.trail().restore(next);assert.equal(next.flags,0);
   before.restore(next);assert.equal(next.flags,3);
+});
+
+test('retrying an unconfirmed game copy keeps its original key and protects the source',async()=>{
+  const {panel,expectGuard}=fixture();
+  const source={key:'pd-old',rev:'first',name:'Orchard',foundation:foundation.initial};
+  panel.show(source.name,source);await new Promise(resolve=>setImmediate(resolve));
+  const keys=[];
+  panel.bench().saveBrief=async(key,rev,data)=>{
+    keys.push(key);
+    assert.equal(rev,'');
+    if(keys.length===1)throw Error('We couldn’t confirm this save.');
+    return {...data,key,rev:'saved'};
+  };
+  panel.copyName.set('Lake');
+  panel.save(true);await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(panel.record(),source);
+  panel.save(true);await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(keys,[panel.record().key,panel.record().key]);
+  assert.notEqual(keys[0],source.key);
+  assert.equal(source.name,'Orchard');
+  expectGuard(false);
+});
+
+test('switching types restores each layout without consuming Undo',()=>{
+  const {panel}=fixture();
+  panel.show('Valley');
+  panel.update({count:8,seed:95927,theme:'dusk'});
+  const first=panel.recipe();
+  panel.changeMode('survival');
+  panel.update({pixel:true});
+  const second=panel.recipe();
+  panel.changeMode('adventure');
+  assert.deepEqual(panel.recipe(),first);
+  assert.deepEqual(panel.previous(),second);
+  panel.changeMode('survival');
+  assert.deepEqual(panel.recipe(),second);
+  panel.close();panel.show('Different game');
+  panel.changeMode('survival');
+  assert.deepEqual(panel.recipe(),game.recipe);
+});
+
+test('one member can set aside two independent designs and discard one without disturbing the other',()=>{
+  const {panel,drafts,storage}=fixture();
+  panel.show('A');panel.update({count:8});panel.park();
+  const [a]=drafts.loadDrafts('alice');
+  panel.show('B');panel.update({theme:'dusk'});panel.editPrompt('Private question');
+  panel.checkpoint();
+  assert.equal(panel.canPark(),false);
+  assert.equal(JSON.stringify(storage).includes('Private question'),false);
+  assert.equal(drafts.loadDrafts('alice').length,2);
+  assert.equal(drafts.loadDrafts('bob').length,0);
+  panel.close();panel.resumeDraft(a.id);
+  assert.equal(panel.recipe().count,8);
+  assert.equal(panel.name(),'A');
+  assert.equal(panel.unsaved(),true);
+  panel.discardDraft({close(){}});
+  assert.deepEqual(drafts.loadDrafts('alice').map(x=>x.name),['B']);
+  assert.match(panel.feedback(),/A discarded/);
+});
+
+test('device draft expiry, invalid data, artwork swaps and storage failures are handled safely',()=>{
+  const {panel,drafts,storage}=fixture();
+  panel.show('A');panel.park();
+  const [a]=drafts.loadDrafts('alice');
+  const key=storage.key(0);
+  assert.equal(drafts.storeDraft('alice',{...a,recipe:{...a.recipe,swaps:{pilot:'a'.repeat(64)}}}),false);
+  storage.setItem(key,JSON.stringify({...a,updated:Date.now()-7*86400000}));
+  assert.equal(drafts.loadDrafts('alice').length,0);
+  storage.setItem(key,'{');
+  assert.equal(drafts.loadDrafts('alice').length,0);
+  storage.setItem=()=>{throw Error('Quota exceeded')};
+  panel.show('B');panel.park();
+  assert.equal(panel.open(),true);
+  assert.equal(panel.storageFailed(),true);
+  panel.discardDraft({close(){}});
+  assert.equal(panel.open(),false);
+});
+
+const savedAdventure={key:'pd-original',rev:'first',name:'Orchard',foundation:foundation.initial};
+async function parkedAdventure(){
+  const f=fixture(),{panel,drafts}=f;
+  panel.bench().projects=signal([savedAdventure]);
+  panel.show(savedAdventure.name,savedAdventure);
+  await new Promise(resolve=>setImmediate(resolve));
+  panel.update({fits:5});
+  assert.match(panel.pending(),/Scout → Rover.*Crystal → Relic/);
+  panel.update({fits:4});
+  assert.equal(panel.pending(),'Crystal → Relic');
+  assert.equal(panel.objectives(),'Number to collect');
+  assert.equal(pieces.label(panel.recipe(),2),'Collectible');
+  panel.park();
+  const [entry]=drafts.loadDrafts('alice');
+  assert.deepEqual(entry.source,{key:'pd-original',rev:'first'});
+  assert.deepEqual(panel.editedDraft(savedAdventure),{id:entry.id,diff:'Crystal → Relic'});
+  return {...f,entry};
+}
+
+test('an edited game can update at capacity only after confirmation, against its own revision',async()=>{
+  const {panel,drafts,entry,full}=await parkedAdventure();
+  full.set(true);
+  const writes=[];
+  panel.bench().saveBrief=async(key,rev,data)=>{
+    writes.push({key,rev});
+    return {...data,key,rev:'next'};
+  };
+  panel.resumeDraft(entry.id);
+  assert.ok(panel.copyBlocked());
+  assert.equal(panel.cloudSlotsFull(),false);
+  const dialog={showModal(){this.shown=true;},close(){}};
+  panel.save();
+  panel.requestSave(dialog);
+  assert.ok(dialog.shown);
+  assert.equal(writes.length,0);
+  panel.confirmUpdate(dialog);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(writes,[{key:'pd-original',rev:'first'}]);
+  assert.equal(panel.pending(),'');
+  assert.match(panel.lastEdit(),/Crystal → Relic/);
+  assert.equal(drafts.loadDrafts('alice').length,0);
+});
+
+test('a changed project blocks a pending confirmation and re-parking preserves the old revision',async()=>{
+  const {panel,drafts,entry}=await parkedAdventure();
+  const modal={showModal(){},close(){}};
+  const writes=[];
+  panel.bench().saveBrief=async(key,rev,data)=>{writes.push({key,rev});return {...data,key,rev:'copy'};};
+  panel.resumeDraft(entry.id);
+  panel.requestSave(modal);
+  panel.bench().projects.set([{...savedAdventure,rev:'other',foundation:{...foundation.initial,speed:7}}]);
+  panel.confirmUpdate(modal);
+  panel.park();
+  assert.equal(drafts.loadDrafts('alice')[0].source.rev,'first');
+  panel.resumeDraft(entry.id);
+  assert.equal(panel.stale(),true);
+  assert.match(panel.pending(),/Speed 7 → 5.*Crystal → Relic/);
+  panel.confirmUpdate(modal);
+  assert.equal(writes.length,0);
+  panel.startCopy(modal,{select(){}});
+  panel.confirmCopy(modal);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(writes.length,1);
+  assert.notEqual(writes[0].key,savedAdventure.key);
+  assert.equal(writes[0].rev,'');
+  assert.equal(panel.stale(),false);
+});
+
+test('a project title, another storage location or a second member never reconnect a draft',async()=>{
+  const {panel,drafts,entry,owner}=await parkedAdventure();
+  owner.set('bob');
+  panel.resumeDraft(entry.id);
+  assert.equal(panel.open(),false);
+  owner.set('alice');
+  panel.bench().projects.set([{...savedAdventure,key:'pd-other'},{...savedAdventure,local:true}]);
+  panel.resumeDraft(entry.id);
+  assert.equal(panel.record(),undefined);
+  assert.equal(panel.stale(),true);
+  panel.close();
+  drafts.storeDraft('alice',{...entry,source:undefined});
+  panel.bench().projects.set([savedAdventure]);
+  panel.resumeDraft(entry.id);
+  assert.equal(panel.record(),undefined);
 });

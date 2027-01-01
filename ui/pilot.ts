@@ -66,15 +66,19 @@ export function refreshAccount(afterBilling=false):Promise<void>|undefined{
     if(account()===before&&profile.memberId===before.memberId)account.set(profile);
   }).finally(()=>{refreshing=undefined;});
 }
-export async function starter(request:Request):Promise<Account & {answer?:string;bytes?:string;name?:string;key?:string;revision?:import('./revisions').Revision}>{
+export class NoChargeError extends Error{}
+export async function starter(request:Request):Promise<Account & {spent?:import('./credit-estimate').Price;answer?:string;bytes?:string;name?:string;key?:string;revision?:import('./revisions').Revision}>{
   if(!config?.starter)throw Error('Cloud service unavailable.');
   const data=['model','chat'].includes(String(request.op))?{...request,provider:'propdragon-v1'}:request;
   const owner=account()?.memberId;
   const result=await web(data,config.starter+'/starter');
   if(owner!==account()?.memberId||owner&&owner!==result.memberId)throw Error('Account changed. Refresh Studio.');
-  const {bytes,answer,name,key,revision,workspace,originalHash,...profile}=result;
+  const {bytes,answer,name,key,revision,workspace,originalHash,spent,...profile}=result;
   account.set(profile);
   return result;
+}
+class InvitationRequired extends Error {
+  constructor(readonly paused:boolean){super('invitation_required');}
 }
 async function web(request:Request,endpoint=config!.api+'/sync'){
   if(!config||!bearer)throw Error('Please sign in.');
@@ -84,6 +88,10 @@ async function web(request:Request,endpoint=config!.api+'/sync'){
   if(response.status===429&&request.op==='projectSync')throw Error('Project transfer throttled.');
   if(response.status===401)throw Error('Save your local work and sign in again.');
   const result=await response.json();
+  if(response.status===422&&result.noCharge===true)throw new NoChargeError(result.error);
+  if(response.status===403&&request.op==='join'&&result.error==='invitation_required'){
+    throw new InvitationRequired(result.admissionsPaused===true);
+  }
   if(!response.ok)throw Error(result.error||'Pilot unavailable.');
   return result;
 }
@@ -252,10 +260,13 @@ export async function enter(){
     bearer='';refresh='';account.set(undefined);disable(false);
     status.classList.add('rejected');
     status.setAttribute('role','alert');
-    status.textContent=error instanceof Error&&error.message==='invitation_required'
-      ?'This beta is invite-only. We couldn’t match this sign-in to an invitation. Try another email using your full invited address, or use your original sign-in method.':'Could not open your account. Sign in again or contact support@aethercode.com.';
+    if(error instanceof InvitationRequired){
+      status.textContent=error.paused
+        ?'This beta is invite-only. New admissions are paused. If you’re waiting to join, check with your inviter before trying again. Existing members can use their usual sign-in.'
+        :'This beta is invite-only. New here? Confirm your invitation and exact email address with your inviter before trying again. Existing members can use their original sign-in method.';
+    }else status.textContent='Could not open your account. Sign in again or contact support@aethercode.com.';
     const retry=document.querySelector<HTMLButtonElement>('#retry-email');
-    if(retry&&error instanceof Error&&error.message==='invitation_required'){
+    if(retry&&error instanceof InvitationRequired&&!error.paused){
       retry.hidden=false;
       retry.onclick=()=>begin();
     }

@@ -1,3 +1,4 @@
+import {loadDrafts,storeDraft,removeDraft,type GameDraft} from './game-drafts';
 import {assign,compatible,label,matchPiece,type Piece,type Source,type Binding,type Fits} from './game-pieces';
 import {roles} from './foundation';
 import type {ProjectFiles} from './project-files';
@@ -9,7 +10,7 @@ import {NgTemplateOutlet} from '@angular/common';
 import {fitStarter,type Starter,type PrivateModel} from './reuse';
 import {Icon} from './icon';
 import {choiceTip,guidance,localPreview,objectiveLabel,speedLabel} from './foundation-guidance';
-import {saveComparison,savedComparison} from './game-change';
+import {changes,saveComparison,savedComparison} from './game-change';
 import {gameKits} from './game-kits';
 import {firstAction,keyboardStart,playHelp,type PlayPhase,illustrated,turnBased,suggestedSeconds,instructions,brief,catalog,initial,keys,modes,palettes,valid,type Mode,type Recipe} from './foundation';
 import type {ProjectBrief,Workbench} from './workbench';
@@ -33,6 +34,7 @@ export class FoundationPanel {
   names=input.required<string[]>();
   opened=output<string>();
   dismissedPreview=output<void>();
+  onHome=input(false);
   saved=output<ProjectBrief>();
   created=output<{project:ProjectBrief;folder:string}>();
   activeFiles=input<ProjectFiles|null>(null);
@@ -150,6 +152,9 @@ export class FoundationPanel {
   useDrawing(file:File,row?:ProjectBrief){
     this.show(row?.name??'',row,undefined,undefined,!!row?.local||!this.bench().connected(),file);
   }
+  previewModel(file:File,row:ProjectBrief,index:number){
+    this.show(row.name,row,undefined,undefined,!!row.local||!this.bench().connected(),file,index);
+  }
   private async applyFile(file:File,index:number,request='',partial=false){
     this.guard();
     const piece=await (await import('./piece-library')).readPiece(file);
@@ -217,7 +222,10 @@ export class FoundationPanel {
   keyboardStart=keyboardStart;
   suggestedSeconds=suggestedSeconds;
   speedLabel=speedLabel;
-  objectives=computed(()=>objectiveLabel(this.recipe()));
+  objectives=computed(()=>{
+    const r=this.recipe();
+    return r.mode==='adventure'&&!r.scenario?'Number to collect':objectiveLabel(r);
+  });
   illustrated=illustrated;turnBased=turnBased;
   variants=computed(()=>gameKits.filter(g=>illustrated(g.recipe.mode)&&g.recipe.mode===this.recipe().mode));
   chooseGame(key:string){
@@ -369,6 +377,8 @@ export class FoundationPanel {
   // The playing canvas stays mounted across first save and rename. Reserve
   // the project key when a draft opens, before the first local checkpoint.
   private readonly playKey=signal('');
+  // Reuse an unconfirmed copy's key until the write is resolved.
+  private pendingCopyKey='';
   private readonly trail=computed(()=>{
     const key=this.playKey();
     // A first save must promote the same running preview without remounting it.
@@ -382,16 +392,149 @@ export class FoundationPanel {
     const text=this.prompt().trim();
     return !!text&&text!==this.appliedPrompt();
   });
-  private unsaved=computed(()=>{
+  readonly unsaved=computed(()=>{
     if(!this.open()||this.pilot())return false;
-    if(this.unappliedPrompt()||this.copySource())return true;
+    if(this.recovered()||this.unappliedPrompt()||this.copySource())return true;
     // A fresh random layout or an untouched Community preview isn't a user edit.
     return this.dirty()&&(!sameRecipe(this.startingRecipe,this.recipe())||
       !this.record()&&this.name().trim()!==this.startingName);
   });
+  startType(mode:Mode){
+    this.show('',undefined,{...initial,mode,seed:1+Math.floor(Math.random()*99999)});
+  }
   forkGame(game:{title:string;recipe:Recipe}){
     this.show(game.title+' remix',undefined,{...game.recipe},undefined,!!this.bench().desktop.api||!this.bench().connected());
     this.startingName=this.name();this.communityGame.set(true);
+  }
+  private draftId='';
+  private stored=false;
+  readonly hiddenShelf=signal(false);
+  private readonly shelf=viewChild<ElementRef<HTMLDialogElement>>('shelf');
+  openDrafts(){
+    this.refreshDrafts();
+    this.shelf()?.nativeElement.showModal();
+  }
+  readonly recovered=signal(false);
+  // Keep the original revision through repeated interruptions, including
+  // when another editor changed the game or the project is unavailable.
+  private recoverySource=signal<GameDraft['source']>(undefined);
+  private sourceGame(entry:GameDraft){
+    const key=entry.source?.key;
+    if(!key)return;
+    return this.bench().projects().find(row=>row.key===key&&!!row.local===entry.local&&row.foundation&&valid(row.foundation));
+  }
+  editedDraft(row:ProjectBrief){
+    const draft=this.drafts().find(d=>d.source?.key===row.key&&d.local===!!row.local);
+    if(!draft||!row.foundation)return;
+    const diff=changes(row.foundation,draft.recipe)||'Same visible design';
+    return {id:draft.id,diff:draft.source!.rev===row.rev?diff:'Saved game changed · '+diff};
+  }
+  draftDifference(entry:GameDraft){
+    const row=this.sourceGame(entry);
+    return row?.foundation?changes(row.foundation,entry.recipe):'';
+  }
+  readonly stale=computed(()=>{
+    const source=this.recoverySource();
+    if(!source)return false;
+    const row=this.record();
+    return !row||!this.bench().projects().some(p=>p.key===source.key&&!!p.local===this.local()&&
+      p.rev===source.rev&&p.rev===row.rev&&row.key===p.key&&p.foundation);
+  });
+  readonly pending=computed(()=>{
+    const from=this.record()?.foundation;
+    return from&&this.dirty()?changes(from,this.recipe())||'Design settings changed':'';
+  });
+  readonly savedPieces=computed(()=>{
+    const from=this.record()?.foundation;
+    return from?catalog(from).map(slot=>from.swaps?.[slot.role]?undefined:slot.id):[];
+  });
+  requestSave(dialog:HTMLDialogElement){
+    if(this.recovered()&&this.record()){
+      if(!this.stale()&&this.dirty())dialog.showModal();
+    }else this.save();
+  }
+  confirmUpdate(dialog:HTMLDialogElement){
+    dialog.close();
+    if(this.recovered()&&this.record()&&this.dirty()&&!this.stale())this.save(false,true);
+  }
+  private readonly byMode=new Map<Mode,Recipe>();
+  private readonly revision=signal(0);
+  private readonly notice=signal<{owner:string;text:string}|null>(null);
+  private readonly draftOwner=computed(()=>{
+    const owner=this.owner();
+    return owner==='local'&&(this.bench().connected()||this.bench().desktop.api)?'':owner;
+  });
+  readonly drafts=computed(()=>{
+    this.revision();
+    return loadDrafts(this.draftOwner());
+  });
+  readonly feedback=computed(()=>{
+    const message=this.notice();
+    return message?.owner===this.owner()?message.text:'';
+  });
+  readonly storageFailed=signal(false);
+  readonly canPark=computed(()=>!!this.draftOwner()&&!this.pilot()&&!this.recipe().swaps&&!this.unappliedPrompt());
+  @HostListener('window:storage')
+  refreshDrafts(){this.revision.update(n=>n+1);}
+  dismissFeedback(){this.notice.set(null);this.hiddenShelf.set(true);}
+  private clearDraft(){
+    if(!this.draftId||!this.stored)return true;
+    if(!removeDraft(this.scope,this.draftId))return false;
+    this.stored=false;
+    this.refreshDrafts();
+    return true;
+  }
+  private checkpoint(){
+    if(!this.open()||this.pilot()||!this.draftOwner()||this.scope!==this.owner())return;
+    const name=this.name().trim(),recipe=this.recipe();
+    const edited=this.recovered()||!sameRecipe(this.startingRecipe,recipe)||!this.record()&&name!==this.startingName;
+    if(!edited||recipe.swaps){
+      this.storageFailed.set(!this.clearDraft());
+      return;
+    }
+    this.storageFailed.set(!this.writeDraft());
+  }
+  private writeDraft(){
+    if(!this.draftId||this.scope!==this.owner()||!this.draftOwner())return false;
+    const row=this.record();
+    const source=this.recoverySource()??(row?.foundation?{key:row.key,rev:row.rev}:undefined);
+    const ok=storeDraft(this.scope,{source,id:this.draftId,name:this.name().trim(),recipe:this.recipe(),local:this.local(),updated:Date.now()});
+    if(ok){this.stored=true;this.refreshDrafts();}
+    return ok;
+  }
+  resumeDraft(id:string){
+    const entry=loadDrafts(this.draftOwner()).find(d=>d.id===id);
+    this.refreshDrafts();
+    if(!entry||this.open())return;
+    // Legacy drafts and missing sources remain independent. Never match by title.
+    const row=this.sourceGame(entry);
+    this.show(row?.name??entry.name,row,entry.recipe,undefined,entry.local);
+    this.recoverySource.set(entry.source);
+    this.draftId=entry.id;this.stored=true;
+    this.recovered.set(true);
+  }
+  park(confirm?:HTMLDialogElement){
+    if(this.busy()||!this.canPark())return;
+    if(!this.writeDraft()){
+      this.storageFailed.set(true);
+      return;
+    }
+    this.notice.set({owner:this.scope,text:(this.name().trim()||'Preview')+' set aside on this device for 7 days. No project slot used.'});
+    confirm?.close();
+    this.dialog().nativeElement.close();
+  }
+  discardDraft(confirm:HTMLDialogElement){
+    if(this.busy()||this.scope!==this.owner())return;
+    if(!this.clearDraft()){
+      this.storageFailed.set(true);
+      return;
+    }
+    this.draftId='';
+    const title=this.name().trim()||'Preview';
+    this.notice.set({owner:this.scope,text:this.record()?'Changes discarded. Your saved version of '+title+' is intact.':
+      title+' discarded. '+(this.communityGame()?'The original starter is still available.':'No project was created.')});
+    confirm.close();
+    this.dialog().nativeElement.close();
   }
   requestClose(confirm:HTMLDialogElement){
     if(this.busy())return;
@@ -410,7 +553,7 @@ export class FoundationPanel {
     this.material().forEach(a=>{if(a.url)URL.revokeObjectURL(a.url);});
     this.material.set([]);
   }
-  close(){this.note.set(null);this.played.set(null);this.playing.set(false);this.open.set(false);this.fitCache.clear();this.sources.set([]);this.pieceMap.set(new Map());this.playKey.set('');this.pilot.set(undefined);this.releaseFiles();this.library.set(false);}
+  close(){this.byMode.clear();this.note.set(null);this.played.set(null);this.playing.set(false);this.open.set(false);this.fitCache.clear();this.sources.set([]);this.pieceMap.set(new Map());this.playKey.set('');this.pilot.set(undefined);this.releaseFiles();this.library.set(false);}
   async inventory(kit:Kit){
     const files=await (await import('./foundation-godot')).generate(kit.recipe,kit.name,undefined,await this.fitsFor(kit.recipe));
     await remember(this.owner(),kit,files);
@@ -504,6 +647,21 @@ export class FoundationPanel {
         if(!cancelled)this.pictures.set(images);
       }).catch(()=>{/* Text choices still work if the GPU cannot draw previews. */});
     });
+    let lastOwner:string|undefined;
+    effect(()=>{
+      const owner=this.owner();
+      if(lastOwner!==undefined&&lastOwner!==owner){
+        this.shelf()?.nativeElement.close();
+        this.notice.set(null);this.hiddenShelf.set(false);
+      }
+      lastOwner=owner;
+      if(this.open()&&owner!==this.scope){
+        for(const modal of this.dialog().nativeElement.parentElement?.querySelectorAll<HTMLDialogElement>('dialog[open]')??[])modal.close();
+        this.close();
+        return;
+      }
+      this.checkpoint();
+    });
     effect(cleanup=>{
       if(!this.unsaved()||!this.bench().desktop.browser)return;
       const warn=(event:BeforeUnloadEvent)=>{
@@ -559,13 +717,16 @@ export class FoundationPanel {
     const {swaps,...preview}=compatible?base:initial;
     this.show('Private pilot',undefined,preview,model);
   }
-  show(name:string,row?:ProjectBrief,preview?:Recipe,pilot?:PrivateModel,local=!this.bench().connected()||!!row?.local,drawing?:File){
+  show(name:string,row?:ProjectBrief,preview?:Recipe,pilot?:PrivateModel,local=!this.bench().connected()||!!row?.local,drawing?:File,slot?:number){
+    this.draftId=crypto.randomUUID();this.recoverySource.set(undefined);this.recovered.set(false);this.storageFailed.set(false);
+    this.byMode.clear();this.notice.set(null);this.hiddenShelf.set(false);this.stored=false;
     this.scope=this.owner();this.loaded=false;this.sources.set([]);this.pieceMap.set(new Map());this.fitCache.clear();
     this.lastChoice.set(null);this.tips.set(false);this.dismissed.set(new Set());this.played.set(null);this.playing.set(false);
     this.editControl=undefined;
     this.startingName='';this.communityGame.set(false);this.local.set(local);
     this.pilot.set(pilot);this.releaseFiles();this.library.set(false);
     this.error.set('');this.note.set(null);this.prompt.set('');this.appliedPrompt.set('');this.previous.set(null);
+    this.pendingCopyKey='';
     this.playKey.set(row?.key??'pd-'+crypto.randomUUID());
     this.copySource.set(undefined);
     this.copied.set(false);
@@ -580,7 +741,7 @@ export class FoundationPanel {
     }
     if((row&&(!preview||r.swaps)||drawing)&&valid(r))void this.run(async()=>{
       if(row&&r.swaps)await this.loadPieces(row,r);
-      if(drawing)await this.applyFile(drawing,r.mode==='shooter'?2:0);
+      if(drawing)await this.applyFile(drawing,slot??(r.mode==='shooter'?2:0));
       else if(row&&!preview)await this.inventory({project:row.key,id:row.rev,recipe:r,name:row.name,updated:Date.now()});
     });
   }
@@ -630,6 +791,13 @@ export class FoundationPanel {
   changeMode(mode:Mode){
     const {scenario,swaps,...other}=this.recipe();
     if(mode===other.mode)return;
+    // Keep each type's latest look and layout for the lifetime of this editor.
+    this.byMode.set(other.mode,this.recipe());
+    const prior=this.byMode.get(mode);
+    if(prior&&!swaps&&!prior.swaps){
+      this.replaceRecipe(prior);
+      return;
+    }
     const game=illustrated(mode)&&gameKits.find(g=>g.recipe.mode===mode);
     this.switchGame(game?{...game.recipe}:{...other,v:other.v===3?2:other.v,mode,fits:0});
   }
@@ -724,7 +892,8 @@ export class FoundationPanel {
     const last=prior.length&&prior.every(Boolean)?'Last confirmed design used '+[...new Set(prior)].join(', ')+'. ':'';
     return Error(stored+'We couldn’t confirm the game design was saved. '+last+'Keep this preview open and retry Save changes. '+reason);
   }
-  save(copy=false){
+  save(copy=false,confirmed=false){
+    if(!copy&&this.recovered()&&this.record()&&(!confirmed||this.stale()))return;
     if(this.pilot()||this.cloudSlotsFull()||this.busy())return;
     const source=this.record();
     if(copy&&(!source?.foundation||this.copyBlocked()))return;
@@ -745,12 +914,13 @@ export class FoundationPanel {
       }
       const progress=copy?undefined:this.trail();
       let revision=row?.rev??'';
-      const key=copy?'pd-'+crypto.randomUUID():row?.key??this.playKey();
+      const key=copy?(this.pendingCopyKey||='pd-'+crypto.randomUUID()):row?.key??this.playKey();
       // Switch away from the original only after a new project exists.
       // A cloud artwork transfer can reserve the last slot before it finishes.
       const adopt=(project:ProjectBrief)=>{
         this.record.set(project);
         if(copy){
+          this.pendingCopyKey='';
           this.playKey.set(key);
           this.name.set(name);
           this.lastEdit.set('');
@@ -767,7 +937,7 @@ export class FoundationPanel {
           // A cloud namespace must exist before it can accept private files.
           // Reserve it once. A failed transfer can retry on that same project.
           const {foundation:_,...details}=data;
-          const created=await this.bench().saveBrief(key,'',details,false);
+          const created=await this.bench().saveBrief(key,'',details,false,true);
           this.guard();
           adopt(created);revision=created.rev;
         }
@@ -793,6 +963,9 @@ export class FoundationPanel {
         origin??row?.foundation??this.startingRecipe,foundation));
       this.copySource.set(undefined);
       this.startingRecipe=foundation;
+      this.recoverySource.set(undefined);
+      this.recovered.set(false);
+      this.storageFailed.set(!this.clearDraft());
       this.saved.emit(saved);
       await this.inventory({project:saved.key,id:saved.rev,name,recipe:foundation,updated:Date.now()});
     });

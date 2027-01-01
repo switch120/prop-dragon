@@ -73,6 +73,9 @@ const included:StudioItem[]=[
 export class MotionStudio implements OnDestroy {
   project=input.required<string>();
   assets=input.required<Asset[]>();
+  unloaded=input<{id:string;name:string}[]>([]);
+  viewAsset=output<string>();
+  projectMatches=computed(()=>this.unloaded().filter(m=>m.name.toLowerCase().includes(this.modelSearch().trim().toLowerCase())));
   kind=input.required<'animation'|'rig'>();
   initial=input('');
   start=input('');

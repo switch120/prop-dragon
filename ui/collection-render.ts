@@ -4,7 +4,7 @@ import {GLTFExporter} from 'three/examples/jsm/exporters/GLTFExporter.js';
 import {gunzipSync,zipSync} from 'three/examples/jsm/libs/fflate.module.js';
 import {heritage} from './heritage';
 import {craft} from './collection-art';
-import {base64,from64,source,titles,type Build,type Receipt} from './collection';
+import {base64,from64,source,titles,gameUse,memberLimit,type Build,type Receipt} from './collection';
 import {fingerprint} from './reuse';
 import {illustrated,type Recipe} from './foundation';
 const tint=[0xffffff,0xff9f75,0x6dffdf,0xbcb1ff,0xe0efff,0xffbe6c];
@@ -155,6 +155,6 @@ export async function pack(m:Build,receipt?:Receipt,recipe?:Recipe){
  }
  files['COMMUNITY.json']=encode(JSON.stringify(record,null,2));
  files['CREDITS.txt']=encode((files['CREDITS.txt']?new TextDecoder().decode(files['CREDITS.txt']).replace(/^assets\/objective\..+$/m,'')+'\n':'')+
-   title+'\n'+credits+'\nUse and adapt in games with credit. Do not redistribute standalone member files.\n');
+   title+'\n'+credits+'\n'+gameUse+' '+memberLimit+'\n');
  return zipSync(files,{level:6});
 }

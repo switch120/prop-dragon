@@ -91,3 +91,8 @@ input[type=range] {flex:1;min-width:0;accent-color:var(--mint);margin:14px 0}
 
 .review-target small{display:block;margin-top:3px}
 .review-target .review-action{margin-top:8px;background:#382b23}
+
+.take-privacy{background:#182f29;color:#a4ebcd;display:grid;gap:4px;padding:10px 12px;border-radius:8px;margin:8px 0}
+.take-privacy b{display:flex;align-items:center;gap:6px;font-size:13px}
+.take-privacy gam-icon{height:15px;width:15px}
+.take-privacy small{color:#c7dbd4;line-height:1.45}

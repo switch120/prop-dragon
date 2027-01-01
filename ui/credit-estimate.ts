@@ -24,3 +24,11 @@ export function estimate(balance:Balance|undefined|null,price:Price){
   return {short:false,text:'After completion · '+agent.toLocaleString('en-US')+' Agent · '+render.toLocaleString('en-US')+' Render left.'+
     (bonus?' Uses '+bonus+' bonus first.':'')};
 }
+
+// A successful response from an older service can lack a per-step charge.
+export function modelReceipt(balance:Balance,spent?:Price){
+  const remaining=(balance.agent.remaining+balance.bonus.remaining).toLocaleString('en-US')+' Agent · '+
+    balance.render.remaining.toLocaleString('en-US')+' Render left';
+  const confirmed=spent&&[spent.agent,spent.render].every(n=>Number.isSafeInteger(n)&&n>=0);
+  return (confirmed?'Used '+spent.agent+' Agent + '+spent.render+' Render':'Check Usage for cost')+' · '+remaining;
+}

@@ -19,12 +19,18 @@
         Sign in to Prop Dragon
       </button>
       <button id="cancel" disabled>Checking membership…</button>
-      <label id="device" hidden><input type="checkbox" checked> Stay signed in on this Mac</label>
+      <div id="device" hidden>
+        <label><input type="checkbox" aria-describedby="shared-mac"> Stay signed in on this Mac</label>
+        <p id="shared-mac">Sharing this Mac? Leave this off. If enabled, anyone using this Mac login can reopen your work without signing in.</p>
+      </div>
     </div>
     <p role="status" aria-live="polite">Your projects stay on this Mac.</p>
     <p class="privacy">We store your profile, preferences and daily credit totals on AWS. Prop Dragon admins can see your email and manage membership. Product emails are optional.</p>
   </section>
-  <footer>Need help? <span>support@aethercode.com</span></footer>
+  <footer>Need help? <span id="support">support@aethercode.com</span>
+    <button type="button" id="copy-support" aria-label="Copy support email">Copy</button>
+    <span id="copy-result" aria-live="polite"></span>
+  </footer>
 </main>
 </body>
 </html>

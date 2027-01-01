@@ -1,4 +1,6 @@
-import {Component,computed,ElementRef,inject,input,output,signal,viewChild} from '@angular/core';
+import {projectLocation} from './asset-privacy';
+import {ChangeDetectorRef,Component,computed,ElementRef,inject,input,output,signal,viewChild} from '@angular/core';
+import type {NoteDraft} from './note-drafts';
 import {ListPlayer} from './list-player';
 import {WorkspaceFrame} from './frame';
 import {clean,identifier,ProjectFiles,type Cached,type Entry,type Saved} from './project-files';
@@ -51,6 +53,8 @@ export function libraryItems(project:string,assets:Asset[],saved:Map<string,Cach
 type Candidate={scope:ProjectFiles;project:string;asset:Asset;old?:Cached;chosen:boolean};
 @Component({selector:'pd-project-assets',imports:[Icon,DatePipe],templateUrl:'./project-assets.html',styleUrl:'./project-assets.css'})
 export class ProjectAssets{
+  privacy=output<void>();
+  location=projectLocation;
   frame=inject(WorkspaceFrame);
   library=inject(StudioLibrary);
   store=input.required<ProjectFiles>();
@@ -71,6 +75,47 @@ export class ProjectAssets{
   query=signal('');selection=signal('');problem=signal('');activity=signal('');notice=signal('');
   candidates=signal<Candidate[]|null>(null);
   editing=signal<Cached|null>(null);
+  private render=inject(ChangeDetectorRef);
+  private noteField=viewChild<ElementRef<HTMLTextAreaElement>>('note');
+  discardNote=signal(false);
+  private restored?:NoteDraft;
+  showNote(id:string){
+    this.show(id);
+    this.render.detectChanges();
+    const panel=this.sheet().nativeElement;
+    const target=panel.querySelector<HTMLElement>('.recover-note button')||this.noteField()?.nativeElement;
+    target?.focus();
+    if(!target)panel.querySelector<HTMLElement>('[role=alert]')?.scrollIntoView({block:'nearest'});
+  }
+  useDraft(row:Cached,draft:NoteDraft){
+    const field=this.noteField()?.nativeElement;
+    if(!field)return;
+    if(field.value!==row.entry.note&&field.value!==draft.text&&!confirm('Replace the text in this field with the draft? Your saved note will stay unchanged until you save.'))return;
+    this.restored=draft;
+    field.value=draft.text;this.editing.set(row);field.focus();
+  }
+  async copyDraft(draft:NoteDraft){
+    try{await navigator.clipboard.writeText(draft.text);this.notice.set('Draft copied.');}
+    catch{
+      const el=this.sheet().nativeElement.querySelector<HTMLElement>('.draft-text');
+      if(el){window.getSelection()?.selectAllChildren(el);this.notice.set('Text selected. Use your keyboard to copy it.');}
+    }
+  }
+  confirmDiscard(show:boolean){
+    this.discardNote.set(show);
+    this.render.detectChanges();
+    this.sheet().nativeElement.querySelector<HTMLElement>('.recover-note button')?.focus();
+  }
+  forgetNote(row:Cached,draft:NoteDraft){
+    this.store().notes.forget(row.entry.id,draft);
+    this.discardNote.set(false);
+    if(this.store().notes.records().get(row.entry.id)===draft){
+      this.problem.set('Could not remove this draft from device storage.');return;
+    }
+    const field=this.noteField()?.nativeElement;
+    if(field?.value===draft.text)field.value=row.entry.note;
+    this.restored=undefined;this.problem.set('');this.notice.set('Draft discarded.');field?.focus();
+  }
   history=signal<Saved[]>([]);before=signal<number|null>(null);
   fileSize=fileSize;accept=accept+',.blend';availability=availability;
   collection=signal('');
@@ -112,7 +157,7 @@ export class ProjectAssets{
     this.pick(id||this.rows()[0]?.key||'');
     this.frame.open('Assets',this.sheet().nativeElement);
   }
-  pick(id:string){this.player.transport.stop();this.editing.set(null);this.selection.set(id);this.history.set([]);this.before.set(null);}
+  pick(id:string){this.discardNote.set(false);this.restored=undefined;this.player.transport.stop();this.editing.set(null);this.selection.set(id);this.history.set([]);this.before.set(null);}
   private async run(message:string,job:(store:ProjectFiles)=>Promise<void>){
     if(this.activity())return;
     this.activity.set(message);this.problem.set('');this.notice.set('');
@@ -237,7 +282,17 @@ export class ProjectAssets{
       const labels=[...new Set(tags.split(',').map(t=>clean(t,80)).filter(Boolean))];
       const collections=[...new Set(groups.split(',').map(t=>clean(t,80)).filter(Boolean))];
       if(labels.length>40||collections.length>40)throw Error('Choose up to 40 tags and 40 collections.');
-      await store.save({...row.entry,tags:labels,collections,review:review as Entry['review'],note:clean(note,600)},undefined,row.binding,row.token);
+      const id=row.entry.id,text=clean(note,600),draft=store.notes.records().get(id);
+      const replaced=this.restored===draft;
+      try{
+        await store.save({...row.entry,tags:labels,collections,review:review as Entry['review'],note:text},undefined,row.binding,row.token);
+      }catch(error){
+        if(text!==row.entry.note)store.notes.remember(id,row.token,note);
+        throw error;
+      }
+      if(draft&&(replaced||text===clean(draft.text,600)))store.notes.forget(id,draft);
+      if(store!==this.store()||id!==this.selection())return;
+      this.restored=undefined;this.discardNote.set(false);
       this.editing.set(null);this.notice.set('Details saved.');this.history.set([]);
     });
   }

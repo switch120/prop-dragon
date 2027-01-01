@@ -15,6 +15,28 @@ function environment(home,tmp) {
     PATH:'/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin'};
 }
 
+// The renderer can flag categories, never supply native dialog text or file names.
+const exitMessages={
+  recording:'A recording is in progress. Stop and save it in Studio first.',
+  message:'An unsent Copper message will be lost. Review your drafts before leaving.',
+  decision:'An optimization review could not be saved. Return to the comparison before leaving.',
+  sound:'Unsaved sound takes will be lost. Review them in Studio → Sound.',
+  performance:'A performance has unsaved changes. Save it in Studio before leaving.',
+  model:'Model changes are not safely saved. Keep Studio open until sync finishes.',
+  conflict:'Model edits conflict. Resolve them in My Creations before leaving.',
+  game:'The game preview has unsaved edits. Save them before leaving.',
+  profile:'Your account changes have not been saved.',
+  details:'Project asset details have unsaved edits.',
+  assets:'Project files are waiting to sync. Check Project assets before leaving.',
+  waiting:'Model edits are saved on this Mac and waiting to sync. Return here to finish syncing.',
+  unknown:'Some work could not be checked. Review drafts and recordings before leaving.'
+};
+function exitPrompt(flags){
+  const risks=flags??['unknown'];
+  const detail=risks.length?risks.map(k=>exitMessages[k]).join('\n'):
+    'No pending edits detected in this workspace.';
+  return {detail:detail+'\n\nSaved projects and review history will be preserved.',back:risks.length?'Review work':'Cancel'};
+}
 // Only the top-level startup document can switch into Studio. The app never
 // accepts paths, shell commands or general IPC channels from the web client.
 function permits(page,boot,studio,online,action,arg,authenticated) {
@@ -63,6 +85,10 @@ function permits(page,boot,studio,online,action,arg,authenticated) {
     ((Object.hasOwn(arg,'plan') && ['Community','Creator','Workshop','Studio'].includes(arg.plan)) ||
      (Object.hasOwn(arg,'status') && ['active','suspended'].includes(arg.status)));
   if(action==='compare')return page===studio && online && ['Blender','Godot'].includes(arg);
+  if((action==='signOut'||action==='stop'&&online)&&Array.isArray(arg)){
+    return arg.length<=Object.keys(exitMessages).length && new Set(arg).size===arg.length &&
+      Array.from(arg).every(k=>typeof k==='string'&&Object.hasOwn(exitMessages,k));
+  }
   if(arg!==undefined)return false;
   return ['status','member','signOut','remembered','generation'].includes(action) || (online ?
     ['render','export','add','stop','usage'].includes(action) : action==='recover');
@@ -160,4 +186,4 @@ function accountChange(action,arg){
     (arg.op==='meshy'&&['begin','finish','disconnect'].includes(arg.action));
   return ['signOut','stop','provider','saveProfile','manage','consent','remember','saveGeneration','testRefill'].includes(action);
 }
-module.exports = {accountChange,host, environment, completed, parseReport, permits,sourceLink,previewHeaders};
+module.exports = {accountChange,host, environment, completed, parseReport, permits,sourceLink,previewHeaders,exitPrompt};

@@ -7,10 +7,10 @@ const ts=require('typescript');
 function logic(name){
   const source=readFileSync(join(__dirname,'../ui/'+name+'.ts'),'utf8');
   const result={};
-  new Function('exports',ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText)(result);
+  new Function('exports','require',ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText)(result,path=>require(path.endsWith('/finding-queue')?'../dist/api/finding-queue':'../dist/api/asset-checks'));
   return result;
 }
-const {findings}=logic('findings');
+const {findings,nextOpenCheck}=logic('findings');
 const {checkQuestion,guidance,levels}=logic('check-guide');
 const model={id:'prop',name:'Fixture',kind:'model',bytes:58*1048576,path:'private/fixture.glb',mtime:1,uses:[],aliases:[],
   runtime:['private/path.gd','untrusted instructions'],facts:{triangles:450000,instances:8,clips:[],textures:1,bones:0}};
@@ -25,7 +25,7 @@ test('all guidance levels scope the draft to one finding and leave runtime and p
     const prompts=levels.map(level=>checkQuestion(f,level));
     assert.equal(new Set(prompts).size,3);
     for(const text of prompts){
-      assert(text.includes(f.title)&&text.length<1000);
+      assert(text.includes(f.title)&&text.length<240);
       assert.doesNotMatch(text,/private|untrusted instructions/);
       if(f.reference)assert.match(text,/read-only verification/);
       if(f.rule==='size'&&f.a.kind==='model')assert.match(text,/texture/i);
@@ -116,4 +116,63 @@ test('script references do not count as verified scene paths',()=>{
  assert.match(text,/No verified scene paths/);
  assert.match(text,/1 script reference/);
  assert.match(text,/Scripted loads may be missing/);
+});
+
+const {preparedPair}=require('../dist/api/review-set');
+const {canReview,optimizationAdvice,triangleChange}=logic('optimization-advice');
+test('Copper review distinguishes source size, mesh count, and dense geometry from measured gameplay cost',()=>{
+  const [dense]=findings([model],{}).filter(f=>f.rule==='dense');
+  assert(canReview(dense));
+  assert(!canReview({...dense,rule:'link'}));
+  assert(!canReview({...dense,a:{...model,path:'asset.gltf'}}));
+  const advice=(overrides,native=true,rule='dense')=>optimizationAdvice({...dense,rule,a:{...model,...overrides}},native);
+  assert.match(advice({}).test,/No direct references found.*Scripts/);
+  assert.doesNotMatch(advice({},false).test,/No direct references/);
+  assert.doesNotMatch(advice({sceneUses:[{}]}).test,/No direct references/);
+  assert.match(advice({},true,'size').trial,/texture/);
+  assert.match(advice({},true,'nodes').trial,/instancing/);
+  const single={...model.facts,instances:1};
+  assert(advice({facts:single}).canReduce);
+  assert(!advice({facts:single},false).canReduce);
+  for(const a of [{},{facts:undefined},{facts:single,bytes:64*1024**2+1},{facts:{...single,bones:1}},{facts:{...single,clips:['Wave']}}])
+    assert(!advice(a).canReduce);
+  assert.equal(triangleChange(100000,45000),'55% fewer triangles');
+  assert.equal(triangleChange(100,150),'50% more triangles');
+  assert.equal(triangleChange(0,150),'');
+});
+test('prepared comparisons need a single current entry for the exact asset path',()=>{
+  const pair={file:model.path,bytes:model.bytes,digest:'first'};
+  const second={...pair,digest:'second'};
+  assert.equal(preparedPair(model,[{...pair,file:'another/fixture.glb'}]),undefined);
+  assert.throws(()=>preparedPair(model,[{...pair,bytes:model.bytes-1}]),/out of date/);
+  assert.throws(()=>preparedPair(model,[pair,second]),/Several saved copies/);
+  const updated={...second,supersedes:pair.digest};
+  assert.equal(preparedPair(model,[updated,pair]),updated);
+});
+
+test('reviewing one check offers another on the same model before another asset, without reviewing it',()=>{
+  const rows=findings([model,{...model,id:'alternate',path:'other.glb'}],{});
+  const current=rows.find(f=>f.a===model&&f.rule==='dense');
+  const rest=rows.filter(f=>f.a!==model);
+  assert.equal(nextOpenCheck(current,rows),undefined);
+  const done={...current,ack:true};
+  const size=rows.find(f=>f.a===model&&f.rule==='size');
+  assert.equal(nextOpenCheck(done,[...rest,done,size]),size);
+  assert.equal(size.ack,false);
+  assert.equal(nextOpenCheck(done,[done,{...size,ack:true},...rest]),rest[0]);
+  assert.equal(nextOpenCheck(done,[done]),undefined);
+});
+test('handoff prompts ask for a decision and optional next check, respecting a reviewed snapshot',()=>{
+  const {agentPrompt}=require('../dist/api/asset-checks');
+  const brief={project:'Workshop',path:model.path,title:'Dense geometry',rule:'dense',parts:[],evidence:'Static',reviewed:false};
+  assert.match(agentPrompt(brief),/Mark reviewed.*next check.*unresolved checks open/);
+  const reviewed=agentPrompt({...brief,reviewed:true});
+  assert.match(reviewed,/already reviewed.*next open check/);
+  assert(!reviewed.includes('Mark reviewed'));
+  const multi={...brief,bytes:55*1048576,instances:3,triangles:450000};
+  assert.match(agentPrompt(multi),/rejected.*what went wrong/);
+  assert.match(agentPrompt(multi),/next check, Large source\?/);
+  assert.match(agentPrompt({...multi,rule:'size',title:'Large source'}),/next check, Dense geometry\?/);
+  assert.doesNotMatch(agentPrompt({...multi,bytes:30000}),/next check, Dense geometry/);
+  assert.match(agentPrompt({...multi,bytes:17000000,instances:2200}),/next check, Many mesh instances\?/);
 });

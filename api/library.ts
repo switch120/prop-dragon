@@ -2,6 +2,10 @@ import {specialistNotes} from './sandbox-copper';
 import {motionContext} from './motion-advice';
 import {comparison,readRun,runPage,metrics} from './game-runs';
 import {optimizationList,optimizationMedia} from './optimization';
+import {preparedPair} from './review-set';
+import {desktop,gameRoot,nativeProjects} from './paths';
+import {findings} from './finding-queue';
+import {checkLedger,desktopChange,projectID,record} from './check-ledger';
 import type {Request,Response} from 'express';
 import {FeedbackSync} from './feedback-sync';
 import {Copper,releaseSummary} from './copper';
@@ -100,6 +104,41 @@ export class LibraryController implements OnModuleInit,OnApplicationShutdown{
           return reply;
         }catch(e){throw new BadRequestException(e instanceof CopperError?e.message:'AI request failed. Check usage before retrying.');}
       })));
+  }
+  private async checks(id:string){
+    if(!desktop||!nativeProjects().includes(id)||projectID(gameRoot(id))!==id)throw new NotFoundException();
+    return checkLedger(desktop,gameRoot(id));
+  }
+  @Get(':project/checks')
+  async checkState(@Param('project') id:string){
+    const state=await (await this.checks(id)).read();
+    return state??{ready:false,revision:'',choices:{}};
+  }
+  @Post(':project/checks')
+  async changeCheck(@Param('project') id:string,@Body() input:unknown){
+    const result=desktopChange.safeParse(input);
+    if(!result.success)throw new BadRequestException();
+    const action=result.data,store=await this.checks(id);
+    const assets=this.project(id).assets;
+    try{
+      const pairs=action.op==='decision'&&action.disposition==='rejected'?(await optimizationList(id)).items:undefined;
+      return await store.commit(action.revision,choices=>{
+        const rows=findings(assets,choices);
+        if(action.op==='initialize'){
+          const keys=new Set(rows.map(f=>f.key));
+          for(const {key,...value} of action.legacy)if(keys.has(key))choices[key]=value;
+          return;
+        }
+        const f=rows.find(f=>f.key===action.key&&f.stamp===action.stamp);
+        if(!f)throw Error();
+        if(action.op==='priority')choices[f.key]={...choices[f.key],priority:action.priority??undefined};
+        else{
+          const pair=pairs&&preparedPair(f.a,pairs);
+          if(pairs&&!pair)throw Error();
+          record(choices,f,{disposition:action.disposition,source:pair?.source,candidate:pair?.digest});
+        }
+      },action.op==='initialize'?action.complete:undefined);
+    }catch{throw new ConflictException('Refresh Checks and try again.');}
   }
   @Get(':project/feedback/optimizations')
   @Header('Cache-Control','private, no-store')

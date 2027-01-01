@@ -12,7 +12,7 @@ export type Cue = {
 export type Sound = {
   key:string; title:string; category:string; tags:string[]; duration?:number;
   waveform?:number[]; url?:string; file?:File; sha256?:string; cue?:Cue;
-  savedId?:string; savedHash?:string; origin?:string; provenance?:Record<string,unknown>;
+  savedId?:string; storage?:string; savedHash?:string; origin?:string; provenance?:Record<string,unknown>;
 };
 export type Decoded = {
   format?:WaveFormat;pcm:Float32Array; meta:Analysis; peaks:number[]; digest:string;

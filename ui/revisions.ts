@@ -83,7 +83,7 @@ export class Revisions{
   ref=input.required<CreationRef>();
   viewer=input.required<Viewer>();
   private lifetime=inject(DestroyRef);
-  private sync=inject(CreationSync);
+  readonly sync=inject(CreationSync);
   job=computed(()=>this.sync.get(this.modelId()));
   start=computed(()=>this.job()?.base()??this.ref().revision);
   parts=computed(()=>this.job()?.parts()??this.start().parts);

@@ -104,7 +104,7 @@ async function versions({r,original,kind,reference,copied,desktop,member,pk,db,Q
     const origin={version:current.version,title:root.title,surface:desktop?'Desktop':'Web'};
     const id=Date.now()+'#'+require('node:crypto').randomUUID();
     const entry=catalog(pk,'ART#'+id);
-    const item={...entry.Key,title:S(model.title),design:S(JSON.stringify(model)),copied:S(JSON.stringify(origin)),
+    const item={...entry.Key,modelVersion:{N:'1'},title:S(model.title),design:S(JSON.stringify(model)),copied:S(JSON.stringify(origin)),
       kind:S(kind==='concept'?'concept':'copy'),...(kind==='concept'?{reference:S(reference||original)}:{})};
     // Reject a concurrent edit after the consistent read and before the copy.
     try{
@@ -145,8 +145,13 @@ async function versions({r,original,kind,reference,copied,desktop,member,pk,db,Q
   }
   const entry=key(next.version);
   try{
-    await transaction([member.check,{Put:{TableName:entry.TableName,Item:{...entry.Key,snapshot:S(JSON.stringify(next))},
-      ConditionExpression:'attribute_not_exists(pk)'}}]);
+    // Update the list's version in the same write as the immutable revision.
+    // A legacy model without an ART row is only listed via its original record.
+    const writes=[member.check,{Put:{TableName:entry.TableName,Item:{...entry.Key,snapshot:S(JSON.stringify(next))},
+      ConditionExpression:'attribute_not_exists(pk)'}}];
+    if(kind)writes.push({Update:{...catalog(pk,'ART#'+r.key),ConditionExpression:'attribute_exists(pk)',
+      UpdateExpression:'SET modelVersion=:v',ExpressionAttributeValues:{':v':{N:String(next.version)}}}});
+    await transaction(writes);
   }catch(e){
     if(e.name==='TransactionCanceledException'&&e.CancellationReasons?.[1]?.Code==='ConditionalCheckFailed')return conflict();
     throw e;

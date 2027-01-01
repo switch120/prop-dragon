@@ -3,11 +3,14 @@ import {afterNextRender,Component,computed,ElementRef,inject,Injector,Input,inpu
 import {NgTemplateOutlet} from '@angular/common';
 import {priorities,type Finding,type Asset,type Choice,type Priority} from './findings';
 import {assetCategory,categoryCounts,tagCounts} from './asset-categories';
+import {canReview} from './optimization-advice';
 import {guidance,checkQuestion,levels,type Level} from './check-guide';
 import {displayName,type Feedback} from './feedback';
 import {Icon} from './icon';
 import {ModelComparison} from './model-comparison';
 import {referenceEvidence} from './performance-evidence';
+import {decisionStatus} from '../api/finding-queue';
+import type {CheckEdit} from './desktop-checks';
 
 // Electron already gives each member a separate storage partition. Keep
 // existing native reviews. Signed-in Web members share a browser origin.
@@ -53,6 +56,8 @@ export class ChecksView {
 
 @Component({selector:'gam-performance',imports:[Icon,NgTemplateOutlet,ModelComparison],templateUrl:'./performance.html',styleUrl:'./performance.css'})
 export class PerformancePanel {
+  canReview=canReview;
+  reviewModel=output<Finding>();
   @Input({required:true}) view!:ChecksView;
   preview=input.required<TemplateRef<{$implicit:Asset;root:HTMLElement}>>();
   game=input<GameInfo>();
@@ -117,6 +122,10 @@ export class PerformancePanel {
   choices=model.required<Record<string,Choice>>();
   all=input.required<Finding[]>();
   saveFailed=signal(false);
+  syncError=input('');
+  shared=input(false);
+  changeCheck=output<CheckEdit>();
+  decisionStatus=decisionStatus;
   priorities=priorities;levels=levels;name=displayName;category=assetCategory;guide=guidance;
   private desk=viewChild.required<ElementRef<HTMLElement>>('desk');
   private injector=inject(Injector);
@@ -238,6 +247,13 @@ export class PerformancePanel {
     }
   }
   update(key:string,value:Choice){
+    const f=this.all().find(item=>item.key===key);
+    if(this.shared()&&f){
+      this.changeCheck.emit(value.ack!==undefined?
+        {key,stamp:f.stamp,op:'decision',disposition:f.ack?'reopen':'reviewed'}:
+        {key,stamp:f.stamp,op:'priority',priority:value.priority??null});
+      return;
+    }
     this.choices.update(c=>({...c,[key]:{...c[key],...value}}));
     try{
       localStorage.setItem(this.storageKey(),JSON.stringify(this.choices()));

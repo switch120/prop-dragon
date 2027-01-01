@@ -34,6 +34,10 @@ export class ModelSync {
   busy=signal(false);
   applying=signal(false);
   problem=signal('');
+  // The server's retry state cannot establish whether this browser has a copy.
+  draft=signal<'none'|'saved'|'failed'|'unreadable'>('none');
+  unsafe=computed(()=>this.draft()==='failed'||this.draft()==='unreadable');
+  filesPending=computed(()=>this.library.dirty(this.id));
   conflict=signal<Revision|undefined>(undefined);
   dirty=computed(()=>this.library.dirty(this.id)||!same(this.parts(),this.base().parts));
   overlaps=computed(()=>{
@@ -58,18 +62,23 @@ export class ModelSync {
     try{
       const draft=JSON.parse(localStorage.getItem(this.storage)||'null') as Draft|null;
       if(draft&&draft.parts.length===initial.parts.length&&draft.base.parts.length===initial.parts.length){
-        this.base.set(draft.base);this.parts.set(draft.parts);
+        this.base.set(draft.base);this.parts.set(draft.parts);this.draft.set('saved');
       }
-    }catch{this.problem.set('Cannot read the local draft. Check browser storage.');}
+    }catch{this.draft.set('unreadable');}
   }
   stop(){this.stopped=true;clearTimeout(this.timer);}
   // Defer remote file replacement during a local import or history preview.
   pause(value:boolean){this.deferred=value;}
   private persist(){
     try{
-      if(same(this.parts(),this.base().parts)&&!this.busy())localStorage.removeItem(this.storage);
-      else localStorage.setItem(this.storage,JSON.stringify({base:this.base(),parts:this.parts()}));
-    }catch{this.problem.set('Local storage unavailable. Keep Studio open until synced.');}
+      if(same(this.parts(),this.base().parts)&&!this.busy()){
+        localStorage.removeItem(this.storage);
+        this.draft.set('none');
+      }else{
+        localStorage.setItem(this.storage,JSON.stringify({base:this.base(),parts:this.parts()}));
+        this.draft.set('saved');
+      }
+    }catch{this.draft.set('failed');}
   }
   edit(parts:Part[]){
     if(this.applying())return;
@@ -96,7 +105,7 @@ export class ModelSync {
     }
     if(this.deferred||this.conflict()||this.library.loading().has(this.id)||this.library.errors().has(this.id))return;
     if(this.dirty()){if(force)this.schedule(0);return;}
-    if(!navigator.onLine){this.problem.set('Offline. Reconnecting automatically.');return;}
+    if(!navigator.onLine)return;
     const interval=liveConnected()&&!this.problem()?600000:9500;
     if(!force&&Date.now()-this.lastProbe<interval)return;
     this.watching=true;this.lastProbe=Date.now();
@@ -134,7 +143,7 @@ export class ModelSync {
     clearTimeout(this.timer);
     const {checkpoint,restore,resolve,discard}=task;
     if(this.conflict()&&!resolve&&!discard)return;
-    if(!navigator.onLine){this.problem.set(this.dirty()?'Offline. Local edits will retry when connected.':'Offline. Reconnect to save a checkpoint or restore.');return;}
+    if(!navigator.onLine)return;
     this.busy.set(true);this.problem.set('');
     let retry=delay;
     try{
@@ -214,6 +223,39 @@ export class ModelSync {
 
 @Injectable({providedIn:'root'})
 export class CreationSync {
+  readonly online=signal(navigator.onLine);
+  status(job:ModelSync){
+    const version='v'+job.base().version;
+    const offline=!this.online();
+    const label=offline?'Offline · ':'';
+    const retry=offline?'Reconnect to sync.':'Keep Studio open until synced.';
+    if(job.unsafe())return {
+      title:label+(job.draft()==='unreadable'?'Cannot read local draft':'Local storage unavailable'),
+      detail:job.dirty()?'Unsaved changes. Keep Studio open until synced.':'Check browser storage before closing.'
+    };
+    if(job.conflict())return {title:label+'Edits on two devices',detail:'Resolve edits before closing.'};
+    if(this.library.errors().has(job.id)||this.library.problem())
+      return {title:label+'Check model files',detail:'Keep Studio open until the files are saved.'};
+    if(job.busy())return {title:'Syncing…',detail:'Wait for confirmation before closing.'};
+    if(job.filesPending())return {title:label+'Files waiting to sync',detail:'Keep Studio open until synced.'};
+    if(job.dirty()){
+      if(job.draft()!=='saved')return {title:label+'Unsaved changes',detail:'Keep Studio open until synced.'};
+      return {title:offline?'Offline · '+version+' last synced':'Changes waiting to sync',
+        detail:'Draft saved in this browser. Safe to close. Reopen here to sync.'};
+    }
+    if(!this.library.ready()||this.library.loading().has(job.id))
+      return {title:label+'Opening '+version,detail:'Checking model files…'};
+    if(job.problem())return {title:label+'Last synced · '+version,detail:retry};
+    return {title:offline?'Offline · '+version+' last synced':'Synced · '+version,
+      detail:offline?'No pending edits. Safe to close.':'Saved in My Creations. Safe to close.'};
+  }
+  exitRisk(){
+    const jobs=[...this.jobs().values(),...this.queued];
+    if(jobs.some(j=>j.unsafe()&&j.dirty()||j.filesPending()||j.dirty()&&j.draft()!=='saved'))return 'model';
+    if(jobs.some(j=>j.conflict()))return 'conflict';
+    if(jobs.some(j=>j.unsafe()||j.busy()||j.applying()))return 'unknown';
+    return jobs.some(j=>j.dirty())?'waiting':undefined;
+  }
   changed(){
     // The notice is account-wide. Recheck other creations when next opened.
     this.jobs().forEach(job=>job.invalidate());
@@ -284,7 +326,14 @@ export class CreationSync {
         if(session&&job.dirty())untracked(()=>this.track(job,items.map(i=>i.id+i.updated).join(','),session.extras));
       }
     });
+    const offline=()=>this.online.set(false);
+    const warn=(event:BeforeUnloadEvent)=>{
+      if([...this.jobs().values(),...this.queued].some(job=>job.unsafe()&&job.dirty())){
+        event.preventDefault();event.returnValue=true;
+      }
+    };
     const resume=()=>{
+      this.online.set(navigator.onLine);
       this.queued.forEach(job=>job.schedule(0));
       if(document.hidden)this.jobs().forEach(job=>job.schedule(0));
       else{
@@ -295,12 +344,16 @@ export class CreationSync {
     const timer=setInterval(()=>{if(!document.hidden)void this.get(this.selected)?.probe();},5000);
     window.addEventListener('focus',resume);
     window.addEventListener('online',resume);
+    window.addEventListener('offline',offline);
+    window.addEventListener('beforeunload',warn);
     document.addEventListener('visibilitychange',resume);
     inject(DestroyRef).onDestroy(()=>{
       this.generation++;this.queued.forEach(job=>job.stop());
       clearInterval(timer);this.jobs().forEach(job=>job.stop());
       window.removeEventListener('focus',resume);
       window.removeEventListener('online',resume);
+      window.removeEventListener('offline',offline);
+      window.removeEventListener('beforeunload',warn);
       document.removeEventListener('visibilitychange',resume);
     });
   }

@@ -1,0 +1,158 @@
+@let a=app();
+@let b=bench();
+@let gameCard=game();
+@let draft=firstDraft();
+@let featured=lead();
+@let returning=!!(gameCard||draft||featured||a.webMember()?.hasModel);
+<div class="wrap" role="main" aria-labelledby="home-title">
+  <div class="welcome">
+    <h1 id="home-title" tabindex="-1" #heading>{{returning?'Welcome back':'Welcome'}}@if(name()){, <bdi>{{name()}}</bdi>}@else if(!returning){ to Prop Dragon}</h1>
+    @if(connected()){
+      <button class="balance" (click)="usage.emit()" aria-label="View membership and credit details">
+        <span><strong>{{a.planLabel(plan())}}</strong>
+          @if(b.projectListState()==='ready'&&!b.checkingLimit()){
+            · {{b.count()}}{{b.limit()!==null?' of '+b.limit():''}} cloud {{b.limit()===1?'project':'projects'}}
+          }
+          @if(storage()){ · {{storage()}}}
+        </span>
+        @if(credits();as u){
+          <span class="pools"><gam-icon name="copper-chat"/>{{u.agent.remaining|number}} Agent
+          @if(u.bonus.remaining){+ {{u.bonus.remaining|number}} bonus}
+          <gam-icon name="box"/>{{u.render.remaining|number}} Render<gam-icon name="chevron-right"/></span>
+        }@else{<span>View usage <gam-icon name="chevron-right"/></span>}
+      </button>
+    }
+  </div>
+  @if(!online()||b.projectListState()==='offline'){
+    <div class="notice" role="status">Cloud information may be out of date. Device drafts stay here.
+      @if(online()){<button (click)="b.retryProjectList()">Retry</button>}
+    </div>
+  }
+  @if(tour().showReplay()){
+    <div class="notice" role="status">Replay the tour anytime in Account → App settings → General.
+      <button (click)="tour().start()">Replay from start</button>
+      <button aria-label="Dismiss tour reminder" (click)="tour().dismissReminder()"><gam-icon name="x"/></button>
+    </div>
+  }
+  <div class="top">
+    @if(gameCard;as home){
+      <section class="feature last-game" aria-labelledby="last-title" [style.--sky]="home.palette[1]"
+        [style.--ridge]="home.palette[2]" [style.--ground]="home.palette[3]" [style.--sun]="home.palette[6]">
+        <div class="last-landscape" [class.pixel]="home.recipe.pixel" aria-hidden="true">
+          @for(part of home.parts;track part.role){
+            @if(a.gamePictures()[part.id];as art){<img [class]="part.role" [src]="art" alt="">}
+          }
+        </div>
+        <div class="story">
+          <div class="label"><gam-icon name="gamepad-2"/> Continue creating</div>
+          <h2 id="last-title">{{home.game.name}}</h2>
+          <p>{{home.genre}} · {{home.palette[0]}} · {{home.recipe.pixel?'8-bit':'Modern'}}</p>
+          <p class="last-parts">{{a.gamePartNames()}} · {{goal()}}</p>
+          @if(lastEdit();as edit){<p class="stamp" [title]="edit">{{edit}}</p>}
+          <button #resumeGame class="primary-action continue-game" [attr.aria-label]="'Continue '+home.game.name" aria-describedby="resume-detail"
+            [disabled]="blocked()" (click)="a.openHomeGame(foundry(),home.id)">
+            <gam-icon name="play"/><span>Continue {{home.game.name}}
+              <small id="resume-detail">{{!b.connected()||home.game.local?'On this device':'Cloud project'}} · {{home.recipe.scenario==='trail'?'Checkpoints on this device':'Saved design · New playtest'}}</small>
+            </span>
+          </button>
+          @if(edited();as edit){
+            <button class="draft" [disabled]="blocked()" (click)="resumeDraft(edit.id)">
+              <gam-icon name="history"/><span>Resume edited draft<small>On this device · {{edit.diff}}</small></span>
+            </button>
+          }
+        </div>
+      </section>
+    }@else{
+      <section class="feature workshop" aria-labelledby="feature-name">
+        <div class="story">
+          @if(draft){
+            <div class="label"><gam-icon name="history"/> Game draft · This device</div>
+            <h2 id="feature-name">{{draft.name||'Untitled game'}}</h2>
+            <p>Edited {{draft.updated|date:'MMM d, h:mm a'}} · Kept for 7 days</p>
+            <p>Resume the design with a fresh playtest.</p>
+            <button class="primary-action" [disabled]="blocked()" (click)="resumeDraft(draft.id)"><gam-icon name="play"/>Resume draft</button>
+          }@else if(featured){
+            <div class="label"><gam-icon [name]="featured.icon"/> Continue creating</div>
+            <h2 id="feature-name">{{featured.title}}</h2>
+            <p>{{featured.kind}} · {{featured.detail}}</p>
+            <button class="primary-action" [disabled]="blocked()" (click)="featured.run()">
+              <gam-icon name="arrow-right"/>
+              @if(featured.kind==='Game'&&a.continueGame()?.game?.name===featured.title){Continue {{featured.title}}}
+              @else{ {{featured.label||'Open '+featured.kind.toLowerCase()}} }
+            </button>
+          }@else if(connected()&&b.projectListState()==='loading'){
+            <h2 id="feature-name" role="status">Finding your projects…</h2>
+          }@else{
+            <div class="label"><gam-icon name="sparkles"/> Game Studio</div>
+            <h2 id="feature-name">Make your first game</h2>
+            <p>Pick a world, change the characters and play it for free.</p>
+            <button class="primary-action" (click)="a.browseGames()"><gam-icon name="play"/>Browse {{foundry().starterCount}} starter games</button>
+          }
+        </div>
+      </section>
+    }
+    <div class="rail-side">
+      @if(attention().length){
+        <section class="attention" aria-labelledby="attention-title">
+          <h2 id="attention-title">Needs your attention</h2>
+          @for(item of attention();track $index){
+            <button [disabled]="blocked()" (click)="item.run()"><gam-icon [name]="item.icon"/>
+              <span>{{item.title}}<small>{{item.detail}}</small></span><gam-icon name="chevron-right"/>
+            </button>
+          }
+        </section>
+      }
+      <section class="actions" aria-label="Quick actions">
+        <h2>Quick actions</h2>
+        <button [disabled]="blocked()" (click)="start()"><gam-icon name="gamepad-2"/>{{b.full()?'Browse games':'Start a game'}}<gam-icon name="chevron-right"/></button>
+        @if(a.webMember()){
+          <button [disabled]="blocked()" (click)="showCreations(undefined,true)"><gam-icon name="box"/>{{creationProject()?'Make a prop':'Choose a project for a prop'}}<gam-icon name="chevron-right"/></button>
+        }
+        <button [disabled]="blocked()" (click)="importFiles()"><gam-icon name="folder-plus"/>{{files()?'Import assets':'Open an asset'}}<gam-icon name="chevron-right"/></button>
+        <button [disabled]="blocked()" (click)="a.navigate('Models')"><gam-icon name="boxes"/>Open model tools<gam-icon name="chevron-right"/></button>
+        <button [disabled]="blocked()" (click)="allProjects.emit()"><gam-icon name="folder"/>All projects<gam-icon name="chevron-right"/></button>
+      </section>
+    </div>
+  </div>
+  @if(others().length||gameCard||draft||unavailable()||b.error()){
+    <section class="recent" aria-labelledby="recents">
+      <div class="section-title">
+        <h2 id="recents">Recent work</h2>
+        @if(others().length>4){<button [attr.aria-expanded]="expanded()" (click)="expanded.set(!expanded())">{{expanded()?'Show less':'Show more'}}</button>}
+        @if(connected()){<button [disabled]="blocked()" (click)="showCreations()">My Creations <gam-icon name="chevron-right"/></button>}
+      </div>
+      @if(unavailable()){<div class="notice" role="status">Couldn’t load My Creations. <button (click)="retry()">Retry</button></div>}
+      @if(b.error()){<div class="notice" role="alert">{{b.error()}}</div>}
+      <div class="tiles">
+        @for(item of recent();track item.id){
+          <button class="tile" [disabled]="blocked()" (click)="item.run()" [title]="item.title+' · '+item.detail">
+            <span class="tile-art" [attr.data-icon]="item.icon">
+              @if(item.preview){<img [src]="item.preview" alt="">}@else{<gam-icon [name]="item.icon"/>}
+            </span>
+            <span><b>{{item.title}}</b><small>{{item.detail}}</small></span>
+          </button>
+        }@empty{
+          <p>Other projects and saved creations will appear here.</p>
+        }
+      </div>
+    </section>
+  }
+  <div class="links">
+    @if(foundry().drafts().length){<button (click)="foundry().openDrafts()"><gam-icon name="history"/>Game drafts on this device · {{foundry().drafts().length}}</button>}
+    @if(files()||queue().installable()){<button (click)="changes.emit()"><gam-icon name="file-code"/>Changes in {{a.projectTitle()}}</button>}
+    <button (click)="openReview()" [disabled]="queue().busy()"><gam-icon name="scan-search"/>{{review()?'Resume folder review':'Review a folder'}}</button>
+    <button (click)="newProject.emit()" [disabled]="blocked()"><gam-icon name="plus"/>New project options</button>
+    <button (click)="tour().start()"><gam-icon name="waypoints"/>Take the tour</button>
+  </div>
+  <div class="bulletins">
+    <section class="tip"><i class="copper-avatar" aria-hidden="true"></i><div><h2>Copper’s tip</h2><p>{{tip()}}</p></div></section>
+    <section class="news"><gam-icon name="newspaper"/><div><h2>What’s new</h2>
+      <details><summary>Compare a draft with your saved game</summary>
+        <p>New drafts from saved games show what changed. Resume one to update the original after confirmation or save a copy in another slot. Older unlinked drafts stay separate.</p>
+      </details>
+      <details><summary>See which edits reached your game</summary>
+        <p>Open a project and choose Changes for updates on this device. Desktop can also check the game files. Approving an edit still leaves the original file untouched.</p>
+      </details>
+    </div></section>
+  </div>
+</div>

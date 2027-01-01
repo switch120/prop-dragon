@@ -13,6 +13,9 @@ export type Build=Design|{vertices:string};
 export const design=(pack:number):Design=>({pack,finish:0,extra:0,offset:0});
 export type Credit={id:string;title:string;byline:string;version:string};
 export type Receipt=Credit&{terms:string;at:number;parent:string;credits:Credit[]};
+// Keep the catalog preview and its exported credits in agreement.
+export const gameUse='Use and adapt in games with credit.';
+export const memberLimit='Do not redistribute standalone member files.';
 export const source=(id:number)=>[0,1,2,3,22,23,24,48,49,50,51,52,53,54,55,56,57].includes(id)?'Gumleaf Grove':'Prop Dragon';
 export const base64=(b:Uint8Array)=>{
  let v='';for(let n=0;n<b.length;n+=8192)v+=String.fromCharCode(...b.subarray(n,n+8192));
