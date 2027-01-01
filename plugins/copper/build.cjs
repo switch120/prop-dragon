@@ -39,7 +39,7 @@ async function build(argv){
   await configure(launch('codex'));
   const name=shared?'copper':'copper-'+key,market=shared?'prop-dragon':'prop-dragon-'+key;
   const manifest={name,author:{name:'Prop Dragon'},version:pluginVersion,description:reviews?
-    'Review checks and compare models in the active game. Local decision updates require confirmation. No game edits.':shared?
+    'Review Desktop playthroughs, checks and model comparisons in the active game. Local decision updates require confirmation. No game edits.':shared?
     'Review Prop Dragon checks, saved comparisons and Godot asset dependencies in the active game. Read-only.':
     reviewOnly?'Read-only Godot asset and integration review for '+key+'.':
     'Review Godot assets and request an import from My Creations for '+key+' in Prop Dragon Desktop.'};
@@ -67,6 +67,11 @@ async function build(argv){
     fs.mkdirSync(skill,{recursive:true,mode:0o700});
     fs.writeFileSync(join(skill,'SKILL.md'),reviewSkill(host)+(reviews?
       '\nUse the selected finding and Desktop history. Preserve prior decisions. Offer a named open next check unless none remain. For an explicit comparison request use copper_compare_optimization and link the private viewer without reading it. After the maker requests a decision use copper_decide_check with the exact token. Only the host can confirm. Never edit files or run a game.\n':''),{mode:0o600,flag:'wx'});
+    if(reviews){
+      const play=join(plugin,'skills','copper-playthrough');
+      fs.mkdirSync(play,{recursive:true,mode:0o700});
+      fs.writeFileSync(join(play,'SKILL.md'),fs.readFileSync(join(__dirname,'PLAYTHROUGH.md')),{mode:0o600,flag:'wx'});
+    }
     if(reviewOnly)continue;
     const importSkill=join(plugin,'skills','copper-import');
     fs.mkdirSync(importSkill,{recursive:true,mode:0o700});

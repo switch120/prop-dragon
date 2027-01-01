@@ -129,6 +129,10 @@ Open **Run history** beside Play (the activity icon in narrow windows). Choose a
 - With Git available at the registered root, Studio reads the branch, commit and whether local changes exist before import. Register each existing worktree as a separate project. An uncommitted edit cannot be reconstructed from this status. Studio does not stage files or connect to GitHub.
 - Reports stay in the native profile under `game-runs/<project-id>/`, with a checkpoint every 15 seconds. An interrupted report may be incomplete. Load older reports in groups of 25. **Export JSON** can include local Git information, diagnostic paths and the latest Copper reply. Check it before sharing.
 
+For a closer look, check **Capture GPU timings for Copper** in the launch dialog. It starts unchecked each time. Desktop requests Godot GPU profiling only during play. It saves aggregate timing for recognized passes when available. Profiling may affect FPS. Run history keeps these comparisons separate from ordinary play. New reports also record the engine version and renderer when recognized, sampling gaps, and the longest stretches below 30 and 60 FPS.
+
+With the integrated Codex or Claude Code plugin, choose **Discuss this run with the Copper plugin** on a recent saved report. Copy the question into the matching game’s chat for a [playthrough review](copper-check-handoff.md#review-a-playthrough). Your assistant may share the result with its provider. No request is sent from Desktop when you copy.
+
 **Analyze with Copper** previews the outcome and measurements for this run and an earlier run when available. **Send to Copper** sends those summaries to the displayed provider. Git information, file names, console logs and game files stay local. Prop Dragon AI uses two Agent credits per request. Other providers use their own billing. The latest answer is saved locally with the run history.
 
 ## Reviews and measured LOD

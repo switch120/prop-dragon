@@ -1,13 +1,8 @@
-import {join} from 'node:path';
-import {opendir,realpath} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {z} from 'zod';
-import {checkLedger,projectID,type Ledger} from './check-ledger';
+import {checkLedger,type Ledger} from './check-ledger';
 import {decisionStatus,dispositions,findings,type Finding,type Rule} from './finding-queue';
 import type {Asset} from './scan';
-import type {checkStore} from './copper-checks';
 
-type Open=Parameters<typeof checkStore>[2];
 type Item=Finding<Asset>;
 export type Queue=Awaited<ReturnType<typeof queue>>;
 export async function queue(profile:string,root:string,assets:Asset[]){
@@ -52,32 +47,4 @@ export function reviewContext(q:Queue,revision:string,a:Asset,source:string,cand
     followUp:{primary:selected.title,nextCheck:next?.title??null,guidance:guidance+offer},
     decisionToken:checkToken(revision,q.state,selected,source,candidate)
   };
-}
-
-const fps=z.number().min(0).max(100000);
-const run=z.object({project:z.string(),id:z.string(),start:z.int().positive(),outcome:z.enum(['Stopped','Exited']),
-  samples:z.int().positive(),playMs:z.number().positive(),mean:fps,min:fps.optional(),quick:z.boolean().optional()});
-export async function recentRuns(profile:string,root:string,open:Open){
-  const project=projectID(root),folder=join(profile,'game-runs',project);
-  const samples=[];
-  try{
-    if(await realpath(folder)!==folder)return;
-    const names:string[]=[];
-    for await (const entry of await opendir(folder)){
-      if(entry.isFile()&&/^\d{13}-[a-f0-9-]{36}\.json$/.test(entry.name))names.push(entry.name);
-      if(names.length>=1000)break;
-    }
-    for(const name of names.sort().reverse().slice(0,12)){
-      try{
-        const {fd}=await open(join(folder,name),100000);
-        try{
-          const r=run.parse(JSON.parse(await fd.readFile('utf8')));
-          if(r.project===project&&name===r.id+'.json')samples.push({at:new Date(r.start).toISOString(),quick:!!r.quick,
-            samples:r.samples,seconds:Math.round(r.playMs/1000),meanFps:r.mean,minFps:r.min});
-        }finally{await fd.close();}
-      }catch{/* Skip incomplete or unavailable samples. */}
-      if(samples.length===3)break;
-    }
-  }catch{return;}
-  if(samples.length)return {samples,limits:'Historical project-wide FPS samples only. Scene, device, revision and asset cost are unverified. Never attribute FPS to this model.'};
 }

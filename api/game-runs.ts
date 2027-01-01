@@ -4,23 +4,8 @@ import {BadRequestException,NotFoundException} from '@nestjs/common';
 import {z} from 'zod';
 import {desktop} from './paths';
 import {checkProject} from './feedback-sync';
-
-const key=z.string().regex(/^\d{13}-[0-9a-f-]{36}$/);
-const nonnegative=z.number().nonnegative();
-const fps=nonnegative.max(100000);
-const report=z.object({
-  project:z.string(),id:key,start:nonnegative,quick:z.literal(true).optional(),preset:z.string().regex(/^(?:[a-zA-Z][a-zA-Z0-9_-]{0,47}|~[a-f0-9]{24})$/).optional(),
-  presetName:z.string().max(48).optional(),
-  git:z.object({branch:z.string().max(150),commit:z.string().max(64),dirty:z.boolean()}).optional(),
-  outcome:z.enum(['Interrupted','Stopped','Failed','Exited']),exit:z.string().max(20).optional(),
-  importMs:nonnegative,playMs:nonnegative,firstSampleMs:nonnegative.optional(),lowAtMs:nonnegative.optional(),
-  mean:fps.optional(),min:fps.optional(),fps:fps.optional(),samples:nonnegative,
-  below30:nonnegative,below60:nonnegative,series:z.array(fps).max(601),stride:nonnegative,
-  warnings:nonnegative,errors:nonnegative,
-  issues:z.array(z.object({type:z.enum(['WARNING','ERROR','SCRIPT ERROR']),phase:z.enum(['running','importing']),
-    atMs:nonnegative,location:z.string().max(185).optional()})).max(20)
-});
-export type GameReport=z.infer<typeof report>;
+import {key,report,type GameReport} from './game-report';
+export type {GameReport} from './game-report';
 export const comparison=z.object({id:key,baseline:key.optional(),provider:z.string().max(30)}).strict();
 async function folder(project:string){
   checkProject(project);

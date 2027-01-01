@@ -17,11 +17,21 @@ async function run(){
       const send=json=>route.fulfill({json});
       if(p==='/api/projects')return send([project]);
       if(p==='/api/projects/'+project.id)return send({...project,assets:[]});
+      if(p.endsWith('/checks'))return send({ready:true,revision:'fixture',choices:{}});
       if(p.endsWith('/tags'))return send({byId:{},revision:'1',enabled:false,count:0});
       if(p.endsWith('/report'))return send({});
       if(p.endsWith('/thread'))return send({turns:[],enabled:false});
       if(p.endsWith('/inbox')||p==='/api/sounds/starter')return send([]);
-      if(p.endsWith('/plays'))return send({rows:[]});
+      if(p.endsWith('/plays')){
+        const row={project:project.id,importMs:3200,playMs:51200,samples:40,mean:60,min:60,lowAtMs:1000,
+          series:Array(40).fill(60),stride:1,below30:0,below60:0,outcome:'Exited',errors:0,warnings:0,issues:[]};
+        return send({rows:[
+          {...row,start:1798833483577,id:'1798833483577-f44d888f-7a5c-4cdb-b491-7fa3482c131b',
+            gpu:[{pass:'Render Opaque Pass',count:35,meanMs:5.2,maxMs:7.3,peakAtMs:2300}],
+            git:{branch:'private-branch',commit:'0123456789',dirty:true}},
+          {...row,start:1798588890712,id:'1798588890712-14689fde-1045-467b-9a5d-61b2c9f55d36'}
+        ]});
+      }
       const file=path.resolve(web,'.'+(p==='/'?'/index.html':p));
       if(file.startsWith(web+path.sep)&&fs.existsSync(file)&&fs.statSync(file).isFile())return route.fulfill({path:file});
     }
@@ -29,6 +39,7 @@ async function run(){
     return route.abort();
   });
   await page.addInitScript(id=>{
+    Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.promptText=text;}}});
     localStorage.setItem('project',id);
     let state={phase:'idle'},emit,run=0;
     window.pushGame=changes=>{state={...state,...changes};emit(state);return {value:state};};
@@ -152,6 +163,26 @@ async function run(){
     await page.evaluate(()=>window.pushGame({phase:'idle',report:undefined,progress:undefined,error:'Godot import failed.'}));
     await page.locator('.task-notice.problem').filter({hasText:'Godot import failed.'}).waitFor();
     await button('Run history').click();
+    const report=page.locator('pd-run-history .report');
+    await report.getByText(/GPU profiling · Timings captured/).click();
+    await report.getByText(/Render Opaque Pass.*5.2 ms/).waitFor();
+    assert.equal(await report.locator('.delta').count(),0);
+    await report.getByText('Discuss this run with the Copper plugin').click();
+    await button('Copy playthrough prompt').click();
+    const prompt=await page.evaluate(()=>window.promptText);
+    assert.match(prompt,/^@Copper use copper-playthrough.*1798833483577-f44d888f-7a5c-4cdb-b491-7fa3482c131b/);
+    assert.doesNotMatch(prompt,/private-branch|0123456789|Render Opaque|Broadcast Zed/);
+    for(const width of [1360,900]){
+      await page.setViewportSize({width,height:760});
+      await button('Prompt copied').scrollIntoViewIfNeeded();
+      assert(await report.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'playthrough-'+width+'.png'});
+    }
+    await page.locator('pd-run-history .runs button').last().click();
+    await button('Copy playthrough prompt').click();
+    assert.match(await page.evaluate(()=>window.promptText),/1798588890712-14689fde/);
+    assert.equal(await report.getByText(/GPU profiling/).count(),0);
+    console.log('PASS · GPU profile, ordinary baseline isolation and local prompt selection');
     await button('Background imports · Off').click();
     await button('Background imports · On').waitFor();
     await button('Close run history').click();

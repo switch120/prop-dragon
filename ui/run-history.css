@@ -67,3 +67,6 @@ dialog button.primary:hover{background:#ffc096}
 .scan button,.controls button.primary{margin-left:auto}
 .controls{padding:15px 22px;border-top:1px solid var(--line);justify-content:flex-end}
 .runs button b{overflow-wrap:anywhere}
+.handoff summary{color:var(--copper)}
+.handoff p{font-size:13px;line-height:1.5;margin-top:10px;color:var(--muted)}
+.handoff textarea{display:block;box-sizing:border-box;width:100%;height:8em;resize:vertical;margin-block:10px;padding:10px;border:1px solid var(--line);border-radius:7px;background:var(--base);color:var(--ink);font:inherit;font-size:14px;line-height:1.45}

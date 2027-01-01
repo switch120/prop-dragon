@@ -98,7 +98,7 @@
           @if(!run.outcome&&desktop.game().phase==='importing'){
             <small>{{desktop.game().progress?.paused?'Paused':'Importing'}} · {{run.importMs/1000|number:'1.1-1'}} s</small>
           }@else{<small>{{run.outcome||'Live'}} · {{run.playMs/1000|number:'1.1-1'}} s</small>}
-          <span>{{run.samples?(run.mean|number:'1.0-1')+' FPS':'No FPS'}} @if(run.errors){ · {{run.errors}} {{run.errors===1?'error':'errors'}}}</span>
+          <span>@if(run.gpu){GPU · }{{run.samples?(run.mean|number:'1.0-1')+' FPS':'No FPS'}} @if(run.errors){ · {{run.errors}} {{run.errors===1?'error':'errors'}}}</span>
         </button>
       }
       @if(cursor()){<button [disabled]="busy()||sending()" (click)="load(true)">Load earlier runs</button>}
@@ -111,6 +111,15 @@
         </div>
         @if(row.preset){<small>Playtest preset · {{row.presetName||row.preset}}</small>}
         @if(row.quick){<small>Quick play · Temporary copy with lighter textures. Check final performance with Play game.</small>}
+        @if(row.gpu;as gpu){
+          <details>
+            <summary>GPU profiling · {{gpu.length?'Timings captured':'No timings reported'}}</summary>
+            @for(item of gpu;track item.pass){
+              <p>{{item.pass}} · {{item.meanMs|number:'1.1-2'}} ms average · {{item.maxMs|number:'1.1-2'}} ms peak · {{item.count}} readings</p>
+            }
+            <small>Profiling can affect FPS. Total uses snapshots. Passes use reported interval averages and may overlap. Compare with another profiled run.</small>
+          </details>
+        }
         @if(row.git;as git){
           <div class="revision"><b>{{git.branch}}</b> · <code [title]="git.commit">{{git.commit.slice(0,10)}}</code> · {{git.dirty?'Local changes at launch':'Clean at launch'}}</div>
         }
@@ -142,6 +151,14 @@
           }
           <small>Up to 20 recent events. Console text is discarded.</small>
         </details>
+        @if(handoff();as prompt){
+          <details class="handoff">
+            <summary>Discuss this run with the Copper plugin</summary>
+            <p>Paste this prompt in Codex or Claude Code with the matching game open and Desktop reviews enabled. Copying sends nothing. Your assistant provider may receive measurements and script locations when you ask.</p>
+            <textarea #field readonly aria-label="Copper playthrough prompt" [value]="prompt" (focus)="field.select()"></textarea>
+            <button (click)="copyPrompt(field)">{{copied()===prompt?'Prompt copied':'Copy playthrough prompt'}}</button>
+          </details>
+        }
         @if(row.analysis;as a){
           <div class="answer"><b class="copper-by">Copper · {{a.provider==='propdragon'?'Prop Dragon AI':a.provider}}</b>
           @if(a.baselineStart){<small>Compared with {{a.baselineStart|date:'medium'}}</small>}
@@ -163,7 +180,7 @@
           </div>
         }@else if(available()){
           <button class="primary" [disabled]="busy()||sending()" (click)="review()"><gam-icon name="copper-chat"/>{{row.analysis?'Analyze again':'Analyze with Copper'}}</button>
-        }@else{<small>Connect your Copper provider for analysis.</small>}
+        }@else{<small>Connect a provider to analyze inside Desktop.</small>}
       }@else if(busy()){<p>Loading reports…</p>}
       @else{<h2>No runs recorded</h2><p>Choose Play game in the header to capture a local report.</p>}
     </div>
