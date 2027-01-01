@@ -145,6 +145,7 @@ async function run(){
     await report.getByRole('alert').waitFor();
     assert.equal(await report.locator('table').count(),0);
     await page.keyboard.press('Escape');
+    await button('Open model tools').click();
     await button('Google Drive').click();
     await button('Connect Google Drive').click();
     await page.locator('.cloud-entry').filter({hasText:file.name}).click();

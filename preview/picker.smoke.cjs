@@ -55,6 +55,7 @@ async function run(){
     await page.goto(pilot.origin+'/studio?code=example&state=test');
     const button=name=>page.getByRole('button',{name,exact:true});
     const panel=page.locator('dialog.cloud-panel[open]');
+    await button('Open model tools').click();
     await button('Cloud folder').click();
     const upload=button('Upload asset');
     await upload.waitFor();
