@@ -197,7 +197,7 @@ async function checkLocalLibrary(browser){
   try{
     await page.locator('.asset').filter({hasText:'Game folder'}).waitFor();
     await page.locator('.surface canvas').waitFor();
-    assert.equal(await page.locator('header .project-files-action').count(),0);
+    assert.deepEqual(await page.locator('header .project-files-action').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['Project changes']);
     await shot('library');
     await button(page,'Manage asset library').click();
     await library.locator('.entry').filter({hasText:'Beacon'}).waitFor();

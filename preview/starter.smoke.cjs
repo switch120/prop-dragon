@@ -158,8 +158,8 @@ async function run(){
         if(data.op==='chat')return send({...member,answer:'Drag the GLB into the Godot project.'});
         if(data.op==='model'){
           if(!attempts++)return route.fulfill({headers,status:422,json:{error:'Copper could not finish this request. No credits spent.',noCharge:true}});
-            member.usage.agent.remaining=56;member.usage.render.remaining=45;
-member.hasModel=true;quickKey=Date.now()+'#'+data.id;
+          member.usage.agent.remaining=56;member.usage.render.remaining=45;
+          member.hasModel=true;quickKey=Date.now()+'#'+data.id;
           return send({...member,spent:{agent:4,render:5},key:quickKey,revision,name:'Copper lantern.glb',bytes:bytes.toString('base64')});
         }
         if(data.op==='library')return send({workspace:true,items:[{key:quickKey,title:'Copper lantern',kind:'lantern'}]});
@@ -210,6 +210,8 @@ member.hasModel=true;quickKey=Date.now()+'#'+data.id;
       assert(await button('Next →').evaluate(el=>el===document.activeElement));
       await button('Back').click();
       await button('Skip tour').click();
+      await page.locator("pd-studio-home [role=status]").filter({hasText:/Replay the tour anytime/}).waitFor();
+      await button("Open model tools").click();
       const reminder=page.locator('.tour-return');
       await reminder.getByText(/Account → App settings → General/).waitFor();
       await page.locator('main h1').filter({hasText:'Beacon · Sample'}).waitFor();
@@ -764,7 +766,7 @@ member.hasModel=true;quickKey=Date.now()+'#'+data.id;
     await page.getByRole('heading',{name:'Email preferences'}).waitFor();
     assert.deepEqual(steps,['image','image','mesh','review','refine','judge','refine','judge',
       'mesh','refine','judge','mesh','review']);
-    assert.deepEqual(ops.filter(op=>!['workspace','account','history','artwork','approveArt','generateArt','gallery'].includes(op)),['join','updates','saveProject','model','chat','chat','library','creation','updates','deleteProject','billing','tune','saveProject','deleteProject','join']);
+    assert.deepEqual(ops.filter(op=>!['workspace','account','history','artwork','approveArt','generateArt','gallery'].includes(op)),['join','updates','saveProject','model','model','chat','chat','library','creation','updates','deleteProject','billing','tune','saveProject','deleteProject','join']);
     assert.deepEqual(errors,[]);
     console.log('New member callback, opt-in/out, GLB download, chat, recovery and mailing link passed.');
   }catch(e){if(dir)await page.screenshot({path:dir+'/failure.png'});console.error(await page.locator('dialog[open]').allInnerTexts(),ops,errors,(await page.locator('body').innerText()).slice(0,450));throw e;}

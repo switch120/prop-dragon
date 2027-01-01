@@ -6,7 +6,9 @@ const {randomUUID}=require('node:crypto');
 const {join}=require('node:path');
 async function check(){
   const html=readFileSync(process.env.PD_BETA_HTML||'dist/pilot/index.html','utf8');
-  const {pilot,model:glb}=JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]);
+  const {pilot}=JSON.parse(html.match(/id="pd-workshop">(.+?)<\/script>/)[1]);
+  const {glb,fitted}=require('../infra/starter/model.cjs');
+  const lantern=fitted('lantern','{"body":"CA773A","trim":"005354","accent":"FCE598","height":1.1}');
   const engine=process.env.PD_BROWSER||'chromium';
   const browser=await require('playwright')[engine].launch(engine==='chromium'?{args:['--enable-unsafe-swiftshader']}:{});
   const origin=pilot.origin,studio=origin+'/studio';
@@ -44,7 +46,7 @@ async function check(){
           items:[...models,{...model,key:'other',project:other.key,title:'Other project only'}]});
         if(r.op==='gallery'&&r.key===project.key)return send({workspace:true,items:[]});
         if(r.op==='creation'&&r.project===project.key&&r.key===model.key)return send({
-          workspace:true,key:model.key,revision:{version:2,parts:[]},name:'Copper lantern.glb',bytes:glb});
+          workspace:true,key:model.key,revision:{version:2,parts:lantern.parts},name:'Copper lantern.glb',bytes:glb(lantern).toString('base64')});
         if(r.op==='history'&&r.key===model.key)return send({workspace:true,rows:[]});
         if(r.op==='kits')return send({workspace:true,kits:[]});
         errors.push('Unexpected operation '+r.op);
@@ -54,7 +56,7 @@ async function check(){
     page=await context.newPage();
     page.setDefaultTimeout(9500);
     page.on('pageerror',e=>{errors.push(e.message);console.error(e.message.slice(0,300));});
-    page.on('console',msg=>{if(msg.type()==='error')console.error(msg.text().slice(0,260));});
+    page.on('console',msg=>{if(msg.type()==='error'){errors.push(msg.text().slice(0,260));console.error(errors.at(-1));}});
     const button=name=>page.getByRole('button',{name,exact:true});
     const home=page.locator('pd-studio-home');
     const shot=async name=>{
