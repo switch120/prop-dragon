@@ -2,6 +2,8 @@
 
 Open Workshop in connected Desktop. Prop Dragon AI is ready with your account. A [personal key](key-rotation.md) is optional. Choose Beacon under **Models** and select **Ask Copper** to discuss it. In the drawer below the viewer, select **Blender review** for drafts and earlier runs. The library’s **Copper · Project chat** button opens the project conversation. Use **Model**, **Split** and **Chat** to resize the drawer. Shift+Enter inserts a new line. Enter submits the action displayed in the composer. **Start edit** or **Start optimization** dispatches a metered model task directly. **Prepare task** copies a message back into the composer for editing before dispatch. A matching current benchmark is included when discussing a specific model. Click a notification to open the corresponding conversation or review. The manual 3D tools and local rendering fixtures work without OpenAI.
 
+If the game slowed down during play, start with the [Desktop playthrough review](copper-check-handoff.md#review-a-playthrough). Copper can compare similar launches and suggest where to investigate before you change a model.
+
 ## Try a small change
 
 1. Ask “Add a small domed amber badge above the control panel. Create a child bone named BadgeSocket under Base and bind the badge to it. Preserve Wave.” Choose one or two candidates and check the [estimate](metrics.md) before submitting.

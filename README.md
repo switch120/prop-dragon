@@ -34,6 +34,7 @@ This repository is a public source preview. Connected builds require identity co
 | Turn a video reference into bone motion | [Perform](docs/perform.md) |
 | Record a footstep and trim a take | [Sound Studio](docs/sound-studio.md) |
 | Compare model edits before exporting | [Copper](docs/copper.md) |
+| Investigate slow gameplay or a launch error | [Review a Desktop playthrough with Copper in Codex or Claude Code](docs/copper-check-handoff.md#review-a-playthrough) |
 | Check whether an optimization helped | [Godot benchmarks](docs/desktop-godot.md) |
 
 **Help shape the tools.** [Report a bug](https://github.com/switch120/prop-dragon/issues/new?template=bug.yml), [suggest a workflow](https://github.com/switch120/prop-dragon/issues/new?template=workflow.yml) or [review changes](https://github.com/switch120/prop-dragon/pulls). We welcome feedback from first-time game developers.
