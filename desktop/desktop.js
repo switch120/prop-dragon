@@ -81,3 +81,15 @@ if(signInBridge?.local){
   intro.textContent = 'Sign in to open your local studio.';
   message.textContent = 'Open the Prop Dragon desktop app to sign in.';
 }
+
+document.querySelector('#copy-support').addEventListener('click',async()=>{
+  const address=document.querySelector('#support');
+  const status=document.querySelector('#copy-result');
+  try{
+    await navigator.clipboard.writeText(address.textContent);
+    status.textContent='Support email copied.';
+  }catch{
+    window.getSelection()?.selectAllChildren(address);
+    status.textContent='Address selected. Press Command+C to copy.';
+  }
+});

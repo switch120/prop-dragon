@@ -175,6 +175,20 @@ async function main(){
     assert.equal(await changes.getByText('Applied',{exact:true}).count(),2);
     await readable();
     await shot('applied');
+    // The approval must be rechecked immediately, before the next library scan.
+    const applied=fs.readFileSync(file),outside=Buffer.from(applied);
+    outside.writeInt16LE(1200,88);
+    fs.writeFileSync(file,outside);
+    await changes.getByRole('button',{name:'Refresh',exact:true}).click();
+    await changes.getByText('Changed on disk',{exact:true}).waitFor();
+    await changes.getByText('Needs review',{exact:true}).waitFor();
+    assert.equal(await changes.getByText('Approved, waiting to apply').count(),0);
+    assert.equal(await changes.getByText('Applied',{exact:true}).count(),1);
+    assert.deepEqual(fs.readFileSync(file),outside);
+    fs.writeFileSync(file,applied);
+    await changes.getByRole('button',{name:'Refresh',exact:true}).click();
+    await changes.getByText('Current review pass · 0').waitFor();
+    assert.equal(await changes.getByText('Applied',{exact:true}).count(),2);
     await button('Close changes').click();
     await button('Play game').click();
     await button('Stop game').waitFor();

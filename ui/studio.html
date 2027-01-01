@@ -30,7 +30,7 @@
   </div>
   <div class="tabs">
     @for(tab of sources;track tab){
-      <button [class.is]="tab===source()" [attr.aria-pressed]="tab===source()" (click)="selectSource(tab)">{{tab}}@if(tab==='Project'&&takes().length){ · {{takes().length+sounds().length}}}</button>
+      <button [class.is]="tab===source()" [attr.aria-pressed]="tab===source()" (click)="selectSource(tab)">{{tab==='Local'?'Local folders':tab}}@if(tab==='Project'&&takes().length){ · {{takes().length+sounds().length}}}</button>
     }
   </div>
   @if(source()!=='Openverse'){
@@ -58,7 +58,7 @@
       @for(row of list();track row.s.key){
         <div class="result split-row" [class.picked]="audition()?.sound?.key===row.s.key">
           <span class="badge" [class.mint]="row.s.sha256"><gam-icon name="audio-lines"/></span>
-          <button class="name row-choice" (click)="pick(row.s)" [attr.aria-label]="'Compare '+row.s.title"><b>{{row.s.title}}</b><small>{{row.s.category}} · {{row.s.tags.slice(0,2).join(' · ')}} · {{row.s.sha256?'Synthesized':row.s.cue?checks(row.s):'Check rights'}}</small></button>
+          <button class="name row-choice" (click)="pick(row.s)" [attr.aria-label]="'Compare '+row.s.title" [attr.aria-description]="row.s.storage||null"><b>{{row.s.title}}</b><small>{{row.s.storage||row.s.category}} · {{row.s.tags.slice(0,2).join(' · ')}} · {{row.s.sha256?'Synthesized':row.s.cue?checks(row.s):'Check rights'}}</small></button>
           <span class="space"></span>
           <gam-wave class="mini" [sound]="row.s" (beforePlay)="stop()"/>
           @if(row.match!==undefined){<span class="mint">{{row.match*100|number:'1.0-0'}}%</span>}
@@ -67,7 +67,7 @@
         </div>
       }@empty{ @if(!recipes().length){
         <div class="empty"><h2>{{source()==='Local'?'Choose a local sound folder':'No local matches'}}</h2>
-          <p>Try a new sound or choose a local folder. Save selected sounds to keep them in this project.</p>
+          <p>{{source()==='Local'?'Local folders show files from your computer. Find saved recordings under Project.':'Try a new sound or choose a local folder. Save selected sounds to keep them in this project.'}}</p>
           <button class="secondary" (click)="folder.click()">Choose folder</button>
         </div>
       }}
@@ -144,7 +144,7 @@
         </button>
       }
     }@else{<small>Choose a sound or record a take to get started.</small>}
-    @if(outcome()){<small class="mint" role="status">{{outcome()}}</small>}
+    @if(outcome()){<small class="mint" role="status"><span>{{outcome()}}</span>@if(localSave()){ This device only.}</small>}
     @if(library.problem()){<small class="amber" role="alert">{{library.problem()}}</small>}
   </section>
   @for(slot of ['A','B'];track slot){
@@ -170,6 +170,10 @@
         }
         <p [class.amber]="!item.sha256" [class.mint]="item.sha256">{{evidence(item,data)}}</p>
         @if(item.savedId;as id){
+          <div class="take-privacy">
+            <b><gam-icon name="lock-keyhole"/>{{item.storage}}</b>
+            <small>Private Studio take. Project sync doesn’t back up this take. Copy from Studio creates a separate project file.</small>
+          </div>
           @if(references().length){
             <small>Detach from Models before removing this saved copy ({{references().length}} links).</small>
           }@else if(removing()===id){

@@ -43,7 +43,9 @@ async function run(){
         if(r.op==='workspace')return send({workspace:true,limit:1+extra.length,billingMode:'off',projects:project?[...extra,project]:[]});
         if(r.op==='saveProject'&&!project){
           project={...r.data,key:r.key,rev:randomUUID()};
-          return send({workspace:true,limit:1,billingMode:'off',projects:[project]});
+          // Lose the acknowledgement after the first save. A workspace read
+          // must recover it without issuing a second save or creating a kit twice.
+          return route.abort('timedout');
         }
         if(r.op==='kits'&&project){
           if(expired)return send({error:'expired fixture'},401);
@@ -81,6 +83,7 @@ async function run(){
     const choice=(name,pressed)=>panel.getByRole('button',{name,exact:true,pressed});
     const tips=button('Copper tips · Free');
     await panel.getByText(/Name your game to save.*projects\. Your plan includes one cloud project/).waitFor();
+    await panel.locator('#save-status').filter({hasText:'starts a new playtest'}).waitFor();
     await panel.getByRole('heading',{name:'Choose your character'}).waitFor();
     await panel.getByText(/Try Scout and Rover/).waitFor();
     assert.equal(await tips.getAttribute('aria-expanded'),'false');
@@ -550,6 +553,9 @@ async function run(){
     await button('Undo last change').click();
     await panel.locator('.reply').waitFor({state:'detached'});
     await type.selectOption('puzzle');
+    // Returning to Puzzle keeps the Bramble Burrow remix opened above.
+    await help.filter({hasText:/each acorn/}).waitFor();
+    await variant.selectOption('prism');
     await help.filter({hasText:/Gold marks/}).waitFor();
     await score.filter({hasText:/Click a mirror/}).waitFor();
     await panel.evaluate(el=>el.scrollTop=0);

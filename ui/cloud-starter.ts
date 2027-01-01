@@ -1,17 +1,21 @@
 import {planLabel} from './plan-label';
 import {ReuseMatch} from './reuse-match';
-import {estimate,quickPrice} from './credit-estimate';
-import {Component,afterNextRender,effect,ElementRef,input,output,signal,viewChild} from '@angular/core';
+import {estimate,quickPrice,modelReceipt} from './credit-estimate';
+import {Component,afterNextRender,effect,inject,Injector,ElementRef,input,output,signal,viewChild} from '@angular/core';
 import {gamePrompt,rememberCreation} from './creation-home';
 import {cloudFile} from './revisions';
-import {account,refreshAccount,starter,updatesOnly} from './pilot';
+import {account,refreshAccount,starter,updatesOnly,NoChargeError} from './pilot';
 
 @Component({selector:'pd-starter',imports:[ReuseMatch],templateUrl:'./cloud-starter.html',styleUrl:'./cloud-starter.css',
   host:{'(window:focus)':'refresh()'}})
 export class CloudStarter {
   readonly planLabel=planLabel;
   reference=output<{kind:string;prompt:string}>();
-  created=output<File>();
+  created=output<{file:File;receipt?:string}>();
+  private injector=inject(Injector);
+  private feedback=viewChild<ElementRef<HTMLElement>>('feedback');
+  canRetry=signal(false);
+  clearFailure(){this.error.set('');this.canRetry.set(false);}
   logout=output<void>();
   sheet=viewChild.required<ElementRef<HTMLDialogElement>>('sheet');
   member=account;
@@ -56,7 +60,7 @@ export class CloudStarter {
     return this.stale()||typeof optedIn!=='boolean'?'Unavailable':optedIn?'On':'Off';
   }
   open(mode:'model'|'updates'='model'){
-    this.error.set('');this.notice.set('');
+    this.clearFailure();this.notice.set('');
     this.mode.set(mode);
     this.sheet().nativeElement.showModal();
     this.sheet().nativeElement.scrollTop=0;
@@ -78,13 +82,13 @@ export class CloudStarter {
     return estimate(this.member()?.usage,this.mode()==='chat'?{agent:this.deep()?4:2,render:0}:quickPrice);
   }
   select(item:typeof this.examples[number]){
-    this.kind.set(item.id);this.prompt.set(item.text);this.error.set('');
+    this.kind.set(item.id);this.prompt.set(item.text);this.clearFailure();
   }
   async run(op:'chat'|'model'|'updates',enabled=false){
     const owner=account()?.memberId,project=this.projectKey(),shared=this.sharedProject();
     if(this.pending()||!owner||op==='model'&&!project)return;
     if((op==='chat'||op==='model')&&this.forecast().short)return;
-    this.error.set('');this.pending.set(true);this.notice.set('');
+    this.clearFailure();this.pending.set(true);this.notice.set('');
     try{
       const id=crypto.randomUUID();
       if(op==='model'&&!shared)rememberCreation(owner,id,project);
@@ -98,10 +102,18 @@ export class CloudStarter {
       else if(result.bytes&&result.name){
         if(!result.key)throw Error('Open My Creations to check this model.');
         if(!shared)rememberCreation(owner,result.key,project);
-        this.created.emit(cloudFile({...result,bytes:result.bytes,name:result.name}));
+        const file=cloudFile({...result,bytes:result.bytes,name:result.name});
+        this.created.emit({file,receipt:op==='model'?modelReceipt(result.usage,result.spent):undefined});
         this.sheet().nativeElement.close();
       }
-    }catch(e){this.error.set(e instanceof Error?e.message:'Try signing in again.');}
+    }catch(e){
+      this.canRetry.set((op==='model'||op==='chat')&&e instanceof NoChargeError);
+      this.error.set(e instanceof Error?e.message:'Try signing in again.');
+      afterNextRender(()=>{
+        const block=this.feedback()?.nativeElement;
+        if(block&&this.sheet().nativeElement.open)block.scrollIntoView({block:'nearest'});
+      },{injector:this.injector});
+    }
     finally{this.pending.set(false);}
   }
 }

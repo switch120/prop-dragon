@@ -63,14 +63,34 @@ async function run(){
     const before=submitted[client].length;
     await button(p,'Report a bug').click();
     const draft=p.getByLabel('What went wrong?');
+    const context=p.locator('pd-bug-report .meta');
+    const opener=await context.innerText();
+    const focused=target=>target.evaluate(el=>el===document.activeElement);
     await draft.fill('Bad address private@example.test');
+    assert.equal(await context.innerText(),opener);
     await button(p,'Preview report').click();
     await p.getByText(/Remove links/).waitFor();
     await draft.fill('The scene stopped when rotating the cube.');
     await p.getByLabel('Include current view and Studio version').uncheck();
     await p.getByLabel('This stopped me from continuing').check();
     await button(p,'Preview report').click();
+    assert(await focused(button(p,'Edit report')));
+    await p.keyboard.press('Escape');
+    assert(await focused(draft));
+    await p.keyboard.press('Escape');
+    assert(await focused(button(p,'Keep editing')));
+    await p.keyboard.press('Enter');
+    assert(await focused(draft));
+    for(let repeat=0;repeat<2;repeat++){
+      await p.keyboard.press('Escape');
+      assert(await focused(button(p,'Keep editing')));
+      await p.keyboard.press('Escape');
+      assert(await focused(draft));
+    }
+    assert.equal(await draft.inputValue(),'The scene stopped when rotating the cube.');
+    await button(p,'Preview report').click();
     await button(p,'Edit report').click();
+    assert(await focused(draft));
     assert(!await p.getByLabel('Include current view and Studio version').isChecked());
     await draft.fill('The model stopped when rotating the cube.');
     await button(p,'Preview report').click();
@@ -79,7 +99,14 @@ async function run(){
     await shot(p,client+'-preview');
     await button(p,'Send report').click();
     if(client==='Web'){
-      await button(p,'Retry').click();
+      await p.getByText(/Delivery unconfirmed/).waitFor();
+      const retry=button(p,'Retry');
+      assert(await retry.isDisabled());
+      await button(p,'Edit report').click();
+      await button(p,'Preview report').click();
+      assert(await retry.isDisabled(),'Reopening the same preview must respect the wait');
+      assert.equal(submitted.Web.length,before+1);
+      await retry.click({timeout:22000});
     }
     await p.getByText(ack.receipt).waitFor();
     if(client==='Web')assert.deepEqual(submitted.Web[0],submitted.Web[1]);
@@ -89,7 +116,17 @@ async function run(){
     await button(p.getByRole('dialog',{name:'Report received'}),'Done').click();
     await button(p,'Report a bug').click();
     assert.equal(await draft.inputValue(),'');
+    assert(await p.getByText(ack.receipt,{exact:true}).isVisible());
+    await draft.fill('Discard this disposable draft.');
+    await button(p,'Cancel').click();
+    await button(p,'Keep editing').click();
     await button(p,'Close report').click();
+    await button(p,'Discard draft').click();
+    await button(p,'Report a bug').click();
+    assert.equal(await draft.inputValue(),'');
+    await button(p,'Close report').click();
+    await button(p,'Project changes').click();
+    await button(p,'Close changes').click();
     await button(p,'Project settings').click();
     await button(p,'Changes').click();
     await p.getByText(/Local game writes can be checked/).waitFor();
@@ -156,6 +193,9 @@ async function run(){
     assert.equal(await button(mac,'Choose Creator').count(),0);
     await button(mac,'Hide plans').click();
     await button(mac,'Close settings').click();
+    // Desktop starts in the sample Workshop. The shortcut belongs to the selected project.
+    await mac.locator('select[aria-label=Project]').selectOption({label:title});
+    await button(mac,'Project assets').waitFor();
     await report(mac,'Desktop');
     await usage(mac).click();
     await plans(mac).waitFor();
@@ -387,8 +427,16 @@ async function run(){
     assert.deepEqual(await projects(maker),original);
     await button(page,'Close game preview').click();
     step('Use the second included project without replacing the first game');
+    await page.setViewportSize({width:1050,height:710});
+    assert.match(await button(page,'New project').innerText(),/1 free cloud project left/i);
     await button(page,'New project').click();
-    await page.getByText(/Your second cloud project is included/).waitFor();
+    const included=page.getByText(/Your second cloud project is included/);
+    await included.waitFor();
+    assert(await included.evaluate(e=>{
+      const panel=e.closest('dialog'),box=panel.getBoundingClientRect(),r=e.getBoundingClientRect();
+      return r.top>=box.top&&r.bottom<=box.bottom&&panel.scrollTop===0;
+    }));
+    assert(await page.locator('#new-title').evaluate(e=>e===document.activeElement));
     await button(page,/Start a game/).click();
     await page.getByText(/This is your second included cloud project/).waitFor();
     await page.getByPlaceholder('Name your game').fill('Paint studies');
@@ -402,6 +450,7 @@ async function run(){
     assert.deepEqual(saved.find(p=>p.key===original[0].key),original[0]);
     assert.deepEqual((await account()).usage,before.usage);
     step('At the Community limit, open the existing project and find the plan comparison');
+    assert.doesNotMatch(await button(page,'New project').innerText(),/free cloud project left/i);
     await page.setViewportSize({width:1050,height:710});
     await button(page,'New project').click();
     await page.getByText('You’ve reached your two-project cloud limit.').waitFor();

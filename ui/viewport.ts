@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { flyCamera, frame, inspectModel, playback, rigOverlay, poseStrip, resizePreview } from './model-preview';
+import { flyCamera, frame, inspectModel, meshTriangles, playback, rigOverlay, poseStrip, resizePreview } from './model-preview';
 import { reviewModel, type Review } from './model-review';
 import { animatedGlb, type GuidedTrack } from './perform-export';
 export type { ModelInfo } from './model-preview';
@@ -239,6 +239,29 @@ export async function renderAsset(host:HTMLElement, url:string, signal:AbortSign
   signal.addEventListener('abort',dispose,{once:true});
   return {
     stats, angle, dispose,flight,textureError,
+    // Frame a region of A. Linked viewers follow its camera even when B
+    // merged, renamed or removed that part. Never rely on matching node IDs.
+    detailViews(){
+      const views:{name:string;triangles:number;focus:()=>void}[]=[];
+      if(stats.bones||stats.clips.length||stats.meshes<2)return views;
+      gltf.scene.traverse(mesh=>{
+        if(!(mesh instanceof THREE.Mesh))return;
+        const triangles=meshTriangles(mesh);
+        if(!triangles)return;
+        views.push({name:mesh.name||'Part '+(views.length+1),triangles,focus:()=>{
+          if(!alive)return;
+          mesh.updateWorldMatrix(true,false);
+          const geometry=mesh instanceof THREE.InstancedMesh?mesh:mesh.geometry;
+          if(!geometry.boundingBox)geometry.computeBoundingBox();
+          const box=geometry.boundingBox?.clone().applyMatrix4(mesh.matrixWorld);
+          if(!box||box.isEmpty())return;
+          autoFrame=false;
+          frame(camera,controls.target,box,'perspective');
+          controls.update();dirty=true;
+        }});
+      });
+      return views.sort((a,b)=>b.triangles-a.triangles).slice(0,6);
+    },
     imageSizes:()=>[...new Set(parts.flatMap(part=>Object.values(part).flatMap(t=>
       t instanceof THREE.Texture&&t.image?.width?[t.image.width+' × '+t.image.height]:[])))].slice(0,6),
     linkView(peer:{applyView:(eye:THREE.Vector3,target:THREE.Vector3)=>void}){

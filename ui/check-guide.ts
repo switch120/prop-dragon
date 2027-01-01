@@ -90,15 +90,14 @@ export function guidance(f:Finding):Guidance{
 // Keep paths and caller names out of the editable prompt. The existing Copper
 // conversation supplies its normal asset context separately when the user sends.
 export function checkQuestion(f:Finding,level:Level){
-  const style=level==='Step by step'?'I am new to game development. Use plain language and explain any technical term.':
-    level==='Quick review'?'Give me a short practical checklist.':'Include measurements, a control case and a stopping criterion.';
-  const g=guidance(f);
+  const style=level==='Step by step'?'Can you walk me through this?':
+    level==='Quick review'?'What should I check first?':'Which measurements would settle this?';
   const evidence=f.reference?(f.a.runtime?.length||0)+' possible runtime matches, no direct reference':
-    f.rule==='paths'?'Similar names and a shared caller':f.rule==='world'?'Few saved nodes and a script that may build a world at runtime':f.evidence;
-  const trace=f.a.kind==='sound'?'Check the playback stream or bank mapping during the expected trigger in normal play.':'Trace the resource at runtime in the relevant scene.';
-  const task=f.reference?
-    'Only trace whether this exact resource is used. Give one read-only verification. '+trace+' No file changes, deletion, substitutions or optimization. Preserve uncertain sources.':
-    (level==='Technical'?g.technical:g.first)+' Give one reversible test and when to keep the original.';
-  return [style,'Focus only on this selected '+f.a.kind+'.',f.title+' · '+evidence+'.',task,
-    'Use at most 90 words. Include a short feedback template with blanks. No guessed results or invented menus.'].join(' ');
+    f.rule==='paths'?'Similar names and a shared caller':f.rule==='world'?'Possible runtime world builder':f.evidence;
+  const topic=f.title+' · '+evidence;
+  if(f.reference)return style+' '+topic+'. What’s a read-only verification of '+
+    (f.a.kind==='sound'?'the playback stream or bank mapping':'whether this asset loads in play')+'?';
+  const trial=f.a.kind==='model'&&f.rule==='size'&&f.a.facts?.textures!==0?
+    'Would a smaller texture with unchanged geometry help?':'What’s one safe test, and when should I keep the original?';
+  return style+' '+topic+'. '+trial;
 }

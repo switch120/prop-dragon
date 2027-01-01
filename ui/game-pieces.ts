@@ -6,6 +6,7 @@ export type Binding=Partial<Record<Role,Piece>>;
 export type Fit={piece:Piece;bytes:Uint8Array;path:string;size?:number};
 export type Fits=Partial<Record<Role,Fit>>;
 export function label(r:Recipe,i:number){
+  if(i===2&&r.mode==='adventure'&&!r.scenario)return 'Collectible';
   if(r.mode==='depth')return ['Hero','Enemy',r.scenario==='vault'?'Spire':'Boss'][i];
   if(illustrated(r.mode))return catalog(r)[i].model;
   return [r.mode==='shooter'?'First person':'Player',r.mode==='platform'?'Platform':'Landmark','Goal'][i];

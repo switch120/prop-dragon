@@ -58,6 +58,7 @@
     <button class="link" (click)="v.reset()" [disabled]="!filtered()">Clear filters</button>
   </div>
   @if(saveFailed()){<p role="alert">Could not save your review on this device. It will be lost on reload.</p>}
+  @if(syncError()){<p role="alert">{{syncError()}}</p>}
   @if(!v.guided()){
     <div class="caption"><span>{{visible().length}} {{v.done()?'reviewed':'open'}}{{filtered()?' in this view':''}} · {{stops().length}} {{stops().length===1?'asset':'assets'}}</span>
       <span>The guide explains what to try and how to verify it. Your files stay unchanged.</span>
@@ -81,9 +82,13 @@
                 </div>
               </div>
               <div class="evidence">{{f.evidence}}<small>{{f.tip}}</small>
+                @if(choices()[f.key]?.history?.length){<small>{{decisionStatus(choices()[f.key],f.stamp)}}</small>}
                 @if(f.a.kind==='model'){<small class="usage">{{references(f.a,native())}}</small>}</div>
               <ng-container [ngTemplateOutlet]="priority" [ngTemplateOutletContext]="{$implicit:f}"/>
-              <button class="toggle" (click)="review(f)">View guide</button>
+              <div class="review-actions">
+                @if(canReview(f)){<button class="toggle review" aria-haspopup="dialog" (click)="reviewModel.emit(f)">Review with Copper</button>}
+                <button class="toggle" (click)="review(f)">View guide</button>
+              </div>
               <button class="link quiet" (click)="resolve(f)">{{f.ack?'Reopen':'Mark reviewed'}}</button>
             </div>
           }
@@ -140,15 +145,16 @@
       </div>
       @if(editable(f.a)){
         <div class="check-line choices">
+          @if(canReview(f)){<button class="primary" aria-haspopup="dialog" (click)="reviewModel.emit(f)">Review with Copper</button>}
           <button class="toggle" [attr.data-finding]="f.key" (click)="visit(f)"><gam-icon name="eye"/>Inspect {{f.a.kind}}</button>
           @if(f.a.kind==='model'){
             <pd-model-comparison (batchReview)="batchReview.emit()" [scope]="scope()" [asset]="f.a" [resolve]="urlFor()" [project]="project()" [native]="native()"/>
           }
-          <button class="toggle" (click)="visit(f,true)"><gam-icon name="copper-chat"/>Ask Copper</button>
+          <button class="toggle" (click)="visit(f,true)"><gam-icon name="copper-chat"/>Draft question</button>
           <button class="toggle" (click)="feedback.emit(f)"><gam-icon name="pen-line"/>{{native()?'Record feedback':'Add private reminder'}}</button>
           @if(hasNote(f)){<b role="status">{{native()?'Feedback queued':'Reminder saved'}}</b>}
         </div>
-        <small>Ask Copper opens a draft. Check the cost before sending. Feedback stays local until you generate copies.</small>
+        <small>@if(canReview(f)){Copper reviews are local and free. }Draft a question for optional AI advice. Check the cost before sending.</small>
       }
       <div class="check-line progress">
         <button class="link" [disabled]="index()===0" (click)="move(-1)"><gam-icon name="chevron-left"/>Previous</button>

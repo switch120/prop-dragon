@@ -69,6 +69,7 @@ async function run(){
       errors.push(url.pathname);return route.abort();
     });
     await page.goto(origin+'/studio?code=fixture&state=test');
+    await button('Open model tools').click();
     await button('Cloud folder').click();
     await panel.getByText(/This cloud folder is empty/).waitFor();
     await add(rig);await add(animation);

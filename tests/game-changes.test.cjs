@@ -151,6 +151,18 @@ test('a verified restoration outlives the undo stack and follows later disk chan
   const status=()=>run({project,action:'status'}),undo={project,action:'undo'};
   const initial=await run();
   assert.deepEqual(initial.installed,[row.token]);
+  assert.deepEqual(initial.reviewAgain,[]);
+  const applied=fs.readFileSync(file);
+  fs.writeFileSync(file,'another take');
+  const changed=await status();
+  assert.deepEqual(changed.reviewAgain,[row.token]);
+  assert.deepEqual(changed.installed,[]);
+  assert.equal(changed.files[0].state,'Changed on disk');
+  assert.equal(fs.readFileSync(file,'utf8'),'another take');
+  fs.unlinkSync(file);
+  assert.deepEqual((await status()).reviewAgain,[row.token]);
+  fs.writeFileSync(file,applied);
+  assert.deepEqual((await status()).reviewAgain,[]);
   assert.equal(initial.activity.length,1);
   assert.ok(initial.activity[0].appliedAt);
   await run(undo,async()=>false);
@@ -160,6 +172,7 @@ test('a verified restoration outlives the undo stack and follows later disk chan
   assert.deepEqual(returned.undo,[]);
   assert.deepEqual(returned.installed,[]);
   assert.deepEqual(returned.restoredTokens,[row.token]);
+  assert.deepEqual(returned.reviewAgain,[]);
   assert.deepEqual(returned.files,[{path:'foot.wav',state:'Original restored'}]);
   assert.equal(returned.activity[0].appliedAt,initial.activity[0].appliedAt);
   assert.ok(returned.activity[0].restoredAt);
@@ -168,6 +181,7 @@ test('a verified restoration outlives the undo stack and follows later disk chan
   fs.writeFileSync(file,'later edit');
   assert.equal((await status()).files[0].state,'Changed on disk');
   assert.deepEqual((await status()).restoredTokens,[]);
+  assert.deepEqual((await status()).reviewAgain,[row.token]);
   await assert.rejects(run(undo));
   assert.equal(fs.readFileSync(file,'utf8'),'later edit');
   fs.unlinkSync(file);

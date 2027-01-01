@@ -7,7 +7,7 @@
   },
   "scripts": {
     "build": "npm run build:api && npm run build:web",
-    "build:api": "tsc -p api/tsconfig.json",
+    "build:api": "tsc -p api/tsconfig.json && node plugins/copper/bundle.cjs",
     "community:catalog": "node scripts/community-catalog.cjs",
     "build:preview": "npm run build:web && node preview/build.mjs",
     "build:web": "node ui/icons.cjs && node scripts/community-catalog.cjs --studio && ng build",

@@ -49,7 +49,7 @@ export function importHints(lines:string[]){
     return s==='true'?true:s==='false'?false:undefined;
   }
   const fps=Number(lines.find(line=>/^\s*animation\/fps\s*=/.test(line))?.split('=')[1]);
-  return {useNameSuffixes:flag('nodes/use_name_suffixes'),animationImport:flag('animation/import'),
+  return {generateLODs:flag('meshes/generate_lods'),useNameSuffixes:flag('nodes/use_name_suffixes'),animationImport:flag('animation/import'),
     animationFps:fps>0&&fps<=1000?fps:undefined};
 }
 

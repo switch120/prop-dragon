@@ -65,7 +65,7 @@ async function run(origin){
         assert.equal(req.headers().authorization,'Bearer token'+calls.length);
         if(r.op==='startLink')return send({member,secret,method:'Google'});
         if(hold&&r.op==='join'){joins++;await memberCheck.promise;}
-        if(r.op==='join')return route.fulfill({status:403,headers,json:{error:'invitation_required'}});
+        if(r.op==='join')return route.fulfill({status:403,headers,json:{error:'invitation_required',admissionsPaused:calls.length===3}});
         assert.deepEqual(r,{op:'finishLink',member,secret});
         return send({linked:true});
       }
@@ -128,6 +128,9 @@ async function run(origin){
     await click('Continue with email');
     await page.getByText(/This beta is invite-only/).waitFor();
     assert.deepEqual(registrations,[]);
+    assert.match(await page.locator('#login-status').innerText(),/New admissions are paused.*check with your inviter.*Existing members/);
+    assert(await page.locator('#login-status').evaluate(el=>el===document.activeElement));
+    assert(await page.locator('#retry-email').isHidden());
     await page.goto(origin+'/studio#test-signup');
     const input=page.getByLabel('Internal test address');
     await input.waitFor();
@@ -153,6 +156,8 @@ async function run(origin){
     await page.getByText(/This beta is invite-only/).waitFor();
     assert.deepEqual(registrations,[{email},{email}]);
     assert.equal(calls.length,4);
+    assert.match(await page.locator('#login-status').innerText(),/Confirm your invitation and exact email/);
+    assert(await page.locator('#retry-email').isVisible());
     assert.equal(await input.isVisible(),false);
     // Simulate a slow return from the hosted provider. A second keypress
     // must not start another flow or navigate away while membership loads.

@@ -1,49 +1,58 @@
-<dialog #sheet aria-labelledby="invite-title" (close)="close()">
+<dialog #sheet aria-labelledby="invite-title" (close)="close()" (cancel)="escape($event)">
   <div class="row">
     <h2 id="invite-title">Beta invites</h2>
     <span class="space"></span>
     <button (click)="sheet.close()">Close</button>
   </div>
   @if(accepting()===false){
-    <p class="gate paused">Admissions paused. You can reserve an address now. New members can sign in once admissions resume.</p>
+    <p class="gate paused">Admissions paused. You can reserve a spot now. New members can join once admissions resume.</p>
   }@else if(accepting()){
     <p class="gate">Admissions open to reserved email addresses only.</p>
   }@else if(!busy()){
     <button (click)="request('status')">Refresh status</button>
   }
-  <p>Use the email address the person will sign in with. Check the member directory first for accounts that predate the beta. Prop Dragon sends no email.</p>
+  <p id="invite-scope">This checks invitations only. For existing accounts, check <b>Desktop → Manage members</b> first. Prop Dragon sends no email.</p>
   <form (submit)="$event.preventDefault();request('check')">
     <label for="invite-email">Email address</label>
-    <div class="row">
+    <div class="row lookup">
       <input id="invite-email" #email type="email" required maxlength="254" autocomplete="off" spellcheck="false"
-        [value]="address()" (input)="reset(email.value)" [disabled]="busy()" placeholder="name@example.com">
-      <button class="primary" [disabled]="busy()||!address().trim()">Check address</button>
+        aria-describedby="invite-scope" [value]="address()" (input)="reset(email.value)" [disabled]="busy()" placeholder="name@example.com">
+      <button class="primary" [disabled]="busy()||!address().trim()">Check invitation</button>
     </div>
   </form>
   @if(busy()){<p role="status">Checking invitation…</p>}
-  @if(error()){<p role="alert">{{error()}}</p>}
-  @if(notice()){<p role="status">{{notice()}}</p>}
+  @if(error()){<p role="alert" class="result" tabindex="-1">{{error()}}</p>}
+  @if(notice()){<p role="status" class="result" tabindex="-1">{{notice()}}</p>}
   @if(pending();as action){
-    <p>{{action==='reserve'?'Reserve a beta spot for':'Revoke the unused invite for'}} <b>{{address()}}</b>?</p>
+    <p id="invite-question">{{action==='reserve'?'Reserve a beta spot for':'Revoke the unused invite for'}} <bdi>{{address()}}</bdi>?</p>
     <div class="row">
-      <button (click)="pending.set(null)">Cancel</button>
-      <button class="primary" (click)="request(action)">{{action==='reserve'?'Confirm invite':'Confirm revocation'}}</button>
+      <button class="back" aria-describedby="invite-question" (click)="back()">{{action==='reserve'?'Go back':'Keep invite'}}</button>
+      <button class="primary" aria-describedby="invite-question" (click)="request(action)">{{action==='reserve'?'Confirm reservation':'Confirm revocation'}}</button>
     </div>
   }@else{
     @switch(seat()){
       @case('available'){
-        <p>No pending invitation for this address.</p>
-        <button class="primary" (click)="pending.set('reserve')">Create invite</button>
+        <p class="result" tabindex="-1">No pending invitation for this address. The person may already be a member.</p>
+        <button class="primary review" (click)="review('reserve')">Reserve spot</button>
       }
-      @case('claimed'){<p>Already claimed. Manage the existing account in Desktop under Manage members.</p>}
+      @case('claimed'){<p class="result" tabindex="-1">Already claimed. Find the existing account in Desktop → Manage members.</p>}
       @case('reserved'){
-        <label for="invite-copy">Reserved · Invitation to share</label>
-        <textarea id="invite-copy" #message readonly rows="8" [value]="invitation()"></textarea>
+        <label class="result" tabindex="-1" for="invite-copy">Reserved · Invitation to share</label>
+        <textarea id="invite-copy" #message readonly rows="6" [value]="invitation()"></textarea>
         <div class="row">
-          @if(emailLogin){<button (click)="request('prepare')">Prepare email sign-in</button>}
           <button class="primary" (click)="copy(message)">Copy invitation</button>
-          <button (click)="notice.set('');pending.set('revoke')">Revoke invite</button>
+          <button class="review" (click)="review('revoke')">Revoke invite</button>
         </div>
+        @if(emailLogin){
+          @if(emailPrepared()===true){
+            <p class="setup-help">Email sign-in is set up. The admissions status above still applies.</p>
+          }@else if(emailPrepared()===false){
+            <p class="setup-help">Email sign-in is currently unavailable.</p>
+          }@else{
+            <p class="setup-help" id="invite-setup">New reservations include email sign-in setup. Use this only for older invites or if setup was interrupted. It sends no email.</p>
+            <button aria-describedby="invite-setup" (click)="request('prepare')">Prepare email sign-in</button>
+          }
+        }
       }
     }
   }

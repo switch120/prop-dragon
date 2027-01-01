@@ -270,7 +270,8 @@ async function run(){
     await button('Tint #61c9b8').click();
     await page.getByText('Synced · v8',{exact:true}).waitFor();
     await other.context().setOffline(false);
-    await other.getByText('Edits on two devices').waitFor();
+    await other.getByRole('alert').getByText('Edits on two devices').waitFor();
+    await other.getByLabel('Model sync').getByText('Edits on two devices').waitFor();
     assert.equal(versions.length,8);
     assert.equal(versions[7].parts[0][1],'61c9b8');
     if(process.env.SHOTS)await other.screenshot({path:process.env.SHOTS+'/conflict.png'});
@@ -322,8 +323,15 @@ async function run(){
     assert.equal(versions[12].parts[0][1],'e0c969');
     // Drop the page with an offline draft. Reload and sign in again, so
     // the test cannot pass through in-memory state or a manual save.
+    const swatch=second('Tint #79acf8'),status=other.getByLabel('Model sync');
+    await swatch.scrollIntoViewIfNeeded();
+    const position=await swatch.boundingBox();
     await other.context().setOffline(true);
-    await second('Tint #79acf8').click();
+    await status.getByText(/Offline · v13 last synced/).waitFor({timeout:2000});
+    assert.deepEqual(await swatch.boundingBox(),position);
+    await swatch.click();
+    await status.getByText(/Draft saved in this browser[.] Safe to close/).waitFor();
+    assert(await second('Save checkpoint').isDisabled());
     await other.reload();
     await other.context().setOffline(false);
     await second('Continue with Google').click();
@@ -333,6 +341,25 @@ async function run(){
     await other.getByText('Synced · v14',{exact:true}).waitFor();
     assert.equal(versions[13].parts[0][1],'79acf8');
     assert.deepEqual(versions[13].work,versions[6].work);
+    // Deny only the model draft. A delayed retry must never replace the warning.
+    await other.context().setOffline(true);
+    await other.evaluate(()=>{
+      const write=Storage.prototype.setItem;
+      Storage.prototype.setItem=function(key,value){
+        if(this===localStorage&&key.startsWith('pd.model.'))throw new DOMException('Full','QuotaExceededError');
+        return write.call(this,key,value);
+      };
+    });
+    const quitBlocked=()=>other.evaluate(()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true})));
+    await second('Tint #b395ef').click();
+    await status.getByText(/Unsaved changes/).waitFor();
+    await other.waitForTimeout(2000);
+    assert.match(await status.innerText(),/Keep Studio open until synced/);
+    assert(await quitBlocked());
+    await other.context().setOffline(false);
+    await other.getByText('Synced · v15',{exact:true}).waitFor();
+    assert.equal(versions[14].parts[0][1],'b395ef');
+    assert(!await quitBlocked());
     await other.close();
     console.log('Autosaves, offline restart, checkpoint, concurrent edits, live refresh and disjoint merge passed.');
     await button('Account menu').click();

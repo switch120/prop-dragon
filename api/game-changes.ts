@@ -174,7 +174,7 @@ export async function gameChanges(home:string,input:unknown,lookup:(c:Choice)=>P
   const dir=dirname(store);
   for(const d of [dir,store]){
     if(!existsSync(d)){
-      if(req.action==='status')return {...compatibility(root),undo:[] as string[],installed:[] as string[],restoredTokens:[] as string[],activity:[] as Activity[],files:[] as {path:string;state:string}[]};
+      if(req.action==='status')return {...compatibility(root),undo:[] as string[],installed:[] as string[],reviewAgain:[] as string[],restoredTokens:[] as string[],activity:[] as Activity[],files:[] as {path:string;state:string}[]};
       check(req.action==='apply','No matching feedback backup for this game.');
       mkdirSync(d,{mode:0o700});
     }
@@ -188,7 +188,7 @@ export async function gameChanges(home:string,input:unknown,lookup:(c:Choice)=>P
   const last=stack.at(-1);
   const status=()=>{
     const files:{path:string;state:string}[]=[];
-    const installed:string[]=[],restoredTokens:string[]=[],activity:Activity[]=[];
+    const installed:string[]=[],reviewAgain:string[]=[],restoredTokens:string[]=[],activity:Activity[]=[];
     const seen=new Set<string>();
     // Check each path once. An older batch can still be active when a
     // subsequent edit to the same file was undone.
@@ -198,23 +198,29 @@ export async function gameChanges(home:string,input:unknown,lookup:(c:Choice)=>P
       for(const change of batch.changes){
         if(seen.has(change.path))continue;
         seen.add(change.path);
+        // The library scan may still describe the previous file. Report only the
+        // reviews tied to this write, so a new proposal for the same path stays distinct.
+        const tokens=(batch.reviews??[]).filter(r=>r.path===change.path).map(r=>r.token);
         try{
           const digest=sha(read(safe(root,change.path)));
-          const tokens=(batch.reviews??[]).filter(r=>r.path===change.path).map(r=>r.token);
           let state='Changed on disk';
           if(restoredAt!==undefined){
             if(digest===change.before){state='Original restored';restoredTokens.push(...tokens);}
           }else if(digest===change.after){
             state='Applied';installed.push(...tokens);
           }else if(digest===change.before)state='Original on disk';
+          if(state==='Changed on disk')reviewAgain.push(...tokens);
           files.push({path:change.path,state});
-        }catch{files.push({path:change.path,state:'Needs review'});}
+        }catch{
+          reviewAgain.push(...tokens);
+          files.push({path:change.path,state:'Needs review'});
+        }
       }
     };
     for(const batch of [...stack].reverse())record(batch);
     for(const batch of [...restores].reverse())record(batch,batch.restoredAt);
     activity.sort((a,b)=>(b.restoredAt??b.appliedAt??0)-(a.restoredAt??a.appliedAt??0));
-    return {...compatibility(root),undo:last?.root===root?last.changes.map(c=>c.path):[],installed,restoredTokens,files,activity};
+    return {...compatibility(root),undo:last?.root===root?last.changes.map(c=>c.path):[],installed,reviewAgain,restoredTokens,files,activity};
   };
   if(req.action==='status')return status();
   const guard=()=>check(active()&&registered()===root&&config===sha(read(safe(root,'project.godot')))&&

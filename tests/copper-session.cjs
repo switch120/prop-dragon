@@ -6,13 +6,13 @@ const {join}=require('node:path');
 const {Client}=require('@modelcontextprotocol/client');
 const {StdioClientTransport}=require('@modelcontextprotocol/client/stdio');
 const tools=['review_assets','search_assets','inspect_asset','find_dependencies','review_integration','previous_results','request_import'].map(s=>'copper_'+s);
-async function session(folder,name,fn){
+async function session(folder,name,fn,launch={}){
   const json=JSON.parse(readFileSync(join(folder,'.mcp.json'),'utf8'));
   const params=json.mcpServers[name];
   assert.equal(params.type,'stdio');
   const client=new Client({name:'copper-local-test',version:'1.0.0'});
   try{
-    await client.connect(new StdioClientTransport(params));
+    await client.connect(new StdioClientTransport({...params,...launch}));
     const list=await client.listTools();
     const expected=params.args.at(-1)==='--review-only'?tools.filter(t=>t!=='copper_request_import'):tools;
     assert.deepEqual(list.tools.map(t=>t.name).sort(),[...expected].sort());

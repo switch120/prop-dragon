@@ -32,6 +32,11 @@ export class Guide{
   @ViewChild('sheet',{static:true}) sheet!:ElementRef<HTMLDialogElement>;
   @ViewChild('message',{static:true}) message!:ElementRef<HTMLTextAreaElement>;
   focusComposer(){this.message.nativeElement.focus({preventScroll:true});}
+  static hasDraft(active?:Guide){
+    const text=active?.text().trim();
+    return !!(text&&text!==active?.evidence().slice(0,1000).trim())||
+      [...drafts].some(([key,d])=>key!==active?.draftKey()&&!!d.trim());
+  }
   private draftKey(){return this.base()+'/'+this.topic()+'/'+this.evidence();}
   @ViewChild('log',{static:true}) log!:ElementRef<HTMLElement>;
   provider=signal('openai');
@@ -46,6 +51,8 @@ export class Guide{
       const advice=motionAdvice(a,this.reportedClips());
       return [advice.title,advice.reason,advice.keep].join(' · ');
     }
+    if(this.evidence()&&this.topic()==='Discuss'&&!this.turns().length)
+      return 'Review your draft below. Nothing is sent until you choose Send.';
     return prompts[this.topic()];
   });
   base=computed(()=>'/api/copper/library/'+this.project()+'/'+this.asset().id+'/conversation');

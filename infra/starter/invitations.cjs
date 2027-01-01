@@ -9,6 +9,18 @@ function valid(r){
   return domain.length===1&&local.length<=64&&/^[a-z0-9_+%-]+(?:\.[a-z0-9_+%-]+)*$/i.test(local)&&
     domain[0].includes('.')&&domain[0].split('.').every(label=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label));
 }
+// A failed join can explain a global pause without disclosing whether an
+// individual address has a seat, had one revoked, or belongs to a member.
+async function denied({MEMBERS,read,respond}){
+  const body={error:'invitation_required'};
+  try{
+    const gate=await read({TableName:MEMBERS,Key:{id:{S:'!admission'}}});
+    body.admissionsPaused=gate?.accepting?.BOOL!==true;
+  }catch{
+    // A failed status read must not change the denial or guess the gate state.
+  }
+  return respond(403,body);
+}
 async function run(r,actor,member,{prepare,MEMBERS,inviteKey,read,transaction,respond,fail}){
   if(!member.owner)return fail(403,'Owner access required.');
   const key=S=>({TableName:MEMBERS,Key:{id:{S}}});
@@ -35,7 +47,8 @@ async function run(r,actor,member,{prepare,MEMBERS,inviteKey,read,transaction,re
   const item=await read(seat);
   const state=item?.claimedBy?'claimed':item?.invited?.BOOL?'reserved':'available';
   // Older reservations and operator-created seats can be prepared explicitly.
-  if(state==='reserved'&&prepare&&['reserve','prepare'].includes(r.action))await prepare(r.email);
-  return respond(200,{workspace:true,accepting:await status(),state});
+  const result={workspace:true,state};
+  if(state==='reserved'&&prepare&&['reserve','prepare'].includes(r.action))result.emailPrepared=await prepare(r.email);
+  return respond(200,{...result,accepting:await status()});
 }
-module.exports={valid,run};
+module.exports={valid,run,denied};

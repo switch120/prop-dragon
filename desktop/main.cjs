@@ -3,7 +3,7 @@ const {app, BrowserWindow, dialog, ipcMain, Menu, Notification, safeStorage, scr
 const {readFile, writeFile, mkdir, stat} = require('node:fs/promises');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {host, completed, parseReport, permits, accountChange, sourceLink, previewHeaders} = require('./host.cjs');
+const {host, completed, parseReport, permits, accountChange, sourceLink, previewHeaders,exitPrompt} = require('./host.cjs');
 const {createRequire} = require('node:module');
 const {memberWorkspace, service} = require('./native.cjs');
 const {preference,savePreference}=require('./provider.cjs');
@@ -372,9 +372,9 @@ function watchAccount(target){
   target.once('closed',()=>clearInterval(timer));
 }
 
-async function confirm(message,detail,button) {
+async function confirm(message,detail,button,back='Cancel') {
   return (await dialog.showMessageBox(win,{type:'question',message,detail,
-    buttons:['Cancel',button],defaultId:0,cancelId:0})).response === 1;
+    buttons:[back,button],defaultId:0,cancelId:0})).response === 1;
 }
 
 async function confirmPlay(message,detail,button,cold,parallel=false){
@@ -598,9 +598,9 @@ async function perform(name, arg) {
           return true;
         }
         const stop=name==='stop';
+        const {detail,back}=exitPrompt(arg);
         if (!await confirm(stop?'Stop Studio and sign out?':'Sign out of Prop Dragon?',
-          'This stops the local service. Export unsaved recordings and drafts first. Projects and review history will be preserved.',
-          stop?'Stop':'Sign out')) return false;
+          detail,stop?'Stop':'Sign out',back))return false;
         if (native.online()) await idle();
         await lockStudio('You’re signed out.');
         return true;

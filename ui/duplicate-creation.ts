@@ -16,7 +16,7 @@ export class DuplicateOpener {
   template:`
     <button type="button" class="copy" aria-haspopup="dialog" [disabled]="blocked()||pending()"
       (click)="begin(dialog,field)">Duplicate to My Creations</button>
-    <small>{{blocked()?'Finish syncing before making a copy.':'Edits auto-sync to this model. Duplicate first to try a different finish.'}}</small>
+    <small>{{blocked()?'Connect and finish syncing before making a copy.':'Edits auto-sync to this model. Duplicate first to try a different finish.'}}</small>
     <dialog #dialog aria-labelledby="duplicate-heading" (cancel)="pending()&&$event.preventDefault()">
       <form (submit)="$event.preventDefault();save(dialog,field)">
         <h2 id="duplicate-heading">Duplicate to My Creations</h2>
@@ -41,7 +41,7 @@ export class DuplicateOpener {
     button:disabled{opacity:.56}
     .copy{width:100%;border:1px solid #79523e;color:var(--copper);background:#332a25}
     .copy:hover:enabled{background:#493222}
-    small{display:block;color:#b3bbc5;font-size:12px;margin-top:6px;line-height:1.45}
+    small{display:block;color:#b3bbc5;font-size:12px;margin-top:6px;line-height:1.45;min-height:2.9em}
     h2{margin:0;font-size:19px}
     p{margin:14px 0;line-height:1.5;font-size:14px;overflow-wrap:anywhere}
     label{font-size:13px;font-weight:600}

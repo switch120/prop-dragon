@@ -1,13 +1,29 @@
-<dialog #dialog aria-labelledby="bug-title" (cancel)="$event.preventDefault();close()">
-  <header><gam-icon name="flag"/><h2 id="bug-title">{{receipt()?'Report received':preview()?'Check your report':'Report a bug'}}</h2>
-    <button aria-label="Close report" [disabled]="busy()" (click)="close()"><gam-icon name="x"/></button>
+<dialog #dialog aria-labelledby="bug-title" (keydown)="onKey($event)" (cancel)="$event.preventDefault();escape()">
+  <header><gam-icon name="flag"/><h2 id="bug-title">{{confirming()?'Discard this report?':receipt()?'Report received':preview()?'Check your report':'Report a bug'}}</h2>
+    @if(!confirming()){<button aria-label="Close report" [disabled]="busy()" (click)="close()"><gam-icon name="x"/></button>}
   </header>
-  @if(receipt()){
+  @if(confirming()){
+    <p>Your draft is only in this window. Discarding it will erase the text and your report choices.</p>
+    <footer>
+      <button class="continue primary" (click)="edit()">Keep editing</button>
+      <button (click)="discard()">Discard draft</button>
+    </footer>
+  }@else if(receipt()){
     <p role="status">Thanks for helping us improve Prop Dragon. Keep this reference for follow-up.</p>
     <strong>{{receipt()}}</strong>
+    <button class="copy" (click)="copy(receipt())">Copy reference</button>
+    @if(kept()){
+      <p>Find your latest reference in Report a bug on this device for up to 14 days. Only the reference is saved here.</p>
+    }@else{<p>Keep a copy now. This device couldn’t save the reference.</p>}
     <footer><button class="primary" (click)="close()">Done</button></footer>
   }@else{
     @if(!preview()){
+      @if(previousReceipt();as ref){
+        <section class="last">
+          <div><small>Last report on this device</small><strong>{{ref}}</strong></div>
+          <button (click)="copy(ref)">Copy reference</button>
+        </section>
+      }
       <label for="bug-text">What went wrong?</label>
       <textarea autofocus id="bug-text" maxlength="1500" placeholder="What did you try? What did you expect instead?" [value]="message()" (input)="message.set($any($event.target).value);error.set('')"></textarea>
       <small>Leave out names, passwords, codes and private project information.</small>
@@ -16,16 +32,24 @@
     }@else{
       <div class="report">{{message().trim()}}</div>
     }
-    <div class="meta">Prop Dragon {{client}} @if(details()){ {{version}} · {{area}}} · {{blocked()?'Blocked':'No blocker reported'}}</div>
+    <div class="meta">Prop Dragon {{client}} @if(details()){ {{version}} · Current view ({{area()}})} · {{blocked()?'Blocked':'No blocker reported'}}</div>
     <p>Every report includes your message, Web or Desktop, impact and a reference number. Sentry receives the report. The Prop Dragon team can review a private copy for 14 days using on-device AI. No screenshots, account details or files are attached.</p>
     @if(error()){<p role="alert">{{error()}}</p>}
+    @if(retrying()&&preview()&&!busy()){
+      <p>Retrying this draft uses the same reference. Changing the report starts a new one.</p>
+      @if(retrySeconds()){
+        <p class="wait">Retry in {{retrySeconds()}} {{retrySeconds()===1?'second':'seconds'}}.</p>
+      }@else{<p role="status">Ready to retry.</p>}
+      <small>Still stuck? Email support&#64;aethercode.com.</small>
+    }
     <footer>
       @if(preview()){
-        <button [disabled]="busy()" (click)="preview.set(false);error.set('')">Edit report</button>
-        <button class="primary" [disabled]="busy()" (click)="send()">{{busy()?'Sending…':error()?'Retry':'Send report'}}</button>
+        <button class="edit-report" [disabled]="busy()" (click)="edit()">Edit report</button>
+        <button class="primary" [disabled]="busy()||(retrying()&&retrySeconds()>0)" (click)="send()">{{busy()?'Sending…':retrying()?'Retry':'Send report'}}</button>
       }@else{
         <button (click)="close()">Cancel</button><button class="primary" (click)="review()">Preview report</button>
       }
     </footer>
   }
+  @if(copyStatus()){<p role="status" class="copied">{{copyStatus()}}</p>}
 </dialog>

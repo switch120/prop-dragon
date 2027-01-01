@@ -61,3 +61,10 @@ button:disabled:hover{color:inherit;border-color:var(--line)}
 .duplicate p{margin:0;flex:1 1 260px;min-width:0;color:var(--ink)}
 .sound-status{width:100%;color:#99ddbd}
 progress{max-width:100%;accent-color:var(--copper)}
+
+.recover-note{margin:12px 0;padding:12px;background:var(--surface);border-left:3px solid var(--copper);border-radius:6px}
+.recover-note strong{color:var(--copper)}
+.draft-text,.saved-note{display:block;white-space:pre-wrap;overflow-wrap:anywhere;max-height:8em;overflow:auto;user-select:text;margin:8px 0}
+#note-save-state{display:block;margin:8px 0;line-height:1.45}
+
+.details .privacy{color:#9ce3c5;background:#192f2a;font-size:12px;white-space:normal;text-align:left}

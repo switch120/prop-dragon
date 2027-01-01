@@ -234,17 +234,26 @@ async function guidedReview(page,button,shot){
   await guide.locator('ol').waitFor({state:'detached'});
   await button('Technical',guide).click();
   await guide.locator('.metrics').waitFor();
-  await button('Ask Copper',guide).click();
+  await button('Draft question',guide).click();
   const text=page.getByLabel('Message Copper');
   await text.waitFor();
   assert.match(await text.inputValue(),/measurements.*Dense geometry/);
+  assert(await text.evaluate(el=>el.clientHeight+2>=el.scrollHeight),'The initial question must be fully visible');
+  await page.locator('gam-guide .check-draft button.send').waitFor();
+  await page.waitForFunction(()=>['pd-model-checks .review','gam-guide .check-draft button.send'].every(selector=>{
+    const button=document.querySelector(selector);
+    if(!button)return false;
+    const box=button.getBoundingClientRect();
+    return [box.top+3,box.bottom-3].every(y=>button.contains(document.elementFromPoint(box.x+box.width/2,y)));
+  }));
+  await shot('check-question');
   await text.fill('A draft just for dense geometry');
   const ordinary=button('Ask Copper',page.locator('.inspector'));
   await ordinary.click();
   await page.waitForFunction(()=>document.querySelector('gam-guide textarea')?.value==='');
   await text.fill('A separate discussion');
   await button('Back to Checks').click();
-  await button('Ask Copper',guide).click();
+  await button('Draft question',guide).click();
   await text.waitFor();
   assert.equal(await text.inputValue(),'A draft just for dense geometry');
   await ordinary.click();
@@ -259,7 +268,7 @@ async function guidedReview(page,button,shot){
   await guide.getByText('Feedback queued').waitFor();
   await button('No direct link',guide).click();
   await guide.getByText('Feedback queued').waitFor({state:'detached'});
-  await button('Ask Copper',guide).click();
+  await button('Draft question',guide).click();
   await text.waitFor();
   assert.match(await text.inputValue(),/read-only verification/);
   await button('Back to Checks').click();
@@ -521,6 +530,15 @@ async function exercise(browser,compact){
     await modelChecks.getByText(/501,000 triangles/).waitFor();
     await modelChecks.getByText(/Keep the original/).waitFor();
     await shot('model-checks');
+    await button('Review with Copper',modelChecks).click();
+    const copperReview=page.getByRole('dialog',{name:'Copper review'});
+    await copperReview.getByText(/No direct references found/).waitFor();
+    assert.equal(await button('Create smaller copy',copperReview).count(),0,'Rigged models need a prepared copy');
+    await button('Choose GLB copy',copperReview).waitFor();
+    await shot('review-no-copy');
+    await page.keyboard.press('Escape');
+    await copperReview.waitFor({state:'hidden'});
+    await modelChecks.getByText(/501,000 triangles/).waitFor();
     await page.keyboard.press('Escape');
     await section('No direct link').locator('.recent').waitFor();
     // An explicit guide request follows the local switch, even through a conflicting filter.

@@ -1,0 +1,40 @@
+<dialog #sheet aria-labelledby="privacy-title" (cancel)="$event.preventDefault();close()">
+  <div class="heading">
+    <gam-icon name="lock-keyhole"/>
+    <h2 id="privacy-title">Privacy &amp; reuse</h2>
+    <button class="exit" aria-label="Close privacy overview" (click)="close()"><gam-icon name="x"/></button>
+  </div>
+  @if(active()){
+    <div class="intro">
+      <strong>Private to you in Prop Dragon</strong>
+      <p>Other members can’t browse these copies. Publishing a separate listing and allowing reuse are separate choices.</p>
+      <p>Device files can be accessible to people using the same computer login. Studio takes don’t sync automatically. Removing a take leaves any separate Cloud copy intact.</p>
+    </div>
+    <div class="filter">
+      <span><bdi>{{title()}}</bdi> · Project and Studio @if(connected()){ + My Creations}</span>
+      <input autofocus type="search" placeholder="Find an item" aria-label="Search private items" [value]="query()" (input)="query.set($any($event.target).value)">
+    </div>
+    <div class="results" tabindex="0" role="region" aria-label="Private items">
+      @if(files()?.problem()){<p role="status">Project sync unavailable. Showing last known details.</p>}
+      @else if(files()&&!files()?.ready()){<p role="status">Checking project assets…</p>}
+      @if(!studioReady()){<p role="status">Studio items aren’t available yet.</p>}
+      @for(row of filtered();track row.section+row.key){
+        <div class="item">
+          <div><small>{{row.section}}</small><b dir="auto">{{row.name}}</b></div>
+          <div><span class="location">{{row.location}}</span><small>{{row.detail}}</small></div>
+          @if(row.link){
+            <button [attr.aria-label]="'View '+row.name+' in '+row.section" (click)="visit(row)">
+              {{row.link==='creations'?'My Creations':row.link==='sound'?'Studio':'Details'}} <gam-icon name="chevron-right"/>
+            </button>
+          }
+        </div>
+      }@empty{
+        @if(!pending()){<p>{{query()?'No matching items in this list.':'No items to show here yet.'}}</p>}
+      }
+      @if(pending()){<p role="status">Checking My Creations…</p>}
+      @else if(failed()){<p role="alert">Couldn’t load My Creations. <button (click)="load()">Try again</button></p>}
+      @else if(cursor()){<button (click)="load()">Load more creations</button>}
+    </div>
+    <p class="foot">Read-only · Covers project assets, saved Studio media and available account models. Separate listings and exported copies aren’t shown.</p>
+  }
+</dialog>

@@ -4,6 +4,7 @@ import {TrailProgress} from './trail-route';
 import {ChangeDetectorRef,Component,afterNextRender,afterRenderEffect,ElementRef,viewChild,computed,inject,Injectable,Injector,input,linkedSignal,OnDestroy,output,signal} from '@angular/core';
 import {Exchange} from './exchange';
 import {kitAssets,playHelp,type PlayPhase,type Recipe} from './foundation';
+import {gameTypes,matchesGame} from './game-search';
 import {games,genres} from './community-games';
 import {DatePipe} from '@angular/common';
 import {Icon} from './icon';
@@ -62,6 +63,8 @@ export class Community implements OnDestroy{
   stop(){cancelAnimationFrame(this.frame);this.preview.set(null);}
   downloads=inject(GameDownloads);
   props=computed(()=>stock.filter(p=>(p.title+' '+p.key+' glb').toLowerCase().includes(this.query().trim().toLowerCase())));
+  privacy=output<void>();
+  creations=output<void>();
   fit=output<Starter>();
   pilot=output<PrivateModel>();
   galleryKey=input('');
@@ -215,9 +218,11 @@ export class Community implements OnDestroy{
   gameChoice=this.shelf.game;
   totalGames=games.length;
   titleQuery=signal('');
+  startType=output<Recipe['mode']>();
+  matchingTypes=computed(()=>gameTypes.filter(g=>matchesGame(this.titleQuery(),'',g.type,g.goal)));
   games=computed(()=>{
     const q=this.titleQuery().trim().toLowerCase();
-    return games.filter(game=>q?game.title.toLowerCase().includes(q):!this.filter()||game.recipe.mode===this.filter());
+    return games.filter(game=>q?matchesGame(q,game.title,game.genre,game.goal):!this.filter()||game.recipe.mode===this.filter());
   });
   searchTitles(value:string){
     this.titleQuery.set(value);

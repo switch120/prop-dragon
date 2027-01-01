@@ -10,6 +10,11 @@ export function flyCamera(camera:THREE.Camera,keys:ReadonlySet<string>,elapsed:n
   camera.position.addScaledVector(move.normalize(),speed*Math.min(.08,Math.max(0,elapsed)));
 }
 
+export function meshTriangles(mesh:THREE.Mesh){
+  return Math.floor((mesh.geometry.index?.count??mesh.geometry.attributes.position?.count??0)/3)*
+    (mesh instanceof THREE.InstancedMesh?mesh.count:1);
+}
+
 export interface ModelInfo {
   triangles: number;
   meshes: number;
@@ -40,8 +45,7 @@ export function inspectModel(root: THREE.Object3D, clips: THREE.AnimationClip[])
       const parts = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const part of parts) materials.add(part);
       meshes++;
-      triangles += Math.floor((obj.geometry.index?.count ?? obj.geometry.attributes.position?.count ?? 0) / 3)
-        * (obj instanceof THREE.InstancedMesh ? obj.count : 1);
+      triangles += meshTriangles(obj);
       if (obj.geometry.hasAttribute('uv')) uvMeshes++;
       if (obj instanceof THREE.SkinnedMesh) {
         skinned++;

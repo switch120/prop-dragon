@@ -92,7 +92,7 @@
           <button class="entry" [attr.aria-pressed]="current()?.key===item.key" (click)="pick(item.key)">
             @if(row?.entry?.preview;as preview){<img [src]="preview" alt="">}@else{<gam-icon [name]="kind==='model'?'box':kind==='sound'?'audio-lines':'file-code'"/>}
             <span><b>{{item.name}}</b><small>{{kind}} · {{fileSize(item.source?.bytes??row?.entry?.size??0)}} @if((row?.entry?.tags??item.source?.tags)?.join(', ');as tags){ · {{tags}}}</small></span>
-            <span class="location">@if(item.source){<small>{{origin()}}</small>}@if(row){<small>{{availability(row,s)}}</small>}</span>
+            <span class="location">@if(item.source){<small>{{origin()}}</small>}@if(row){<small>{{availability(row,s)}} @if(s.notes.records().has(row.entry.id)){ · Unsaved note}</small>}</span>
           </button>
         }@empty{<p>{{query()||collection()||filter()?'No matching assets.':'Connect a game folder or import a file to start your library.'}}</p>}
       </section>
@@ -116,12 +116,39 @@
             @if(a.preview){<img class="preview" [src]="a.preview" alt="">}
             @if(!item.source){<p>{{a.uses}} {{a.uses===1?'reference':'references'}} @if(a.facts;as f){ · {{f.triangles}} triangles · {{f.bones}} bones · {{f.textures}} textures · {{f.clips.length}} {{f.clips.length===1?'clip':'clips'}}}</p>}
             @if(a.model&&s.rows().get(a.model);as model){<button (click)="pick(model.entry.id)">Linked to {{model.entry.name}}</button>}
-            @if(r.conflict;as other){
-              <p role="alert">Another device saved version {{other.version}}. Its tags are {{other.tags.join(', ')||'empty'}}. {{other.review}} {{other.note}}</p>
-              <button (click)="resolveConflict(r,true)">Keep my changes as a new version</button>
-              <button (click)="resolveConflict(r,false)">Use cloud and keep a local copy</button>
-            }@else{
-              <div class="actions">
+            <button class="privacy" (click)="privacy.emit()" aria-haspopup="dialog"><gam-icon name="lock-keyhole"/>{{location(r,s.cloud)}}</button>
+          @if(s.notes.records().get(a.id);as recovery){
+            <section class="recover-note" aria-label="Unsaved note">
+              <strong>Note wasn’t saved</strong>
+              <p role="status">@if(recovery.persisted){Draft kept on this device.}@else{Device storage unavailable. Copy this draft before leaving.}
+                @if(recovery.base!==r.token){ The saved version has changed. Compare the text before saving.}
+              </p>
+              <div class="draft-text" dir="auto">{{recovery.text||'Empty note'}}</div>
+              <small class="saved-note">Saved note · {{a.note||'Empty'}}</small>
+              @if(!r.conflict){<small>Use draft fills the note field. Choose Save details to replace the saved note.</small>}
+              @if(discardNote()){
+                <p>Discard this draft and keep the saved note?</p>
+                <button (click)="confirmDiscard(false)">Keep draft</button>
+                <button (click)="forgetNote(r,recovery)">Discard draft</button>
+              }@else{
+                @if(!r.conflict&&(!editing()||editing()?.token===r.token)){
+                  <button class="primary" (click)="useDraft(r,recovery)">Use draft</button>
+                }
+                @if(recovery.text){<button (click)="copyDraft(recovery)">Copy draft</button>}
+                <button (click)="confirmDiscard(true)">Discard…</button>
+              }
+            </section>
+          }
+          @if(r.conflict;as other){
+            <div role="alert">
+              <p>Another device saved version {{other.version}}. Its tags are {{other.tags.join(', ')||'empty'}}.</p>
+              @if(other.review){<p>Decision · {{other.review==='review'?'Needs review':other.review==='keep'?'Keep':'Replace'}}</p>}
+              @if(other.note){<p>Note · {{other.note}}</p>}
+            </div>
+            <button (click)="resolveConflict(r,true)">Keep my changes as a new version</button>
+            <button (click)="resolveConflict(r,false)">Use cloud and keep a local copy</button>
+          }@else{
+            <div class="actions">
               @if(!s.cloud&&a.kind==='sound'&&a.source==='import'&&r.file){
                 <small class="sound-status">Saved locally · Importing a sound does not assign it to a game cue.</small>
               }
@@ -160,8 +187,13 @@
                   <option value="">No decision</option><option value="review">Needs review</option><option value="keep">Keep</option><option value="replace">Replace</option>
                 </select></label>
                 </div>
-                <label>Notes for Copper<textarea #note rows="3" maxlength="600" (input)="editing.set(draft)" [value]="draft.entry.note"></textarea></label>
-                <button class="primary" [disabled]="!!activity()" (click)="edit(draft,tags.value,groups.value,decision.value,note.value)">Save details</button>
+                <label>Notes for Copper<textarea #note rows="3" aria-describedby="note-save-state"  maxlength="600" (input)="editing.set(draft)" [value]="draft.entry.note"></textarea></label>
+              <small id="note-save-state">
+                @if(r.savedAt){Last saved {{r.pending||!r.version?'on this device':'in Cloud'}} · {{r.savedAt|date:'medium'}}}
+                @else{Last save time unavailable}
+                @if(r.pending){ · Waiting to sync}
+              </small>
+              <button class="primary" [disabled]="!!activity()" (click)="edit(draft,tags.value,groups.value,decision.value,note.value)">Save details</button>
               }
               @if(r.version&&s.cloud){
                 <button (click)="versions(r)">Version history</button>

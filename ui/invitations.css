@@ -17,3 +17,8 @@ textarea{width:100%;margin-bottom:10px;resize:vertical;font-size:14px;line-heigh
 b{color:var(--ink)}
 [role=status]{color:var(--mint)}
 [role=alert]{color:#ffb19f}
+bdi{color:var(--ink);font-weight:650}
+.setup-help{margin:12px 0 8px}
+.setup-help:last-child{margin-bottom:0}
+.result:focus-visible,button:focus-visible{outline:2px solid var(--copper);outline-offset:3px;border-radius:6px}
+@media(max-width:520px){.lookup input{flex-basis:100%}.lookup button{width:100%}textarea{height:7em}}

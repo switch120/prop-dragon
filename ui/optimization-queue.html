@@ -1,16 +1,71 @@
 <div #anchor></div>
+@if(finding();as f){
+  @let plan=advice(f,native());
+  <div class="lineup review-title">
+    <span class="copper-avatar" aria-hidden="true"></span>
+    <div><b>Copper review</b> · On this device · 0 credits
+      <h2 tabindex="-1">{{f.a.name}} · {{f.title}}</h2>
+    </div>
+    @if(brief();as summary){
+      <pd-check-handoff [brief]="summary" [note]="handoffNote()" [pending]="busy()||!!unsaved()||!!viewing()&&!ready()&&!invalid()"/>
+    }
+    <button class="close" aria-label="Close review" (click)="close()">Close</button>
+  </div>
+  <section class="recommendation">
+    <strong>{{plan.headline}}</strong>
+    <small>{{f.evidence}}</small>
+    <p>{{plan.test}}</p>
+    @if(viewing();as v){
+      @if(!v.copy&&v.pair.caution){<p class="caution"><b>Saved review</b> · {{v.pair.caution}}</p>}
+    }@else if(!busy()){
+      <ol>
+        <li>{{plan.trial}}</li>
+        <li>{{plan.verify}}</li>
+      </ol>
+    }
+    @if(engineering();as explanation){
+      <p class="engineering"><b>Before splitting</b> · {{explanation}}</p>
+    }
+  </section>
+}
+
 @if(viewing();as view){
   @let p=view.pair;
   <div class="comparison">
+  @if(finding();as f){
+    <div class="lineup result">
+      @if(ready()){
+        <b>{{sizeChange(p)}} on disk</b>
+        @if(geometryChange()){<b>{{geometryChange()}}</b>}
+      }
+      <button [attr.aria-pressed]="linked()" aria-label="Link views" (click)="linked.set(!linked())">{{linked()?'Views linked':'Link views'}}</button>
+      <button (click)="back()">Try another copy</button>
+    </div>
+    @if(details().length){
+      <div class="lineup mesh-focus" aria-label="Inspect original mesh regions">
+        <small>{{linked()?'Zoom both views':'Zoom original'}} · % of original triangles</small>
+        @for(part of details();track $index){
+          <button [title]="part.name+' · '+part.triangles.toLocaleString()+' triangles'" (click)="part.focus()">{{part.name}} <b>{{part.share}}</b></button>
+        }
+      </div>
+    }
+    @if(engineering()){
+      <p>{{advice(f,native()).verify}}</p>
+    }@else if(f.rule==='dense'&&details()[0];as largest){
+      <p>If you need a lighter copy, try <b>{{largest.name}}</b> first. Keep the original if details disappear or frame time stays the same.</p>
+    }@else{<p>{{advice(f,native()).verify}}</p>}
+  }@else{
   <div class="lineup"><button (click)="back()">{{direct()?'‹ Choose copy':'‹ Optimization reviews'}}</button><h2>{{p.name}}</h2>
     <button [attr.aria-pressed]="linked()" aria-label="Link views" (click)="linked.set(!linked())">{{linked()?'Views linked':'Link views'}}</button>
     <button class="close" (click)="close()">Esc ×</button></div>
   <p>{{direct()?'Local comparison':workspace()+' · '+set().game}} · {{p.file}} · {{p.caution}} @if(ready()){ · {{sizeChange(p)}}}</p>
+  }
   <div class="pair">
    @for(side of ['a','b'];track side){
-    <div><b>{{side==='a'?'A · Original':'B · Candidate'}}</b>
+    <div><div class="pair-heading"><b>{{side==='a'?'A · Original':'B · Candidate'}}</b>
       <small>{{size(side==='a'?originalSize(p):p.optimized)}} @if(!direct()){· {{(side==='a'?p.originalTriangles:p.triangles).toLocaleString()}} triangles}</small>
-      <pd-feedback-model [dimensions]="true" [label]="side==='a'?'A · Original':'B · Candidate'" [url]="side==='a'?view.a:view.b"/>
+      </div>
+      <pd-feedback-model [class.guided-preview]="!!finding()" [dimensions]="true" [label]="side==='a'?'A · Original':'B · Candidate'" [url]="side==='a'?view.a:view.b"/>
     </div>
    }
   </div>
@@ -18,6 +73,8 @@
   <div class="lineup measurement">
   @if(invalid()){
     <p role="alert">Couldn’t verify both models and textures. Check the files and choose another copy.</p>
+  }@else if(ready()&&finding()){
+    <small>Drag to orbit · Scroll to zoom · Test frame time in your game.</small>
   }@else if(ready()){
     <p>Check details in motion. Test frame times on the same route and device.</p>
   }
@@ -32,24 +89,45 @@
   </div>
   </div>
   <div class="decision">
-    <label class="note">Private note <small>{{unsaved()?'Unsaved changes':'Autosaves on this device'}}</small>
-      <textarea #note aria-label="Optimization feedback" [disabled]="!ready()" rows="3" maxlength="3000"
+    <label class="note" [hidden]="!!finding()&&!showNotes()">Private note <small>{{unsaved()?'Unsaved changes':'Autosaves on this device'}}</small>
+      <textarea #note aria-label="Optimization feedback" [disabled]="!ready()" [rows]="finding()?2:3" maxlength="3000"
         [value]="choices()[p.digest]?.note||''" (input)="edit(note.value)" placeholder="What should you check before replacing the original?"></textarea>
     </label>
     <div class="lineup summary">
-      <small class="reminder">A · Original {{size(originalSize(p))}} &nbsp; / &nbsp; B · Candidate {{size(p.optimized)}}</small>
+      @if(!finding()){<small class="reminder">A · Original {{size(originalSize(p))}} &nbsp; / &nbsp; B · Candidate {{size(p.optimized)}}</small>}
       @if(message()){<small [attr.role]="unsaved()?'alert':'status'">{{message()}}</small>}
       @if(unsaved()){<button (click)="retry()">Retry save</button>}
     </div>
   <div class="lineup">
-    <button [disabled]="!ready()" [attr.aria-pressed]="status(p)==='Prefer A'" (click)="mark(p,'Prefer A',note.value)">Prefer A</button>
-    <button [disabled]="!ready()" [attr.aria-pressed]="status(p)==='Prefer B'" (click)="mark(p,'Prefer B',note.value)">Prefer B</button>
-    <button [disabled]="!ready()" [attr.aria-pressed]="status(p)==='Flagged'" (click)="mark(p,'Flagged',note.value)">Keep flagged</button>
-    @if(ready()){<a [href]="view.b" [download]="p.file.split('/').pop()?.slice(0,-4)+'-candidate.glb'">Download B</a>}<span>{{invalid()?'Check failed':status(p)}}</span>
+    @if(finding()){<small>My preference</small>}
+    <button [disabled]="!ready()" [attr.aria-pressed]="status(p)==='Prefer A'" (click)="mark(p,'Prefer A',note.value)">{{finding()?'A · Original':'Prefer A'}}</button>
+    <button [disabled]="!ready()" [attr.aria-pressed]="status(p)==='Prefer B'" (click)="mark(p,'Prefer B',note.value)">{{finding()?'B · Candidate':'Prefer B'}}</button>
+    <button [disabled]="!ready()" [attr.aria-pressed]="status(p)==='Flagged'" (click)="mark(p,'Flagged',note.value)">{{finding()?'Needs work':'Keep flagged'}}</button>
+    @if(finding()){
+      <button [disabled]="!ready()" [attr.aria-expanded]="showNotes()" (click)="showNotes.set(!showNotes())">{{showNotes()?'Hide note':choices()[p.digest]?.note?'View note':'Add note'}}</button>
+    }
+    @if(ready()){<a [href]="view.b" [download]="p.file.split('/').pop()?.slice(0,-4)+'-candidate.glb'">Download B</a>}
+    @if(!finding()){<span>{{invalid()?'Check failed':status(p)}}</span>}
   </div>
   </div>
 }@else{
  @if(direct();as asset){
+   @if(finding();as f){
+     @if(busy()){<p role="status">{{progress()||'Preparing the comparison…'}}</p>}
+     @else{
+       @if(message()){<p role="alert">{{message()}}</p>}
+       @if(asset.bytes<=limit){
+         <div class="lineup trial">
+           @if(advice(f,native()).canReduce){
+             <button class="primary" (click)="startDirect()">Create smaller copy</button>
+           }
+           <input type="file" #second hidden accept=".glb" (change)="second.files?.[0]&&startDirect(second.files![0]);second.value=''">
+           <button [class.primary]="!advice(f,native()).canReduce" (click)="second.click()">Choose GLB copy</button>
+         </div>
+         <small>Compare side by side with the original. Use embedded textures, up to 160 MiB per file.</small>
+       }@else{<small>For files over 160 MiB, compare in a test scene in your game.</small>}
+     }
+   }@else{
    <div class="lineup"><h2>Compare a copy · {{asset.name}}</h2><button class="close" (click)="dismiss.emit()">Close</button></div>
    <p>Keep the original on the left. Choose a second GLB with embedded textures, up to 160 MiB per file. Files stay on this device.</p>
    @if(native()&&asset.bytes<=67108864){
@@ -61,6 +139,7 @@
      <button [disabled]="busy()" (click)="candidate.click()">Choose GLB copy</button>
    </div>
    <p>Your preference and note stay on this device. Neither changes the game. Choose the same copy to reopen both views. Download B saves a separate file. For prepared review folders use Feedback → Optimizations.</p>
+   }
  }@else{
   @if(!preview()){
    <div class="lineup">
@@ -127,4 +206,40 @@
   }
  }
 }
-@if(direct()&&!viewing()&&(message()||busy())){<p role="status">{{busy()?'Preparing comparison…':message()}}</p>}
+@if(!finding()&&direct()&&!viewing()&&(message()||busy())){<p role="status">{{busy()?'Preparing comparison…':message()}}</p>}
+
+@if(finding();as f){
+  <div class="lineup review-footer">
+    <div role="status"><b>{{f.ack?'Reviewed':'Open'}} · {{f.title}}</b>
+      @if(f.ack){
+        @if(nextFinding();as next){<small>Next up · {{next.a.name}} · {{next.title}}</small>}
+        @else{<small>No more open checks in this view.</small>}
+      }@else{<small>Ready to mark just this check reviewed? Game files stay unchanged.</small>}
+    </div>
+    @if(reviewError()){<small role="alert">{{reviewError()}}</small>}
+    <div class="lineup">
+      <button [class.primary]="!f.ack" [disabled]="busy()||!!unsaved()" (click)="resolveFinding.emit(f.ack?'reopen':'reviewed')">{{f.ack?'Reopen check':'Mark reviewed'}}</button>
+      @if(f.ack&&nextFinding();as next){
+        <button class="primary" [disabled]="busy()||!!unsaved()" (click)="continueReview.emit(next)">Review next check →</button>
+      }
+    </div>
+  </div>
+  @if(sharedReviews()){
+    <details class="check-log">
+      <summary>Review decision @if(decisions()?.at(-1);as d){ · {{d.stamp===f.stamp&&(d.disposition!=='rejected'||f.ack)?dispositions[d.disposition]:'Evidence changed · Reopened'}}}</summary>
+      @if(!f.ack){
+        <p>Deferred and engineering checks stay open. Other decisions mark this finding reviewed.</p>
+        <div class="lineup">
+          <select aria-label="Review decision" #outcome>
+            @for(key of outcomes;track key){<option [value]="key" [disabled]="key==='rejected'&&(!ready()||!!viewing()?.copy)">{{dispositions[key]}}</option>}
+          </select>
+          <button [disabled]="busy()||!!unsaved()" (click)="resolveFinding.emit($any(outcome.value))">Save decision</button>
+        </div>
+      }
+      @for(entry of decisions()?.slice()?.reverse();track $index){
+        <p><b>{{dispositions[entry.disposition]}}</b> · {{when(entry.at)}} @if(entry.stamp!==f.stamp){ · Earlier evidence}
+          @if(entry.reason){<br>{{entry.reason}}}</p>
+      }
+    </details>
+  }
+}

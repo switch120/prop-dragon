@@ -79,3 +79,6 @@ hr{margin:25px 0;border:0;border-top:1px solid var(--line)}
 .game-download{display:inline-flex;align-items:center;gap:7px;color:var(--ink);text-decoration:none;cursor:pointer}
 .game-download[aria-disabled=true]{opacity:.7;cursor:progress}
 .game-download:focus-visible{outline:2px solid var(--copper);outline-offset:-2px}
+
+.detail .use-terms{border-left:3px solid #81d6b2;padding:6px 12px;line-height:1.55}
+.use-terms strong{color:#a5ebce}

@@ -9,7 +9,7 @@ import {Icon} from './icon';
 import {memberRequest} from './pilot';
 import {illustrated,modes,type Mode,type Recipe} from './foundation';
 import {matchingGameAssets,modelFoundation,packMode} from './exchange-catalog';
-import {design,finishes,from64,genres,source,titles,type Build,type Credit,type Design,type Receipt} from './collection';
+import {gameUse,memberLimit,design,finishes,from64,genres,source,titles,type Build,type Credit,type Design,type Receipt} from './collection';
 import {fingerprint} from './reuse';
 import {pictures} from './collection-pictures';
 
@@ -49,6 +49,7 @@ export class Exchange implements OnDestroy{
  own=computed(()=>this.people().get(this.feed().me));author=signal('');
  creator=computed(()=>this.people().get(this.author()));
  selected=signal('');item=computed(()=>this.feed().items.find(p=>p.id===this.selected()));
+ gameUse=gameUse;memberLimit=memberLimit;
  titles=titles;genres:Mode[]=[...genres,'depth'];finishes=finishes;modes=modes;pictures=pictures;source=source;packMode=packMode;
  symbols:Record<string,string>={leaf:'❧',star:'✦',moon:'☽',flame:'♨',dragon:'♞'};
  avatars=Object.keys(this.symbols);

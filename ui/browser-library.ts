@@ -117,6 +117,11 @@ export class BrowserLibrary {
       }
     }
   }
+  // Use the very same revision as the downloadable blob.
+  creationFile(id:string){
+    const blob=this.temporary.get(id)?.blob;
+    return blob instanceof File?blob as import('./revisions').CloudFile:undefined;
+  }
   url(id:string){
     const entry=this.folder.get(id)??this.temporary.get(id);
     if(!entry)throw Error('Model no longer available');

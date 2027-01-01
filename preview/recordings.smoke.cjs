@@ -21,6 +21,7 @@ async function check(browser, kind, reconnect) {
   function respond(req) {
     if (req.op==='join'||req.op==='account') return member;
     if (req.op==='workspace') return {workspace:true,projectSync:1,limit:1,projects:[project]};
+    if(req.op==='library')return {workspace:true,items:[]};
     assert.equal(req.op,'projectSync');
     assert.ok(valid(req));
     assert.equal(req.key,project.key);
@@ -136,12 +137,32 @@ async function check(browser, kind, reconnect) {
       if(remove){
         await button('Manage asset library').click();
         assert.equal(await panel.getByLabel('Copy from Studio').locator('option:not(:disabled)').count(),0);
+      await panel.locator('.privacy').click();
+      const overview=page.getByRole('dialog',{name:'Privacy & reuse'});
+      await overview.locator('.item').first().waitFor();
+      await page.waitForFunction(()=>!document.querySelector('pd-privacy dialog[open] [role=status]'));
+      assert.equal(await overview.locator('.item').filter({hasText:'This device only'}).count(),0);
       }
     }
     if(!remove){
       if(video&&!reconnect)await button('Close Perform').click();
       await page.getByRole('navigation',{name:'Workspace'}).getByRole('button',{name:'Models',exact:true}).click();
       await button('Manage asset library').click();
+      async function checkOverview(copied){
+        const start=puts;
+        await panel.locator('.privacy').click();
+        const overview=page.getByRole('dialog',{name:'Privacy & reuse'});
+        const takes=overview.locator('.item').filter({hasText:'This device only'});
+        await takes.first().waitFor();
+        assert.match(await takes.first().innerText(),video?/Video/:/Sound/);
+        const copy=overview.locator('.item').filter({hasText:'Separate Studio copy'});
+        if(copied)await copy.filter({hasText:'Private Cloud · Synced'}).waitFor();
+        assert.equal(await copy.count(),copied?1:0);
+        await page.keyboard.press('Escape');
+        await overview.waitFor({state:'hidden'});
+        assert.equal(puts,start,'Privacy check must never upload a recording');
+      }
+      await checkOverview(false);
       const select=panel.getByLabel('Copy from Studio');
       for(const accept of [false,true]){
         const event=page.waitForEvent('dialog');
@@ -161,6 +182,7 @@ async function check(browser, kind, reconnect) {
       assert.ok(item,'Confirmed Cloud copy must commit');
       const packed=Buffer.concat(item.file.parts.map(key=>blocks.get(key)));
       assert.ok(expected.equals(packed.subarray(8+packed.readUInt32LE(4))));
+      await checkOverview(true);
     }
     if(!reconnect){
       // A different account in the same browser cannot select the first member's take.
@@ -170,6 +192,11 @@ async function check(browser, kind, reconnect) {
       await button('Manage asset library').click();
       await panel.getByText(/Version 1/).first().waitFor();
       assert.equal(await panel.getByLabel('Copy from Studio').locator('option:not(:disabled)').count(),0);
+      await panel.locator('.privacy').click();
+      const overview=page.getByRole('dialog',{name:'Privacy & reuse'});
+      await overview.locator('.item').first().waitFor();
+      await page.waitForFunction(()=>!document.querySelector('pd-privacy dialog[open] [role=status]'));
+      assert.equal(await overview.locator('.item').filter({hasText:'This device only'}).count(),0);
     }
     console.log(kind,claim,{reconnect,remove,localMediaBlocks:preSave,explicitMediaBlocks:puts-before});
     assert.deepEqual(errors,[]);

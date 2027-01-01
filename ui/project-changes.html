@@ -18,11 +18,21 @@
           <div class="change-entry"><div><b>{{row.path}}</b><p>{{row.summary}}</p></div><span [class.warn]="row.state==='Needs review'">{{row.state}}</span></div>
         }@empty{<p>No outstanding approvals in this pass.</p>}
         <h4>Game files · {{data.files.length}}</h4>
+        <p>These checks read the registered game folder on this computer.</p>
         @for(row of data.files;track row.path){
-          <div class="change-entry"><b>{{row.path}}</b><span [class.warn]="row.state==='Changed on disk'||row.state==='Needs review'">{{row.state}}</span></div>
+          <div class="change-entry">
+            <div><b>{{row.path}}</b>
+              @switch(row.state){
+                @case('Changed on disk'){<p>This file no longer matches the last recorded edit. Review it before applying again.</p>}
+                @case('Needs review'){<p>Couldn’t read this file. Check the game folder and refresh.</p>}
+                @case('Applied'){<p>The file matches the applied copy.</p>}
+                @case('Original restored'){<p>The file matches the copy saved before this edit.</p>}
+                @case('Original on disk'){<p>The file matches the original from before this edit.</p>}
+              }
+            </div>
+            <span [class.warn]="row.state==='Changed on disk'||row.state==='Needs review'">{{row.state}}</span></div>
         }@empty{<p>No recorded writes for this game.</p>}
         @if(data.files.length){
-          <p>Checked against saved file fingerprints. Original restored means the current file matches its contents before that edit. Refresh to check again.</p>
           <h4>Apply and restore history</h4>
           <p>Kept locally for active batches and the last 50 restores.</p>
           @for(batch of data.activity;track $index){
@@ -37,10 +47,12 @@
       }
       <footer><button (click)="open()" [disabled]="loading()">Refresh</button><button (click)="feedback()">Review in Feedback</button></footer>
     }@else{
+      <h4>Game files</h4>
       <p>Local game writes can be checked on Desktop with a registered Godot folder. This view does not scan your disk.</p>
     }
     @if(files();as fs){
-      <h4>Asset library · {{fs.status()}}</h4>
+      <h4>{{fs.cloud?'Cloud updates on this device':'Asset library on this device'}} · {{fs.status()}}</h4>
+      @if(fs.cloud){<p>Other devices may have unsent changes. Syncing assets doesn’t apply edits to the game.</p>}
       @for(row of fs.pending();track row.entry.id){
         <div class="change-entry"><b>{{row.entry.name}}</b><span [class.warn]="!!row.conflict">{{row.conflict?'Conflict':row.paused?'Paused':'Pending'}}</span></div>
       }@empty{<p>No pending asset updates on this device.</p>}

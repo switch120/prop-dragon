@@ -48,6 +48,7 @@ const sync=async r=>{
     }
     return {...reply,entries};
   }
+  if(r.op==='library')return {workspace:true,items:[]};
   if(r.op==='join')return {memberId:member.id,plan:member.plan,folders:false,hasModel:true,usage:{agent:{},render:{},bonus:{}}};
   throw Error('Unexpected operation '+r.op);
 };
@@ -196,7 +197,7 @@ async function checkLocalLibrary(browser){
   try{
     await page.locator('.asset').filter({hasText:'Game folder'}).waitFor();
     await page.locator('.surface canvas').waitFor();
-    assert.equal(await page.locator('header .project-files-action').count(),0);
+    assert.deepEqual(await page.locator('header .project-files-action').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['Project changes']);
     await shot('library');
     await button(page,'Manage asset library').click();
     await library.locator('.entry').filter({hasText:'Beacon'}).waitFor();
@@ -293,6 +294,11 @@ async function run(){
     await checkProjectSearch(browser);
     d=await setup(browser,true);
     await button(d,'Manage asset library').waitFor();
+    await button(d,'Home').click();
+    await d.locator('pd-studio-home').waitFor();
+    if(process.env.SHOTS)await d.screenshot({path:process.env.SHOTS+'/desktop-home.png'});
+    await button(d,'Open model tools').click();
+    assert.equal(await d.locator('.switch select').inputValue(),project);
     await button(d,'Project settings').click();
     await button(d,'Move to Cloud').click();
     await d.getByText(/Cloud project created/).waitFor();
@@ -335,6 +341,22 @@ async function run(){
     await panel(d).getByLabel('Tags',{exact:true}).fill('Edited on Desktop');
     await button(d,'Save details').click();
     await button(d,'Keep my changes as a new version').waitFor();
+    // Start the next session on Home with the conflicted project closed.
+    // The saved device record should point to the conflict without resolving it.
+    await d.evaluate(()=>localStorage.setItem('prop-dragon:local:preferences',JSON.stringify({home:true,restore:true})));
+    const beforeHome=history.length;
+    await d.reload();
+    const home=d.locator('pd-studio-home');
+    await home.getByRole('button',{name:/^Check conflicts in Harbor/}).waitFor();
+    await home.getByText('Beacon',{exact:true}).waitFor();
+    assert.equal(history.length,beforeHome);
+    if(process.env.SHOTS)await d.screenshot({path:process.env.SHOTS+'/desktop-home-recovery.png'});
+    await home.getByRole('button',{name:/^Check conflicts in Harbor/}).click();
+    await button(d,'Keep my changes as a new version').waitFor();
+    assert.equal(history.length,beforeHome);
+    // Return to the default startup preference for the direct reopen below.
+    assert.equal(await d.evaluate(()=>localStorage.getItem('project')),root);
+    await d.evaluate(()=>localStorage.setItem('prop-dragon:local:preferences',JSON.stringify({restore:true})));
     await button(d,'Use cloud and keep a local copy').click();
     await panel(d).getByText(/Recovered/).first().waitFor();
     await panel(d).getByLabel('Filter by collection').selectOption('Docks');

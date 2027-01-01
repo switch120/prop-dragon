@@ -2,10 +2,17 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const ts=require('typescript');
 const {readFileSync}=require('node:fs');
-const source=readFileSync('ui/model-sounds.data.ts','utf8');
-const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}});
-const api={};
-new Function('exports',js.outputText)(api);
+function load(name){
+  const source=readFileSync('ui/'+name+'.ts','utf8');
+  const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}});
+  const api={};
+  new Function('exports','require',js.outputText)(api,id=>{
+    assert.equal(id,'./asset-privacy');
+    return load('asset-privacy');
+  });
+  return api;
+}
+const api=load('model-sounds.data');
 const {projectTakes,soundLink,linkExists,soundLinks,sharedReferences}=api;
 
 const cue={title:'Footstep',cue:{id:'step',path:'fx/step.wav',version:'1',uses:['actor.tscn','other.gd'],
@@ -18,6 +25,7 @@ test('Studio lists private takes separately from links and other asset kinds',()
   assert.deepEqual(other,[]);
   assert.equal(s.file.name,'take.wav');
   assert.equal(s.savedId,'step');
+  assert.equal(s.storage,'This device only');
   assert.equal(s.origin,'Import');
   assert.equal(s.savedHash,take.meta.sha256);
   assert.equal(s.duration,1.4);

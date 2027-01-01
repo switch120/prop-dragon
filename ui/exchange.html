@@ -79,7 +79,7 @@
          <button [disabled]="busy()" [attr.aria-pressed]="p.saved" (click)="change('save',p.id,!p.saved)"><gam-icon name="bookmark"/>{{p.saved?'Unsave':'Save'}}</button><small>{{p.uses}} {{p.uses===1?'copy':'copies'}}</small>
         </div>
         @if(p.mode==='reuse'&&!receipt()){
-         <p>Use and adapt in games with credit. No standalone redistribution of member files.</p>
+         <p>{{gameUse}} {{memberLimit}}</p>
          @if(feed().downloads;as d){
            @if(p.creator===feed().me||d.received.includes(p.id)){<p>Reopen this copy for free.</p>}
            @else{<p>{{d.limit===null?'Unlimited model downloads':d.remaining+' of '+d.limit+' new downloads left this month. Uses one download.'}}</p>}
@@ -95,7 +95,8 @@
        }@else{<button [disabled]="busy()" (click)="change('report',p.id)">Report</button>}
      }@else if(!selected()){
        <h3>Foundation collection · {{source(config()!.pack)}}</h3><h2>{{title()}}</h2>
-       <p>Ready to use in games. Includes source credit and a version record. No credits spent.</p>
+       <p class="use-terms"><strong>{{gameUse}}</strong><br>Credit {{source(config()!.pack)}} for {{title()}}. The download includes credits and a version record.</p>
+       <p>Free · 0 credits</p>
      }
      @if(!selected()||receipt()){
        <div class="actions">

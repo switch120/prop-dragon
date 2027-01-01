@@ -36,6 +36,14 @@ export class AddSound implements OnDestroy {
   pitch=signal(0);
   seconds=signal(0.5);
   drafts=signal<Draft[]>([]);
+  // A saved take stays editable. A subsequent edit creates a new draft object.
+  private rendered=new WeakMap<Sound,Draft>();
+  private saved=new WeakSet<Draft>();
+  markSaved(sound:Sound){
+    const draft=this.rendered.get(sound);
+    if(draft)this.saved.add(draft);
+  }
+  hasUnsaved(){return this.drafts().some(d=>!this.saved.has(d));}
   private available=computed(()=>sessionFrames-this.drafts().reduce((sum,t)=>sum+t.pcm.length,0));
   recordSeconds=computed(()=>Math.min(maxDuration,Math.floor(this.available()/takeRate)));
   selected=signal(0);
@@ -348,8 +356,11 @@ export class AddSound implements OnDestroy {
     const ticket=++this.ticket;
     this.busy.set('Preparing takes…');
     try{
-      const sounds=[await this.render(draft)];
-      if(all)for(const other of this.drafts())if(other.id!==draft.id)sounds.push(await this.render(other));
+      const sounds:Sound[]=[];
+      for(const d of [draft,...(all?this.drafts().filter(t=>t.id!==draft.id):[])]){
+        const sound=await this.render(d);
+        this.rendered.set(sound,d);sounds.push(sound);
+      }
       if(ticket!==this.ticket)return;
       this.close();this.added.emit(sounds);
     }catch{this.warning.set('Could not prepare the takes.');}

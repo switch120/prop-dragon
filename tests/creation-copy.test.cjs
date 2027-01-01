@@ -29,7 +29,7 @@ function fixture({race=false,kind='concept'}={}){
   }};
   const transaction=async ops=>{
     assert.equal(ops[0],member.check);
-    const {Item,ConditionExpression}=ops.at(-1).Put;
+    const {Item,ConditionExpression}=ops.find(op=>op.Put).Put;
     assert.equal(Item.pk.S,pk);
     assert.equal(ConditionExpression,'attribute_not_exists(pk)');
     assert.ok(!records.has(Item.sk.S));
@@ -43,7 +43,16 @@ function fixture({race=false,kind='concept'}={}){
         throw Object.assign(Error(),{name:'TransactionCanceledException',
           CancellationReasons:[{},{Code:'ConditionalCheckFailed'}]});
       }
-    }else assert.equal(ops.length,2);
+    }else{
+      assert.equal(ops.length,3);
+      const update=ops[2].Update;
+      const art=await read(update);
+      assert.equal(update.ConditionExpression,'attribute_exists(pk)');
+      assert.equal(update.UpdateExpression,'SET modelVersion=:v');
+      const version=JSON.parse(Item.snapshot.S).version;
+      assert.deepEqual(update.ExpressionAttributeValues[':v'],{N:String(version)});
+      art.modelVersion={N:String(version)};
+    }
     records.set(Item.sk.S,Item);
   };
   const request=(r,desktop=false)=>{
@@ -85,9 +94,11 @@ test('named copy starts at v1 with synced finish and sketch, without attached wo
   assert.deepEqual(await request({op:'creation',key:created.key}),created);
   const record=records.get('ART#'+created.key);
   assert.equal(record.kind.S,'concept');
+  assert.equal(record.modelVersion.N,'1');
   assert.deepEqual(JSON.parse(record.reference.S),model);
   assert.equal(record.render,undefined);
   const changed=await request({op:'revise',key:created.key,base:1,parts:violet,note:'Moonlight'});
+  assert.equal(record.modelVersion.N,'2');
   assert.deepEqual((await request({op:'history',key:created.key})).rows,[changed.revision,created.revision]);
   assert.deepEqual(await request({op:'creation',key:created.key}),changed);
   const again=await request({...copy,key:created.key,title:'Moonlight copy'});

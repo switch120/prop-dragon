@@ -6,10 +6,7 @@
     <div class="art-actions">
       <button [disabled]="blocked()" (click)="exportModel()"><gam-icon name="download"/>Download GLB · v{{exportVersion()}}</button>
     </div>
-    @if(conflict()){<small>Resolve the conflict before downloading.</small>}
-    @else if(dirty()&&job()?.problem()){<small>Retry sync to download your changes.</small>}
-    @else if(dirty()||job()?.busy()){<small>Download available after sync.</small>}
-    @else if(preview()){<small>Downloads this preview without restoring it.</small>}
+    <small class="export-note">{{conflict()?'Resolve edits before downloading.':dirty()||job()?.busy()?'Download available after sync.':preview()?'Downloads this preview without restoring it.':'Downloads the saved version for free.'}}</small>
   }
   @if(show()){
     <div class="log">
@@ -38,10 +35,6 @@
     }@else if(sync.problem()){
       <p class="problem" role="alert">{{sync.problem()}}</p>
       <button class="history" [disabled]="busy()" (click)="reload()">Retry sync</button>
-    }@else if(!loading()&&!issue()){
-      <div class="sync" role="status" [class.clean]="!busy()&&!dirty()">
-        {{sync.busy()?'Syncing…':dirty()?'Changes waiting to sync':'Synced · v'+start().version}}
-      </div>
     }
   }
   @if(preview();as v){
@@ -82,7 +75,7 @@
       </div>
       <strong class="active-model">{{name()}}</strong>
       <pd-duplicate-creation [name]="name()" [modelId]="modelId()" [source]="ref().key" [version]="start().version"
-        [blocked]="blocked()||!!job()?.problem()"/>
+        [blocked]="blocked()||!sync.online()||!!job()?.problem()"/>
       <label for="part-picker">Part &amp; finish</label>
       <select id="part-picker" aria-label="Material" [value]="index()" (change)="index.set(+$any($event.target).value)">
         @for(p of parts();track $index){<option [value]="$index">Finish {{$index+1}} · {{p[0]}}</option>}
@@ -105,8 +98,8 @@
         }
       }
       <input class="note" aria-label="Version note" placeholder="Checkpoint name (optional)" maxlength="100" [value]="note()" (input)="note.set($any($event.target).value)">
-      <button class="save" [disabled]="busy()||!!conflict()" (click)="save()">Save checkpoint</button>
-      <small>A checkpoint marks this version in the same model’s history. Auto-sync includes linked files and this model’s Copper chat.</small>
+      <button class="save" [disabled]="!sync.online()||busy()||!!conflict()" (click)="save()">Save checkpoint</button>
+      <small>Save a checkpoint online to mark this version. Auto-sync includes linked files and this model’s Copper chat.</small>
     </fieldset>
   }
   @if(pending()){<p role="status">Loading…</p>}

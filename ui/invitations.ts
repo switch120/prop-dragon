@@ -1,4 +1,4 @@
-import {Component,ElementRef,signal,viewChild} from '@angular/core';
+import {ChangeDetectorRef,Component,inject,ElementRef,signal,viewChild} from '@angular/core';
 import {workshop} from './browser-library';
 import {account,memberRequest} from './pilot';
 
@@ -12,11 +12,32 @@ export class Invitations {
   address=signal('');
   accepting=signal<boolean|null>(null);
   seat=signal<Seat|null>(null);
+  emailPrepared=signal<boolean|null>(null);
   pending=signal<'reserve'|'revoke'|null>(null);
   busy=signal(false);
   error=signal('');
   notice=signal('');
   private generation=0;
+  private changes=inject(ChangeDetectorRef);
+
+  private focus(selector:string){
+    const sheet=this.sheet().nativeElement;
+    if(!sheet.open)return;
+    this.changes.detectChanges();
+    sheet.querySelector<HTMLElement>(selector)?.focus();
+  }
+  review(action:'reserve'|'revoke'){
+    this.notice.set('');
+    this.pending.set(action);
+    this.focus('.back');
+  }
+  back(){
+    this.pending.set(null);
+    this.focus('.review');
+  }
+  escape(event:Event){
+    if(this.pending()){event.preventDefault();this.back();}
+  }
 
   open(){
     if(!account()?.usage.owner)return;
@@ -28,6 +49,7 @@ export class Invitations {
     this.address.set(value);
     this.pending.set(null);
     this.seat.set(null);
+    this.emailPrepared.set(null);
     this.notice.set('');
     this.error.set('');
     this.busy.set(false);
@@ -50,15 +72,29 @@ export class Invitations {
       if(typeof result.accepting!=='boolean'||(action!=='status'&&!['available','reserved','claimed'].includes(result.state)))throw Error();
       this.accepting.set(result.accepting);
       this.seat.set(result.state??null);
-      if(action==='prepare'&&result.state==='reserved')this.notice.set('Email sign-in ready. No email sent.');
-      if(action==='reserve'&&result.state==='reserved')this.notice.set('Invite created. No email sent.');
+      if(typeof result.emailPrepared==='boolean')this.emailPrepared.set(result.emailPrepared);
+      if(action==='prepare'&&result.state==='reserved'){
+        this.notice.set(result.emailPrepared?'Email sign-in ready. No email sent.':'Could not verify email sign-in setup. No email sent.');
+      }
+      if(action==='reserve'&&result.state==='reserved')this.notice.set('Spot reserved. No email sent.');
       if(action==='revoke'&&result.state==='available')this.notice.set('Unused invite revoked.');
     }catch{
-      if(this.generation!==current)return;
+      if(this.generation!==current||owner.memberId!==account()?.memberId||!account()?.usage.owner)return;
       this.accepting.set(null);
-      this.error.set(action==='status'?'Could not read admission status.':'Could not confirm the reservation status. Check the email address and your owner access, then check again.');
+      const messages:Record<Action,string>={
+        status:'Could not read admission status. Refresh to try again.',
+        check:'Could not check this invitation. Confirm the address and your owner access, then check again.',
+        reserve:'The spot may already be reserved. Check invitation again before retrying.'+
+          (this.emailLogin?' If reserved, use Prepare email sign-in to finish interrupted setup.':''),
+        prepare:'Email sign-in setup could not be confirmed. Check invitation again before retrying setup.',
+        revoke:'Could not confirm revocation. Check invitation again before retrying.'
+      };
+      this.error.set(messages[action]);
     }finally{
-      if(this.generation===current)this.busy.set(false);
+      if(this.generation===current){
+        this.busy.set(false);
+        if(action!=='status')this.focus('.result');
+      }
     }
   }
   invitation(){
@@ -67,7 +103,7 @@ export class Invitations {
     return [
       'You’re invited to the Prop Dragon beta!',
       timing+' '+instruction+' https://propdragon.app/studio and sign in with '+this.address()+'.',
-      ...(this.emailLogin?['Choose Continue with email and enter the invited address as your username. Use the newest code within three minutes or choose Try another way to use your password.']:[]),
+      ...(this.emailLogin&&this.emailPrepared()!==false?['Choose Continue with email and enter the invited address as your username. Use the newest code within three minutes or choose Try another way to use your password.']:[]),
       'For a first build, try a prop small enough to fit in a backpack. What would your character never leave home without?',
       'See you in the workshop,\nThe Prop Dragon team'
     ].join('\n\n');

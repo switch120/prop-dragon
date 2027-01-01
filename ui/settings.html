@@ -51,10 +51,16 @@
           }
           </div>
         </div>
+        }
         <label class="setting">
-          <div><strong>Reopen last project</strong><p>Turn off to start in Workshop.</p></div>
-          <input type="checkbox" role="switch" aria-label="Reopen last project" [checked]="prefs.restore()" (change)="prefs.set('restore',$any($event.target).checked)">
+          <div><strong>Start on Home</strong><p>See recent work before opening a project on this device.</p></div>
+          <input type="checkbox" role="switch" aria-label="Start on Home" [checked]="prefs.home()" (change)="prefs.set('home',$any($event.target).checked)">
         </label>
+        @if(!prefs.home()){
+          <label class="setting">
+            <div><strong>Reopen last project</strong><p>Turn off to start in Workshop. Home stays in the sidebar.</p></div>
+            <input type="checkbox" role="switch" aria-label="Reopen last project" [checked]="prefs.restore()" (change)="prefs.set('restore',$any($event.target).checked)">
+          </label>
         }
         <label class="setting">
           <div><strong>Compact toolbar</strong><p>Show icons only to give the workspace more room.</p></div>
@@ -235,7 +241,7 @@
           <div class="setting">
             <div>
               <strong>Stay signed in on this Mac</strong>
-              <p id="session-summary">Skip sign-in next time you open Prop Dragon. Signing out removes the saved session from this Mac.</p>
+              <p id="session-summary">Anyone using this Mac login can reopen your work when this is on. Sign out before handing over the Mac to end the saved session.</p>
               @if(desktop.deviceError()){<p class="error" role="alert">{{desktop.deviceError()}}</p>}
             </div>
             @if(desktop.remembered()!==null){

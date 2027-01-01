@@ -18,7 +18,7 @@ async function run(){
   const bytes=glb(lantern),revision={version:1,parts:lantern.parts};
   let quickKey='';
   const fixture=process.env.MESHY_FIXTURE?readFileSync(process.env.MESHY_FIXTURE):null;
-  let connected=false,builds=0;
+  let connected=false,builds=0,attempts=0;
   const maxSteps=[],steps=[],meshyActions=[];
   const browser=await chromium.launch({executablePath:process.env.PW_CHROMIUM||undefined,args:['--enable-unsafe-swiftshader']});
   const page=await browser.newPage({viewport:{width:1400,height:920}});
@@ -157,8 +157,10 @@ async function run(){
         if(data.op==='updates')member.optedIn=data.enabled;
         if(data.op==='chat')return send({...member,answer:'Drag the GLB into the Godot project.'});
         if(data.op==='model'){
+          if(!attempts++)return route.fulfill({headers,status:422,json:{error:'Copper could not finish this request. No credits spent.',noCharge:true}});
+          member.usage.agent.remaining=56;member.usage.render.remaining=45;
           member.hasModel=true;quickKey=Date.now()+'#'+data.id;
-          return send({...member,key:quickKey,revision,name:'Copper lantern.glb',bytes:bytes.toString('base64')});
+          return send({...member,spent:{agent:4,render:5},key:quickKey,revision,name:'Copper lantern.glb',bytes:bytes.toString('base64')});
         }
         if(data.op==='library')return send({workspace:true,items:[{key:quickKey,title:'Copper lantern',kind:'lantern'}]});
         if(data.op==='history')return send({workspace:true,rows:[revision]});
@@ -208,6 +210,8 @@ async function run(){
       assert(await button('Next →').evaluate(el=>el===document.activeElement));
       await button('Back').click();
       await button('Skip tour').click();
+      await page.locator("pd-studio-home [role=status]").filter({hasText:/Replay the tour anytime/}).waitFor();
+      await button("Open model tools").click();
       const reminder=page.locator('.tour-return');
       await reminder.getByText(/Account → App settings → General/).waitFor();
       await page.locator('main h1').filter({hasText:'Beacon · Sample'}).waitFor();
@@ -336,7 +340,24 @@ async function run(){
     await page.getByRole('textbox',{name:'Project name',exact:true}).fill('Radio station');
     await button('Create project').click();
     await button('Copper Cloud').click();
+    const prompt=page.getByLabel('Describe your prop'),brief=await prompt.inputValue();
     await button('Create model · 4 Agent + 5 Render').click();
+    const retry=button('Try again · 4 Agent + 5 Render');
+    await retry.waitFor();
+    assert.equal(await prompt.inputValue(),brief);
+    const failure=page.locator('pd-starter [role="alert"]');
+    assert.match(await failure.innerText(),/No credits spent/);
+    await page.waitForFunction(()=>{
+      const box=document.querySelector('pd-starter dialog').getBoundingClientRect();
+      const step=document.querySelector('pd-starter .step-result').getBoundingClientRect();
+      return step.top>=box.top&&step.bottom<=box.bottom;
+    });
+    await retry.click();
+    const receipt=page.getByRole('region',{name:'Model receipt'});
+    await receipt.waitFor();
+    assert.match(await receipt.innerText(),/Saved in My Creations/);
+    assert.match(await receipt.innerText(),/Used 4 Agent \+ 5 Render · 56 Agent · 45 Render left/);
+    assert.equal(attempts,2);
     const [download]=await Promise.all([page.waitForEvent('download'),button('Download GLB · v1').click()]);
     assert.equal(download.suggestedFilename(),'Copper lantern-v1.glb');
     assert.deepEqual(readFileSync(await download.path()),bytes);
@@ -745,7 +766,7 @@ async function run(){
     await page.getByRole('heading',{name:'Email preferences'}).waitFor();
     assert.deepEqual(steps,['image','image','mesh','review','refine','judge','refine','judge',
       'mesh','refine','judge','mesh','review']);
-    assert.deepEqual(ops.filter(op=>!['workspace','account','history','artwork','approveArt','generateArt','gallery'].includes(op)),['join','updates','saveProject','model','chat','chat','library','creation','updates','deleteProject','billing','tune','saveProject','deleteProject','join']);
+    assert.deepEqual(ops.filter(op=>!['workspace','account','history','artwork','approveArt','generateArt','gallery'].includes(op)),['join','updates','saveProject','model','model','chat','chat','library','creation','updates','deleteProject','billing','tune','saveProject','deleteProject','join']);
     assert.deepEqual(errors,[]);
     console.log('New member callback, opt-in/out, GLB download, chat, recovery and mailing link passed.');
   }catch(e){if(dir)await page.screenshot({path:dir+'/failure.png'});console.error(await page.locator('dialog[open]').allInnerTexts(),ops,errors,(await page.locator('body').innerText()).slice(0,450));throw e;}

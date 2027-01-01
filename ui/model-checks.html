@@ -1,5 +1,6 @@
 @if(active();as f){
   <div class="panel" role="region" aria-label="Model checks" [attr.data-priority]="f.priority">
+    <div class="check-strip">
     <button class="summary" [attr.aria-expanded]="expanded()" (click)="expanded.set(!expanded())">
       <gam-icon name="scan-search"/>
       <span class="subject">
@@ -11,6 +12,12 @@
       <span class="evidence" [title]="f.evidence">{{f.evidence}}</span>
       <span class="toggle">{{expanded()?'Hide steps':'Show steps'}}<gam-icon [name]="expanded()?'chevron-up':'chevron-down'"/></span>
     </button>
+    @if(canReview(f)){
+      <button class="review" aria-haspopup="dialog" aria-label="Review with Copper" (click)="reviewModel.emit(f)">
+        <span class="copper-avatar" aria-hidden="true"></span>Review<span class="suffix">&nbsp;with Copper</span>
+      </button>
+    }
+    </div>
     @if(expanded()){
       @let steps=advice(f);
       <div class="steps scroll">
