@@ -191,7 +191,7 @@ export class Community implements OnDestroy{
     const change=changes['galleryKey'];
     if(!change?.previousValue||change.previousValue===change.currentValue)return;
     this.request++;this.pending.set(false);this.render.set(null);this.renders.set([]);
-    this.preparing.set(null);this.chosen.set('');this.extra.set([]);this.message.set('');this.page.set('Library');
+    this.starter.set(undefined);this.preparing.set(null);this.chosen.set('');this.extra.set([]);this.message.set('');this.page.set('Library');
   }
   private session=new AbortController();
   ngOnDestroy(){this.stop();this.session.abort();}
@@ -206,7 +206,18 @@ export class Community implements OnDestroy{
   communityMode=input('starters');
   hosted=computed(()=>this.online()&&['catalog','full'].includes(this.communityMode()));
   recipe=input<Recipe>();
-  openCopy=output<File>();
+  openCopy=output<import('./collection').ModelCopy>();
+  starter=signal<import('./collection').StarterCredit|undefined>(undefined);
+  keepCredit({credit,open}:{credit:import('./collection').StarterCredit;open:boolean}){
+    this.starter.set(credit);
+    this.chosen.set('starter');this.extra.set([]);
+    if(open)this.changePage('Prepare to share');
+  }
+  selectedCredit=computed(()=>{
+    const id=this.primary()?.id;
+    if(id==='starter')return this.starter();
+    return this.assets().find(a=>'catalog:'+a.id===id)?.starterCredit;
+  });
   toTop(){this.scroller().nativeElement.scrollTop=0;}
   genres=genres;
   modes=keys(genres);
@@ -332,6 +343,9 @@ export class Community implements OnDestroy{
       if(i.kind==='sound'&&i.modelId)continue;
       assets.push({id:i.id,title:i.title,version:String(i.updated),kind:i.kind,detail:'Studio · '+(i.kind==='animation'?'Animation take':i.kind==='rig'?'Joint plan':'Saved sound')});
     }
+    const starter=this.starter();
+    if(starter)assets.push({id:'starter',kind:'model',title:starter.title,version:JSON.stringify(starter.design),
+      detail:'Foundation collection · Credit record only. No model is imported.'});
     const render=this.preparing();
     if(render)assets.push({id:'render:'+render.sourceHash,kind:'model',title:render.spec.title,version:render.sourceHash,
       detail:'Private Copper mesh · standard finish · verify the concept and all source rights before sharing.'});
@@ -376,14 +390,17 @@ export class Community implements OnDestroy{
     if(!field('signature')||!field('rights')||!field('title')){
       this.message.set('Add a title, a credit line and a source.');return;
     }
+    const credit=this.selectedCredit();
     const exporting=event.submitter?.getAttribute('value')==='zip';
+    if(exporting&&primary.id==='starter')return;
     if(exporting&&!field('cleared')){this.message.set('Confirm the files are cleared before exporting.');return;}
     this.saving.set(true);this.message.set('');
     try{
       const parts=this.selection(),approval=this.approvalKey();
       const draft:CreditDraft={id:crypto.randomUUID(),updated:Date.now(),title:field('title'),
-        signature:field('signature'),rights:field('rights'),notes:field('notes'),license:field('license'),
-        allowReuse:field('reuse')==='on',
+        signature:field('signature'),rights:credit?.byline??field('rights'),notes:field('notes'),
+        ...(credit?{starterCredit:credit}:{}),license:credit?'Undecided · keep private':field('license'),
+        allowReuse:!credit&&field('reuse')==='on',
         components:parts.map(({title,kind,version})=>({title,kind,version}))};
       if(exporting){
         const render=this.preparing();

@@ -195,7 +195,7 @@ async function run(){
     await button(mac,'Close settings').click();
     // Desktop starts in the sample Workshop. The shortcut belongs to the selected project.
     await mac.locator('select[aria-label=Project]').selectOption({label:title});
-    await button(mac,'Project assets').waitFor();
+    await button(mac,'Manage asset library').waitFor();
     await report(mac,'Desktop');
     await usage(mac).click();
     await plans(mac).waitFor();
@@ -379,7 +379,7 @@ async function run(){
     await login(neighbor);
     await button(page,'Skip tour').click();
     await button(page,'New project').click();
-    await button(page,/Start a game/).click();
+    await button(page.getByRole('dialog',{name:'New project',exact:true}),/Start a game/).click();
     await button(page,'Copper canyon').click();
     await button(page,'Close game preview').click();
     await button(page,'Discard draft').click();
@@ -421,6 +421,14 @@ async function run(){
     await copy.getByText(/0 of 2 left after saving/).waitFor();
     await name.fill(title.toUpperCase());
     assert(await button(page,'Save copy').isDisabled());
+    await copy.getByText(/No project slot needed/).waitFor();
+    const previewDownload=page.waitForEvent('download');
+    await copy.getByRole('button',{name:'Download Godot ZIP'}).click();
+    const previewZip=unzipSync(fs.readFileSync(await (await previewDownload).path()));
+    assert.deepEqual(JSON.parse(Buffer.from(previewZip['foundation.json'])).recipe,recipe);
+    await confirmation.filter({hasText:/Saved design/}).waitFor();
+    assert.deepEqual(await projects(maker),original);
+    await button(page,'Save as copy').click();
     await name.press('Escape');
     await copy.waitFor({state:'hidden'});
     assert(await button(page,'Save as copy').evaluate(e=>e===document.activeElement));
@@ -437,7 +445,7 @@ async function run(){
       return r.top>=box.top&&r.bottom<=box.bottom&&panel.scrollTop===0;
     }));
     assert(await page.locator('#new-title').evaluate(e=>e===document.activeElement));
-    await button(page,/Start a game/).click();
+    await button(page.getByRole('dialog',{name:'New project',exact:true}),/Start a game/).click();
     await page.getByText(/This is your second included cloud project/).waitFor();
     await page.getByPlaceholder('Name your game').fill('Paint studies');
     await button(page,'Violet dusk').click();

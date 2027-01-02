@@ -53,6 +53,7 @@
     @if(files();as fs){
       <h4>{{fs.cloud?'Cloud updates on this device':'Asset library on this device'}} · {{fs.status()}}</h4>
       @if(fs.cloud){<p>Other devices may have unsent changes. Syncing assets doesn’t apply edits to the game.</p>}
+      @if(fs.cloud){<p>{{fs.transferStatus()}}</p>}
       @for(row of fs.pending();track row.entry.id){
         <div class="change-entry"><b>{{row.entry.name}}</b><span [class.warn]="!!row.conflict">{{row.conflict?'Conflict':row.paused?'Paused':'Pending'}}</span></div>
       }@empty{<p>No pending asset updates on this device.</p>}

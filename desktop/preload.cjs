@@ -38,6 +38,7 @@ if (process.isMainFrame && location.protocol==='file:') {
     gameChanges:request=>run('gameChanges',request),
     provider:choice=>run('provider',choice),
     status:()=>run('status'), stop:flags=>run('stop',flags), recover:()=>run('recover'),
+    revealGame:project=>run('revealGame',project),
     foundation:request=>run('foundation',request),add:()=>run('add'), render:()=>run('render'),
     compare:tool=>run('compare',tool), save:()=>run('export'),
     progress:callback=>listen('progress',callback), settings:callback=>listen('settings',callback)

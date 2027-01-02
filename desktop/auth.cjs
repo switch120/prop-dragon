@@ -116,6 +116,7 @@ function createAuth(config,{jose,openExternal,store,signRequest,onLive}){
       if(response.status===409&&body?.error?.includes('newer version'))throw new AccountError('A newer version exists. Open version history to load it.');
       if(response.status===409)throw new AccountError('Project changed. Reopen settings and retry.');
       if(response.status===404)throw new AccountError('Creation unavailable.');
+      if(JSON.parse(options.body||'{}').op==='projectSync')throw new AccountError('Could not confirm asset sync. Refresh the asset library to check and retry.');
       if(!response.ok||!body?.output||!body.usageTokens)throw new AccountError('Prop Dragon AI unavailable. Check usage before retrying.');
       return {output:body.output,usage:body.usageTokens};
     }

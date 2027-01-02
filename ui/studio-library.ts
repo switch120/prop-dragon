@@ -11,6 +11,7 @@ export type StudioInput={
 };
 export type StudioItem=StudioInput & {id:string;project:string;updated:number};
 export interface CreditDraft {
+  starterCredit?:import('./collection').StarterCredit;
   id:string; title:string; signature:string; rights:string; license:string;
   components:{title:string;kind:StudioKind;version:string}[];
   notes:string; updated:number; allowReuse:boolean;
@@ -23,6 +24,10 @@ type Collection='items'|'drafts';
 export class StudioLibrary {
   private db?:Promise<IDBDatabase>;
   private scope?:Scope;
+  // Only a key, never a recording. Reset on every account or project change.
+  readonly soundChoice=signal('');
+  private creditProject='';
+  private sharedCredits=new Set<string>();
   items=signal<StudioItem[]>([]);
   drafts=signal<CreditDraft[]>([]);
   problem=signal('');
@@ -225,21 +230,29 @@ export class StudioLibrary {
     }
     await ready;
   }
-  async open(owner:string,project:string){
-    if(owner===this.scope?.owner&&project===this.scope.project)return;
+  async open(owner:string,project:string,creditProject=project){
+    if(owner===this.scope?.owner&&project===this.scope.project&&this.creditProject===creditProject)return;
+    this.soundChoice.set('');
+    this.creditProject=creditProject;this.sharedCredits.clear();
     const scope=this.scope={owner,project};
     this.sessions.set(new Map());this.errors.set(new Map());this.loading.set(new Set());this.active.clear();
     this.items.set([]);this.drafts.set([]);this.ready.set(false);this.problem.set('');
     if(!owner||!project)return;
     try{
       const db=await this.database();
-      const read=<T>(name:Collection)=>new Promise<T[]>((resolve,reject)=>{
-        const r=db.transaction(name).objectStore(name).index('scope').getAll([owner,project]);
+      const read=<T>(name:Collection,key=project)=>new Promise<T[]>((resolve,reject)=>{
+        const r=db.transaction(name).objectStore(name).index('scope').getAll([owner,key]);
         r.onsuccess=()=>resolve(r.result.map(row=>row.value).sort((a,b)=>b.updated-a.updated));
         r.onerror=()=>reject(r.error);
       });
-      const [items,drafts]=await Promise.all([read<StudioItem>('items'),read<CreditDraft>('drafts')]);
+      const [items,drafts,shared]=await Promise.all([read<StudioItem>('items'),read<CreditDraft>('drafts'),
+        creditProject===project?[]:read<CreditDraft>('drafts',creditProject)]);
       if(scope!==this.scope)return;
+      for(const draft of shared){
+        if(!draft.starterCredit||drafts.some(d=>d.id===draft.id))continue;
+        this.sharedCredits.add(draft.id);drafts.push(draft);
+      }
+      drafts.sort((a,b)=>b.updated-a.updated);
       this.sessions.set(new Map(items.filter(i=>i.id.startsWith('@work:')).map(i=>[i.id.slice(6),i as unknown as Session])));
       this.items.set(items.filter(i=>!i.id.startsWith('@work:')));this.drafts.set(drafts);this.ready.set(true);
     }catch{if(scope===this.scope)this.problem.set('Local library unavailable. Reopen the app and check free space.');}
@@ -255,8 +268,10 @@ export class StudioLibrary {
         tx.oncomplete=()=>resolve();
         tx.onabort=()=>reject(tx.error);
         const table=tx.objectStore(collection);
-        if(value)table.put({...scope,id,value});
-        else table.delete([scope.owner,scope.project,id]);
+        const starter=collection==='drafts'&&(value?(value as CreditDraft).starterCredit:this.sharedCredits.has(id));
+        const project=starter?this.creditProject:scope.project;
+        if(value)table.put({owner:scope.owner,project,id,value});
+        else table.delete([scope.owner,project,id]);
       });
       if(scope===this.scope)this.problem.set('');
     }catch{
@@ -286,9 +301,15 @@ export class StudioLibrary {
     if(await this.change('items',id))this.items.update(list=>list.filter(i=>i.id!==id));
   }
   async credit(item:CreditDraft){
-    if(await this.change('drafts',item.id,item))this.drafts.update(list=>[item,...list.filter(i=>i.id!==item.id)]);
+    if(await this.change('drafts',item.id,item)){
+      if(item.starterCredit&&this.creditProject!==this.scope?.project)this.sharedCredits.add(item.id);
+      this.drafts.update(list=>[item,...list.filter(i=>i.id!==item.id)]);
+    }
   }
   async forgetCredit(id:string){
-    if(await this.change('drafts',id))this.drafts.update(list=>list.filter(i=>i.id!==id));
+    if(await this.change('drafts',id)){
+      this.sharedCredits.delete(id);
+      this.drafts.update(list=>list.filter(i=>i.id!==id));
+    }
   }
 }

@@ -17,6 +17,15 @@ export type Receipt=Credit&{terms:string;at:number;parent:string;credits:Credit[
 export const gameUse='Use and adapt in games with credit.';
 export const memberLimit='Do not redistribute standalone member files.';
 export const source=(id:number)=>[0,1,2,3,22,23,24,48,49,50,51,52,53,54,55,56,57].includes(id)?'Gumleaf Grove':'Prop Dragon';
+export const standalone='Standalone redistribution is not covered by these game-use terms.';
+export type StarterCredit={title:string;byline:string;terms:string;design:Design};
+export type ModelCopy={file:File;credit?:StarterCredit};
+export function starterCredit(m:Build,receipt?:Receipt):StarterCredit|undefined{
+  if(receipt||!('pack'in m))return;
+  const ids=m.offset?[m.pack,m.extra]:[m.pack];
+  return {title:titles[m.pack],byline:ids.map(id=>titles[id]+' by '+source(id)).join(' + '),
+    terms:gameUse+' '+standalone,design:{...m}};
+}
 export const base64=(b:Uint8Array)=>{
  let v='';for(let n=0;n<b.length;n+=8192)v+=String.fromCharCode(...b.subarray(n,n+8192));
  return btoa(v);

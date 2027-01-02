@@ -15,7 +15,10 @@
             </button>
           }
         </div>
-        <small>A nested path can show the same node in a parent scene.</small>
+        @if(sceneFile();as file){
+          <div class="tools"><button (click)="showReference(file,reader)">Open scene</button><small>Read only · {{target()?.node}}</small></div>
+        }@else{<small>Placement selected for review. Scene source is unavailable in this catalog.</small>}
+        @if(a.sceneUses!.length>1){<small>Choose a placement above to inspect its scene.</small>}
         @if(advanced()){<small>Desktop scene tests and the saved plan use the selected path.</small>}
       </div>
     }@else{
@@ -23,12 +26,36 @@
     }
     @if(a.scriptRefs?.length){
       <div class="script-refs">
-        <small>Referenced in <code>{{a.scriptRefs![0]}}</code></small>
-        @if(a.scriptRefs!.length>1){
-          <details><summary>{{a.scriptRefs!.length-1}} more script {{a.scriptRefs!.length===2?'reference':'references'}}</summary>
-            @for(path of a.scriptRefs!.slice(1);track path){<code>{{path}}</code>}
-          </details>
+        @for(path of a.scriptRefs;track path){
+          <div class="tools">
+            @if(scriptFile(path);as script){
+              <button (click)="showReference(script,reader)" [title]="path">Open script</button>
+            }
+            <code>{{path}}</code>
+          </div>
+          @if(!scriptFile(path)){<small>Reference only. Source preview is available for indexed geometry scripts.</small>}
         }
+      </div>
+    }
+    <dialog #reader class="reference-view" aria-labelledby="reference-title" (close)="reference.set(null)">
+      <div class="heading"><div>
+        <h3 id="reference-title">{{reference()?.path}}</h3>
+        <small>{{a.name}} @if(target();as place){ · {{place.scene}} · {{place.node}}} · Read only</small>
+      </div><button autofocus (click)="reader.close()">Back to model</button></div>
+      @if(reference();as file){
+        <div class="reference-content">
+          <pd-scene-preview [project]="project()" [asset]="file" [assets]="assets()" [revision]="revision()"
+            [matchPath]="a.path" (visit)="showReference($event,reader)"/>
+        </div>
+      }
+    </dialog>
+    @if(game?.sounds?.length){
+      <div class="sound-sources">
+        <h3>Game sounds · {{game!.sounds.length}}</h3>
+        @for(link of game!.sounds.slice(0,3);track $index){
+          <small><bdi>{{link.path}}</bdi> · {{link.cue?'Cue '+link.cue:'Referenced in'}} <bdi>{{link.source}}</bdi></small>
+        }
+        <small>Open Sounds to inspect {{game!.sounds.length>3?'all ':''}}recordings. A shared source doesn’t prove when a sound plays.</small>
       </div>
     }
     <small>Scripted loads may be missing. Check in game before replacing this model.</small>
@@ -95,6 +122,7 @@
       <h3>Clip cues</h3>
       <button class="monitor" [attr.aria-pressed]="armed()" (click)="toggle()">Sound {{armed()?'on':'off'}}</button>
     </div>
+    <small>Preview here by time or frame. Saving a cue leaves the game unchanged.</small>
     <select aria-label="Cue animation" [value]="clip()" (change)="selectClip.emit(+$any($event.target).value)">
       @for(c of m.clips;track $index){<option [value]="$index" [selected]="$index===clip()">{{c}} · {{timeline().rows[$index].length}} {{timeline().rows[$index].length===1?'marker':'markers'}}</option>}
     </select>
@@ -105,7 +133,19 @@
     @if(editing()){
       <div class="editor">
         <label>Event name<input maxlength="96" placeholder="Footfall" [value]="name()" (input)="name.set($any($event.target).value)"></label>
-        <label>Time in seconds<input type="number" min="0" [max]="duration()" step="any" [value]="at()" (input)="at.set($any($event.target).valueAsNumber)"></label>
+        <div class="tools" role="group" aria-label="Cue timing">
+          <button [attr.aria-pressed]="!byFrame()" (click)="byFrame.set(false)">Seconds</button>
+          <button [attr.aria-pressed]="byFrame()" (click)="byFrame.set(true)">Frame</button>
+        </div>
+        @if(byFrame()){
+          <label>Frame number<input class="frame" type="number" min="0" step="1" [value]="frame()??''" (input)="frame.set($any($event.target).valueAsNumber)"></label>
+          <label>Frames per second<input type="number" min="0" step="any" [value]="fps()??''" (input)="fps.set($any($event.target).valueAsNumber)"></label>
+          @if(declaredRate();as rate){<small>Clip metadata · {{rate}} fps</small>}
+          <small>Frame 0 is the start. Use your source timeline’s frame rate. If unknown, use seconds or keep a descriptive link.</small>
+          <small role="status">{{withinClip()?'Preview at '+(seconds()|number:'1.2-4')+' s':'Enter a whole frame and a positive rate within the clip.'}}</small>
+        }@else{
+          <label>Time in seconds<input type="number" min="0" [max]="duration()" step="any" [value]="at()" (input)="at.set($any($event.target).valueAsNumber)"></label>
+        }
         @if(m.boneNames.length){
           <label>Joint or socket<select [value]="joint()" (change)="joint.set(+$any($event.target).value)">
             <option value="-1">Whole model</option>

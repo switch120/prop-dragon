@@ -2,13 +2,20 @@ import {studioLocation} from './asset-privacy';
 import type {Cue,Sound} from './audio-tools';
 import type {StudioInput,StudioItem} from './studio-library';
 
+// A frame label is not a timestamp without the source timeline's rate.
+export function frameSeconds(frame:number,fps:number){
+  if(!Number.isSafeInteger(frame)||frame<0||!Number.isFinite(fps)||fps<=0)return NaN;
+  return frame/fps;
+}
+
 export function projectTakes(items:StudioItem[]):Sound[] {
   return items.flatMap(item=>{
     if(item.kind!=='sound'||item.modelId||!item.blob)return [];
     const meta=item.meta??{};
     const tags=Array.isArray(meta['tags']) ? meta['tags'].filter((s):s is string=>typeof s==='string') : [];
     return [{
-      key:'saved:'+item.id+':'+item.updated, savedId:item.id, storage:studioLocation(item), title:item.title, category:'Saved', tags,
+      key:'saved:'+item.id+':'+item.updated, savedId:item.id, storage:studioLocation(item),
+      fromProject:!item.cloudAttachment&&item.id.startsWith('project-'), title:item.title, category:'Saved', tags,
       file:item.blob instanceof File ? item.blob : new File([item.blob],item.filename??item.title,{type:item.blob.type}),
       duration:typeof meta['duration']==='number'?meta['duration']:undefined,
       origin:typeof meta['source']==='string'?meta['source']:undefined,

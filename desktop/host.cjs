@@ -52,7 +52,7 @@ function permits(page,boot,studio,online,action,arg,authenticated) {
   if(action==='creationImport')return online&&require('./creation-import.cjs').valid(arg);
   if(action==='assetHistory')return online&&require('./asset-history.cjs').validHistoryRequest(arg);
   if(action==='consent'||action==='remember')return typeof arg==='boolean';
-  if(action==='playGame')return online&&typeof arg==='string'&&/^[0-9a-f]{16}$/.test(arg);
+  if(action==='playGame'||action==='revealGame')return online&&typeof arg==='string'&&/^[0-9a-f]{16}$/.test(arg);
   if(action==='playtestPreset')return online&&typeof arg?.project==='string'&&/^[0-9a-f]{16}$/.test(arg.project)&&
     (Object.keys(arg).length===1&&arg.preset===undefined||Object.keys(arg).length===2&&require('./playtest-presets.cjs').validChange(arg.preset));
   if(action==='backgroundImport')return online&&typeof arg?.project==='string'&&/^[0-9a-f]{16}$/.test(arg.project)&&typeof arg.enabled==='boolean'&&Object.keys(arg).length===2;

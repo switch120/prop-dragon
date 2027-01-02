@@ -1,14 +1,23 @@
 <div class="modes" role="group" aria-label="Preview mode">
   <button aria-label="Model preview" [attr.aria-pressed]="mode()==='model'" (click)="close()">Model</button>
-  <button [attr.aria-pressed]="mode()==='scene'" [disabled]="!eligible()||!viewer()" (click)="open('scene')">Scene@if(!eligible()){<small>Desktop</small>}</button>
-  <button [attr.aria-pressed]="mode()==='gameplay'" [disabled]="!eligible()||!viewer()" (click)="open('gameplay')">Gameplay@if(!eligible()){<small>Desktop</small>}</button>
+  <button [attr.aria-pressed]="mode()==='scene'" [disabled]="!eligible()||!viewer()" (click)="open('scene')">Scene@if(!eligible()&&!desktop){<small>Desktop</small>}</button>
+  <button [attr.aria-pressed]="mode()==='gameplay'" [disabled]="!eligible()||!viewer()" (click)="open('gameplay')">Gameplay@if(!eligible()&&!desktop){<small>Desktop</small>}</button>
 </div>
-@if(!eligible()){<small>For Scene and Gameplay, open the original game GLB in Desktop.</small>}
+@if(eligible()){
+  <small>Model shows one asset. Scene and Gameplay prepare a separate test. This preview is separate from your running game.</small>
+}
+@if(!eligible()){
+  <small>@if(desktop){For Scene and Gameplay, connect a Godot folder and select the original GLB in that folder.}
+    @else{For Scene and Gameplay, open the original game GLB in Desktop.}</small>
+}
 <dialog #sheet (cancel)="$event.preventDefault();close()" aria-labelledby="playtest-title">
   <header>
     <div><small>{{mode()==='scene'?'Scene sandbox':'Copper Gameplay'}}</small><h2 id="playtest-title">{{model().name}}</h2></div>
     <button (click)="close()">{{live()?'Stop & return to model':'Back to model'}}</button>
   </header>
+  @if(!plan()&&model().sceneUses?.[placement()];as selected){
+    <p>{{selected.scene}} · {{selected.node}}</p>
+  }
   @if(plan();as p){
     <p>{{p.location}}</p>
     @if(!live()){

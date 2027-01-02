@@ -52,7 +52,7 @@
         <div class="source">
           <div class="row">
             <select aria-label="Sound recipe" [value]="preset()" (change)="preset.set($any($event.target).value)">
-              @for(option of presets;track option){<option [value]="option">{{option}}</option>}
+              @for(option of presets;track option){<option [value]="option" [selected]="option===preset()">{{option}}</option>}
             </select>
             <button class="soft synth" (click)="generate()"><gam-icon name="activity"/>Generate take</button>
           </div>
@@ -96,7 +96,7 @@
             <label>In <input type="number" aria-label="Start in seconds" step=".001" min="0" [max]="d.edit.end/rate" [value]="(d.edit.start/rate).toFixed(3)" (change)="trim('start',$any($event.target).valueAsNumber);$any($event.target).value=(current()!.edit.start/rate).toFixed(3)"> s</label>
             <label>Out <input type="number" aria-label="End in seconds" step=".001" [min]="d.edit.start/rate" [max]="d.pcm.length/rate" [value]="(d.edit.end/rate).toFixed(3)" (change)="trim('end',$any($event.target).valueAsNumber);$any($event.target).value=(current()!.edit.end/rate).toFixed(3)"> s</label>
             <span class="space"></span>
-            <span>{{(result()?.length||0)/rate|number:'1.2-2'}} s · {{levels()}}</span>
+            <span>{{duration(d)|number:'1.2-2'}} s · {{levels()}}</span>
           </div>
           <div class="row effects">
             <label><input type="checkbox" [checked]="d.edit.clean" (change)="edit({clean:!d.edit.clean})">Cut rumble</label>
@@ -130,7 +130,7 @@
           <div class="card" [class.chosen]="d.id===selected()">
             <button class="take" [disabled]="locked()" (click)="choose(d.id)" [attr.aria-pressed]="d.id===selected()">
               <b>{{d.name||'Untitled take'}}</b>
-              <small>{{d.source}} · {{d.pcm.length/rate|number:'1.2-2'}} s</small>
+              <small>{{d.source}} · {{duration(d)|number:'1.2-2'}} s</small>
               <span class="mini-wave" aria-hidden="true">@for(v of d.shape;track $index){<i [style.height.%]="v*94+5"></i>}</span>
             </button>
             <button class="icon" [attr.aria-label]="'Remove '+d.name" [disabled]="locked()" (click)="remove(d.id)"><gam-icon name="x"/></button>
@@ -139,7 +139,7 @@
           <p>Your recordings, imports and generated sounds will appear here.</p>
         }
       </div>
-      <div class="retention"><gam-icon name="lock-keyhole"/><small>{{context()?'Download a copy to keep it after you leave Copper.':'Saves stay on this device. Use Asset library → Manage → Copy from Studio to upload a separate copy.'}}</small></div>
+      <div class="retention"><gam-icon name="lock-keyhole"/><small>{{context()?'Download a copy to keep it after you leave Copper.':'Save keeps takes in this project’s Studio on this device. Download WAV exports just the selected take.'}}</small></div>
     </div>
   </div>
   <div class="row foot">

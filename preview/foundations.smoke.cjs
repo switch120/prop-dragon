@@ -50,7 +50,7 @@ async function run(){
       await panel.getByText(/Preview only.*Save game/).waitFor();
       assert.equal(await panel.getByText(/Saved on this device/).count(),0);
       await page.keyboard.press('Escape');
-      const confirm=page.getByRole('dialog',{name:'Discard this draft?'});
+      const confirm=page.getByRole('dialog',{name:'Keep this draft?'});
       await confirm.waitFor();
       assert(await button('Keep editing').evaluate(el=>el===document.activeElement));
       assert(await confirm.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
@@ -72,7 +72,7 @@ async function run(){
     await page.setViewportSize({width:1360,height:900});
     await button('New project').click();
     await button(/Start a game/).click();
-    await button('Saved game kits').click();
+    await button('Design history').click();
     await panel.getByText('Save a foundation to keep its assets here.').waitFor();
     await button('Back to preview').click();
     await panel.getByPlaceholder('Name your game').fill('Cloud Pavilion');
@@ -118,7 +118,7 @@ async function run(){
     assert.equal(manifest.recipe.mode,'shooter');
     assert.equal(manifest.slots[2].model,'Drone');
     assert.equal(manifest.recipe.seconds,35);
-    await panel.locator('summary').click();
+    await panel.locator('summary').filter({hasText:'saved assets'}).click();
     const clip=page.waitForEvent('download');
     await button('pickup.wav').click();
     assert.deepEqual(readFileSync(await (await clip).path()),Buffer.from(data['sounds/pickup.wav']));
@@ -128,7 +128,7 @@ async function run(){
     await button('Undo last change').waitFor({state:'hidden'});
     assert.equal(await button('Modern').getAttribute('aria-pressed'),'true','undo must restore a recipe without pixel');
     await button('8-bit style').click();
-    await button('Saved game kits').click();
+    await button('Design history').click();
     await panel.locator('.kitlist button').first().waitFor();
     assert.equal(await panel.locator('.kitlist button').count(),2);
     await panel.locator('.kitlist button').first().click();
@@ -143,8 +143,10 @@ async function run(){
     await page.keyboard.press('Enter');
     await page.getByRole('button',{name:'Drone',exact:true,pressed:true}).waitFor();
     await button('Close game preview').click();
-    await resume.waitFor({state:'hidden'});
-    await page.getByLabel('Project',{exact:true}).selectOption({label:'Cloud Pavilion'});
+    await resume.waitFor();
+    assert(await resume.evaluate(el=>el===document.activeElement),'Closing returns focus to Home');
+    await button('Open project').click();
+    await button('Open Cloud Pavilion').click();
     await button('Play & edit game').click();
     await page.getByRole('button',{name:'Drone',exact:true,pressed:true}).waitFor();
     await page.setViewportSize({width:390,height:844});

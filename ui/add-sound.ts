@@ -3,7 +3,7 @@ import {Component,computed,ElementRef,OnDestroy,input,output,signal,viewChild} f
 import {DecimalPipe} from '@angular/common';
 import {Icon} from './icon';
 import {type Sound,peaks} from './audio-tools';
-import {type Edit,type Preset,editTake,envelope,findSteps,presets,synthesize,takeRate,untouched,waveFile} from './takes';
+import {type Edit,type Preset,takeFrames,editTake,envelope,findSteps,presets,synthesize,takeRate,untouched,waveFile} from './takes';
 
 type Draft = {
   id:number; name:string; source:string; pcm:Float32Array; shape:number[]; edit:Edit;
@@ -280,7 +280,7 @@ export class AddSound implements OnDestroy {
     this.drafts.update(all=>all.filter(t=>t.id!==id));
     if(id===this.selected())this.choose(this.drafts()[0]?.id??0);
   }
-  rename(name:string){this.drafts.update(all=>all.map(d=>d.id===this.selected()?{...d,name}:d));}
+  rename(name:string){this.resetMessage();this.drafts.update(all=>all.map(d=>d.id===this.selected()?{...d,name}:d));}
   edit(changes:Partial<Edit>){
     this.stopPlayback();this.resetMessage();
     this.drafts.update(all=>all.map(d=>d.id===this.selected()?{...d,edit:{...d.edit,...changes}}:d));
@@ -319,12 +319,16 @@ export class AddSound implements OnDestroy {
     this.drafts.update(all=>[...variants,...all]);this.selected.set(variants[0].id);
     this.note.set('Two speed variations added. Listen to each take before saving.');
   }
+  duration(d:Draft){
+    const rate=this.outputRate();
+    return takeFrames(d.pcm.length,d.edit,rate)/rate;
+  }
   private async render(d:Draft):Promise<Sound> {
     const name=title(d.name);
     let pcm=editTake(d.pcm,d.edit);
     const rate=this.outputRate();
     if(rate!==takeRate){
-      const context=new OfflineAudioContext(1,Math.max(1,Math.round(pcm.length*rate/takeRate)),rate);
+      const context=new OfflineAudioContext(1,takeFrames(d.pcm.length,d.edit,rate),rate);
       const source=context.createBufferSource();
       source.buffer=context.createBuffer(1,pcm.length,takeRate);
       source.buffer.getChannelData(0).set(pcm);
@@ -342,10 +346,11 @@ export class AddSound implements OnDestroy {
     const ticket=++this.ticket;
     this.busy.set('Preparing WAV…');
     try{
-      const file=(await this.render(d)).file!;
+      const take=await this.render(d),file=take.file!;
       if(ticket!==this.ticket)return;
       const link=document.createElement('a');
       link.href=URL.createObjectURL(file);link.download=file.name;link.click();
+      this.note.set('Download requested for '+file.name+' · '+take.duration!.toFixed(2)+' s. Check Downloads. Studio saves are separate.');
       setTimeout(()=>URL.revokeObjectURL(link.href),1000);
     }catch{this.warning.set('Could not prepare the WAV.');}
     finally{if(ticket===this.ticket)this.busy.set('');}

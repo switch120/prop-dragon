@@ -157,6 +157,12 @@ async function checkEarlyNotification(browser){
     assert.equal(early,false,'A live read overtook the save response');
     assert.equal(await page.locator('.switch select').inputValue(),saved.key);
     await page.waitForFunction(()=>window.refreshed);
+    const brief=page.getByRole('region',{name:'Project settings'});
+    await brief.getByText('Game brief',{exact:true}).waitFor();
+    const genre=brief.getByLabel('Genre',{exact:true});
+    await genre.fill('Adventure');
+    await brief.getByText('Unsaved project details',{exact:true}).waitFor();
+    assert(await button(brief,'Save project details').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
   }finally{await page.close();}
 }
 async function checkProjectSearch(browser){
@@ -242,6 +248,19 @@ async function checkLocalLibrary(browser){
     assert.equal(await page.locator('.asset').count(),1);
     assert.equal(objects.size,0);
     assert.equal(rows.size,0);
+    await button(page,'Manage asset library').click();
+    const file=(name,buffer)=>({name,buffer,mimeType:'model/gltf-binary'});
+    const upload=async files=>{
+      page.once('dialog',dialog=>dialog.accept());
+      await library.locator('input[type=file][multiple]').setInputFiles(files);
+    };
+    await upload([file('Repeat.glb',glb),file('Broken.glb',Buffer.from('damaged'))]);
+    await button(library,'Use existing').click();
+    const result=library.getByRole('region',{name:'Import results'});
+    await result.getByText(/Broken.glb/).first().waitFor();
+    assert.deepEqual(await stored(),[glb.length]);
+    assert.equal(objects.size,0);
+    assert.equal(rows.size,0);
     console.log('PASS · Originals visible, cancel writes nothing, details are file-free, explicit local copy remains one row after reload');
   }finally{await page.close();}
 }
@@ -300,14 +319,13 @@ async function run(){
     await button(d,'Open model tools').click();
     assert.equal(await d.locator('.switch select').inputValue(),project);
     await button(d,'Project settings').click();
-    await button(d,'Move to Cloud').click();
+    await button(d,'Move project to Cloud').click();
     await d.getByText(/Cloud project created/).waitFor();
-    await button(d,'Close panel').click();
+    await button(d,'Choose assets to sync').click();
+    await panel(d).getByText(/small previews/).waitFor();
     assert.equal(projects[0].description,'Fog at dawn');
     assert.equal(rows.size,0);
     assert.equal(await d.locator('.switch select').inputValue(),project);
-    await button(d,'Manage asset library').click();
-    await button(d,'Select originals…').click();
     assert.equal(await panel(d).getByRole('checkbox',{checked:true}).count(),0);
     assert(await button(d,'Copy files to Cloud').isDisabled());
     await panel(d).getByRole('checkbox').first().check();
@@ -327,6 +345,7 @@ async function run(){
     await w.locator('.switch span').filter({hasText:/^Harbor$/}).waitFor();
     assert.equal(await w.locator('.switch select').inputValue(),project);
     await w.locator('.asset').filter({hasText:'Details only'}).click();
+    await panel(w).getByLabel('Notes for Copper').fill('Web review');
     await panel(w).getByLabel('Tags',{exact:true}).fill('Machine, Harbor');
     await panel(w).getByLabel('Collections',{exact:true}).fill('Docks, Machinery');
     await panel(w).getByRole('combobox',{name:'Review'}).selectOption('keep');
@@ -338,6 +357,7 @@ async function run(){
     await w.setViewportSize({width:390,height:844});
     assert.ok(await w.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await w.setViewportSize({width:1130,height:830});
+    await panel(d).getByLabel('Notes for Copper').fill('Desktop review');
     await panel(d).getByLabel('Tags',{exact:true}).fill('Edited on Desktop');
     await button(d,'Save details').click();
     await button(d,'Keep my changes as a new version').waitFor();
@@ -358,7 +378,14 @@ async function run(){
     assert.equal(await d.evaluate(()=>localStorage.getItem('project')),root);
     await d.evaluate(()=>localStorage.setItem('prop-dragon:local:preferences',JSON.stringify({restore:true})));
     await button(d,'Use cloud and keep a local copy').click();
-    await panel(d).getByText(/Recovered/).first().waitFor();
+    const receipt=panel(d).getByRole('region',{name:'Conflict resolution'});
+    await receipt.getByText(/Web review/).waitFor();
+    await receipt.getByText(/Desktop review/).waitFor();
+    assert.equal(await panel(d).getByLabel('Notes for Copper').inputValue(),'Web review');
+    assert.equal(await button(d,'Load latest version').count(),0);
+    await button(d,'Open recovered review').click();
+    await panel(d).getByRole('heading',{name:/Recovered/}).waitFor();
+    assert.equal(await panel(d).getByLabel('Notes for Copper').inputValue(),'Desktop review');
     await panel(d).getByLabel('Filter by collection').selectOption('Docks');
     assert.equal(await panel(d).locator('.entry').count(),1);
     await button(d,'Select originals…').click();
@@ -381,6 +408,10 @@ async function run(){
     await w.locator('.drive-browser .cloud-entry').filter({hasText:'Nested.glb'}).click();
     await w.locator('.drive-detail canvas').first().waitFor();
     if(process.env.SHOTS)await w.screenshot({path:process.env.SHOTS+'/project-drive.png'});
+    const [localCopy]=await Promise.all([w.waitForEvent('download'),button(w,'Save local copy').click()]);
+    assert.equal(localCopy.suggestedFilename(),'Nested.glb');
+    await w.getByRole('status').filter({hasText:'Download requested for Nested.glb'}).waitFor();
+    assert.equal(rows.size,1);
     const action=await button(w,'Import to Cloud').boundingBox();
     assert.ok(action.y+action.height<830,'Cloud import must be visible at common laptop heights');
     await w.setViewportSize({width:390,height:844});

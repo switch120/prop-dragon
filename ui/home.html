@@ -63,7 +63,18 @@
         </div>
       </section>
     }@else{
-      <section class="feature workshop" aria-labelledby="feature-name">
+      <section class="feature workshop" [class.saved-model]="featured?.kind==='Model'" aria-labelledby="feature-name">
+        @if(featured?.kind==='Model'){
+          <div class="model-symbol" aria-hidden="true">
+            <svg viewBox="0 0 240 220" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+              <path d="M120 16 206 62 120 108 34 62Z" fill="#ffb77a" fill-opacity=".23"/>
+              <path d="M34 62 120 108V204L34 158Z" fill="#ffb77a" fill-opacity=".1"/>
+              <path d="M206 62 120 108V204L206 158Z" fill="#181f26" fill-opacity=".6"/>
+              <path d="M34 158 120 112 206 158M120 16V112" stroke-dasharray="5 6" opacity=".46"/>
+              <path d="M77 181V85L163 39M163 181V85L77 39M34 110 120 156 206 110" opacity=".5"/>
+            </svg>
+          </div>
+        }
         <div class="story">
           @if(draft){
             <div class="label"><gam-icon name="history"/> Game draft · This device</div>
@@ -75,6 +86,9 @@
             <div class="label"><gam-icon [name]="featured.icon"/> Continue creating</div>
             <h2 id="feature-name">{{featured.title}}</h2>
             <p>{{featured.kind}} · {{featured.detail}}</p>
+            @if(featured.kind==='Model'){
+              <p class="stamp">@if(featured.at>0){Created {{featured.at|date:'MMM d, y, h:mm a'}} · }Free to reopen</p>
+            }
             <button class="primary-action" [disabled]="blocked()" (click)="featured.run()">
               <gam-icon name="arrow-right"/>
               @if(featured.kind==='Game'&&a.continueGame()?.game?.name===featured.title){Continue {{featured.title}}}
@@ -108,6 +122,9 @@
         @if(a.webMember()){
           <button [disabled]="blocked()" (click)="showCreations(undefined,true)"><gam-icon name="box"/>{{creationProject()?'Make a prop':'Choose a project for a prop'}}<gam-icon name="chevron-right"/></button>
         }
+        @if(art().items().length||art().error()){
+          <button [disabled]="blocked()" (click)="art().show()"><gam-icon name="image"/>Artwork on this device · {{art().items().length}}<gam-icon name="chevron-right"/></button>
+        }
         <button [disabled]="blocked()" (click)="importFiles()"><gam-icon name="folder-plus"/>{{files()?'Import assets':'Open an asset'}}<gam-icon name="chevron-right"/></button>
         <button [disabled]="blocked()" (click)="a.navigate('Models')"><gam-icon name="boxes"/>Open model tools<gam-icon name="chevron-right"/></button>
         <button [disabled]="blocked()" (click)="allProjects.emit()"><gam-icon name="folder"/>All projects<gam-icon name="chevron-right"/></button>
@@ -140,7 +157,10 @@
   <div class="links">
     @if(foundry().drafts().length){<button (click)="foundry().openDrafts()"><gam-icon name="history"/>Game drafts on this device · {{foundry().drafts().length}}</button>}
     @if(files()||queue().installable()){<button (click)="changes.emit()"><gam-icon name="file-code"/>Changes in {{a.projectTitle()}}</button>}
-    <button (click)="openReview()" [disabled]="queue().busy()"><gam-icon name="scan-search"/>{{review()?'Resume folder review':'Review a folder'}}</button>
+    @if(a.desktop.browser||a.desktop.api){
+      <button [disabled]="blocked()" (click)="allProjects.emit()"><gam-icon name="folder"/>Compare a model in a Godot project</button>
+    }
+    <button (click)="openReview()" [disabled]="queue().busy()"><gam-icon name="scan-search"/>{{review()?'Resume optimization batch':'Open prepared optimization batch'}}</button>
     <button (click)="newProject.emit()" [disabled]="blocked()"><gam-icon name="plus"/>New project options</button>
     <button (click)="tour().start()"><gam-icon name="waypoints"/>Take the tour</button>
   </div>

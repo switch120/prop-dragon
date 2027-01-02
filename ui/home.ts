@@ -12,7 +12,8 @@ import {fileSize} from './project-assets';
 import {projectLocation,studioLocation} from './asset-privacy';
 import {savedComparison} from './game-change';
 import {objectiveLabel} from './foundation-guidance';
-import {hasReview,rankWork,recentId,visits} from './home-history';
+import type {DeviceArt} from './device-art';
+import {recentCreation,hasReview,rankWork,recentId,visits} from './home-history';
 
 type Action={title:string;detail:string;icon:string;run:()=>void};
 type Work=Action&{id:string;at:number;kind:string;label?:string;preview?:string};
@@ -20,6 +21,7 @@ const icons:Record<string,string>={model:'box',sound:'audio-lines',animation:'cl
 
 @Component({selector:'pd-studio-home',imports:[Icon,DatePipe,DecimalPipe],templateUrl:'./home.html',styleUrl:'./home.css'})
 export class StudioHome {
+  art=input.required<DeviceArt>();
   app=input.required<Workspace>();
   bench=input.required<Workbench>();
   foundry=input.required<FoundationPanel>();
@@ -40,9 +42,10 @@ export class StudioHome {
   private owner=computed(()=>this.app().feedbackOwner());
   private history=computed(()=>visits(this.owner()));
   private injector=inject(EnvironmentInjector);
+  private lastModel=computed(()=>recentCreation(this.history(),new Set(this.bench().projects().map(p=>p.key))));
   creationProject=computed(()=>{
     const b=this.bench(),a=this.app();
-    const key=b.hasProject()?b.projectKey():this.game()?.game.key;
+    const key=b.hasProject()?b.projectKey():this.lastModel()?.project??this.game()?.game.key;
     return key&&b.projectListState()==='ready'&&b.projects().some(p=>p.key===key)
       ?a.savedProjects().find(p=>p.key===key):undefined;
   });
@@ -107,7 +110,7 @@ export class StudioHome {
     effect(cleanup=>{
       const refresh=this.reload()>0;
       const owner=this.owner(),key=this.creationProject()?.key;
-      if(!key||!this.connected()||!this.online()||(this.app().webMember()?.hasModel===false&&!this.history().some(v=>v.id.startsWith('["creation",')))){this.catalog.set(null);return;}
+      if(!key||!this.connected()||!this.online()||(this.app().webMember()?.hasModel===false&&!this.history().some(v=>v.id.startsWith('["creation",')||v.id.startsWith('["edit",')))){this.catalog.set(null);return;}
       // Request only the same first page of metadata as My Creations.
       // No model, preview, note or project file requests on entry.
       let active=true;
@@ -190,7 +193,7 @@ export class StudioHome {
         run:()=>p.game?a.openHomeGame(this.foundry(),p.id):this.openProject(p.id)});
     }
     for(const model of this.recentModels()){
-      list.push({id:recentId('creation',model.key),at:bench.date(model)||0,title:model.title,kind:'Model',
+      list.push({id:recentId('creation',model.key,this.creationProject()?.key),at:bench.date(model)||0,title:model.title,kind:'Model',
         detail:this.creationProject()?.name+' · My Creations'+(model.version?' · v'+model.version:''),icon:'box',run:()=>{
           if(this.owner()===owner&&this.recentModels().includes(model))this.showCreations(model.key);
         }});
@@ -227,8 +230,14 @@ export class StudioHome {
       }
     }
     if(this.review())list.push({id:recentId('review',a.project()),at:0,kind:'Review',icon:'scan-search',
-      title:'Folder review',detail:'Verify files to resume',run:()=>this.openReview()});
-    return rankWork(list,this.history());
+      title:'Optimization batch',detail:'Verify the prepared folder to resume',run:()=>this.openReview()});
+    const ranked=rankWork(list,this.history());
+    const last=this.lastModel();
+    if(last&&last.project===this.creationProject()?.key){
+      const index=ranked.findIndex(row=>row.id===recentId('creation',last.key,last.project));
+      if(index>0)ranked.unshift(...ranked.splice(index,1));
+    }
+    return ranked;
   });
   expanded=signal(false);
   others=computed(()=>this.lead()?this.work().slice(1):this.work());

@@ -39,7 +39,11 @@
       <small>Quick models use simple shapes. Your balance covers {{capacity(4,5)}}. Prompts go to OpenAI on creation. Leave out sensitive information.</small>
       @if(!stale()){<small class="forecast" [class.short]="forecast().short">{{forecast().text}}</small>}
       <div #feedback class="step-result">
-        @if(error()){<p role="alert">{{error()}}</p>}
+        @if(error()){
+          <p role="alert">{{error()}}
+            @if(canRetry()){<span>Your description is still here. Retry as written or simplify it if the problem continues.</span>}
+          </p>
+        }
         <button class="web-action primary go" [disabled]="pending()||!projectKey()||prompt().trim().length<3||forecast().short" (click)="run('model')">
           {{pending()?'Working…':canRetry()?'Try again · 4 Agent + 5 Render':'Create model · 4 Agent + 5 Render'}}
         </button>

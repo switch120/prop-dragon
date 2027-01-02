@@ -18,7 +18,7 @@ export function composerFor(portable:boolean,candidate:boolean,project:boolean){
   return portable||candidate&&!project?'browser':project?'thread':'guide';
 }
 
-export type CuePoint={joint?:number;jointName?:string;index:number;clip:string;time:number;name:string;version:string};
+export type CuePoint={frame?:number;fps?:number;joint?:number;jointName?:string;index:number;clip:string;time:number;name:string;version:string};
 export type Scheduled=MotionEvent & {sound?:Sound;local?:StudioItem;ambiguous?:boolean;observations?:number;voiceGroup?:VoiceGroup;layers?:{sound:Sound;rate:number;offset?:number}[]};
 export const sourceVersion=(a:Asset)=>String(a.version??(a.bytes+'-'+a.mtime));
 export function pointOf(item:StudioItem):CuePoint|undefined{

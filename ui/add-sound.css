@@ -48,7 +48,7 @@ select {text-overflow:ellipsis}
 .adjust {margin-top:11px;gap:14px}
 .adjust input {flex:1;min-width:0;height:13px;margin:0}
 .adjust span {width:59px;text-align:right}
-.message {color:var(--mint);font-size:12px;padding-top:10px}
+.message {overflow-wrap:anywhere;color:var(--mint);font-size:12px;padding-top:10px}
 .message.problem {color:var(--copper)}
 .wait {display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:242px;text-align:center;padding:20px 0}
 .wait b {margin-top:20px;font-size:16px;letter-spacing:-.35px}

@@ -22,6 +22,8 @@ Select a take to name it and audition your edits. Drag the upper copper handle t
 
 **Make two variations** creates copies at −2 and +2 semitones. For **Slice footsteps**, leave about a quarter second of quiet between steps. The detector compares energy in 10 ms windows and looks for at least 90 ms of quiet between impacts. Check each slice by ear, especially in noisy recordings. Both tools keep the source take.
 
+Each take card shows the duration after trimming and speed changes. In and Out refer to the source timeline. The editor reports the filename and duration when it requests a download. Check your downloads to confirm the file arrived.
+
 **Download WAV** exports the edited take as mono, 48 kHz, 16-bit PCM. **Save to project** places the edited WAV in **Project** and selects it for B. **Save all** also adds the other takes. Identical saves with the same name and source type reuse a stored file. Other edits create new copies so existing links keep their audio. Local metadata includes a digest, the source type and any available import filename or synthesis settings. A digest does not establish ownership. Keep independent rights documentation.
 
 ## Find and audition

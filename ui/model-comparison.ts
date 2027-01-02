@@ -13,12 +13,12 @@ import {OptimizationQueue} from './optimization-queue';
   template:`
     @if(eligible()){
       <button type="button" class="toggle" aria-haspopup="dialog" (click)="open()">
-        <gam-icon name="layers"/>Compare a copy
+        <gam-icon name="layers"/>Compare with another GLB
       </button>
-      <button type="button" class="toggle batch" (click)="batchReview.emit()">Review a folder</button>
+      <button type="button" class="toggle batch" (click)="batchReview.emit()">Open prepared batch</button>
       <pd-comparison-history [scope]="scope()" [asset]="asset()" [resolve]="resolve()"/>
       @if(active()){
-        <dialog #pairDialog class="pair-dialog" aria-label="Compare a copy"
+        <dialog #pairDialog class="pair-dialog" aria-label="Compare with another GLB"
           (cancel)="queue.guardExit($event)" (close)="active.set(false)">
           <pd-optimization-queue #queue [scope]="scope()" [native]="native()" [base]="''"
             [direct]="asset()" [resolve]="resolve()" [project]="project()" (dismiss)="pairDialog.close()"/>
@@ -29,8 +29,8 @@ import {OptimizationQueue} from './optimization-queue';
   styles:`
     :host{display:block;min-width:0}
     :host:empty{display:none}
-    .toggle{vertical-align:middle;white-space:nowrap;font-weight:600;font-size:13px;color:var(--copper);background:var(--raised);padding:8px 11px;border-radius:7px;border:1px solid #393e46}
-    .batch{margin-left:6px}
+    .toggle{vertical-align:middle;max-width:100%;white-space:normal;font-weight:600;font-size:13px;color:var(--copper);background:var(--raised);padding:8px 11px;border-radius:7px;border:1px solid #393e46}
+    .batch{margin:4px 0 0 4px;color:var(--muted)}
     .toggle:hover{border-color:var(--copper)}
     .pair-dialog{width:min(1120px,96vw);max-height:94dvh;padding:0 16px;border:1px solid var(--line);border-radius:14px;color:var(--ink);background:var(--surface)}
     .pair-dialog:has(.comparing){height:92dvh}

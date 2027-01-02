@@ -7,6 +7,7 @@
       <button [disabled]="blocked()" (click)="exportModel()"><gam-icon name="download"/>Download GLB · v{{exportVersion()}}</button>
     </div>
     <small class="export-note">{{conflict()?'Resolve edits before downloading.':dirty()||job()?.busy()?'Download available after sync.':preview()?'Downloads this preview without restoring it.':'Downloads the saved version for free.'}}</small>
+    @if(!blocked()){<small>Other viewers may light the same colors differently.</small>}
   }
   @if(show()){
     <div class="log">
@@ -52,30 +53,7 @@
       @if(library.dirty(modelId())){<button class="history" (click)="reload(true)">Discard local Studio changes and load saved files</button>}
     }@else if(loading()){<small role="status">Opening version files…</small>}
     <fieldset [disabled]="locked()||loading()||!!issue()">
-      <div class="bundle">
-        @if(summary()){<strong>{{summary()}}</strong>}
-        @if(state()?.extras;as e){
-          @if(e.glb;as file){
-            <button class="history" (click)="view(file,dialog,host)">View Blender edit</button>
-            <button class="history" (click)="download(file)">Download {{file.name}}</button>
-          }
-          @if(e.blend;as file){<button class="history" (click)="download(file)">Download {{file.name}}</button>}
-          @if(e.blend||e.glb){<button class="history" (click)="removeEdit()">Remove Blender edit</button>}
-        }
-        <input #files hidden type="file" aria-label="Version files" multiple accept=".blend,.glb,.pdrig,.pdanimation,.pdsound,.wav,.ogg,.mp3" (change)="attach(files)">
-        <button class="history" (click)="files.click()">Attach files</button>
-        @if(native){
-          <details><summary>Use an edits folder</summary>
-            <small>Save a Blender pair here to update it together. Each import adds all Studio files in this folder as new takes. Remove previously imported takes first.</small>
-            <button class="history" (click)="folder('editFolder')">Open edits folder</button>
-            <button class="history" (click)="folder('editFiles')">Attach folder files</button>
-          </details>
-        }
-        <small>Include Studio files or select a .blend and its GLB preview together. A new Blender edit replaces the attached pair.</small>
-      </div>
       <strong class="active-model">{{name()}}</strong>
-      <pd-duplicate-creation [name]="name()" [modelId]="modelId()" [source]="ref().key" [version]="start().version"
-        [blocked]="blocked()||!sync.online()||!!job()?.problem()"/>
       <label for="part-picker">Part &amp; finish</label>
       <select id="part-picker" aria-label="Material" [value]="index()" (change)="index.set(+$any($event.target).value)">
         @for(p of parts();track $index){<option [value]="$index">Finish {{$index+1}} · {{p[0]}}</option>}
@@ -99,7 +77,28 @@
       }
       <input class="note" aria-label="Version note" placeholder="Checkpoint name (optional)" maxlength="100" [value]="note()" (input)="note.set($any($event.target).value)">
       <button class="save" [disabled]="!sync.online()||busy()||!!conflict()" (click)="save()">Save checkpoint</button>
-      <small>Save a checkpoint online to mark this version. Auto-sync includes linked files and this model’s Copper chat.</small>
+      <small>Edits sync automatically with linked files and Copper chat. Save a checkpoint to name a look in Version history.</small>
+      <div class="bundle">
+        @if(summary()){<strong>{{summary()}}</strong>}
+        @if(state()?.extras;as e){
+          @if(e.glb;as file){
+            <button class="history" (click)="view(file,dialog,host)">View Blender edit</button>
+            <button class="history" (click)="download(file)">Download {{file.name}}</button>
+          }
+          @if(e.blend;as file){<button class="history" (click)="download(file)">Download {{file.name}}</button>}
+          @if(e.blend||e.glb){<button class="history" (click)="removeEdit()">Remove Blender edit</button>}
+        }
+        <input #files hidden type="file" aria-label="Version files" multiple accept=".blend,.glb,.pdrig,.pdanimation,.pdsound,.wav,.ogg,.mp3" (change)="attach(files)">
+        <button class="history" (click)="files.click()">Attach files</button>
+        @if(native){
+          <details><summary>Use an edits folder</summary>
+            <small>Save a Blender pair here to update it together. Each import adds all Studio files in this folder as new takes. Remove previously imported takes first.</small>
+            <button class="history" (click)="folder('editFolder')">Open edits folder</button>
+            <button class="history" (click)="folder('editFiles')">Attach folder files</button>
+          </details>
+        }
+        <small>Include Studio files or select a .blend and its GLB preview together. A new Blender edit replaces the attached pair.</small>
+      </div>
     </fieldset>
   }
   @if(pending()){<p role="status">Loading…</p>}

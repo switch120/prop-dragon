@@ -18,10 +18,10 @@
 @if(message()||busy()){<p class="notice" role="status">{{busy()?'Working…':message()}}</p>}
 @if(page()==='Game assets'){
  <pd-field-library [initial]="query()" [online]="online()" [reviewOnly]="!sharing()" [downloads]="feed().downloads"
-    (top)="top.emit()" (refresh)="refresh()" (openCopy)="openCopy.emit($event)"/>
+    (top)="top.emit()" (refresh)="refresh()" (openCopy)="openCopy.emit({file:$event})"/>
 }@else if(page()==='Wildlife'){
  <pd-wildlife [initial]="wildlifeSearch" [online]="online()" [reviewOnly]="!sharing()" [downloads]="feed().downloads" [project]="project()"
-    (top)="top.emit()" (refresh)="refresh()" (openCopy)="openCopy.emit($event)"/>
+    (top)="top.emit()" (refresh)="refresh()" (openCopy)="openCopy.emit({file:$event})"/>
 }@else if(page()==='Edit'){
  <div class="editor">
    <h3>Member profile</h3><h2>{{own()?'Edit your profile':'Choose how members see you'}}</h2>
@@ -95,13 +95,16 @@
        }@else{<button [disabled]="busy()" (click)="change('report',p.id)">Report</button>}
      }@else if(!selected()){
        <h3>Foundation collection · {{source(config()!.pack)}}</h3><h2>{{title()}}</h2>
-       <p class="use-terms"><strong>{{gameUse}}</strong><br>Credit {{source(config()!.pack)}} for {{title()}}. The download includes credits and a version record.</p>
+       <p class="use-terms"><strong>{{gameUse}}</strong><br>{{credit()?.byline}}. {{standalone}} The download includes credits and a version record.</p>
        <p>Free · 0 credits</p>
      }
      @if(!selected()||receipt()){
        <div class="actions">
         <button class="primary" [disabled]="busy()" (click)="export('studio')"><gam-icon name="box"/>Open in Models</button>
         <button [disabled]="busy()" (click)="export('model')"><gam-icon name="download"/>GLB + credits</button>
+        @if(!selected()&&credit();as origin){
+          <button [disabled]="busy()" (click)="keepCredit.emit({credit:origin,open:true})">Prepare private draft</button>
+        }
         @if(online()&&sharing()&&config()){<button [disabled]="busy()" (click)="share(true)">Remix & share</button>}
        </div>
        <small>Open a temporary copy for {{project()}}. Your source folder stays untouched.</small>

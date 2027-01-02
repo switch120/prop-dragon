@@ -89,7 +89,7 @@ async function check(browser, kind, reconnect) {
     if(reconnect) await page.context().setOffline(true);
     await button(video?'Save to Studio':'Save to project').click();
     if(video) await dialog.getByText(/Saved to Studio with directions/).waitFor();
-    else await page.getByText('Saved in this project.',{exact:true}).waitFor();
+    else await page.getByText('Saved in this project’s Studio.',{exact:true}).waitFor();
     const remove=reconnect&&!video;
     if(remove){
       await button('Remove saved copy').click();

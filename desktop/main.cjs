@@ -9,7 +9,7 @@ const {memberWorkspace, service} = require('./native.cjs');
 const {preference,savePreference}=require('./provider.cjs');
 const {openingBounds,rememberSize,openingDisplay,rememberDisplay}=require('./window-size.cjs');
 const localOnly=require('./package.json').localOnly===true;
-const localActions=new Set(['resume','start','status','render','add','creationImport','assetHistory','foundation','playGame','playtestPreset','joinImport','stopGame','backgroundImport','pauseImport','gameChanges','compare','export','recover','stop','provider','companion','readPaste']);
+const localActions=new Set(['resume','start','status','render','add','creationImport','assetHistory','foundation','revealGame','playGame','playtestPreset','joinImport','stopGame','backgroundImport','pauseImport','gameChanges','compare','export','recover','stop','provider','companion','readPaste']);
 const {createHistory,HistoryError}=require('./asset-history.cjs');
 const history=createHistory();
 const creationImport=require('./creation-import.cjs').importer();
@@ -33,7 +33,7 @@ const withImports=status=>({...status,watching:imports.projects()});
 function gameStatus(status){
   if(unlocked&&win&&!win.isDestroyed()&&win.webContents.getURL()===url+'/')win.webContents.send('game-state',withImports(status));
 }
-const {gameSessions,playDialog,playtestPreset}=require('./game-runner.cjs');
+const {gameSessions,playDialog,playtestPreset,registered}=require('./game-runner.cjs');
 const runner=gameSessions(gameStatus,{
   catalogRevision:async id=>{
     const row=await getJSON('/api/projects').then(rows=>rows.find(p=>p.id===id)).catch(()=>null);
@@ -484,6 +484,7 @@ const failures = {
   stop:'Could not stop the Desktop service. Try again.',
   signOut:'Could not sign out. Try again.',
   foundation:'Could not create the local game.',
+  revealGame:'Could not find project.godot. Reconnect the local game folder and try again.',
   backgroundImport:'Could not change background imports. Check the registered project folder.',
   joinImport:'That import is no longer available. Check the project and try Play game.',
   playtestPreset:'Could not save the playtest preset. Check the project folder and try again.',
@@ -604,6 +605,13 @@ async function perform(name, arg) {
           detail,stop?'Stop':'Sign out',back))return false;
         if (native.online()) await idle();
         await lockStudio('You’re signed out.');
+        return true;
+      }
+      case 'revealGame': {
+        const home=profile,studio=win;
+        const {root}=await registered(home,arg);
+        if(home!==profile||studio!==win||closing||!authenticated()||!native.online())throw Error();
+        shell.showItemInFolder(path.join(root,'project.godot'));
         return true;
       }
       case 'foundation': return await createGame(arg);

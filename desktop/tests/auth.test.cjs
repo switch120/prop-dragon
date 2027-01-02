@@ -554,3 +554,12 @@ test('linked email retains the original Mac profile and signed member ID',async 
   s.claims={sub:other.id,'cognito:username':me.email,identities:undefined,pd_member:me.id,pd_username:'Google_123'};
   assert.equal((await s.auth.login()).id,me.id);
 });
+
+test('a lost project transfer response reports a sync problem',async t=>{
+ const starterUrl='https://copper.execute-api.us-east-1.amazonaws.com';
+ const s=await setup(t,{starterUrl,signRequest:async()=> 'fixture-signature'});
+ await s.auth.login();
+ s.response=()=>new Response(null,{status:503});
+ await assert.rejects(s.auth.workspace({op:'projectSync',action:'list'}),/Could not confirm asset sync/);
+ s.auth.close();
+});

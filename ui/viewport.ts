@@ -274,6 +274,10 @@ export async function renderAsset(host:HTMLElement, url:string, signal:AbortSign
       try{camera.position.copy(eye);controls.target.copy(target);controls.update();dirty=true;}
       finally{following=false;}
     },
+    clipFrameRates:gltf.animations.map((_,i)=>{
+      const rate=gltf.parser.json.animations?.[i]?.extras?.fps;
+      return typeof rate==='number'&&rate>0&&rate<=1000?rate:null;
+    }),
     clipEvents:gltf.animations.map((clip,i)=>clipEvents(gltf.parser.json.animations?.[i]?.extras,clip.duration)),
     warmClips:animation.warm,
     onAdvance(fn:()=>void){listeners.add(fn);return ()=>listeners.delete(fn);},

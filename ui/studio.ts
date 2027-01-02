@@ -354,7 +354,7 @@ export class Studio implements OnDestroy {
       this.search.set('');this.selectSource('Project');
       if(first)await this.pick(first);
       this.localSave.set(true);
-      this.outcome.set(added===1?'Saved in this project.':added+' takes saved in this project.');
+      this.outcome.set(added===1?'Saved in this project’s Studio.':added+' takes saved in this project’s Studio.');
     }catch(e){this.message.set((added?added+' saved. ':'')+this.error(e)+' Your drafts are still in New sound.');}
     finally{this.saving.set(false);}
   }
@@ -373,7 +373,8 @@ export class Studio implements OnDestroy {
         this.search.set('');this.selectSource('Project');await this.pick(item);
       }
       this.localSave.set(!model);
-      this.outcome.set(model?item.title+' attached to '+model.name+'.':item.title+' saved to this project.');
+      if(model)this.library.soundChoice.set(item.key);
+      this.outcome.set(model?item.title+' linked to '+model.name+' in Studio. Game files unchanged. View model to set preview timing.':item.title+' saved to this project.');
     }catch(e){this.message.set(this.error(e));}
     finally{this.saving.set(false);}
   }
@@ -421,8 +422,10 @@ export class Studio implements OnDestroy {
     this.pending.set(s.key);this.matched.set(false);this.semitones.set(0);this.audition.set(null);
     try{
       const audio=await this.audio(s,ctrl.signal);
-      if(!ctrl.signal.aborted&&(!s.cue||this.sounds().some(item=>item.key===s.key)))
+      if(!ctrl.signal.aborted&&(!s.cue||this.sounds().some(item=>item.key===s.key))){
         this.audition.set({sound:s,audio});
+        this.library.soundChoice.set(s.cue||s.savedId?s.key:'');
+      }
     }catch(e){if(!ctrl.signal.aborted)this.message.set(this.error(e));}
     finally{if(!ctrl.signal.aborted)this.pending.set('');}
   }

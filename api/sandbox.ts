@@ -175,7 +175,9 @@ export class SandboxController implements OnApplicationShutdown{
     const asset=doc?.assets.find(a=>a.id===t.asset&&a.kind==='model'&&a.path.toLowerCase().endsWith('.glb'));
     if(!doc||!asset||this.catalog.failures.has(t.project))throw new NotFoundException('Rescan the selected game.');
     const root=gameRoot(t.project);
-    const setup=await propose(root,asset,t.mode,t.index,doc.revision,doc.game?.bindings).catch(()=>{throw new BadRequestException('Choose a current model and scene.');});
+    const setup=await propose(root,asset,t.mode,t.index,doc.revision,doc.game?.bindings).catch(e=>{
+      throw new BadRequestException(e instanceof ReviewError?e.message:'Cannot read the selected model or game folder. Refresh the asset library and try again.');
+    });
     return {root,setup};
   }
   @Post('plan')async plan(@Body() body:unknown){return (await this.setup(parse(target,body))).setup.proposal;}

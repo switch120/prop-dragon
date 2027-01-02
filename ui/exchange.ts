@@ -9,7 +9,7 @@ import {Icon} from './icon';
 import {memberRequest} from './pilot';
 import {illustrated,modes,type Mode,type Recipe} from './foundation';
 import {matchingGameAssets,modelFoundation,packMode} from './exchange-catalog';
-import {gameUse,memberLimit,design,finishes,from64,genres,source,titles,type Build,type Credit,type Design,type Receipt} from './collection';
+import {starterCredit,standalone,type ModelCopy,type StarterCredit,gameUse,memberLimit,design,finishes,from64,genres,source,titles,type Build,type Credit,type Design,type Receipt} from './collection';
 import {fingerprint} from './reuse';
 import {pictures} from './collection-pictures';
 
@@ -33,7 +33,10 @@ function image(p:Post){
 @Component({selector:'pd-exchange',imports:[Sterling,GameFile,Icon,Wildlife,FieldLibrary],templateUrl:'./exchange.html',styleUrl:'./exchange.css'})
 export class Exchange implements OnDestroy{
  locked=inject(Desktop).accountLocked;
- sharing=input(false);online=input(false);project=input('');recipe=input<Recipe>();openCopy=output<File>();
+ sharing=input(false);online=input(false);project=input('');recipe=input<Recipe>();openCopy=output<ModelCopy>();
+ standalone=standalone;
+ credit=computed(()=>starterCredit(this.model(),this.receipt()));
+ keepCredit=output<{credit:StarterCredit;open:boolean}>();
  top=output<void>();
  initialSearch=input('');
  private search=viewChild<ElementRef<HTMLInputElement>>('search');
@@ -198,18 +201,19 @@ export class Exchange implements OnDestroy{
  }
  export(kind:'model'|'project'|'studio'){
    return this.run(async()=>{
-     const r=this.foundation().selected;
+     const r=this.foundation().selected,credit=this.credit();
      const api=await import('./collection-render');
      const slug=this.title().replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,60)||'Model';
      if(kind==='studio'){
        const bytes=await api.binary(this.model(),this.receipt());
-       if(!this.stopped)this.openCopy.emit(new File([new Uint8Array(bytes)],slug+'.glb',{type:'model/gltf-binary'}));
+       if(!this.stopped)this.openCopy.emit({file:new File([new Uint8Array(bytes)],slug+'.glb',{type:'model/gltf-binary'}),credit});
        return;
      }
      const bytes=await api.pack(this.model(),this.receipt(),kind==='project'?r:undefined);
      if(this.stopped)return;
      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:'application/zip'}));
      a.download=slug+(kind==='project'?'-'+r.mode:'')+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+     if(credit)this.keepCredit.emit({credit,open:false});
      this.message.set('Prepared '+a.download+' with credits and a version record.');
    });
  }

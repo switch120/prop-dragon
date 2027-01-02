@@ -137,6 +137,7 @@
       <datalist id="studio-events">@for(clip of m.facts?.clips??[];track $index){<option [value]="clip"></option>}</datalist>
     }
     @if(active();as item){
+      @if(model()){<small>Attach saves a local description. It does not schedule playback or edit your game.</small>}
       <small>{{audition()?'B':'A'}} · {{item.title}}@if(matched()){ · Raw version}</small>
       @if(model()||canSave()){
         <button class="add" [disabled]="!!pending()||saving()||duplicate()||!library.ready()" (click)="assign()">
@@ -172,7 +173,11 @@
         @if(item.savedId;as id){
           <div class="take-privacy">
             <b><gam-icon name="lock-keyhole"/>{{item.storage}}</b>
-            <small>Private Studio take. Project sync doesn’t back up this take. Copy from Studio creates a separate project file.</small>
+            @if(item.fromProject){
+              <small>Opened from your project. Edits here leave the project file unchanged. Project sync skips this Studio copy.</small>
+            }@else{
+              <small>Private Studio take. Project sync doesn’t back up this take. Copy from Studio creates a separate project file.</small>
+            }
           </div>
           @if(references().length){
             <small>Detach from Models before removing this saved copy ({{references().length}} links).</small>

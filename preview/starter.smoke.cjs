@@ -349,6 +349,7 @@ async function run(){
     assert.equal(await prompt.inputValue(),brief);
     const failure=page.locator('pd-starter [role="alert"]');
     assert.match(await failure.innerText(),/No credits spent/);
+    assert.match(await failure.innerText(),/Retry as written/);
     await page.waitForFunction(()=>{
       const box=document.querySelector('pd-starter dialog').getBoundingClientRect();
       const step=document.querySelector('pd-starter .step-result').getBoundingClientRect();
@@ -458,15 +459,15 @@ async function run(){
     await button('Generate art · 2 Agent + 5 Render').click();
     await button('Close concept art').click();
     await button('Concept art').click();
-    await button('Approve this concept').waitFor();
+    await button('Approve for 3D · Free').waitFor();
     await dialog.locator('textarea').fill('Keep the fins and add copper boots for a cinematic close-up');
     await button('New version · 2 Agent + 5 Render').click();
     await button('Open concept 2').waitFor();
-    await button('Compare').click();
+    await button('Compare & blend').click();
     await dialog.locator('.stage img').nth(1).waitFor();
     await button('Remove').click();
     assert.equal(await dialog.locator('pd-meshy').count(),0);
-    await button('Approve this concept').click();
+    await button('Approve for 3D · Free').click();
     const singleBuild=button('Build with Copper · 4 Agent + 10 Render');
     const balance=member.usage.render.remaining;
     member.usage.render.remaining=9;
@@ -526,8 +527,8 @@ async function run(){
     assert.equal(model.toString('ascii',0,4),'glTF');
     if(dir)require('node:fs').writeFileSync(dir+'/Rescue.glb',model);
     if(dir&&process.env.GEOMETRY_PROOF){
-      const geo=dialog.getByRole('combobox',{name:'Geometry'});
-      assert.equal(await geo.inputValue(),'joined');
+      const geo=mode=>button({original:'Original detail',optimized:'Optimize only',joined:'Optimize and join'}[mode]);
+      assert.equal(await geo('joined').getAttribute('aria-pressed'),'true');
       const counts={};
       const inspect=(mode,bytes)=>{
         const scene=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));
@@ -537,7 +538,7 @@ async function run(){
       };
       inspect('joined',model);
       for(const mode of ['original','optimized','joined']){
-        await geo.selectOption(mode);
+        await geo(mode).click();
         await page.waitForFunction(()=>document.querySelector('pd-concepts canvas')?.width===640);
         const [copy]=await Promise.all([page.waitForEvent('download'),button('Download GLB').click()]);
         const bytes=readFileSync(await copy.path());

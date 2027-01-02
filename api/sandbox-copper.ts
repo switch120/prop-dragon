@@ -68,7 +68,9 @@ export async function propose(root:string,asset:Asset,mode:Mode,index:number,rev
     Array.from(new Set(game.actions)).map(a=>suggest(a,play?.model,bindings?.[a]));
   const location=scenario?'Practice · game camera':placed?placed.scene+' · '+placed.node:
     node?'Standalone Godot stage · no placed scene found':'Game entry · target may need to spawn';
-  const runnerHash=await sha(join(process.cwd(),'tools/model-sandbox/inspect.gd'));
+  const runnerHash=await sha(join(process.cwd(),'tools/model-sandbox/inspect.gd')).catch(()=>{
+    throw new ReviewError('The Desktop preview runner is unavailable. Check the Desktop installation. You can still inspect linked files under Used in.');
+  });
   const proposal:Proposal={mode,source,revision,image,runnerHash,packageHash:suite?suiteDigest:undefined,suite:suite?.suite,gameplay:play?.version,optimize:suite?.optimize.version,
     actions,scenario,location,advice,engine:'Godot 4.7.2 · offline Docker'};
   const driver=scenario?profile!.driver:undefined;

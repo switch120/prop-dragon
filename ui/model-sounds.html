@@ -20,9 +20,9 @@
       <div class="row clip">
         @if(row.sound;as sound){<gam-wave [sound]="sound" [stopOnExit]="true"/>}
         <div class="name"><b>{{row.link.name}}</b>
-          <small class="advanced-only" [title]="row.link.path">{{row.link.path}}</small>
+          <small dir="auto">{{row.link.path}}</small>
+          <small>Source · <bdi>{{row.link.source}}</bdi></small>
           @if(!row.link.cue&&row.link.source.endsWith('.gd')){<small>Same script · verify in game</small>}
-          <details class="advanced-only"><summary>{{row.link.cue||'Source'}}</summary><small>{{row.link.source}}</small></details>
           @if(!row.sound){<small>Recording unavailable</small>}
         </div>
       </div>
@@ -59,6 +59,9 @@
         @if(describe(row.link);as context){<small>{{context}}</small>}
         <div class="row"><span class="trigger">{{row.link.notes||'General'}}</span>
           <button class="edit" (click)="edit(row.link)">Edit context</button></div>
+        @if(row.sound&&!row.changed&&canTime()){
+          <button class="edit" (click)="timing.emit({sound:row.sound,link:row.link})">Add timed preview cue</button>
+        }
       }
     </div>
   }@empty{
@@ -91,7 +94,7 @@
           (input)="notes.set($any($event.target).value);status.set('')" (keydown.enter)="attach()">
       </label>
       <button class="primary" [disabled]="saving()||duplicate()" (click)="attach()">{{duplicate()?'Already attached':'Attach sound'}}</button>
-      <small>Links stay in this local workspace. Game files stay unchanged.</small>
+      <small>Attach saves a description in Studio. Add a timed preview cue separately for playback here. Game files stay unchanged.</small>
     }@else{
       <p>No matching sounds.</p>
     }

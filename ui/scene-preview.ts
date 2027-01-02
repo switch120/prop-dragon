@@ -1,4 +1,4 @@
-import {Component,computed,effect,input,output,signal} from '@angular/core';
+import {ElementRef,viewChild,Component,computed,effect,input,output,signal} from '@angular/core';
 import {Icon} from './icon';
 import type {Asset} from './findings';
 
@@ -11,6 +11,12 @@ export class ScenePreview {
   asset=input.required<Asset>();
   assets=input.required<Asset[]>();
   revision=input.required<string>();
+  matchPath=input('');
+  private match=viewChild<ElementRef<HTMLElement>>('match');
+  excerpt=computed(()=>{
+    const text=this.data()?.source??'',path=this.matchPath(),index=path?text.indexOf(path):-1;
+    return index<0?null:{before:text.slice(0,index),after:text.slice(index+path.length)};
+  });
   visit=output<Asset>();
   script=computed(()=>this.asset().kind==='procedural');
   private url=computed(()=>'/api/projects/'+this.project()+'/assets/'+this.asset().id+'/');
@@ -28,6 +34,7 @@ export class ScenePreview {
   lines=computed(()=>Array.from({length:this.data()?.source.split('\n').length??0},(_,i)=>i+1).join('\n'));
 
   constructor(){
+    effect(()=>this.match()?.nativeElement.scrollIntoView({block:'center',inline:'center'}));
     effect(cleanup=>{
       const url=this.url(),query=this.query(),script=this.script();
       this.retry();
@@ -48,7 +55,7 @@ export class ScenePreview {
           if(signal.aborted)return;
           this.data.set(data);
           const fallback=!script&&data.outline.length?'outline':'source';
-          this.view.set(data.renderable?'render':fallback);
+          this.view.set(this.matchPath()?'source':data.renderable?'render':fallback);
           if(!data.renderable){
             this.message.set(script?'No literal mesh declarations. This script builds geometry at runtime.':
               'No supported static 3D geometry. Inspect the saved nodes or source.');

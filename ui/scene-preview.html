@@ -26,7 +26,7 @@
   }@else{
     <div class="code scroll" tabindex="0" aria-label="Read-only source">
       <pre class="numbers" aria-hidden="true">{{lines()}}</pre>
-      <pre>{{result.source}}</pre>
+      <pre>@if(excerpt();as part){<span>{{part.before}}</span><mark #match>{{matchPath()}}</mark><span>{{part.after}}</span>}@else{<span>{{result.source}}</span>}</pre>
     </div>
     <p class="caption">{{result.truncated?'Source preview truncated · ':''}}Read only · Project scripts never run</p>
   }

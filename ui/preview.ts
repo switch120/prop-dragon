@@ -17,7 +17,7 @@ export class ClipPlayer {
   constructor(private report:(state:Progress|null)=>void,
               private read=readSamples,private create=()=>new AudioContext()){}
 
-  async start(sound:Sound,point:number) {
+  async start(sound:Sound,point:number,finished?:(duration:number)=>void) {
     this.stop();
     const controller=this.request=new AbortController();
     const {signal}=controller;
@@ -41,7 +41,11 @@ export class ClipPlayer {
       const duration=buffer.duration;
       const start=Math.min(Math.floor(ratio*buffer.length),buffer.length-1)/buffer.sampleRate;
       const at=ctx.currentTime;
-      source.onended=()=>{if(this.source===source)this.stop();};
+      source.onended=()=>{
+        if(this.source!==source)return;
+        this.stop();
+        finished?.(duration);
+      };
       source.start(at,start);
       const update=()=>{
         if(signal.aborted)return;

@@ -14,6 +14,7 @@ async function rpc<T>(method:string,body:unknown):Promise<T>{
 }
 @Component({selector:'pd-playtest',templateUrl:'./playtest.html',styleUrl:'./playtest.css'})
 export class Playtest{
+  readonly desktop=!!window.dragon;
   project=input.required<string>();
   model=input.required<Asset>();
   viewer=input.required<Viewer|null>();

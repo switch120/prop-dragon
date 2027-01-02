@@ -7,7 +7,6 @@ import {StudioLibrary} from './studio-library';
 import {renderAsset} from './viewport';
 import {counts,describe,type Manifest} from './continuity';
 import {Icon} from './icon';
-import {DuplicateCreation} from './duplicate-creation';
 
 export type Part=[string,string,number,number,number,number,number,number];
 export type Revision={version:number;parts:Part[];surface?:string;note?:string;at?:number;restored?:number;checkpoint?:boolean;work?:Manifest};
@@ -20,7 +19,7 @@ export function cloudFile(r:{name:string;bytes:string;key?:string;revision?:Revi
   return file;
 }
 
-@Component({selector:'pd-revisions',imports:[DatePipe,Icon,DuplicateCreation],templateUrl:'./revisions.html',styleUrl:'./revisions.css'})
+@Component({selector:'pd-revisions',imports:[DatePipe,Icon],templateUrl:'./revisions.html',styleUrl:'./revisions.css'})
 export class Revisions{
   modelId=input.required<string>();
   name=input.required<string>();

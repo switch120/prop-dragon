@@ -110,7 +110,12 @@ async function run(){
       const privateBefore=!calls.includes('put')&&!entries[0].file&&current.deviceFile?.name===file.name;
       await cloud.save(current.entry,current.deviceFile,undefined,current.token);
       await cloud.flush();
+      const snapshot=cloud.downloads();
+      if(snapshot.rows.length!==1||snapshot.bytes!==file.size)throw Error('Unexpected download preview');
       const cleared=await cloud.clearDownloads();
+      if(cloud.downloads().bytes!==0||cloud.downloads().rows.length)throw Error('Cache still populated');
+      try{await cloud.clearCachedFiles(snapshot);throw Error('Accepted a stale preview');}
+      catch(e){if(!e.message.includes('Downloads changed'))throw e;}
       cloud.close();
       return {privateBefore,cleared,uploads:calls.filter(x=>x==='put').length,other:other.rows().size,
         separate:grouped.length===2&&grouped[0].id===key&&preserved.id!==key};

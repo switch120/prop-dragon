@@ -70,7 +70,7 @@
     </section>
   }@else if(mode()==='Rigging'){<section><p>The GLB has no embedded bones or attachment nodes.</p></section>}
 }
-<section class="advanced-only">
+<section class="pose-comparison" [class.advanced-only]="mode()!=='Animation'&&mode()!=='Rigging'">
   <h3>Compare stills · {{shots().length}} / 3</h3>
   @if(shots().length){
     <div class="strip">
@@ -81,13 +81,16 @@
   }
   <div class="art-actions">
     @if(shots().length<3){<button (click)="capture()"><gam-icon name="image"/>Capture {{labels[shots().length]}}</button>}
-    @if(!shots().length && mode()==='Animation' && m.clipDurations[clip()]>0){
-      <button (click)="sequence(compare)" title="Compare poses at 25%, 50% and 75% of the clip"><gam-icon name="clapperboard"/>Three poses</button>
+    @if(shots().length || (mode()==='Animation' && m.clipDurations[clip()]>0)){
+      <button (click)="shots().length?compare.showModal():sequence(compare)"
+        [title]="shots().length?'Review captured stills':'Compare poses at 25%, 50% and 75% of the clip'">
+        @if(shots().length){<gam-icon name="panels-top-left"/>Review}
+        @else{<gam-icon name="clapperboard"/>Three poses}
+      </button>
     }
-    @if(shots().length){<button (click)="compare.showModal()"><gam-icon name="panels-top-left"/>Review</button>}
   </div>
   <p>Stills clear when you switch models or leave the asset viewer.</p>
-  <dialog #compare class="compare-shots">
+  <dialog #compare class="compare-shots" aria-label="Compare stills" (close)="returnToStills(compare)">
     <div class="row"><h2>Compare stills</h2><div class="space"></div><button class="clear-stills" (click)="shots.set([]);compare.close()">Clear stills</button><button class="icon" autofocus (click)="compare.close()" aria-label="Close comparison"><gam-icon name="x"/></button></div>
     <div class="frames">
       @for(shot of shots();track $index){
@@ -101,8 +104,15 @@
   <h3>Technical review</h3>
   <div class="art-actions">
     <button (click)="inspect()"><gam-icon name="circle-check"/>Run model checks</button>
-    @if(report()){<button (click)="download()" title="Save report" aria-label="Save JSON report">JSON</button>}
   </div>
+  @if(report()){
+    <p>Private JSON · Model checks@if(shots().length){, {{shots().length}} labeled still{{shots().length===1?"":"s"}}}@if(joint()>=0){, {{m.boneNames[joint()]}}}@if(motion()){ and measured travel}. No automatic diagnosis of movement.</p>
+    <label>Report note (optional)
+      <input class="pose-note" maxlength="500" [value]="note()" (input)="note.set($any($event.target).value)" placeholder="Describe what to check">
+    </label>
+    <button class="report-action" (click)="download()" aria-label="Save JSON report">Save JSON report</button>
+  }
+  <div role="status" class="report-status">{{downloadStatus()}}</div>
   @if(report();as r){
     <div aria-live="polite">
       @for(issue of r.findings;track $index){

@@ -6,11 +6,12 @@
   <div class="body scroll">
     <canvas #drawing width="1200" height="720" [hidden]="!concept()" style="width:100%;border-radius:10px"></canvas>
     @if(concept();as c){<div class="actions"><button (click)="exportReference()">Save PNG</button>
-      <button class="primary" (click)="open(c)">Open latest model · Free</button></div>}
+      @if(items().includes(c)){<button class="primary" (click)="open(c)">Open latest model · Free</button>}
+      @else{<button (click)="review.close()">Back to earlier models</button>}</div>}
     @if(error()){<p role="alert">{{error()}}</p>}
   </div>
 </dialog>
-<dialog #sheet aria-labelledby="tools-title" (cancel)="busy()?$event.preventDefault():null">
+<dialog #sheet (close)="closePreview()" aria-labelledby="tools-title" (cancel)="busy()?$event.preventDefault():null">
   <div class="work-head">
     <div class="crest"><gam-icon [name]="mode()==='My Creations'?'boxes':mode()==='Project settings'?'folder':'user-round'"/></div>
     <div><small>{{mode()==='My Creations'?'PROJECT LIBRARY':mode()==='Project settings'?'WORKSPACE':'YOUR ACCOUNT'}}</small><h2 id="tools-title">{{mode()}}</h2></div>
@@ -24,10 +25,11 @@
       <div class="first">
         <h2>Choose a game for My Creations</h2>
         <p>Select a saved project or choose New project. You can create models before linking a Godot folder.</p>
+        <button class="primary" (click)="chooseProject.emit()">Choose a project</button>
       </div>
     }@else{
       <h3>Made for {{title()}}</h3>
-      <p>Review models built for this game. Save a GLB to reuse it in another project.</p>
+      <p>Open a model and choose Duplicate to try a new finish while keeping the original. Export a GLB for use elsewhere.</p>
       <div class="actions"><input type="search" aria-label="Search creations" placeholder="Search this game’s models" [value]="query()" (input)="query.set($any($event.target).value)">
         <button title="Refresh creations" aria-label="Refresh creations" [disabled]="busy()" (click)="list()"><gam-icon name="refresh-cw"/></button>
         @if(!onDevice()){<button [disabled]="busy()" (click)="startReference()">Concepts for {{title()}}</button>}
@@ -65,8 +67,8 @@
       }@empty{ @if(!busy()&&!error()&&!quickOpen()){
         @if(query()){<p class="empty">No matching models for {{title()}}.</p>}
         @else{
-          <div class="first"><gam-icon name="box"/><h2>Start your first model</h2>
-            <p>Choose New model and describe a prop for {{title()}}. You can add game context to the prompt before sending it.</p>
+          <div class="first"><gam-icon name="box"/><h2>No models assigned to {{title()}} yet</h2>
+            <p>Find earlier models below to preview and assign one, or choose New model.</p>
           </div>
         }
       } }
@@ -98,35 +100,81 @@
       <button class="primary" (click)="saveCreator()">Save creator profile</button>
     </fieldset>
   }@else{
-    <div class="actions"><strong>{{capacity()}}</strong>
-      <button (click)="inspectChanges.emit()" [disabled]="busy()"><gam-icon name="file-code"/>Changes</button>
-      @if(connected()&&target()&&!target()?.local){<button (click)="startReference()">Concept art</button>}
-    </div>
-    @if(connected()&&hasProject()){
-      <details [open]="earlier()!==null">
-        <summary>Earlier creations without a project</summary>
-        <p>Choose which older quick models belong to {{title()}}. Each keeps its versions and conversation. No game files change.</p>
-        @if(!sharedCreations()){<p>Assignments are saved on this device.</p>}
-        @if(earlier();as models){
-          @for(item of models;track item.key){
-            <div class="file earlier-row">
-              <span>{{item.title}} · {{date(item)?(date(item)|date:'MMM d, y · h:mm a'):'Original creation'}}</span>
-              @if(assigning()===item.key){
-                <button [disabled]="busy()" (click)="assigning.set('')">Cancel</button>
-                <button class="primary" [disabled]="busy()" (click)="assign(item)">Assign to {{title()}}</button>
-              }@else{<button [disabled]="busy()" (click)="assigning.set(item.key)">Assign…</button>}
-            </div>
-          }@empty{<p>No models are waiting for a project.</p>}
-          <button [disabled]="busy()" (click)="show('My Creations')">Open My Creations</button>
-        }@else{<button [disabled]="busy()" (click)="list(true)">Find earlier models</button>}
-      </details>
+    @if(connected()&&onDevice()){
+      <div class="root">
+        <div><strong>Local project · {{capacity()}}</strong>
+          <p>This project will use one private Cloud slot. Your current brief and any saved Foundation settings will sync. Asset files stay on this device until you choose them.</p>
+        </div>
+        <button [disabled]="full()||busy()" (click)="promote()">Move project to Cloud</button>
+      </div>
+    }@else if(connected()&&hasOriginals()&&syncAvailable()&&target()){
+      <div class="root">
+        <div><strong>Private Cloud · {{title()}}</strong><p>Choose which asset details and files other devices can access.</p></div>
+        <button [disabled]="busy()||detailsChanged()" (click)="selectAssets.emit()">Choose assets to sync</button>
+      </div>
     }
+    @if(canShowStorage()&&target()){
+      <div class="root">
+        <div><strong>Downloaded copies · {{title()}}</strong>
+          <p>Free up space without deleting the project. Cloud files and pending edits stay safe.</p>
+        </div>
+        <button [disabled]="busy()||detailsChanged()" (click)="storage.emit()">Storage on this device</button>
+      </div>
+    }
+    <ng-template #briefForm>
+      <fieldset [disabled]="busy()">
+        <legend>Game brief</legend>
+        <p>{{onDevice()?(connected()?'These details stay here until you move the project to Cloud.':'These details stay on this device.'):'This brief syncs across devices in your private account. Saving doesn’t publish it.'}} A creator profile is optional. Leave personal details out.</p>
+        <div class="pair">
+          <label>Project name<input maxlength="80" [value]="form.name" (input)="form.name=$any($event.target).value"></label>
+          <label>Genre<input maxlength="60" placeholder="e.g. Exploration" [value]="form.genre" (input)="form.genre=$any($event.target).value"></label>
+        </div>
+        <fieldset class="release">
+          <legend>Release targets</legend>
+          <p>Choose all that apply. Copper uses these to advise on controls, performance and distribution.</p>
+          <div class="choices">
+            @for(target of destinations;track target){
+              <button type="button" [attr.aria-pressed]="release.targets.includes(target)" (click)="toggleDestination(target)">{{target}}</button>
+            }
+            <button type="button" [attr.aria-pressed]="custom" (click)="custom=!custom;release.other='';updateRelease()">Other</button>
+            <button type="button" [attr.aria-pressed]="release.tbd" (click)="setRelease(release.tbd?'':'TBD')">TBD</button>
+          </div>
+          @if(custom){
+            <label>Other release targets<input maxlength="60" placeholder="e.g. Meta Quest" [value]="release.other" (input)="release.other=$any($event.target).value;updateRelease()"></label>
+          }
+          <div aria-live="polite">
+            @if(release.tbd){
+              <p>Copper will keep the release platform open and ignore suggestions.</p>
+            }@else if(suggestions().length){
+              <div class="suggestions">
+                <div>
+                  <strong>{{form.platform?'File suggestions · Your choices take priority':'File suggestions · Copper treats these as possibilities'}}</strong>
+                  @for(hint of game()?.releaseHints;track hint.source){
+                    <p>{{hint.source}} · {{hint.targets.join(', ')}}</p>
+                  }
+                </div>
+                @if(!form.platform){<button type="button" (click)="setRelease(suggestions().join(', '))">Use suggestions</button>}
+              </div>
+            }@else if(!form.platform){
+              <p>Leave blank for automatic suggestions from a linked game, or choose TBD to skip them.</p>
+            }
+            @for(tip of warnings(form.platform?release.targets:suggestions());track tip){
+              <p class="tradeoff">{{tip}}</p>
+            }
+          </div>
+        </fieldset>
+        <label>About the game<textarea rows="2" maxlength="400" [value]="form.description" (input)="form.description=$any($event.target).value"></textarea></label>
+        <label>Player instructions<textarea rows="3" maxlength="500" placeholder="Controls, goals and first steps" [value]="form.directions" (input)="form.directions=$any($event.target).value"></textarea></label>
+      </fieldset>
+    </ng-template>
     @let ai=organizer();
+    <ng-template #folderTools>
     <div class="root">
       <div><strong>{{game()?.name||'Connect a Godot game'}}</strong>
         @if(game();as g){
           <p>Godot {{g.version}} · {{g.renderer||'Default renderer'}} · {{g.scripts}} {{g.scripts===1?'script':'scripts'}} · {{g.actions.length}} {{g.actions.length===1?'action':'actions'}}</p>
           <p>{{syncMode()}} · Read-only</p>
+          @if(folderStatus()){<p role="status">{{folderStatus()}}</p>}
           @if(desktop.browser){<p>Project details sync. The folder and your feedback stay on this device. Only files you choose to save to Cloud are copied.</p>}
         }@else{<p>Choose the root folder containing <code>project.godot</code>. Game files stay on your device.</p>}
       </div>
@@ -135,20 +183,10 @@
       }
       @if(desktop.browser||desktop.api){<button [disabled]="busy()" (click)="sheet.close();add.emit()"><gam-icon name="folder-plus"/>{{game()&&desktop.browser?'Refresh folder':'Add Godot root'}}</button>}
     </div>
+    </ng-template>
+    @if(game()){<ng-container *ngTemplateOutlet="folderTools"/>}
     @if(game();as g){
-      @if(connected()){
-        <div class="copper"><strong>Copper organization</strong>
-          <p>Copper suggests categories and tags for new or changed assets while this project is open. Each batch of up to 24 costs 1 Agent. Your category choices take priority.</p>
-          <p>OpenAI receives game name, genre, recognized release targets, engine settings, input actions, asset names, catalog counts and suggested groups. Source code, media and personal category choices stay on this device.</p>
-          <div class="actions">
-            <button class="quiet" [disabled]="busy()" (click)="ai.set(!ai.enabled())">{{ai.enabled()?'Pause automatic labels':'Enable auto-labeling · '+ai.cost()+' Agent now'}}</button>
-            @if(ai.draft()){<button (click)="fill()">Fill blank fields</button>}
-            <span role="status">{{ai.message()}}</span>
-          </div>
-          @if(ai.failure()){<p role="alert">{{ai.failure()}}</p>}
-        </div>
-      }
-      <details><summary>Catalog · {{ai.entries().length}} items</summary>
+      <details open><summary>Catalog · {{ai.entries().length}} items</summary>
         <input type="search" placeholder="Find by name, path, scene or tag" aria-label="Search project catalog" [value]="query()" (input)="query.set($any($event.target).value)">
         @for(a of results().slice(0,100);track a.id){
           <div class="file">
@@ -162,55 +200,62 @@
         }
         @if(results().length>100){<p>Showing the first 100 matches. Narrow your search to see more.</p>}
       </details>
+    }
+    @if(briefFirst()){<ng-container *ngTemplateOutlet="briefForm"/>}
+    <div class="actions"><strong>{{capacity()}}</strong>
+      <button (click)="inspectChanges.emit()" [disabled]="busy()"><gam-icon name="file-code"/>Changes</button>
+      @if(connected()&&target()&&!target()?.local){<button (click)="startReference()">Concept art</button>}
+    </div>
+    @if(connected()&&hasProject()){
+      <details [open]="earlier()!==null">
+        <summary>Earlier creations without a project</summary>
+        <p>Preview a model or check its reference before assigning it to {{title()}}. Each keeps its versions and conversation. No game files change.</p>
+        @if(!sharedCreations()){<p>Assignments are saved on this device.</p>}
+        @if(earlier();as models){
+          @for(item of models;track item.key){
+            <div class="file earlier-row">
+              <span>{{item.title}} · {{date(item)?(date(item)|date:'MMM d, y · h:mm a'):'Original creation'}}</span>
+              @if(preview()?.item===item){
+                <button (click)="closePreview()">Close preview</button>
+              }@else{
+                <button [disabled]="busy()" (click)="previewEarlier(item)">Preview {{item.title}}</button>
+              }
+              @if(item.kind==='concept'){<button [disabled]="busy()" (click)="startReference(undefined,item)">View reference</button>}
+              @if(assigning()===item.key){
+                <button [disabled]="busy()" (click)="assigning.set('')">Cancel</button>
+                <button class="primary" [disabled]="busy()" (click)="assign(item)">Assign to {{title()}}</button>
+              }@else{<button [disabled]="busy()" (click)="assigning.set(item.key)">Assign…</button>}
+            </div>
+            @if(preview();as view){
+              @if(view.item===item){
+                <div class="earlier-preview"><strong>{{item.title}} · Saved v{{view.version}} · Unassigned</strong>
+                  <pd-feedback-model [url]="view.url" [label]="item.title"/>
+                </div>
+              }
+            }
+          }@empty{<p>No models are waiting for a project.</p>}
+          <button [disabled]="busy()" (click)="show('My Creations')">Open My Creations</button>
+        }@else{<button [disabled]="busy()" (click)="list(true)">Find earlier models</button>}
+      </details>
+    }
+    @if(!game()){<ng-container *ngTemplateOutlet="folderTools"/>}
+    @if(game();as g){
+      @if(connected()){
+        <div class="copper"><strong>Copper organization</strong>
+          <p>Copper suggests categories and tags for new or changed assets while this project is open. Each batch of up to 24 costs 1 Agent. Your category choices take priority.</p>
+          <p>OpenAI receives game name, genre, recognized release targets, engine settings, input actions, asset names, catalog counts and suggested groups. Source code, media and personal category choices stay on this device.</p>
+          <div class="actions">
+            <button class="quiet" [disabled]="busy()" (click)="ai.set(!ai.enabled())">{{ai.enabled()?'Pause automatic labels':'Enable auto-labeling · '+ai.cost()+' Agent now'}}</button>
+            @if(ai.draft()){<button (click)="fill()">Fill blank fields</button>}
+            <span role="status">{{ai.message()}}</span>
+          </div>
+          @if(ai.failure()){<p role="alert">{{ai.failure()}}</p>}
+        </div>
+      }
       <button class="quiet" (click)="sheet.close();checks.emit()">Review Godot guidance in Checks <gam-icon name="chevron-right"/></button>
     }
+    @if(!briefFirst()){<ng-container *ngTemplateOutlet="briefForm"/>}
     <fieldset [disabled]="busy()">
-      <div class="pair">
-        <label>Project name<input maxlength="80" [value]="form.name" (input)="form.name=$any($event.target).value"></label>
-        <label>Genre<input maxlength="60" placeholder="e.g. Exploration" [value]="form.genre" (input)="form.genre=$any($event.target).value"></label>
-      </div>
-      <fieldset class="release">
-        <legend>Release targets</legend>
-        <p>Choose all that apply. Copper uses these to advise on controls, performance and distribution.</p>
-        <div class="choices">
-          @for(target of destinations;track target){
-            <button type="button" [attr.aria-pressed]="release.targets.includes(target)" (click)="toggleDestination(target)">{{target}}</button>
-          }
-          <button type="button" [attr.aria-pressed]="custom" (click)="custom=!custom;release.other='';updateRelease()">Other</button>
-          <button type="button" [attr.aria-pressed]="release.tbd" (click)="setRelease(release.tbd?'':'TBD')">TBD</button>
-        </div>
-        @if(custom){
-          <label>Other release targets<input maxlength="60" placeholder="e.g. Meta Quest" [value]="release.other" (input)="release.other=$any($event.target).value;updateRelease()"></label>
-        }
-        <div aria-live="polite">
-          @if(release.tbd){
-            <p>Copper will keep the release platform open and ignore suggestions.</p>
-          }@else if(suggestions().length){
-            <div class="suggestions">
-              <div>
-                <strong>{{form.platform?'File suggestions · Your choices take priority':'File suggestions · Copper treats these as possibilities'}}</strong>
-                @for(hint of game()?.releaseHints;track hint.source){
-                  <p>{{hint.source}} · {{hint.targets.join(', ')}}</p>
-                }
-              </div>
-              @if(!form.platform){<button type="button" (click)="setRelease(suggestions().join(', '))">Use suggestions</button>}
-            </div>
-          }@else if(!form.platform){
-            <p>Leave blank for automatic suggestions from a linked game, or choose TBD to skip them.</p>
-          }
-          @for(tip of warnings(form.platform?release.targets:suggestions());track tip){
-            <p class="tradeoff">{{tip}}</p>
-          }
-        </div>
-      </fieldset>
-      <label>About the game<textarea rows="2" maxlength="400" [value]="form.description" (input)="form.description=$any($event.target).value"></textarea></label>
-      <label>Player instructions<textarea rows="3" maxlength="500" placeholder="Controls, goals and first steps" [value]="form.directions" (input)="form.directions=$any($event.target).value"></textarea></label>
-      <p>{{onDevice()?'Details stay on this device.':'Project details sync across your devices. Game folders stay local.'}}</p>
-      <button class="primary" (click)="saveProject()">Save project details</button>
-      @if(connected()&&onDevice()){
-        <p>Copy these details and the saved Foundation recipe to your private account. You choose which game assets to include later.</p>
-        <button [disabled]="full()||busy()" (click)="promote()">Move to Cloud</button>
-      }
       @if(target();as project){
         <div class="danger">
           @if(!deleting()){
@@ -229,5 +274,12 @@
     </fieldset>
   }
   </div>
-  @if(busy()||notice()||error()){<div class="status" aria-live="polite" [class.failed]="error()">{{busy()?'Working…':error()||notice()}}</div>}
+  @if(mode()==='Project settings'&&ready()){
+    <div class="brief-save">
+      <span role="status" [class.pending]="detailsChanged()" [class.failed]="error()">
+        {{busy()?'Working…':error()||(detailsChanged()?'Unsaved project details':notice()||'No unsaved changes')}}
+      </span>
+      <button class="primary" [disabled]="busy()" (click)="saveProject()">Save project details</button>
+    </div>
+  }@else if(busy()||notice()||error()){<div class="status" aria-live="polite" [class.failed]="error()">{{busy()?'Working…':error()||notice()}}</div>}
 </dialog>

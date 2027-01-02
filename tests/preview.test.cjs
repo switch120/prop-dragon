@@ -44,3 +44,27 @@ test('decode failures leave a dismissible error and no active audio',async()=>{
   assert.deepEqual(starts,[]);assert.equal(reports.at(-1).error,'Unavailable');
   player.stop();assert.equal(reports.at(-1),null);
 });
+
+test('a short preview finishes only on natural end, never on cancellation, failure or a stale callback',async()=>{
+  global.requestAnimationFrame=()=>1;
+  global.cancelAnimationFrame=()=>{};
+  const nodes=[],finished=[];
+  const create=()=>({sampleRate:24000,currentTime:0,resume:async()=>{},createBufferSource(){
+    const node={connect(){},disconnect(){},start(){},stop(){}};
+    nodes.push(node);return node;
+  }});
+  const player=new ClipPlayer(()=>{},async sound=>{
+    if(sound.key==='bad')throw Error('Decode failed');
+    return {length:7200,sampleRate:24000,duration:.3};
+  },create);
+  const report=n=>finished.push(n);
+  await player.start(cue,0,report);
+  const stale=nodes[0].onended;
+  await player.start(cue,0,report);
+  stale();player.stop();
+  await player.start({...cue,key:'bad'},0,report);
+  assert.deepEqual(finished,[]);
+  await player.start(cue,0,report);
+  nodes.at(-1).onended();
+  assert.deepEqual(finished,[.3]);
+});

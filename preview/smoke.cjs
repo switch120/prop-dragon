@@ -206,7 +206,7 @@ async function run(){
       assert(!request.includes('directFileReferences'));
       await agent.getByRole('button',{name:'Back to review'}).click();
       await review.getByRole('button',{name:'Close review'}).click();
-      await button('Compare a copy').click();
+      await button('Compare with another GLB').click();
       const pair=page.locator('gam-performance dialog[open]');
       const choose=pair.locator('input[type=file]');
       await choose.setInputFiles(rig);

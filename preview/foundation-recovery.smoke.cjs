@@ -189,13 +189,17 @@ async function run(){
     await panel.getByText(/Editable files for the separate Godot editor/).waitFor();
     assert(await button('Save as copy').isDisabled(),'The one-slot test account is full');
     const files=unzipSync(await download('Download Godot ZIP'));
-    await panel.locator('.export-result').filter({hasText:/project.godot.*Project Settings.*F5/}).waitFor();
+    const receipt=panel.locator('.export-result');
+    await receipt.filter({hasText:/Saved design/}).waitFor();
+    await receipt.locator('summary').click();
+    assert.match(await receipt.innerText(),/project.godot[\s\S]*Project Settings[\s\S]*F5/);
+    await receipt.locator('summary').click();
     const manifest=JSON.parse(Buffer.from(files['foundation.json']));
     assert.equal(manifest.recipe.v,2);
     assert.equal(manifest.slots[0].model,'Fox');
     assert.deepEqual(manifest.recipe,project.foundation);
     async function checkAssets(){
-      await panel.locator('summary').click();
+      await panel.locator('summary').filter({hasText:'saved assets'}).click();
       for(const path of ['assets/pilot.svg','sounds/pickup.wav']){
         const original=Buffer.from(files[path]);
         assert(original.length>0);
@@ -208,7 +212,7 @@ async function run(){
     // Intercepted routes may still be fulfilled while the browser is offline.
     offline=true;
     await context.setOffline(true);
-    await button('Saved game kits').click();
+    await button('Design history').click();
     const retry=button('Retry loading kits'),first=button(/^Fox Crossing/);
     await retry.waitFor();
     assert.match(await alert.innerText(),/offline/i);
@@ -217,11 +221,13 @@ async function run(){
     await button('Back to preview').click();
     await panel.locator('canvas').waitFor();
     assert.deepEqual(await alert.allTextContents(),[]);
-    await button('Saved game kits').click();
+    await button('Design history').click();
     await retry.waitFor();
     offline=false;
     await context.setOffline(false);
     await first.waitFor();
+    await panel.getByRole('heading',{name:'This game'}).waitFor();
+    assert.match(await first.innerText(),/Matches saved design/);
     assert.equal(await retry.count(),0);
     assert.deepEqual(await alert.allTextContents(),[]);
 
@@ -232,6 +238,7 @@ async function run(){
     assert.doesNotMatch(await alert.innerText(),/fixture unavailable|offline/i);
     await retry.click();
     await button(/^Earlier crossing/).waitFor();
+    assert.match(await button(/^Earlier crossing/).innerText(),/Preview earlier design/);
     assert.deepEqual(await alert.allTextContents(),[]);
     assert.equal(await panel.locator('.kitlist button').count(),2);
     assert.deepEqual(requests,['first',cursor,cursor]);
@@ -245,14 +252,14 @@ async function run(){
     assert.deepEqual(earlier.recipe,{...manifest.recipe,v:1});
     assert.equal(earlier.slots[0].id,'pd-v1-'+manifest.recipe.theme+'-fox');
     assert.notDeepEqual(original['assets/pilot.svg'],files['assets/pilot.svg']);
-    await panel.locator('summary').click();
+    await panel.locator('summary').filter({hasText:'saved assets'}).click();
     assert((await download('pilot.svg')).equals(Buffer.from(original['assets/pilot.svg'])));
-    await button('Saved game kits').click();
+    await button('Design history').click();
     await first.click();
     await button('Saved').waitFor();
     await checkAssets();
     expired=true;
-    await button('Saved game kits').click();
+    await button('Design history').click();
     await alert.waitFor();
     assert.match(await alert.innerText(),/sign in again/i);
     assert.equal(await retry.count(),0);

@@ -139,18 +139,19 @@ async function run(){
     await page.goto(studio);
     assert.equal(ops.length,0);
     await button('Continue with Google').click();
-    await button('Make a prop with Copper').click();
-    await page.getByText('Make your first prop').waitFor();
-    assert.equal(page.url(),studio);
-    await button('Explore Studio').click();
+    await button('Skip tour').click();
+    await page.locator('pd-studio-home').waitFor();
     await button('New project').click();
     await page.getByRole('textbox',{name:'Project name',exact:true}).fill('Lantern Quest');
     await button('Create project').click();
     await button('My Creations').click();
     await page.getByText('Made for Lantern Quest').waitFor();
-    await page.getByText('Start your first model').waitFor();
+    await page.getByText('No models assigned to Lantern Quest yet').waitFor();
     assert.equal(await button('Open Copper lantern').count(),0);
     await button('Find earlier models in Project settings').click();
+    await button('Preview Copper lantern').click();
+    await page.locator('.earlier-preview').getByText(/triangles/).waitFor();
+    assert(!assigned,'Preview must leave the earlier model unassigned');
     await button('Assign…').click();
     await button('Assign to Lantern Quest').click();
     await button('Open My Creations').click();
@@ -161,7 +162,33 @@ async function run(){
     if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/library.png'});
     await button('Open Copper lantern').click();
     await page.getByRole('heading',{name:'Copper lantern.glb'}).waitFor();
+    if(process.env.PD_RETURN_CHECK){
+      const duplicate=button('Duplicate to My Creations'),compare=button('Compare with another GLB');
+      await duplicate.waitFor();
+      await compare.waitFor();
+      const box=await duplicate.boundingBox();
+      assert(box.y>=0&&box.y+box.height<=page.viewportSize().height&&box.y<(await compare.boundingBox()).y);
+      if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/model-actions.png'});
+      await duplicate.click();
+      await page.getByRole('dialog',{name:'Duplicate to My Creations'}).getByRole('button',{name:'Cancel'}).click();
+      assert(!ops.includes('duplicate'));
+      member.hasModel=true;
+      await page.goto(studio);
+      await button('Continue with Google').click();
+      const home=page.locator('pd-studio-home');
+      await home.getByRole('heading',{name:'Copper lantern',exact:true}).waitFor();
+      assert.match(await home.innerText(),/Lantern Quest · My Creations/);
+      await button('Open model').click();
+      await page.getByRole('heading',{name:'Copper lantern.glb'}).waitFor();
+      assert.deepEqual(errors,[]);
+      console.log('Earlier model preview, assignment, project recovery and reopen passed.');
+      return;
+    }
     const download=page.waitForEvent('download');
+    const picker=page.locator('pd-revisions #part-picker');
+    await picker.waitFor();
+    assert(await picker.evaluate(el=>el.getBoundingClientRect().bottom<=el.closest('.inspector').getBoundingClientRect().bottom));
+    assert.match(await page.locator('pd-revisions').innerText(),/Other viewers may light/);
     await button('Download GLB · v1').click();
     const savedV1=await download;
     assert.equal(savedV1.suggestedFilename(),'Copper lantern-v1.glb');
@@ -417,9 +444,9 @@ async function run(){
       await page.locator('.library').getByText('lantern.glb',{exact:true}).click();
       // A model with no dense-geometry warning still supports a local comparison.
       const localCopy=glb(fitted('lantern','{"body":"4080CC","trim":"005354","accent":"FCE598","height":1.1}'));
-      const comparison=page.getByRole('dialog',{name:'Compare a copy'});
+      const comparison=page.getByRole('dialog',{name:'Compare with another GLB'});
       const compare=async name=>{
-        await button('Compare a copy').click();
+        await button('Compare with another GLB').click();
         await comparison.locator('input[type=file]').setInputFiles({name,mimeType:'model/gltf-binary',buffer:localCopy});
         await comparison.getByRole('link',{name:'Download B'}).waitFor();
       };
@@ -446,6 +473,9 @@ async function run(){
       await button('Use category').click();
       await button('Filter by My Gear').waitFor();
       await page.evaluate(async()=>{window.source[2][1]+='\n# change';window.source[2][2]+=5000;await window.rescan();});
+      await page.locator('.folder-check').getByText(/Changed · player.gd/).waitFor();
+      await button('Check folder').click();
+      await page.locator('.folder-check').getByText(/No asset changes detected/).waitFor();
       await page.waitForFunction(()=>Object.values(localStorage).some(v=>v.includes('Movement')));
       await page.evaluate(()=>window.rescan());
       const select=page.getByRole('combobox',{name:'Project',exact:true});
@@ -455,7 +485,8 @@ async function run(){
       assert.equal(await category.inputValue(),'My Gear');
       await button('Project settings').click();
       await page.getByText('Watching while viewing models',{exact:false}).waitFor();
-      await page.locator('pd-workbench summary').filter({hasText:'Catalog'}).click();
+      const catalog=page.locator('pd-workbench details[open]').filter({has:page.locator('summary',{hasText:'Catalog'})});
+      await catalog.getByLabel('Search project catalog').waitFor();
       await page.getByText('gd · Movement').waitFor();
       await page.getByText('glb · My Gear · Prop').waitFor();
       await page.getByRole('button',{name:/Review Godot guidance/}).click();

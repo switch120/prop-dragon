@@ -99,8 +99,23 @@ export class ProjectFiles{
   totals=signal<Totals|null>(null);
   pending=computed(()=>[...this.rows().values()].filter(x=>x.pending));
   conflicts=computed(()=>this.pending().filter(x=>x.conflict));
-  status=computed(()=>this.progress()||(this.conflicts().length?'Resolve changes':this.problem()?'Sync paused':
+  offline=signal(false);
+  transferStatus=computed(()=>{
+    const pending=this.pending(),paused=pending.filter(r=>r.paused).length;
+    if(this.conflicts().length)return 'Resolve changes before syncing';
+    if(this.offline())return pending.length?'Offline · Saved here · '+pending.length+' pending':'Offline · Cloud unavailable';
+    if(this.problem())return 'Sync paused · Check changes';
+    if(this.progress())return this.progress();
+    if(paused)return paused+' paused · Saved on this device';
+    if(pending.length)return pending.length+' pending · Saved on this device';
+    if(!this.ready()||!this.lastChecked())return 'Checking asset sync…';
+    if(this.notes.records().size)return 'Unsaved review · Check drafts';
+    return 'Asset changes saved · Safe to close library';
+  });
+  status=computed(()=>this.offline()?'Offline':this.progress()||(this.conflicts().length?'Resolve changes':this.problem()?'Sync paused':
     !this.cloud?'Local':this.pending().length?this.pending().length+' pending':this.revision?(liveConnected()?'Live':'Synced'):'Connecting'));
+  lastChecked=signal('');
+  displayStatus=computed(()=>this.status()==='Synced'&&this.lastChecked()?'Checked '+this.lastChecked():this.status());
   private revision='';
   private scope:string[];
   private stopped=false;
@@ -193,11 +208,23 @@ export class ProjectFiles{
     }
   };
   // Cloud downloads can be evicted without losing local drafts or originals.
-  clearDownloads(){
+  downloads=computed(()=>{
+    const rows=[...this.rows().values()].filter(r=>this.cloud&&r.version&&!r.pending&&r.file);
+    return {rows,bytes:rows.reduce((sum,r)=>sum+r.file!.size,0)};
+  });
+  async clearDownloads(){
+    return (await this.clearCachedFiles()).rows.length;
+  }
+  clearCachedFiles(preview=this.downloads()){
     return this.enqueue(async()=>{
-      const cached=[...this.rows().values()].filter(r=>this.cloud&&r.version&&!r.pending&&r.file);
-      await this.write(cached.map(r=>({...r,file:undefined})));
-      return cached.length;
+      // A refresh can rehydrate unchanged rows while this operation waits.
+      const current=this.downloads(),tokens=new Map(preview.rows.map(r=>[r.entry.id,r.token]));
+      if(current.rows.length!==tokens.size||current.bytes!==preview.bytes||
+         current.rows.some(r=>tokens.get(r.entry.id)!==r.token)){
+        throw Error('Downloads changed. Check the list and try again.');
+      }
+      if(current.rows.length)await this.write(current.rows.map(r=>({...r,file:undefined})));
+      return preview;
     });
   }
   pause(row:Cached){
@@ -285,15 +312,27 @@ export class ProjectFiles{
       this.clock=window.setInterval(()=>{
         if(!document.hidden&&(!liveConnected()||this.problem()||Date.now()-this.lastRead>=600000))this.refresh();
       },45000);
-      window.addEventListener('online',this.refresh);
+      this.offline.set(!navigator.onLine);
+      window.addEventListener('online',this.connection);
+      window.addEventListener('offline',this.connection);
       document.addEventListener('visibilitychange',this.visible);
+      window.addEventListener('focus',this.refocus);
       this.refresh();
     }
   }
+  private connection=()=>{
+    this.offline.set(!navigator.onLine);
+    if(!this.offline())this.changed();
+  };
   private visible=()=>{if(!document.hidden)this.refresh();};
+  private refocus=()=>{
+    if(!document.hidden&&!liveConnected()&&Date.now()-this.lastRead>2500)this.refresh();
+  };
   close(){
     this.stopped=true;clearTimeout(this.delay);clearInterval(this.clock);
-    window.removeEventListener('online',this.refresh);document.removeEventListener('visibilitychange',this.visible);
+    window.removeEventListener('focus',this.refocus);
+    window.removeEventListener('online',this.connection);window.removeEventListener('offline',this.connection);
+    document.removeEventListener('visibilitychange',this.visible);
   }
   private schedule(){
     if(!this.cloud||this.stopped)return;
@@ -379,6 +418,7 @@ export class ProjectFiles{
           file:row.file,token:crypto.randomUUID()});
       }
       await this.write(copies);this.schedule();
+      return copies[1]?.entry;
     });
   }
   private received(saved:Saved,old?:Cached):Cached{
@@ -442,7 +482,7 @@ export class ProjectFiles{
         this.progress.set('Checking for changes');
         const page=await this.call('list',{after,since:this.revision});
         this.totals.set(page.totals);
-        if(page.unchanged)return;
+        if(page.unchanged)break;
         if(!first)first=page.revision;
         const changes:Cached[]=[];
         for(const saved of page.entries as Saved[]){
@@ -453,7 +493,8 @@ export class ProjectFiles{
         await this.write(changes);
         after=page.after;
       }while(after);
-      this.revision=first;
+      if(first)this.revision=first;
+      this.lastChecked.set(new Date().toLocaleTimeString());
     }).catch(error=>this.problem.set(error.message||'Could not sync. Retry when connected.'))
       .finally(()=>{
         this.refreshing=false;this.progress.set('');

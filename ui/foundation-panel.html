@@ -1,22 +1,28 @@
-<dialog #sheet (scroll)="pauseForEdit($event)" (pointerdown)="pauseForEdit($event)" aria-labelledby="foundation-title" (close)="close();dismissedPreview.emit()" (cancel)="$event.preventDefault();requestClose(discard)">
+<dialog #sheet (scroll)="pauseForEdit($event)" (pointerdown)="pauseForEdit($event)" aria-labelledby="foundation-title" (close)="finishPreview()" (cancel)="$event.preventDefault();requestClose(discard)">
   <div class="top">
-    <gam-icon name="mountain"/><div><small>GODOT 4 · GAME PREVIEW</small>
+    <gam-icon name="mountain"/><div><small>{{record()&&bench().desktop.api?.foundation?(local()?'ON THIS DEVICE · STUDIO DESIGN':'CLOUD DESIGN · GAME PREVIEW'):'GODOT 4 · GAME PREVIEW'}}</small>
     <h2 id="foundation-title" tabindex="-1" autofocus>{{record()?.name||(communityGame()?'Private game copy':'Start a playable game')}}</h2></div>
     @if(!pilot()&&!library()){
       <button class="swap-top" [disabled]="busy()" (click)="pick(recipe().mode==='shooter'?2:0)">Swap artwork</button>
     }
-    @if(!pilot()){<button style="margin-left:auto" [disabled]="busy()" (click)="library()?backToPreview():libraryView()">{{library()?'Back to preview':'Saved game kits'}}</button>}@else{<small style="margin-left:auto">Private copy</small>}
+    @if(!pilot()&&games().length){
+      <button class="switch-project" [disabled]="busy()" aria-haspopup="dialog" (click)="playing.set(false);switcher.showModal()">Open another project</button>
+    }
+    @if(!pilot()){<button class="reuse-settings" [disabled]="busy()" (click)="library()?backToPreview():libraryView()">{{library()?'Back to preview':'Design history'}}</button>}@else{<small style="margin-left:auto">Private copy</small>}
     @if(communityGame()&&!library()){<button class="jump-settings" (click)="jumpToSettings(sheet)">Edit</button>}
     <button class="dismiss" [disabled]="busy()" aria-label="Close game preview" (click)="requestClose(discard)"><gam-icon name="x"/></button>
   </div>
   @if(library()){
     <div class="kitlist">
-      <h3>Reuse a game kit</h3>
-      <p>A kit loads game settings and pieces into this preview. Loading it doesn’t create a project.
-        @if(record()?.foundation){Save as copy keeps a separate game. Updating replaces this project’s design.}
+      <h3>Design history</h3>
+      <p>Choose a design to preview its settings and pieces for free. Previewing uses no project slot.
+        @if(record()?.foundation){Save changes replaces the saved design for {{record()?.name}}. Save as copy keeps both games.}
         @else{Choose Save game to keep a new project.}</p>
-      @for(k of kits();track k.id){
-        <button [disabled]="busy()" (click)="reuse(k)"><gam-icon name="layers"/>{{kitTitle(k)}}</button>
+      @for(group of kitGroups();track group.heading){
+        <h4>{{group.heading}}</h4>
+        @for(k of group.items;track k.id){
+          <button [disabled]="busy()" (click)="reuse(k)"><gam-icon name="layers"/><span>{{kitTitle(k)}}<small>{{kitStatus(k)}} @if(k.updated){ · {{kitTime(k.updated)}}}</small></span></button>
+        }
       }@empty{ @if(!error()){<p>{{busy()?'Opening your library…':'Save a foundation to keep its assets here.'}}</p>} }
       @if(kitRetry()){<button [disabled]="busy()" (click)="retryKits()">Retry loading kits</button>}
       @else if(cursor){<button [disabled]="busy()" (click)="libraryView(true)">More kits</button>}
@@ -84,7 +90,7 @@
             @else if(!showQuestion()){<p>{{advice().question}}</p>}
             @if(!reflection()){<p>{{advice().extra}}</p>}
             @if(!artwork){<p>Can you spot {{mapped()[2]?.name||slots()[2].model}} at a glance? Try a different palette to see how contrast changes that.</p>}
-            @if(!pilot()){<p>Find your saved design again in Saved game kits.</p>}
+            @if(!pilot()){<p>Choose Design history to load this design into a preview.</p>}
           </div>
           @if(artwork){
             <p class="artwork-note">Styles keep your progress. Swap artwork to use your own pictures. Changing a piece restarts play.</p>
@@ -253,12 +259,21 @@
   @if(!note()?.copper&&note();as message){<p class="message" role="status">{{message.text}}</p>}
   @if(open()&&!library()){
     <div class="footbar">
-      @if(downloadName();as zip){
-        <div class="export-result" role="status">Download started · <bdi>{{zip}}</bdi>. Unzip the folder, then import <strong>project.godot</strong> in Godot 4.
-          For a first edit, open Project Settings → Application → Config, change Name and press F5 to play.</div>
+      @if(zipReceipt();as zip){
+        <div #zipResult class="export-result">
+          <div role="status">Download started · <bdi>{{zip.file}}</bdi><br>
+            <strong>{{zip.title}} · {{zip.palette}}</strong> · {{zip.source}}
+            @if(zip.original){ · Saved game unchanged ({{zip.original}})}
+          </div>
+          <details>
+            <summary>Open in Godot 4</summary>
+            Unzip the folder and import <strong>project.godot</strong>. To try an edit, change Name in
+            Project Settings → Application → Config and press F5 to play.
+          </details>
+        </div>
       }
       <ng-template #exportGame>
-        <button class="export-game" [class.primary]="pilot()" aria-label="Download Godot ZIP" aria-describedby="zip-help"
+        <button #zipButton class="export-game" [class.primary]="pilot()" aria-label="Download Godot ZIP" aria-describedby="zip-help"
           [attr.aria-disabled]="busy()" (click)="download()">
           <span><gam-icon name="download"/>Download Godot ZIP</span>
           <span id="zip-help">Editable files for the separate Godot editor</span>
@@ -305,6 +320,9 @@
           &ngsp;@if(recipe().scenario==='trail'){Checkpoints stay on this device.}
           @else{Reopening keeps your design and starts a new playtest.}
         }
+        @if(record()&&bench().desktop.api?.foundation){
+          <strong class="design-destination">Save changes updates {{local()?'this device’s':'the cloud'}} design only. Local Godot files stay separate.</strong>
+        }
         @if(copied()&&!dirty()){ You’re editing <bdi>{{name()}}</bdi>. The original is unchanged.}
         @if(record()?.foundation&&copyBlocked()){
           @if(bench().projectListState()!=='ready'||bench().checkingLimit()){ Cloud availability must be confirmed before copying.}
@@ -313,7 +331,7 @@
         @if(recipe().swaps&&dirty()&&!local()&&!cloudSlotsFull()){ Saving uploads any new files to this private cloud project.}
       </p>
       @if(record()&&!recipe().swaps&&bench().desktop.api?.foundation){
-        <button [disabled]="busy()||dirty()" (click)="createGame()" title="Save changes first. Creates a new folder and attaches it read-only.">Create local game</button>
+        <button #createLocal aria-describedby="save-status" [disabled]="busy()||dirty()" (click)="createGame()" title="Save changes first. Creates a new folder and attaches it read-only.">Create local game</button>
       }
       @if(record()||recipe().swaps||communityGame()||cloudSlotsFull()){<ng-container *ngTemplateOutlet="exportGame"/>}
       @if(record()?.foundation){
@@ -338,6 +356,12 @@
     <h2 id="copy-heading">Save as copy</h2>
     <p id="copy-help">Keep this design, layout and selected pieces in a new {{local()?'local':'cloud'}} project.
       <strong>{{record()?.name}}</strong> stays unchanged. You’ll continue editing the copy.</p>
+    <div class="zip-alternative">
+      <strong>Just need an editable file?</strong>
+      <p id="copy-export-help">Download the current preview for Godot 4. No project slot needed.
+        The saved game stays unchanged.</p>
+      <button type="button" aria-describedby="copy-export-help" (click)="exportInstead(copyDialog)">Download Godot ZIP</button>
+    </div>
     <label>New project name
       <input #copyInput autofocus required maxlength="64" [value]="copyName()" (input)="copyName.set(copyInput.value)"
         [attr.aria-invalid]="!copyValid()" aria-describedby="copy-check">
@@ -345,7 +369,7 @@
     <p id="copy-check" role="status">
       @if(!copyValid()){Choose a different, unused name.}
       @else if(local()){Saved on this device. No cloud slot needed.}
-      @else if(copyBlocked()){No cloud slot available. Cancel to download an editable ZIP.}
+      @else if(copyBlocked()){No cloud slot available. You can still download the ZIP.}
       @else if(bench().limit()!==null){
         @let left=bench().limit()!-bench().count()-1;
         This uses one included cloud slot. {{left}} of {{bench().limit()}} left after saving. No charge.
@@ -397,8 +421,22 @@
     </div>
   </div>
 </dialog>
+<dialog #switcher class="switcher" aria-labelledby="switch-title">
+  <div class="top"><h2 id="switch-title">Open another project</h2>
+    <button aria-label="Close game projects" (click)="switcher.close()"><gam-icon name="x"/></button>
+  </div>
+  <div class="kitlist">
+    <p>Open a saved game in the editor. Each project keeps its own design.</p>
+    @for(p of games();track p.id){
+      <button [disabled]="busy()||p.key===record()?.key" (click)="switcher.close();requestClose(discard,p.id)">
+        <gam-icon name="gamepad-2"/><span>{{p.name}} @if(p.key===record()?.key){ · Current}
+        <small>{{p.cloud?'Cloud':'This device'}} · {{p.design}}</small></span>
+      </button>
+    }
+  </div>
+</dialog>
 <dialog #discard class="discard" aria-labelledby="discard-title" aria-describedby="discard-detail">
-  <h2 id="discard-title">{{record()?'Discard changes?':'Discard this draft?'}}</h2>
+  <h2 id="discard-title">{{canPark()?'Keep this draft?':'Keep editing?'}}</h2>
   <p id="discard-detail">
     @if(unappliedPrompt()){Your Copper request hasn’t been applied. Saves and Godot ZIPs don’t include the text. Choose Keep editing to copy or apply it.}
     @if(dirty()){
@@ -408,7 +446,11 @@
       @else{Choose Keep editing, {{name().trim()?'':'name your game, '}}then Save game to keep your work.}
     }
   </p>
-  @if(canPark()){<p>Set aside keeps a separate design on this device for 7 days. No slots or credits. Discard removes this draft.</p>}
+  @if(canPark()){
+    <p>Set aside keeps this design on this device for 7 days. No slots or credits used.
+      Discard removes only this draft.</p>
+  }
+  @if(zipReceipt()){<p>Any ZIP you downloaded stays on your device.</p>}
   <div class="actions">
     <button autofocus class="primary" (click)="discard.close()">Keep editing</button>
     @if(canPark()){
