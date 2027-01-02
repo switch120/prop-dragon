@@ -15,6 +15,6 @@ export function projectLocation(row:Cached,cloud:boolean){
 
 export function studioLocation(item:Pick<StudioItem,'cloudAttachment'|'id'>){
   if(item.cloudAttachment)return 'Private · Part of model history';
-  if(item.id.startsWith('project-'))return 'On this device · Project copy separate';
+  if(item.id.startsWith('project-'))return 'Studio copy · On this device';
   return 'This device only';
 }

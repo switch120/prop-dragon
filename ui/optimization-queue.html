@@ -128,7 +128,7 @@
        }@else{<small>For files over 160 MiB, compare in a test scene in your game.</small>}
      }
    }@else{
-   <div class="lineup"><h2>Compare a copy · {{asset.name}}</h2><button class="close" (click)="dismiss.emit()">Close</button></div>
+   <div class="lineup"><h2>Compare with another GLB · {{asset.name}}</h2><button class="close" (click)="dismiss.emit()">Close</button></div>
    <p>Keep the original on the left. Choose a second GLB with embedded textures, up to 160 MiB per file. Files stay on this device.</p>
    @if(native()&&asset.bytes<=67108864){
      <p>For a static single mesh up to 64 MiB, try a local reduction targeting 40% of the triangles. Textures stay at their original resolution. No credits required.</p>

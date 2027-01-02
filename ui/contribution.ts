@@ -70,8 +70,8 @@ export async function bundle(resolve:AssetResolver,credit:CreditDraft,parts:Comp
   }
   signal.throwIfAborted();
   const {title,signature,rights,license,notes}=credit;
-  files['manifest.json']=json({format:'prop-dragon-package/1',title,signature,rights,proposedLicense:license,notes,components});
-  files['CREDITS.txt']=encode([title,'By '+signature,rights,'Proposed license · '+license,notes,
+  files['manifest.json']=json({format:'prop-dragon-package/1',title,signature,rights,proposedLicense:license,notes,starterCredit:credit.starterCredit,components});
+  files['CREDITS.txt']=encode([title,(credit.starterCredit?'Prepared by ':'By ')+signature,rights,...(credit.starterCredit?[credit.starterCredit.terms]:[]),'Proposed license · '+license,notes,
     'Local review copy. Verify redistribution rights for all included files before sharing.'].join('\n'));
   const archive=zipSync(files,{level:0});
   return new Blob([archive as Uint8Array<ArrayBuffer>],{type:'application/zip'});

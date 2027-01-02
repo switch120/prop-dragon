@@ -28,6 +28,12 @@ function setup(t,stage,create=gameRunner,catalogRevision){
 }
 test('only an authenticated Studio frame can start a registered project or stop its own game',()=>{
   const gate=(action,data,page='studio',on=true,auth=true)=>permits(page,'boot','studio',on,action,data,auth);
+  assert(gate('revealGame',id));
+  assert(!gate('revealGame',id,'boot'));
+  assert(!gate('revealGame',id,'studio',false));
+  assert(!gate('revealGame',id,'studio',true,false));
+  assert(!gate('revealGame','/tmp/game/project.godot'));
+  assert(!gate('revealGame',{project:id}));
   assert(gate('playGame',id));assert(gate('stopGame',runId));assert(gate('joinImport',runId));assert(!gate('stopGame'));
   for(const bad of [gate('playGame',id,'boot'),gate('playGame',id,'studio',false),gate('playGame',id,'studio',true,false),
     gate('playGame',{project:id,flags:['--editor']}),gate('playGame','/tmp/demo'),gate('stopGame',123)])assert.equal(bad,false);

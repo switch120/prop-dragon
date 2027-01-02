@@ -22,6 +22,7 @@ import {ProjectChanges} from './project-changes';
 import {BugReport} from './bug-report';
 import {FeedbackModel} from './feedback-model';
 import {OptimizationQueue} from './optimization-queue';
+import {DuplicateCreation} from './duplicate-creation';
 import {ModelComparison} from './model-comparison';
 import {assetSize} from './asset-size';
 import {FeedbackPanel} from './feedback-panel';
@@ -102,7 +103,7 @@ type Tool='animation'|'rig'|'sound';
 
 @Component({selector:'gam-root',
   host:{'[style.--copper-portrait]':'portrait'},
-  imports:[StudioHome,PrivacyOverview,DeviceArt,ModelComparison,OptimizationQueue,CreationImport,Companion,HybridPanel,NgTemplateOutlet,ProjectChanges,BugReport,Tour,RunHistory,GameImport,FeedbackModel,AssetHistory,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,GameMotion,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,ModelChecks,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
+  imports:[StudioHome,PrivacyOverview,DeviceArt,DuplicateCreation,ModelComparison,OptimizationQueue,CreationImport,Companion,HybridPanel,NgTemplateOutlet,ProjectChanges,BugReport,Tour,RunHistory,GameImport,FeedbackModel,AssetHistory,ProjectAssets,FeedbackPanel,FoundationPanel,Workbench,CloudStarter,Drawing,BrowserCopper,ScenePreview,Community,GameMotion,ModelSounds,MotionStudio,RigReference,Settings,Thread,DatePipe,Guide,PerformancePanel,ModelChecks,Icon,DecimalPipe,Studio,MiniWave,ModelThumb,ArtTools,Perform,CopperStudio,MetricsPanel,Invitations],templateUrl:'./app.html'})
 export class Workspace implements OnDestroy {
   readonly planLabel=planLabel;
   frame=inject(WorkspaceFrame);
@@ -314,12 +315,40 @@ export class Workspace implements OnDestroy {
       else localStorage.removeItem(this.rootKey());
     }catch{/* Storage is optional. */}
   }
+  // Keep the last open project separate from Home's last game shortcut.
+  // Only persist an opaque key. Resolve it against this member's live list.
+  readonly isGameProject=(item:{game?:ProjectBrief})=>!!item.game;
+  private startupGameKey=computed(()=>'pd.start-game.'+this.feedbackOwner());
+  private checkedGame=false;
+  private rememberStartupGame(key?:string){
+    try{
+      if(key)localStorage.setItem(this.startupGameKey(),key);
+      else localStorage.removeItem(this.startupGameKey());
+    }catch{/* Storage is optional. */}
+  }
+  private restoreGame(rows:ProjectBrief[]){
+    if(this.checkedGame||this.bench?.projectListState()!=='ready')return;
+    this.checkedGame=true;
+    if(this.startOnHome||!this.preferences.explicitStartup()||!this.preferences.restore()||ownerPanel||billingIntent||updatesOnly)return;
+    const storage=this.startupGameKey();
+    let key:string|null;
+    try{key=localStorage.getItem(storage);}catch{return;}
+    if(!key||!rows.some(row=>row.key===key&&row.foundation&&!row.local))return;
+    afterNextRender(()=>{
+      if(this.startupGameKey()!==storage||this.epoch||this.landing()!=='auto'||this.frame.page()||
+         !this.preferences.restore()||!['cloud-browser','workshop'].includes(this.project())||
+         document.querySelector('dialog[open]'))return;
+      const project=this.savedProjects().find(p=>p.key===key&&p.cloud&&p.game);
+      if(project)this.chooseGroup(project.id);
+    },{injector:this.injector});
+  }
   private checkedRoot=false;
   private checkedWelcome=false;
   syncAvailable=signal(false);
   updateBriefs(rows:ProjectBrief[]){
     this.syncAvailable.set(this.bench?.syncAvailable()??false);
     this.briefs.set(rows);this.resumeUploads();
+    this.restoreGame(rows);
     if(this.desktop.browser&&!this.checkedRoot&&this.bench?.projectListState()==='ready'){
       this.checkedRoot=true;
       const key=this.lastRoot(),owner=this.feedbackOwner();
@@ -418,6 +447,7 @@ export class Workspace implements OnDestroy {
   projectRow(id:string){return this.linkedRows().get(binding(this.project(),id))??this.linkedRows().get(id);}
   assetOrigin=computed(()=>!this.portable()||this.game()?'Game folder':this.project().startsWith('drive-')?'Linked folder':'Preview');
   libraryItems=computed(()=>libraryItems(this.project(),this.assets(),this.files()?.rows()??new Map()));
+  hasOriginals=computed(()=>!!this.files()?.cloud&&this.libraryItems().some(item=>!!item.source));
   supportingFiles=computed(()=>this.libraryItems().filter(i=>i.saved&&!['model','sound'].includes(i.saved.entry.kind)));
   catalogExtras=computed(()=>{
     const assets:Asset[]=[];
@@ -506,6 +536,18 @@ export class Workspace implements OnDestroy {
   }
   hybrid=viewChild(HybridPanel);
   private toolsPanel=viewChild(ArtTools);
+  readonly editableModel=computed(()=>{
+    const revision=this.toolsPanel()?.revisions(),asset=this.selected();
+    if(revision&&!revision.preview()&&revision.modelId()===asset?.id&&revision.ref().key===asset.creation?.key)return revision;
+    return undefined;
+  });
+  comparePoses(){
+    if(this.mode()!=='Rigging')this.mode.set('Animation');
+    requestAnimationFrame(()=>{
+      const control=this.inspector.nativeElement.querySelector<HTMLElement>('.pose-comparison button');
+      control?.scrollIntoView({block:'center'});control?.focus({preventScroll:true});
+    });
+  }
   locateJoint(index:number){
     const tools=this.toolsPanel();
     if(!tools||!Number.isInteger(index)||index<0||index>=tools.meta().boneNames.length)return;
@@ -563,7 +605,7 @@ export class Workspace implements OnDestroy {
       const key=this.sharedKey(g.id),row=this.briefs().find(p=>p.key===key);
       const r=row?.foundation;
       const design=r&&validFoundation(r)?(r.pixel?'':'Modern · ')+gameDetails(r):'';
-      return {id:g.id,key,name:g.name,design,cloud:this.cloudGroup(g.id)||!!(!row&&g.remote),game:row?.foundation?row:undefined};
+      return {id:g.id,key,name:g.name,about:row?.description?.trim()||'',design,cloud:this.cloudGroup(g.id)||!!(!row&&g.remote),game:row?.foundation?row:undefined};
     }));
   private recentKey=computed(()=>'pd.last-game.'+this.feedbackOwner());
   private recentGame=linkedSignal(()=>{
@@ -571,6 +613,7 @@ export class Workspace implements OnDestroy {
     try{return localStorage.getItem(key);}catch{return null;}
   });
   rememberGame(key:string){
+    this.rememberStartupGame(key);
     this.rememberRoot(null);
     const project=this.savedProjects().find(p=>p.game?.key===key);
     if(project)this.recordVisit('project',project.id);
@@ -641,7 +684,12 @@ export class Workspace implements OnDestroy {
     else panel.show('',undefined,undefined,undefined,!panel.bench().connected());
     if(!panel.open())this.gameFromHome=false;
   }
-  closeGame(){
+  closeGame(next?:string){
+    const panel=this.foundationView();
+    if(next&&panel&&this.savedProjects().some(p=>p.id===next&&p.game)){
+      this.openHomeGame(panel,next);
+      return;
+    }
     if(this.gameFromHome){
       this.gameFromHome=false;
       this.goHome();
@@ -664,7 +712,7 @@ export class Workspace implements OnDestroy {
   });
   projectSections=computed(()=>{
     const query=this.projectSearch().trim().toLowerCase();
-    const matches=this.savedProjects().filter(p=>p.name.toLowerCase().includes(query));
+    const matches=this.savedProjects().filter(p=>[p.name,p.about,p.design].some(text=>text.toLowerCase().includes(query)));
     return [
       {name:'Cloud projects',icon:'cloud',items:matches.filter(p=>p.cloud)},
       {name:this.desktop.browser?'On this device':'Local projects',icon:'hard-drive',items:matches.filter(p=>!p.cloud)}
@@ -706,7 +754,7 @@ export class Workspace implements OnDestroy {
       old?.dispose();
     }catch{this.importError.set('Could not prepare foundation assets. Reopen the project to retry.');}
   }
-  async inspectSculpture({file,key}:{file:File;key:string}){
+  async inspectSculpture({file,key,credit}:import('./collection').ModelCopy & {key:string}){
     const id='cloud-'+(this.groups().find(g=>this.sharedKey(g.id)===key)?.id||key);
     try{
       const store=this.files();
@@ -714,6 +762,7 @@ export class Workspace implements OnDestroy {
       if(store!==this.files())return;
       const asset=await this.folder(id).import(file,row?.entry.id);
       if(store!==this.files())return;
+      if(credit)asset.starterCredit=credit;
       this.navigate('Models');this.switchProject(id,true,asset);this.details.set(true);
     }catch(e){this.importError.set(e instanceof Error?e.message:'Could not open mesh.');}
   }
@@ -748,11 +797,23 @@ export class Workspace implements OnDestroy {
     void Promise.all([ProjectFiles.remove(owner,keys),purgeKits(owner,keys,rev),this.library.removeProjects(browserScope()||(this.desktop.hasAccount?owner:'local'),ids)])
       .catch(()=>this.importError.set('The project was removed. Local cache cleanup could not finish.'));
   }
+  newGameFolder=signal('');
+  revealProblem=signal('');
+  async revealGame(){
+    const id=this.project(),owner=this.feedbackOwner(),api=this.desktop.api;
+    if(!api?.revealGame||!this.canPlay())return;
+    const {error}=await api.revealGame(id).catch(()=>({error:'Could not show the local game folder.'}));
+    if(id===this.project()&&owner===this.feedbackOwner())this.revealProblem.set(error||'');
+  }
   attachFoundation({project,folder}:{project:ProjectBrief;folder:string}){
     const group=this.groups().find(g=>this.sharedKey(g.id)===project.key);
     if(!group){this.importError.set('Game saved. Select the project and add the new Godot root.');return;}
+    // Creation hands off to the new folder even when the preview started on Home.
+    this.gameFromHome=false;
     this.tree.attach(group,folder);
     this.navigate('Models');this.switchProject(folder);
+    this.localOpen.set(true);this.collapsed.set(false);
+    this.newGameFolder.set(folder);
   }
   foundationSaved(row:ProjectBrief){
     this.rememberGame(row.key);
@@ -778,7 +839,25 @@ export class Workspace implements OnDestroy {
   private trackGame(root:LinkedGame){
     this.gameRoots.update(roots=>new Map(roots).set(root.id,root));
   }
-  private refreshingGame=false;
+  private folderCheck=signal<{root:LinkedGame;time:string;change:string}|null>(null);
+  folderStatus=computed(()=>{
+    const check=this.folderCheck();
+    if(!check||check.root!==this.activeGame())return '';
+    return 'Checked '+check.time+' · '+check.change;
+  });
+  private checkedFolder(root:LinkedGame,previous?:LinkedGame,manual=false){
+    let change='Folder connected';
+    if(previous?.id===root.id){
+      const old=new Map(previous.catalog.map(a=>[a.id,a.version]));
+      const changed=root.catalog.filter(a=>!old.has(a.id)||old.get(a.id)!==a.version);
+      for(const item of root.catalog)old.delete(item.id);
+      const names=[...changed.map(a=>a.name),...previous.catalog.filter(a=>old.has(a.id)).map(a=>a.name)];
+      change=names.length?'Changed · '+names.slice(0,2).join(', ')+(names.length>2?' +'+(names.length-2):''):
+        !manual&&this.folderCheck()?.root===previous?this.folderCheck()!.change:'No asset changes detected';
+    }
+    this.folderCheck.set({root,time:new Date().toLocaleTimeString(),change});
+  }
+  refreshingGame=signal(false);
   private gameTimer?:number;
   gameDecision=signal<Decision|null>(null);
   @ViewChild('gameDialog') gameDialog!:ElementRef<HTMLDialogElement>;
@@ -795,9 +874,13 @@ export class Workspace implements OnDestroy {
       afterNextRender(()=>dialog.showModal(),{injector:this.injector});
     });
   }
-  private async applyGame(files:File[],dir?:Directory,rescan=false,newProject=false){
+  private async applyGame(files:File[],dir?:Directory,rescan=false,newProject=false,manual=false){
     const stamp=JSON.stringify(files.map(f=>[f.webkitRelativePath,f.size,f.lastModified]));
-    if(rescan&&stamp===this.activeGame()?.stamp)return;
+    const currentRoot=this.activeGame();
+    if(rescan&&currentRoot&&stamp===currentRoot.stamp){
+      this.checkedFolder(currentRoot,currentRoot,manual);
+      return;
+    }
     const project=this.project(),group=this.group(),prior=this.activeGame(),owner=this.feedbackOwner();
     const stale=()=>project!==this.project()||prior!==this.activeGame()||owner!==this.feedbackOwner();
     const inspected=await inspectGame(files);
@@ -864,7 +947,9 @@ export class Workspace implements OnDestroy {
     const old=this.folders.get(id);
     if(old)folder.retainImports(old,rescan);
     const assets=folder.assets(),selected=assets.find(m=>m.id===this.key()),current=this.doc()?.assets.find(m=>m.id===this.key());
-    this.trackGame({id,dir,stamp,game,catalog,baselines:links.baselines});
+    const root={id,dir,stamp,game,catalog,baselines:links.baselines};
+    this.checkedFolder(root,prior,!rescan||manual);
+    this.trackGame(root);
     if(!rescan)this.linkFailed.set(false);
     this.folders.set(id,folder);
     // Keep the current camera, selection and Copper draft through unrelated saves.
@@ -938,19 +1023,19 @@ export class Workspace implements OnDestroy {
     if(!files.length||request?.scope!==this.feedbackScope()){this.connectingGame.set(false);return;}
     await this.readGame(files,request.newProject);
   }
-  private async refreshGame(){
+  async refreshGame(manual=false){
     const current=this.activeGame();
-    if(this.refreshingGame||!current?.dir||document.hidden||current.id!==this.project()||this.separate()||this.layout()!=='preview'||document.querySelector('dialog[open]'))return;
+    if(this.refreshingGame()||!current?.dir||document.hidden||current.id!==this.project()||this.separate()||this.layout()!=='preview'||document.querySelector('dialog[open]'))return;
     try{
-      this.refreshingGame=true;
+      this.refreshingGame.set(true);
       const files=await gameFiles(current.dir);
-      if(this.activeGame()===current&&current.id===this.project())await this.applyGame(files,current.dir,true);
+      if(this.activeGame()===current&&current.id===this.project())await this.applyGame(files,current.dir,true,false,manual);
     }catch{
       if(this.activeGame()===current){
         this.trackGame({...current,dir:undefined});
         this.importError.set('Godot sync paused. Reconnect the root in Project settings.');
       }
-    }finally{this.refreshingGame=false;}
+    }finally{this.refreshingGame.set(false);}
   }
   async openGenerated(file:File,receipt?:string){
     const scope=this.projectKey(),group=this.group(),owner=this.feedbackOwner();
@@ -963,7 +1048,7 @@ export class Workspace implements OnDestroy {
       this.switchProject(id,true,asset);
       this.details.set(true);
       const gameKey=this.foundation()?.key;
-      if(asset.creation?.key)this.recordVisit('creation',asset.creation.key);
+      if(asset.creation?.key)this.recordVisit('creation',asset.creation.key,scope);
       if(receipt||gameKey)this.lastModel.set({file,creationKey:asset.creation?.key,text:receipt,owner,id:asset.id,project:id,copy:'',gameKey});
     }catch(e){this.importError.set(e instanceof Error?e.message:'Reopen the model from My Creations.');}
   }
@@ -1011,6 +1096,10 @@ export class Workspace implements OnDestroy {
   remoteRows=signal<Awaited<ReturnType<Pilot['driveList']>>>([]);
   drivePath=signal<{id:string;name:string}[]>([]);
   driveView=signal(false);
+  driveDownload=signal('');
+  saveDriveCopy(file:File){
+    this.driveDownload.set(this.downloadFile(file));
+  }
   @ViewChild('cloudPanel',{static:true}) panel!:ElementRef<HTMLDialogElement>;
   async task(message:string,work:()=>Promise<void>){
     if(this.progress())return;
@@ -1074,7 +1163,7 @@ export class Workspace implements OnDestroy {
     this.pendingFile.set(null);
   }
   closePanel(){
-    this.driveScan++;this.clearDriveFile();
+    this.driveScan++;this.clearDriveFile();this.driveDownload.set('');
     this.dropTarget.set(null);this.uploadResult.set('');this.transferError.set('');
     this.clearFile();this.cloudFilter.set('');this.localReview.set(false);this.linkedFiles.set(null);this.studioPicker.set(false);this.deleting.set('');
   }
@@ -1147,6 +1236,7 @@ export class Workspace implements OnDestroy {
     link.download=file.name.replace(/[\\/:\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g,'_');
     link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    return link.download;
   }
   private showCloud(){
     this.closePanel();
@@ -1447,6 +1537,13 @@ export class Workspace implements OnDestroy {
       const id=row.key;
       dialog.close();this.importError.set('');
       this.chooseGroup(id);
+      if(this.frame.page()!=='Project'){
+        const owner=this.feedbackOwner();
+        afterNextRender(()=>{
+          if(this.feedbackOwner()===owner&&this.projectKey()===id&&!document.querySelector('dialog:modal'))
+            this.bench?.show('Project settings');
+        },{injector:this.injector});
+      }
     }catch(e){this.importError.set(e instanceof Error?e.message:'Project could not be saved.');}
     finally{this.creating.set(false);}
   }
@@ -1463,6 +1560,7 @@ export class Workspace implements OnDestroy {
     this.localOpen.set(!this.desktop.browser);this.cloudOpen.set(this.desktop.browser||!mount);
     const wasAssets=this.frame.page()==='Assets';
     if(wasAssets||this.frame.page()==='Usage')this.frame.leave();
+    this.rememberStartupGame(this.savedProjects().find(p=>p.id===id&&p.cloud&&p.game)?.key);
     this.switchProject(mount??'cloud-'+id);
     const page=this.frame.page();
     afterNextRender(()=>{
@@ -1708,7 +1806,16 @@ export class Workspace implements OnDestroy {
   async poll(){
     if(this.desktop.browser||this.reading)return;
     this.reading=true;
-    try{this.inbox.set(await this.read<Notice[]>('copper/library/activity/inbox'));}
+    try{
+      const items=await this.read<Notice[]>('copper/library/activity/inbox');
+      // While someone is choosing a conversation, append incoming rows
+      // instead of replacing the destination under the pointer.
+      if(this.alerts()){
+        const order=new Map(this.inbox().map((n,i)=>[n.id,i]));
+        items.sort((a,b)=>(order.get(a.id)??Infinity)-(order.get(b.id)??Infinity));
+      }
+      this.inbox.set(items);
+    }
     catch{/* Keep the previous activity list when the host is offline. */}
     finally{this.reading=false;}
   }
@@ -2297,9 +2404,12 @@ export class Workspace implements OnDestroy {
     });
     effect(()=>{
       const owner=member(),project=this.project(),creations=this.desktop.browser?'cloud-browser':'creations';
-      const scope=this.studioOwner();
+      const scope=this.studioOwner(),group=this.group();
+      // A local mount and its temporary Models view belong to one project.
+      // Only catalog credit records share that view's namespace.
+      const credits=group?.folders.includes(project)?'cloud-'+group.id:project;
       untracked(()=>{
-        void this.library.open(scope,project);
+        void this.library.open(scope,project,credits);
         void this.modelSync.resumeFor(owner,creations,project);
       });
     });
@@ -2308,6 +2418,7 @@ export class Workspace implements OnDestroy {
     this.modelSync.deliver=async(id,result)=>{
       const doc=this.doc();
       if(!doc?.assets.some(a=>a.id===id&&a.creation?.key===result.key))return;
+      const project=this.projectKey(),owner=this.feedbackOwner();
       if(!result.path){
         const file=cloudFile(result),store=this.files(),row=this.projectRow(id);
         const asset=await this.folder(doc.id).import(file,row?.entry.id);
@@ -2321,6 +2432,10 @@ export class Workspace implements OnDestroy {
         if(!response.ok)throw Error('Saved online. Reopen My Creations to refresh Desktop.');
         const refreshed:Snapshot=await response.json();
         if(this.doc()?.id===refreshed.id)this.doc.set(refreshed);
+      }
+      if(owner===this.feedbackOwner()&&this.projectKey()===project&&this.doc()?.id===doc.id){
+        this.recordVisit('edit',result.key,project);
+        this.bench?.invalidateHomeList();
       }
     };
     effect(()=>{
@@ -2400,8 +2515,10 @@ export class Workspace implements OnDestroy {
     this.landing.set('work');
     this.checksLink.set('');
     this.feedbackLink.set('');
+    if(!id.startsWith('cloud-')||id==='cloud-browser')this.rememberStartupGame();
     if(this.desktop.browser&&id==='workshop')id='cloud-browser';
     if(id===this.project()&&!refresh)return;
+    if(id!==this.project()){this.newGameFolder.set('');this.revealProblem.set('');}
     this.dismissReceipt();
     this.importError.set('');
     this.contextFocus.set('');this.reviewOnly.set(false);this.pendingNotice=undefined;this.mode.set('Modeling');this.pendingTake.set(null);

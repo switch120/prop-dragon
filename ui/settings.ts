@@ -49,6 +49,9 @@ export class Settings {
     finally{this.webBusy.set(false);}
   }
   prefs=inject(Preferences);
+  gameStart=input(false);
+  // Game workspaces have always started on Home unless the user chooses otherwise.
+  startsHome=computed(()=>this.prefs.home()||(!this.prefs.explicitStartup()&&this.gameStart()));
   pools=[{key:'agent',name:'Agent',icon:'copper-chat'},{key:'render',name:'Render',icon:'box'}] as const;
   refill=signal<{pool:'agent'|'render';cents:number;revision:string}|null>(null);
   page=signal<Page>('General');

@@ -4,19 +4,28 @@
     <gam-icon [name]="s.cloud?'cloud':'hard-drive'"/>
     <div><small>{{s.cloud?'Cloud':'Local'}} · {{title()}}</small><h2 id="files-title">Asset library</h2></div>
     <span class="space"></span>
-    @if(s.totals();as t){<details class="storage">
-        <summary>{{fileSize(t.stored)}} of {{fileSize(t.capacity)}} used</summary>
-        <p>Private storage includes previous versions and incomplete uploads across Cloud projects.</p>
-        <p>This month · {{fileSize(t.upload)}} uploaded · {{fileSize(t.download)}} downloaded · {{fileSize(t.transfer)}} each way</p>
-        <button [disabled]="!!activity()" (click)="evict()">Clear downloaded copies on this device</button>
-        <p>Choose Sync details only to save space. Deleting a project in settings also frees its private versions.</p>
-      </details>}
+    @if(s.cloud){
+      @let copies=s.downloads();
+      <details class="storage">
+        <summary>Storage · {{fileSize(copies.bytes)}} on this device @if(s.totals();as t){ · {{fileSize(t.stored)}} in Cloud}</summary>
+        <strong>This project · {{copies.rows.length}} downloaded {{copies.rows.length===1?'copy':'copies'}} · {{fileSize(copies.bytes)}}</strong>
+        @if(copies.rows.length){
+          <ul>@for(row of copies.rows;track row.entry.id){<li><bdi>{{row.entry.name}}</bdi> · {{fileSize(row.file!.size)}}</li>}</ul>
+        }
+        <p>Clear only these copies. Keep Cloud versions, local originals and pending edits. Open online to download again.</p>
+        <button [disabled]="!!activity()||!copies.rows.length" (click)="evict(copies)">Clear downloaded copies on this device</button>
+        @if(s.totals();as t){
+          <p>Cloud · {{fileSize(t.stored)}} of {{fileSize(t.capacity)}} used across projects, including previous versions and incomplete uploads.</p>
+          <p>This month · {{fileSize(t.upload)}} uploaded · {{fileSize(t.download)}} downloaded · {{fileSize(t.transfer)}} each way</p>
+        }
+      </details>
+    }
     @if(hasHistory()){<button (click)="openHistory.emit(undefined)"><gam-icon name="clock"/>Project history</button>}
-    <button aria-label="Refresh asset library" (click)="s.refresh()" [disabled]="!!s.progress()"><gam-icon name="refresh-cw"/>{{s.cloud?s.status():'Refresh'}}</button>
+    <button aria-label="Refresh asset library" (click)="s.refresh()" [disabled]="!!s.progress()"><gam-icon name="refresh-cw"/>{{s.cloud?'Refresh · '+s.displayStatus():'Refresh'}}</button>
     <button aria-label="Close asset library" (click)="frame.leave()"><gam-icon name="x"/></button>
   </header>
   @if(problem()||s.problem()){<p role="alert">{{problem()||s.problem()}}</p>}
-  @if(activity()||notice()){<p role="status">{{activity()||notice()}}</p>}
+  @if(activity()||(notice()&&!current()?.saved?.conflict)){<p role="status">{{activity()||notice()}}</p>}
   @if(duplicates()[0];as duplicate){
     @if(duplicate.store===s){
       <section class="duplicate actions" aria-label="Identical file">
@@ -34,7 +43,7 @@
       <p>Save details to organize tags, collections, notes and reviews without duplicating the files.</p>
       @if(!s.cloud){<p>Copy a file only if you want to open it in Studio after the original moves or becomes unavailable. The copy uses extra space and won’t follow changes. Copying again replaces it.</p>}
       @else{<p>Copies include the files and use extra storage. Originals stay in place. Later edits won’t update a copy.</p>}
-      @if(s.cloud){<p>Selected details sync privately. Copper can use them when you ask. Folder paths, scripts and scenes stay on your device.</p>}
+      @if(s.cloud){<p>Details include names, tags, notes and small previews when available. Other devices can see these without the original files. Copper can use them when you ask. Paths, scripts and scenes stay on this device.</p>}
     </div>
     <div class="tools choosing">
       <button [disabled]="!!activity()" (click)="selectAll(true)">Select all</button>
@@ -75,7 +84,7 @@
         </select>
       }
       <button [disabled]="!!activity()" (click)="picker.click()"><gam-icon name="plus"/>Import files</button>
-      <input hidden type="file" #picker multiple [accept]="accept" (change)="import(picker)">
+      <input hidden type="file" #picker multiple [accept]="accept" (change)="import(picker)" (cancel)="cancelled()">
       @if(sources().length){<button [disabled]="!!activity()||!s.ready()" (click)="review()"><gam-icon name="copy"/>Select originals…</button>}
       @if(library.items().length){
         <select aria-label="Copy from Studio" (change)="studio($any($event.target).value);$any($event.target).selectedIndex=0">
@@ -84,6 +93,27 @@
         </select>
       }
     </div>
+    @if(importRows().length){
+      <section class="import-results" aria-label="Import results">
+        <div class="actions">
+          <strong role="status">Import results · {{importSummary()}}</strong>
+          @if(!duplicates().length){<button [disabled]="!!activity()" (click)="importRows.set([])">Dismiss results</button>}
+        </div>
+        <div class="import-list">
+          @for(row of importRows();track row.id){
+            <div class="import-result" [class.failed]="row.state==='Failed'">
+              <span><bdi>{{row.name}}</bdi> · <b>{{row.state}}</b>
+                @if(row.detail){<small>{{row.detail}}</small>}
+              </span>
+              @if(row.state==='Failed'){
+                <button [disabled]="!!activity()" [attr.aria-label]="'Choose replacement for '+row.name" (click)="retry.click()">Choose replacement</button>
+                <input #retry hidden type="file" [accept]="accept" (cancel)="cancelled()" (change)="import(retry,row)">
+              }
+            </div>
+          }
+        </div>
+      </section>
+    }
     <div class="columns">
       <section>
         @for(item of rows();track item.key){
@@ -111,12 +141,15 @@
           }
           @if(item.saved;as r){
             @let a=r.entry;
-            <small>{{availability(r,s)}} @if(r.version){ · Version {{r.version}}}</small>
+            <small>{{availability(r,s)}} @if(r.version){ · {{r.pending?'Last Cloud version':'Version'}} {{r.version}}}</small>
+            @if(r.pending&&r.send&&a.file){
+              <p role="status"><bdi>{{a.file.name}}</bdi> saved on this device. {{r.paused?'Resume sync to upload.':s.offline()?'Upload starts when you reconnect.':'Waiting for Cloud confirmation.'}}</p>
+            }
             @if(!item.source){<h3>{{a.name}}</h3>}
             @if(a.preview){<img class="preview" [src]="a.preview" alt="">}
             @if(!item.source){<p>{{a.uses}} {{a.uses===1?'reference':'references'}} @if(a.facts;as f){ · {{f.triangles}} triangles · {{f.bones}} bones · {{f.textures}} textures · {{f.clips.length}} {{f.clips.length===1?'clip':'clips'}}}</p>}
             @if(a.model&&s.rows().get(a.model);as model){<button (click)="pick(model.entry.id)">Linked to {{model.entry.name}}</button>}
-            <button class="privacy" (click)="privacy.emit()" aria-haspopup="dialog"><gam-icon name="lock-keyhole"/>{{location(r,s.cloud)}}</button>
+            <button class="privacy" (click)="privacy.emit()" aria-haspopup="dialog"><gam-icon name="lock-keyhole"/>{{s.offline()&&r.version&&!r.pending?'Offline · Cloud version '+r.version+' last seen':location(r,s.cloud)}}</button>
           @if(s.notes.records().get(a.id);as recovery){
             <section class="recover-note" aria-label="Unsaved note">
               <strong>Note wasn’t saved</strong>
@@ -143,11 +176,27 @@
             <div role="alert">
               <p>Another device saved version {{other.version}}. Its tags are {{other.tags.join(', ')||'empty'}}.</p>
               @if(other.review){<p>Decision · {{other.review==='review'?'Needs review':other.review==='keep'?'Keep':'Replace'}}</p>}
-              @if(other.note){<p>Note · {{other.note}}</p>}
+              <p>Cloud note · <bdi>{{other.note||'No note'}}</bdi></p>
+              <p>This device · <bdi>{{a.note||'No note'}}</bdi></p>
+              <p>Both choices keep both reviews. A new version puts yours in Cloud history. A local copy keeps yours separately on this device.</p>
             </div>
             <button (click)="resolveConflict(r,true)">Keep my changes as a new version</button>
             <button (click)="resolveConflict(r,false)">Use cloud and keep a local copy</button>
           }@else{
+            @if(resolution();as result){
+              @if(result.mine.id===a.id){
+                <section class="recover-note" aria-label="Conflict resolution">
+                  <strong role="status">{{result.copy?'Both reviews kept':r.pending?'New version waiting to sync':'Both reviews in version history'}}</strong>
+                  <p>{{result.other.name}} · Cloud v{{result.other.version}} · <bdi>{{result.other.note||'No note'}}</bdi></p>
+                  @if(result.copy;as copy){
+                    <p>{{copy.name}} · This device · <bdi>{{copy.note||'No note'}}</bdi></p>
+                    <button (click)="show(copy.id)">Open recovered review</button>
+                  }@else{
+                    <p>{{result.mine.name}} · {{r.pending?'On this device':'Cloud v'+(result.other.version+1)}} · <bdi>{{result.mine.note||'No note'}}</bdi></p>
+                  }
+                </section>
+              }
+            }
             <div class="actions">
               @if(!s.cloud&&a.kind==='sound'&&a.source==='import'&&r.file){
                 <small class="sound-status">Saved locally · Importing a sound does not assign it to a game cue.</small>
@@ -162,6 +211,10 @@
                     @if(progress.error){<small role="alert">{{progress.error}}</small>}
                     @else{<progress [value]="progress.ratio" max="1" aria-label="Playback progress"></progress>}
                   }
+                  <small role="status" class="sound-status" aria-atomic="true">
+                    @if(completedPreview();as seconds){Preview finished · {{seconds}} s}
+                    @else if(playback()&&!playback()?.error){ {{playback()?.duration?'Playing preview…':'Preparing preview…'}} }
+                  </small>
                 }
                   @if(a.kind!=='source'){<button [class.primary]="s.cloud||a.kind!=='sound'||!r.file" [disabled]="!!activity()" (click)="open(r)">{{item.source?'Open saved copy':a.kind==='model'?'Open model':'Open in Studio'}}</button>}
                   <button [disabled]="!!activity()" (click)="open(r,true)">Download</button>
@@ -181,25 +234,26 @@
                   <button (click)="pick(a.id)">Load latest version</button>
                 }
                 <div class="metadata">
-                <label>Tags<input #tags (input)="editing.set(draft)" [value]="draft.entry.tags.join(', ')" placeholder="Separate tags with commas"></label>
-                <label>Collections<input #groups (input)="editing.set(draft)" [value]="draft.entry.collections?.join(', ')||''" placeholder="Separate collections with commas"></label>
-                <label>Review<select aria-label="Review" #decision (change)="editing.set(draft)" [value]="draft.entry.review">
+                <label>Tags<input #tags (input)="beginEdit(draft)" [value]="draft.entry.tags.join(', ')" placeholder="Separate tags with commas"></label>
+                <label>Collections<input #groups (input)="beginEdit(draft)" [value]="draft.entry.collections?.join(', ')||''" placeholder="Separate collections with commas"></label>
+                <label>Review<select aria-label="Review" #decision (change)="beginEdit(draft)" [value]="draft.entry.review">
                   <option value="">No decision</option><option value="review">Needs review</option><option value="keep">Keep</option><option value="replace">Replace</option>
                 </select></label>
                 </div>
-                <label>Notes for Copper<textarea #note rows="3" aria-describedby="note-save-state"  maxlength="600" (input)="editing.set(draft)" [value]="draft.entry.note"></textarea></label>
+                <label>Notes for Copper<textarea #note rows="3" aria-describedby="note-save-state"  maxlength="600" (input)="beginEdit(draft)" [value]="draft.entry.note"></textarea></label>
               <small id="note-save-state">
                 @if(r.savedAt){Last saved {{r.pending||!r.version?'on this device':'in Cloud'}} · {{r.savedAt|date:'medium'}}}
                 @else{Last save time unavailable}
                 @if(r.pending){ · Waiting to sync}
               </small>
-              <button class="primary" [disabled]="!!activity()" (click)="edit(draft,tags.value,groups.value,decision.value,note.value)">Save details</button>
+              <button class="primary" [disabled]="!!activity()||draft.token!==r.token" (click)="edit(draft,tags.value,groups.value,decision.value,note.value)">Save details</button>
               }
               @if(r.version&&s.cloud){
                 <button (click)="versions(r)">Version history</button>
                 @if(history().at(0)?.id===a.id){
                   @for(v of history();track v.version){
                     <p>v{{v.version}} · {{v.updated|date:'medium'}} · {{v.file?fileSize(v.size):'Details only'}} · {{v.tags.join(', ')}} {{v.review}}
+                    @if(v.note){<span class="saved-note">Note · <bdi>{{v.note}}</bdi></span>}
                     @if(v.version!==r.version&&!(a.source==='foundation'&&a.id.length===64)){<button [disabled]="!!r.pending" (click)="restore(r,v)">Restore as new version</button>}</p>
                   }
                   @if(before();as n){<button (click)="versions(r,n)">Older versions</button>}

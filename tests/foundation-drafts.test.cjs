@@ -801,3 +801,42 @@ test('a project title, another storage location or a second member never reconne
   panel.resumeDraft(entry.id);
   assert.equal(panel.record(),undefined);
 });
+
+test('the ZIP receipt identifies the exported design even after later edits',async()=>{
+  const {panel}=fixture();
+  panel.show(savedAdventure.name,savedAdventure);
+  await new Promise(resolve=>setImmediate(resolve));
+  const saved=panel.zipDetails(panel.name(),panel.recipe());
+  assert.deepEqual(saved,{title:'Orchard',source:'Saved design',palette:'Pine valley',original:''});
+  panel.update({theme:'dusk'});
+  const preview=panel.zipDetails(panel.name(),panel.recipe());
+  assert.deepEqual(preview,{title:'Orchard',source:'Unsaved preview',palette:'Violet dusk',original:'Pine valley'});
+  panel.zipReceipt.set({...preview,file:'Orchard-Godot.zip'});
+  panel.update({theme:'snow'});
+  assert.equal(panel.zipReceipt(),null);
+  assert.equal(preview.palette,'Violet dusk');
+  assert.equal(panel.record(),savedAdventure);
+});
+
+test('the copy dialog can export the live preview without creating or renaming a project',async()=>{
+  const {panel,full}=fixture();
+  panel.show(savedAdventure.name,savedAdventure);
+  await new Promise(resolve=>setImmediate(resolve));
+  panel.update({theme:'dusk'});
+  panel.copyName.set('Orchard');
+  full.set(true);
+  const actions=[];
+  panel.zipButton=()=>({nativeElement:{focus:()=>actions.push('focus')}});
+  panel.download=()=>actions.push('download');
+  panel.save=()=>assert.fail('unexpected write');
+  const dialog={close:()=>actions.push('close')};
+  panel.busy.set(true);
+  panel.exportInstead(dialog);
+  assert.deepEqual(actions,[]);
+  panel.busy.set(false);
+  panel.exportInstead(dialog);
+  assert.deepEqual(actions,['close','focus','download']);
+  assert.equal(panel.record(),savedAdventure);
+  assert.equal(panel.recipe().theme,'dusk');
+  assert.equal(panel.dirty(),true);
+});

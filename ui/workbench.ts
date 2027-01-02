@@ -1,9 +1,10 @@
+import {FeedbackModel} from './feedback-model';
 import {saveCloudGame} from './game-save';
 import {planLabel} from './plan-label';
 import {plans,type BillingMode} from '../shared/membership';
 import {WorkspaceFrame} from './frame';
 import {HostListener,ChangeDetectorRef,Component,ElementRef,effect,computed,inject,input,output,signal,untracked,viewChild} from '@angular/core';
-import {DatePipe} from '@angular/common';
+import {NgTemplateOutlet,DatePipe} from '@angular/common';
 import {drawSheet} from './reference-sheet';
 import {downloadFile} from './foundation-vault';
 import {ConceptGallery} from './concept-gallery';
@@ -26,7 +27,7 @@ export type ProjectBrief=Brief&{key:string;rev:string;local?:boolean;folder?:str
 type Panel='My Creations'|'Creator profile'|'Project settings';
 const avatars:Record<string,string>={initials:'',dragon:'🐉',leaf:'🌿',flame:'🔥',moon:'🌙',star:'⭐'};
 const blank:Creator={displayName:'',studioName:'',avatar:'initials',bio:'',role:'',experience:''};
-@Component({selector:'pd-workbench',imports:[Icon,DatePipe,ConceptGallery],templateUrl:'./workbench.html',styleUrl:'./workbench.css'})
+@Component({selector:'pd-workbench',imports:[NgTemplateOutlet,Icon,DatePipe,ConceptGallery,FeedbackModel],templateUrl:'./workbench.html',styleUrl:'./workbench.css'})
 export class Workbench {
   frame=inject(WorkspaceFrame);
   desktop=inject(Desktop);
@@ -34,6 +35,7 @@ export class Workbench {
   connected=computed(()=>!!account()||!!this.desktop.api?.workspace);
   game=input<GameInfo>();
   syncMode=input('');
+  folderStatus=input('');
   title=input.required<string>();
   projectKey=input.required<string>();
   hasProject=input(false);
@@ -48,6 +50,10 @@ export class Workbench {
   categories=input(new Map<string,string>());
   privacy=output<void>();
   inspectChanges=output<void>();
+  hasOriginals=input(false);
+  canShowStorage=input(false);
+  storage=output<void>();
+  selectAssets=output<void>();
   create=output<void>();add=output<void>();checks=output<void>();
   opened=output<File>();
   visited=output<string>();
@@ -143,6 +149,13 @@ export class Workbench {
     });
   });
   form:Brief={name:'',genre:'',description:'',directions:'',platform:''};
+  private savedBrief:Brief={...this.form};
+  briefFirst=computed(()=>!this.game()&&!!this.target()&&!this.target()?.foundation&&!this.target()?.folder);
+  detailsChanged(){
+    const saved=this.savedBrief,edit=this.form;
+    return saved.name!==edit.name||saved.genre!==edit.genre||saved.platform!==edit.platform||
+      saved.description!==edit.description||saved.directions!==edit.directions;
+  }
   destinations=destinations;
   suggestions=computed(()=>suggestedTargets(this.game()?.releaseHints));
   release=parsePlatforms('');
@@ -283,6 +296,9 @@ export class Workbench {
     this.deleting.set(false);this.confirmation.set('');
     this.clearCreations();this.itemScope=this.scope();
     this.ready.set(false);this.mode.set(mode);this.query.set('');this.key=this.projectKey();
+    // Remove the last form before opening the sheet. A fast edit must never
+    // land in fields that are about to be replaced by the workspace response.
+    this.changes.detectChanges();
     if(mode==='Creator profile'){
       if(this.sheet().nativeElement.open)this.frame.leave();
       this.sheet().nativeElement.showModal();
@@ -309,11 +325,13 @@ export class Workbench {
       this.form={name:row?.name||game?.name||this.title(),genre:row?.genre??draft?.genre??'',platform:row?.platform??'',
         description:row?.description??(game?.description||draft?.description||''),directions:row?.directions??draft?.directions??''};
       this.setRelease(this.form.platform);
+      this.savedBrief={...this.form};
       if(earlier)await this.collection(true);
     });
   }
-  // Only fetch first-page metadata for Home. Keep the same local assignment
-  // filter as the full library, including pre-sync project associations.
+  chooseProject=output<void>();
+  invalidateHomeList(){this.homeList=undefined;}
+  // Keep Home metadata scoped to the same project as the full library.
   private homeList?:{scope:string;at:number;items:Creation[]};
   async homeCreations(owner:string,key:string,refresh:boolean):Promise<Creation[]>{
     const target=this.projects().find(p=>p.key===key);
@@ -332,7 +350,28 @@ export class Workbench {
     this.homeList={scope,at:Date.now(),items};
     return items;
   }
+  preview=signal<{item:Creation;url:string;version:number}|null>(null);
+  closePreview(){
+    const current=this.preview();
+    if(current)URL.revokeObjectURL(current.url);
+    this.preview.set(null);
+  }
+  ngOnDestroy(){this.closePreview();}
+  previewEarlier(item:Creation){
+    this.closePreview();
+    this.assigning.set('');
+    void this.task(async()=>{
+      const scope=this.scope(),owner=this.owner();
+      const valid=()=>this.reading(scope)&&this.earlier()?.includes(item)&&!creationHome(owner,item);
+      if(!valid())return;
+      const r=await memberRequest({op:'creation',key:item.key,...(!this.desktop.browser?{portable:true}:{})});
+      if(!valid())return;
+      if(r.key!==item.key||!r.bytes||!r.revision?.version)throw Error('Unable to preview this model. Refresh the list and try again.');
+      this.preview.set({item,url:URL.createObjectURL(cloudFile(r)),version:r.revision.version});
+    });
+  }
   private clearCreations(){
+    this.closePreview();
     this.items.set([]);this.earlier.set(null);this.assigning.set('');
     this.concept.set(null);this.quickOpen.set(false);this.prompt.set('');
     this.itemScope='';
@@ -367,6 +406,7 @@ export class Workbench {
       else rememberCreation(owner,item.key,project);
       if(!this.reading(scope))return;
       this.assigning.set('');
+      this.closePreview();this.invalidateHomeList();
       this.earlier.update(list=>list?.filter(i=>i!==item)??null);
       this.notice.set(item.title+' now belongs to '+this.title()+'. Open My Creations to view it.');
     });
@@ -401,7 +441,7 @@ export class Workbench {
     this.error.set('');this.concept.set(null);this.review().nativeElement.showModal();
     void this.task(async()=>{
       const scope=this.scope();
-      if(!this.reading(scope)||!this.items().includes(item))return;
+      if(!this.reading(scope)||!(this.items().includes(item)||this.earlier()?.includes(item)))return;
       const res=await memberRequest({op:'reference',key:item.key,...(this.creationSync()&&item.project?{project:item.project}:{})});
       if(!this.reading(scope)||!this.review().nativeElement.open)return;
       drawSheet(this.drawing().nativeElement,res.reference);this.concept.set(item);
@@ -515,7 +555,9 @@ export class Workbench {
       const current=this.localRows();
       if(prior&&current.some(p=>p.key===key&&p.rev===prior.rev))
         localStorage.setItem('pd.local.projects',JSON.stringify(current.filter(p=>p.key!==key)));
-      this.notice.set('Cloud project created. Review the catalog before sharing any local assets.');
+      this.form.name=saved.name;
+      this.savedBrief={...this.form};
+      this.notice.set('Cloud project created. No asset files were copied.');
     });
   }
   saveProject(){
@@ -527,6 +569,8 @@ export class Workbench {
       const foundation=this.projects().find(p=>p.key===this.key)?.foundation;
       if(foundation)data.foundation=foundation;
       this.rev=(await this.saveBrief(this.key,this.rev,data,!cloud)).rev;
+      this.form.name=data.name;
+      this.savedBrief={...this.form};
       this.notice.set(cloud?'Project details saved on Web and Desktop.':'Project details saved locally.');
     });
   }

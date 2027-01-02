@@ -1,4 +1,5 @@
 export interface Asset {
+  starterCredit?:import('./collection').StarterCredit;
   runtimeWorld?:{nodes:number;script:string};
   fileHash?:string;
   creation?:import('./revisions').CreationRef;

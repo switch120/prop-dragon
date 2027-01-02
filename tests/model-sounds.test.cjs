@@ -75,3 +75,11 @@ test('a project sound can have independent action, rig and timed links',()=>{
   assert.equal(linkExists([link],'actor',cue,''),false);
   assert.equal(linkExists([{...link,meta:{...link.meta,point:{}}}],'actor',cue,'',undefined,context),false);
 });
+
+test('preview frames use an explicit source rate and count from zero',()=>{
+  assert.equal(api.frameSeconds(6,24),.25);
+  assert.equal(api.frameSeconds(0,30),0);
+  assert.equal(api.frameSeconds(10,29.97),10/29.97);
+  for(const args of [[6],[6,0],[null,24],[1,-1],[3,Infinity],[1.5,25],[-1,25]])
+    assert(Number.isNaN(api.frameSeconds(...args)));
+});

@@ -10,6 +10,9 @@ import type {Sound} from './audio-tools';
 import type {Viewer} from './art-tools';
 
 const drafts=new Map<string,string>();
+// Sending outlives the panel. A new panel waits for the same request before
+// reading history, so only unsent text is restored as an editable draft.
+const submissions=new Map<string,Promise<void>>();
 type Turn={question:string;reply:string};
 const prompts={
   'Optimize':'What matters most here — frame time, memory or download size? Tell me the target device and how often this appears.',
@@ -43,6 +46,7 @@ export class Guide{
   text=signal('');busy=signal(true);error=signal('');enabled=signal(false);local=signal<Turn[]>([]);
   library=inject(StudioLibrary);
   turns=computed(()=>this.asset().creation?this.library.session(this.asset().id)?.extras.turns??[]:this.local());
+  working=signal(false);
   blocked=computed(()=>this.busy()||!!this.asset().creation&&(!this.library.session(this.asset().id)||
     this.library.loading().has(this.asset().id)||this.library.errors().has(this.asset().id)));
   prompt=computed(()=>{
@@ -59,8 +63,17 @@ export class Guide{
   clips=signal<{url:string;name:string}[]>([]);
   private controller=new AbortController();
   ngAfterViewInit(){if(this.embedded())this.sheet.nativeElement.show();else this.sheet.nativeElement.showModal();
-    this.text.set(drafts.get(this.draftKey())??this.evidence().slice(0,1000));
-    void this.load();}
+    void this.restore();}
+  private async restore(){
+    const key=this.draftKey(),request=submissions.get(key);
+    if(request){
+      this.working.set(true);
+      await request;
+      if(this.controller.signal.aborted)return;
+    }
+    this.text.set(drafts.get(key)??(request?'':this.evidence().slice(0,1000)));
+    await this.load();
+  }
   async load(){
     let pending=false;
     try{
@@ -71,7 +84,7 @@ export class Guide{
       if(pending&&!this.controller.signal.aborted)this.poll=setTimeout(()=>void this.load(),2400);
       if(!state.configured)this.error.set(state.provider==='codex'?'Codex worker offline. No API fallback.':'Set up Copper’s API key to send a message.');
     }catch{this.error.set('Conversation unavailable. Reopen the asset.');}
-    finally{this.busy.set(pending);this.bottom();}
+    finally{this.working.set(pending);this.busy.set(pending);this.bottom();}
   }
   bottom(){requestAnimationFrame(()=>{const el=this.log.nativeElement;el.scrollTop=el.scrollHeight;});}
   append(note:string){this.text.set((this.text()+'\n'+note).trim().slice(0,1200));}
@@ -84,11 +97,20 @@ export class Guide{
   async send(){
     const question=this.text().trim(),a=this.asset();
     if(this.blocked()||!this.enabled()||!question)return;
-    this.busy.set(true);this.error.set('');
-    const verify=a.creation?this.library.check(a.id):undefined;
-    const body=conversationBody(question,this.topic(),String(a.version??a.mtime),a.creation?this.turns():undefined,this.context()||undefined);
-    const key=this.draftKey();drafts.delete(key);
+    const key=this.draftKey();
+    if(submissions.has(key))return;
+    this.busy.set(true);this.working.set(true);this.error.set('');
+    drafts.delete(key);
+    const task=this.submit(question,a,key);
+    submissions.set(key,task);
+    try{await task;}
+    finally{submissions.delete(key);this.working.set(false);this.busy.set(false);}
+  }
+  private async submit(question:string,a:Asset,key:string){
     try{
+      const verify=a.creation?this.library.check(a.id):undefined;
+      const body=conversationBody(question,this.topic(),String(a.version??a.mtime),a.creation?this.turns():undefined,this.context()||undefined);
+      this.text.set('');
       const r=await fetch(this.base(),{method:'POST',headers:{'Content-Type':'application/json','X-Copper-Action':'studio'},
         body,signal:AbortSignal.timeout(240000)});
       const result=await r.json();
@@ -97,15 +119,24 @@ export class Guide{
         verify?.();
         await this.library.append(a.id,{question,reply:result.reply,topic:this.topic()});
       }else this.local.update(t=>[...t,{question,reply:result.reply}]);
-      this.text.set('');this.bottom();
-    }catch(e){this.error.set(e instanceof Error?e.message:'Message failed.');}
-    finally{this.busy.set(false);}
+      if(!this.controller.signal.aborted)this.bottom();
+    }catch(e){
+      const message=e instanceof Error?e.message:'Message failed.';
+      if(this.controller.signal.aborted){
+        if(!drafts.has(key))drafts.set(key,question);
+      }else{
+        if(!this.text())this.text.set(question);
+        this.error.set(message);
+      }
+    }
   }
   brief(){
     const last=this.turns().at(-1);
     this.draft.emit([this.topic()+' · '+this.asset().name,this.text(),last?.question,last?.reply].filter(Boolean).join('\n').slice(0,1600));
   }
   ngOnDestroy(){
-    if(this.text()&&this.text()!==this.evidence())drafts.set(this.draftKey(),this.text());else drafts.delete(this.draftKey());
+    const key=this.draftKey();
+    if(this.text()&&this.text()!==this.evidence())drafts.set(key,this.text());
+    else if(!submissions.has(key))drafts.delete(key);
     clearTimeout(this.poll);this.controller.abort();for(const c of this.clips())URL.revokeObjectURL(c.url);}
 }

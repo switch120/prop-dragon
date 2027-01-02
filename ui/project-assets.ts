@@ -1,5 +1,5 @@
 import {projectLocation} from './asset-privacy';
-import {ChangeDetectorRef,Component,computed,ElementRef,inject,input,output,signal,viewChild} from '@angular/core';
+import {ChangeDetectorRef,Component,computed,ElementRef,inject,input,linkedSignal,output,signal,viewChild} from '@angular/core';
 import type {NoteDraft} from './note-drafts';
 import {ListPlayer} from './list-player';
 import {WorkspaceFrame} from './frame';
@@ -22,6 +22,7 @@ export function availability(row:Cached,store:ProjectFiles){
   return store.cloud&&row.version?'Cloud copy':'Local copy';
 }
 export const fileSize=(n:number)=>n>=2**30?(n/2**30).toFixed(1)+' GiB':n>=2**20?(n/2**20).toFixed(1)+' MiB':Math.ceil(n/1024)+' KiB';
+type ImportResult={id:number;name:string;state:'Saved'|'Duplicate'|'Failed'|'Kept existing';detail?:string};
 export async function thumbnail(url:string){
   try{
     const response=await fetch(url);
@@ -75,6 +76,10 @@ export class ProjectAssets{
   query=signal('');selection=signal('');problem=signal('');activity=signal('');notice=signal('');
   candidates=signal<Candidate[]|null>(null);
   editing=signal<Cached|null>(null);
+  resolution=signal<{mine:Entry;other:Saved;copy?:Entry}|null>(null);
+  beginEdit(row:Cached){
+    this.notice.set('');this.resolution.set(null);this.editing.set(row);
+  }
   private render=inject(ChangeDetectorRef);
   private noteField=viewChild<ElementRef<HTMLTextAreaElement>>('note');
   discardNote=signal(false);
@@ -140,27 +145,46 @@ export class ProjectAssets{
     this.show();
     this.picker()?.nativeElement.click();
   }
-  duplicates=signal<{store:ProjectFiles;existing:Cached;copy:File}[]>([]);
+  duplicates=signal<{id:number;store:ProjectFiles;existing:Cached;copy:File}[]>([]);
   private player=inject(ListPlayer);
   playback=computed(()=>{
     const state=this.player.state();
     return state?.key==='project:'+this.current()?.saved?.entry.id?state:null;
   });
+  completedPreview=computed(()=>{
+    const clip=this.player.finished();
+    if(clip?.key==='project:'+this.current()?.saved?.entry.id)return clip.duration.toFixed(2);
+    return null;
+  });
   audition(row:Cached){
     if(this.store().cloud||!row.file||row.entry.kind!=='sound')return;
     this.player.toggleFile('project:'+row.entry.id,row.file);
   }
-  closed(){if(this.playback())this.player.transport.clear();this.duplicates.set([]);}
+  closed(){
+    if(this.playback()||this.completedPreview())this.player.transport.clear();
+    this.importRows.update(rows=>rows.filter(row=>row.state==='Failed'));
+    this.duplicates.set([]);
+  }
   ngOnDestroy(){this.closed();}
+  showStorage(){
+    this.show();
+    this.render.detectChanges();
+    const storage=this.sheet().nativeElement.querySelector<HTMLDetailsElement>('.storage');
+    if(storage){
+      storage.open=true;
+      storage.querySelector('summary')?.focus();
+    }
+  }
   show(id=''){
+    this.sheet().nativeElement.querySelector('.storage')?.removeAttribute('open');
     this.problem.set('');this.notice.set('');this.query.set('');this.collection.set('');this.filter.set('');this.candidates.set(null);
     this.pick(id||this.rows()[0]?.key||'');
     this.frame.open('Assets',this.sheet().nativeElement);
   }
-  pick(id:string){this.discardNote.set(false);this.restored=undefined;this.player.transport.stop();this.editing.set(null);this.selection.set(id);this.history.set([]);this.before.set(null);}
+  pick(id:string){this.resolution.set(null);this.discardNote.set(false);this.restored=undefined;this.player.transport.stop();this.editing.set(null);this.selection.set(id);this.history.set([]);this.before.set(null);}
   private async run(message:string,job:(store:ProjectFiles)=>Promise<void>){
     if(this.activity())return;
-    this.activity.set(message);this.problem.set('');this.notice.set('');
+    this.resolution.set(null);this.activity.set(message);this.problem.set('');this.notice.set('');
     try{await job(this.store());}catch(e){this.problem.set(e instanceof Error?e.message:'Please retry.');}
     finally{this.activity.set('');}
   }
@@ -234,23 +258,55 @@ export class ProjectAssets{
       this.notice.set((selected.length-failed.length)+(includeFiles?' copied':' saved as details only')+(store.cloud?'. Private Cloud sync runs in the background.':' on this device.'));
     });
   }
-  import(input:HTMLInputElement){
+  private nextImport=0;
+  importRows=linkedSignal(()=>{this.store();return [] as ImportResult[];});
+  importSummary=computed(()=>{
+    const rows=this.importRows(),counts=new Map<ImportResult['state'],number>();
+    for(const row of rows)counts.set(row.state,(counts.get(row.state)??0)+1);
+    return [...counts].map(([state,n])=>n+' '+state.toLowerCase()).join(' · ');
+  });
+  cancelled(){this.notice.set('Import canceled. No files copied.');}
+  private record(result:ImportResult){
+    this.importRows.update(rows=>rows.some(row=>row.id===result.id)?
+      rows.map(row=>row.id===result.id?result:row):[...rows,result]);
+  }
+  import(input:HTMLInputElement,retry?:ImportResult){
     const files=Array.from(input.files||[]);input.value='';
-    if(!files.length||!window.confirm('Copy '+files.length+' '+(files.length===1?'file':'files')+' ('+fileSize(files.reduce((n,f)=>n+f.size,0))+') to '+(this.store().cloud?'private Cloud storage':'this device')+' for “'+this.title()+'”? Originals stay in place.'))return;
+    if(this.activity())return;
+    if(!files.length||!window.confirm('Copy '+files.length+' '+(files.length===1?'file':'files')+' ('+fileSize(files.reduce((n,f)=>n+f.size,0))+') to '+(this.store().cloud?'private Cloud storage':'this device')+' for “'+this.title()+'”? Originals stay in place.')){
+      this.cancelled();return;
+    }
+    // Keep unresolved rows when importing more files. Retrying never overwrites a saved asset.
+    const pending=this.importRows().filter(row=>row.state==='Failed'||row.state==='Duplicate');
+    if(!retry)this.importRows.set(pending);
     void this.run('Adding files…',async store=>{
-      const failed:string[]=[];
       for(const file of files){
         if(store!==this.store()||!this.sheet().nativeElement.open)break;
+        const matches=this.importRows().filter(row=>row.name===file.name&&row.state==='Failed');
+        const id=retry?.id??(matches.length===1?matches[0].id:++this.nextImport);
+        const name=file.name;
         try{
+          let duplicate=false;
           const row=await store.import(file,(existing,copy)=>{
-            if(store===this.store()&&this.sheet().nativeElement.open)
-              this.duplicates.update(list=>[...list,{store,existing,copy}]);
+            if(store!==this.store()||!this.sheet().nativeElement.open)return;
+            duplicate=true;
+            this.duplicates.update(list=>[...list,{store,existing,copy,id}]);
+            this.record({id,name,state:'Duplicate',detail:'Matches '+existing.entry.name});
           });
-          if(store===this.store())this.pick(row.entry.id);
+          if(store!==this.store())return;
+          if(!duplicate)this.record({id,name,state:'Saved',detail:retry&&retry.name!==name?'Instead of '+retry.name:undefined});
+          this.pick(row.entry.id);
+        }catch(e){
+          if(store!==this.store())return;
+          this.record({id,name,state:'Failed',detail:(e as Error).message});
         }
-        catch(e){failed.push(file.name+' · '+(e as Error).message);}
       }
-      this.query.set('');this.collection.set('');this.filter.set('');this.problem.set(failed.join(' · '));
+      if(store!==this.store())return;
+      if(!retry&&!pending.length&&this.importRows().length===files.length&&this.importRows().every(row=>row.state==='Saved')){
+        this.notice.set(this.importSummary()+(store.cloud?'':' on this device.'));
+        this.importRows.set([]);
+      }
+      this.query.set('');this.collection.set('');this.filter.set('');
     });
   }
   resolveDuplicate(another:boolean){
@@ -258,10 +314,13 @@ export class ProjectAssets{
     if(!item||this.activity())return;
     void this.run('Checking copy…',async store=>{
       if(item.store!==store||store.cloud||store.rows().get(item.existing.entry.id)?.token!==item.existing.token){
-        this.duplicates.set([]);throw Error('Project assets changed. Choose the file again.');
+        this.duplicates.set([]);
+        this.importRows.update(rows=>rows.filter(row=>row.state!=='Duplicate'));
+        throw Error('Project assets changed. Choose the file again.');
       }
       const row=another?await store.import(item.copy):item.existing;
       if(store!==this.store())return;
+      this.record({id:item.id,name:item.copy.name,state:another?'Saved':'Kept existing',detail:another?'Separate copy':item.existing.entry.name});
       this.duplicates.update(list=>list.slice(1));
       this.pick(row.entry.id);
       this.notice.set(another?'Added a separate local copy.':'Kept the existing copy and its tags.');
@@ -291,14 +350,20 @@ export class ProjectAssets{
         throw error;
       }
       if(draft&&(replaced||text===clean(draft.text,600)))store.notes.forget(id,draft);
-      if(store!==this.store()||id!==this.selection())return;
+      if(store!==this.store())return;
+      // A filtered result can be active without being the last explicitly selected row.
+      if(this.editing()===row)this.editing.set(null);
+      if(id!==this.current()?.saved?.entry.id)return;
       this.restored=undefined;this.discardNote.set(false);
-      this.editing.set(null);this.notice.set('Details saved.');this.history.set([]);
+      this.notice.set('Details saved.');this.history.set([]);
     });
   }
-  evict(){
+  evict(preview:ReturnType<ProjectFiles['downloads']>){
     void this.run('Clearing downloads…',async store=>{
-      this.notice.set(await store.clearDownloads()+' cached files cleared. Open them again to download.');
+      const {rows,bytes}=await store.clearCachedFiles(preview);
+      const names=rows.slice(0,3).map(r=>r.entry.name).join(', ')+(rows.length>3?' and '+(rows.length-3)+' more':'');
+      this.notice.set('Cleared '+rows.length+' download'+(rows.length===1?'':'s')+' · '+fileSize(bytes)+' · '+names+
+        '. Cloud files and pending edits kept. Open online to download again.');
     });
   }
   pause(row:Cached){
@@ -317,7 +382,19 @@ export class ProjectAssets{
     });
   }
   resolveConflict(row:Cached,keep:boolean){
-    void this.run('Resolving…',async store=>store.resolve(row,keep));
+    const other=row.conflict,selection=this.selection();
+    if(!other)return;
+    void this.run('Resolving…',async store=>{
+      const copy=await store.resolve(row,keep);
+      if(store!==this.store())return;
+      if(this.editing()?.entry.id===row.entry.id)this.editing.set(null);
+      if(!this.sheet().nativeElement.open||selection!==this.selection())return;
+      if(!this.rows().some(item=>item.saved?.entry.id===row.entry.id)){
+        this.query.set('');this.collection.set('');this.filter.set('');
+      }
+      this.pick(row.entry.id);
+      this.resolution.set({mine:row.entry,other,copy});
+    });
   }
   versions(row:Cached,before=0){
     void this.run('Reading history…',async store=>{

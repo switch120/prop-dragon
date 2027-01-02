@@ -54,9 +54,9 @@
         }
         <label class="setting">
           <div><strong>Start on Home</strong><p>See recent work before opening a project on this device.</p></div>
-          <input type="checkbox" role="switch" aria-label="Start on Home" [checked]="prefs.home()" (change)="prefs.set('home',$any($event.target).checked)">
+          <input type="checkbox" role="switch" aria-label="Start on Home" [checked]="startsHome()" (change)="prefs.set('home',$any($event.target).checked)">
         </label>
-        @if(!prefs.home()){
+        @if(!startsHome()){
           <label class="setting">
             <div><strong>Reopen last project</strong><p>Turn off to start in Workshop. Home stays in the sidebar.</p></div>
             <input type="checkbox" role="switch" aria-label="Reopen last project" [checked]="prefs.restore()" (change)="prefs.set('restore',$any($event.target).checked)">

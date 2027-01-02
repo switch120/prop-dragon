@@ -65,6 +65,7 @@ interface DesktopBridge {
   creationImport?(request:import('./creation-import').ImportRequest):Reply<import('./creation-import').ImportReply>;
   assetHistory?(request:import('./history-types').HistoryRequest):Reply<import('./history-types').HistoryState>;
   playtestPreset?(request:{project:string;preset?:PlaytestChange}):Reply<PlaytestSettings>;
+  revealGame?(project:string):Reply<boolean>;
   playGame?(project:string):Reply<GameState>;
   stopGame?(id:string):Reply<GameState>;
   joinImport?(id:string):Reply<GameState>;
@@ -106,18 +107,19 @@ export class Preferences {
   private load() {
     try {
       const data=JSON.parse(localStorage.getItem(this.key)??'{}');
-      return {home:data?.home===true,compact:data?.compact===true, restore:data?.restore!==false, companion:data?.companion!==false, still:data?.still===true};
-    } catch {return {home:false,compact:false,restore:true,companion:true,still:false};}
+      return {explicitStartup:data?.explicitStartup===true||data?.home===true||data?.restore===false,home:data?.home===true,compact:data?.compact===true, restore:data?.restore!==false, companion:data?.companion!==false, still:data?.still===true};
+    } catch {return {explicitStartup:false,home:false,compact:false,restore:true,companion:true,still:false};}
   }
   private values=signal(this.load());
   compact=computed(()=>this.values().compact);
+  explicitStartup=computed(()=>this.values().explicitStartup);
   home=computed(()=>this.values().home);
   restore=computed(()=>this.values().restore);
   companion=computed(()=>this.values().companion);
   still=computed(()=>this.values().still);
   failed=signal(false);
   set(key:'home'|'compact'|'restore'|'companion'|'still',enabled:boolean) {
-    this.values.update(previous=>({...previous,[key]:enabled}));
+    this.values.update(previous=>({...previous,[key]:enabled,explicitStartup:previous.explicitStartup||key==='home'||key==='restore'}));
     try { localStorage.setItem(this.key,JSON.stringify(this.values()));this.failed.set(false); }
     catch { this.failed.set(true); }
   }

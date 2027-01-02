@@ -30,3 +30,5 @@ input[type=checkbox]{appearance:auto;accent-color:var(--copper);width:17px;heigh
 
 .step-result{scroll-margin-block:14px}
 .step-result p{background:#352820;border-inline-start:3px solid var(--copper);padding:9px 12px;margin:10px 0 0;border-radius:6px;overflow-wrap:anywhere}
+
+.step-result [role="alert"] span{display:block;margin-top:4px;line-height:1.4}

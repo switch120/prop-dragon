@@ -48,6 +48,7 @@ output{text-align:right;color:var(--copper)}
 .actions{margin-bottom:8px;flex-wrap:wrap}
 .undo{border:none;color:var(--copper);background:none;padding-left:0}
 .message{padding:0 22px 12px}
+.design-destination{display:block;color:var(--ink);font-weight:600}
 .error{color:#ffa592;overflow-wrap:anywhere}
 .footbar{padding-block:10px;position:sticky;bottom:0;background:#171a1e;border-top:1px solid var(--line);flex-wrap:wrap}
 .footbar p{flex:1;min-width:175px}
@@ -68,6 +69,7 @@ canvas{height:auto}
 
 .top .dismiss{margin-left:0}
 .kitlist{display:grid;gap:15px;padding:22px}
+.kitlist h4{margin:6px 0 0;color:var(--ink)}
 .kitlist button{justify-content:flex-start;text-align:left}
 .inventory{margin-top:9px}
 .inventory summary{color:var(--copper);cursor:pointer;padding-block:8px}
@@ -254,6 +256,13 @@ dialog:not(.discard){scroll-padding-bottom:100px}
 .copy-dialog form{gap:16px}
 .copy-dialog input{width:100%;min-width:0;color:var(--ink)}
 .copy-dialog .actions{justify-content:flex-end}
+.zip-alternative{display:grid;gap:6px;padding:12px;background:#182c2b;border-radius:8px}
+.zip-alternative p{margin:0;font-size:13px;line-height:1.45}
+.zip-alternative button{justify-self:start;color:var(--mint)}
+.export-result{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px}
+.export-result details{color:var(--ink);max-width:48ch}
+.export-result summary{cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.export-result summary:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 .copy-dialog :focus-visible,.save-copy:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
 @media(max-width:600px){
   .footbar .export-game{flex:1 0 100%}
@@ -270,3 +279,18 @@ dialog:not(.discard){scroll-padding-bottom:100px}
 .draft-shelf button{display:block;width:100%;text-align:left;margin:8px 0;overflow-wrap:anywhere}
 .draft-shelf small{display:block;margin-top:5px}
 .draft-return button:focus-visible,.draft-shelf button:focus-visible{outline:3px solid var(--mint)}
+
+.top .switch-project{margin-left:auto;color:var(--copper);border-color:#986145}
+.top .reuse-settings{margin-left:auto}
+.top .switch-project+.reuse-settings{margin-left:0}
+.switcher{width:min(94vw,540px)}
+.switcher .top button{margin-left:auto}
+.kitlist button span{min-width:0;overflow-wrap:anywhere}
+.kitlist button small{display:block;margin-top:5px;color:var(--muted);letter-spacing:0;line-height:1.5}
+@media(max-width:960px){
+  .top:has(.switch-project){display:flex;flex-wrap:wrap}
+  .top:has(.switch-project)>gam-icon{display:none}
+  .top:has(.switch-project)>div{flex:1 1 70%;min-width:0}
+  .top:has(.switch-project) .dismiss{order:0;margin-left:auto}
+  .top:has(.switch-project) button:not(.dismiss){order:1;flex:1 1 auto;margin:0;min-height:40px}
+}

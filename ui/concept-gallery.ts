@@ -8,7 +8,7 @@ import {Icon} from './icon';
 import {account,memberRequest,refreshAccount,liveConnected} from './pilot';
 import {artPrice,meshPrice,checkPrice,estimate,propPrice} from './credit-estimate';
 import type {Workbench} from './workbench';
-import type {MeshMode,Sculpture} from './sculpture';
+import type {MeshMode,MeshOrbit,Sculpture} from './sculpture';
 import {downloadFile} from './foundation-vault';
 
 type Verdict={reviews?:string[];split?:boolean;winner:'original'|'revision'|'tie';reason:string};
@@ -38,6 +38,17 @@ export class ConceptGallery {
   check=computed(()=>this.entries().find(e=>e.type==='review'&&!e.paired&&e.sources[0]===this.selected()&&e.status==='ready'));
   message=computed(()=>this.details()[this.check()?.id||'']?.result as string|undefined);
   weathered=signal(false);
+  private orbit:MeshOrbit={};
+  private orbitSource='';
+  readonly geometry=[
+    {mode:'original',label:'Original detail'},
+    {mode:'optimized',label:'Optimize only'},
+    {mode:'joined',label:'Optimize and join'}
+  ] as const;
+  chooseGeometry(mode:MeshMode){
+    this.weathered.set(false);
+    this.meshMode.set(mode);
+  }
   meshMode=signal<MeshMode>('joined');
   joined=signal(0);
   prompt=signal('');name=signal('');busy=signal(false);error=signal('');ready=signal(false);
@@ -56,15 +67,40 @@ export class ConceptGallery {
     afterRenderEffect(cleanup=>{
       const el=this.canvas()?.nativeElement,spec=this.mesh(),weathered=this.weathered(),mode=this.meshMode();
       if(!el||!spec)return;
+      if(this.source()!==this.orbitSource){this.orbitSource=this.source();this.orbit={};}
       let dispose:(()=>void)|undefined,ended=false;
       this.ready.set(false);this.joined.set(0);
       cleanup(()=>{ended=true;dispose?.();});
       void import('./sculpture').then(module=>{
-        if(!ended){dispose=module.display(el,spec,weathered,(n,count)=>{this.triangles.set(n);this.joined.set(count);},mode);this.ready.set(true);}
+        if(!ended){dispose=module.display(el,spec,weathered,(n,count)=>{this.triangles.set(n);this.joined.set(count);},mode,this.orbit);this.ready.set(true);}
       }).catch(()=>this.error.set('Preview needs WebGL. You can still download the GLB.'));
     });
   }
+  private reviewSteps:{id:string;check:boolean}[]=[];
+  private owner=computed(()=>account()?.memberId||this.desktop.member()?.id);
+  private stopped=signal<{owner:string;key:string;steps:{id:string;check:boolean}[];rows:Study[]}|null>(null);
+  stopSummary=computed(()=>{
+    const receipt=this.stopped();
+    if(!receipt||receipt.owner!==this.owner()||receipt.key!==this.bench().projectKey())return;
+    let agent=0,render=0,unsettled=false,unchecked=false;
+    for(const step of receipt.steps){
+      const row=receipt.rows.find(r=>r.id===step.id);
+      if(!row||pending(row)){unsettled=true;continue;}
+      if(row.status!=='ready')continue;
+      const price=step.check?checkPrice:meshPrice;
+      agent+=price.agent;render+=price.render;
+      unchecked=!step.check&&!!row.parent;
+    }
+    return {agent,render,unsettled,unchecked};
+  });
+  dismissStop(){this.stopped.set(null);}
+  stopReview(){
+    const owner=this.owner();
+    if(owner)this.stopped.set({owner,key:this.key(),steps:this.reviewSteps.slice(),rows:this.entries()});
+    this.dialog().nativeElement.close();
+  }
   private cancel(){
+    this.orbit={};this.orbitSource='';
     this.phase.set('');this.meshMode.set('joined');this.rounds.set(1);this.retained.set('');this.weathered.set(false);this.generation++;this.loading.clear();clearTimeout(this.timer);this.entries.set([]);this.details.set({});
     this.selected.set('');this.side.set('');this.page.set(0);this.error.set('');this.busy.set(false);
   }
@@ -150,6 +186,8 @@ export class ConceptGallery {
       if(this.error().startsWith('Could not check saved'))this.error.set('');
       const old=this.waiting();
       this.entries.set(list);
+      const receipt=this.stopped();
+      if(receipt&&this.stopSummary()&&receipt.key===this.key())this.stopped.set({...receipt,rows:list});
       const finished=old&&list.find(i=>i.id===old.id&&!pending(i));
       if(finished)this.refreshBalance();
       const first=finished?.status==='ready'?finished:select?list.find(i=>i.status==='ready'&&i.type!=='review'):undefined;
@@ -259,6 +297,7 @@ export class ConceptGallery {
     const ensure=()=>{if(!active())throw Error('Review closed.');};
     void this.task(async()=>{
       clearTimeout(this.timer);this.listing++;this.retained.set('');
+      this.dismissStop();this.reviewSteps=[];
       this.phase.set('Rendering the current mesh…');
       const result=async(id:string)=>{
         ensure();
@@ -270,6 +309,7 @@ export class ConceptGallery {
       const step=async(type:'mesh'|'refine'|'judge',source:string,render?:string,feedback?:string,reverse?:string)=>{
         ensure();
         const id=crypto.randomUUID();
+        this.reviewSteps.push({id,check:type==='judge'});
         const {item:queued}=await memberRequest({op:'generateArt',key,id,type,sources:[source],...(render?{render}:{}),...(reverse?{reverse}:{}),
           ...(type==='refine'?{weathered:detail}:{}),...(feedback?{feedback}:{})});
         ensure();

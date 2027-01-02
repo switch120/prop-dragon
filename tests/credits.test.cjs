@@ -214,3 +214,14 @@ test('decode preserves the original file format before Web Audio transfers the a
   const result=await decode({file},new AbortController().signal);
   assert.equal(result.format.rate,32000);
 });
+
+test('only matched saved preset takes show recipe source information',()=>{
+  const sound={savedId:'test',origin:'Prop Dragon preset',savedHash:'abc',
+    provenance:{source:'Prop Dragon preset',preset:'Pickup',seed:1}};
+  const audio={digest:'abc'};
+  assert.match(evidence(sound,audio),/Pickup.*synthesized.*no sampled recordings/i);
+  assert.match(evidence(sound,{digest:'def'}),/file changed/i);
+  assert.match(evidence(sound),/verify rights/i);
+  assert.match(evidence({...sound,origin:'Import'},audio),/verify rights/i);
+  assert.match(evidence({...sound,provenance:undefined},audio),/verify rights/i);
+});

@@ -198,7 +198,9 @@ export async function exportMesh(spec:Sculpture,detail=false,mode:MeshMode='join
   try{return new Blob([await new GLTFExporter().parseAsync(root,{binary:true}) as ArrayBuffer],{type:'model/gltf-binary'});}
   finally{dispose(root);}
 }
-function studio(canvas:HTMLCanvasElement,spec:Sculpture,detail=false,mode:MeshMode='joined'){
+// A relative offset keeps the same angle and zoom across differently sized variants.
+export type MeshOrbit={offset?:[number,number,number]};
+function studio(canvas:HTMLCanvasElement,spec:Sculpture,detail=false,mode:MeshMode='joined',orbit?:MeshOrbit){
   const root=buildSculpture(spec,detail,mode),scene=new T.Scene();
   const renderer=new T.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true});
   renderer.setSize(640,640,false);scene.background=new T.Color(0x20252b);
@@ -212,11 +214,15 @@ function studio(canvas:HTMLCanvasElement,spec:Sculpture,detail=false,mode:MeshMo
   const controls=new OrbitControls(camera,canvas);
   controls.target.copy(sphere.center);
   camera.position.copy(sphere.center).addScaledVector(new T.Vector3(.46,.26,1).normalize(),sphere.radius*3.96);
+  if(orbit?.offset)camera.position.fromArray(orbit.offset).multiplyScalar(sphere.radius).add(sphere.center);
   controls.minDistance=sphere.radius*.4;controls.maxDistance=sphere.radius*9;controls.enablePan=false;
   const key=new T.DirectionalLight(0xffecd7,1.45),rim=new T.DirectionalLight(0xaedcff,1.7);
   key.position.set(3,5,4);rim.position.set(-4,3,-3);
   scene.add(root,new T.HemisphereLight(0xfff9ee,0xb1bfdf,.69),key,rim);
-  const draw=()=>renderer.render(scene,camera);
+  const draw=()=>{
+    if(orbit&&sphere.radius>0)orbit.offset=camera.position.clone().sub(sphere.center).divideScalar(sphere.radius).toArray();
+    renderer.render(scene,camera);
+  };
   controls.addEventListener('change',draw);controls.update();draw();
   // Frame the projected vertices for each fixed view. A sphere around the
   // bounding box wastes much of the small review image on empty corners.
@@ -252,8 +258,8 @@ function studio(canvas:HTMLCanvasElement,spec:Sculpture,detail=false,mode:MeshMo
   return {capture,joined:Number(root.userData['joined']||0),triangles:renderer.info.render.triangles,close:()=>{clay.dispose();controls.dispose();env.dispose();dispose(root);renderer.dispose();}};
 }
 
-export function display(canvas:HTMLCanvasElement,spec:Sculpture,detail=false,stats?:(triangles:number,joined:number)=>void,mode:MeshMode='joined'){
-  const view=studio(canvas,spec,detail,mode);
+export function display(canvas:HTMLCanvasElement,spec:Sculpture,detail=false,stats?:(triangles:number,joined:number)=>void,mode:MeshMode='joined',orbit?:MeshOrbit){
+  const view=studio(canvas,spec,detail,mode,orbit);
   stats?.(view.triangles,view.joined);
   return view.close;
 }

@@ -67,3 +67,21 @@ summary{cursor:pointer;font-size:13px}
 .workspace-page .layout{grid-template-columns:minmax(0,1fr) clamp(300px,26vw,390px)}
 .workspace-page .intro{max-width:520px;margin:8vh auto}
 @media(max-width:850px){.workspace-page .layout{grid-template-columns:1fr}}
+
+.building{color:var(--mint);font-size:14px}
+.strip .link{width:100%;padding-block:7px;overflow-wrap:anywhere}
+@media(min-width:851px){
+  .stage.choosing{min-height:210px}
+  .stage.choosing img{max-height:clamp(210px,calc(100dvh - 518px),55dvh)}
+  .strip .tile{max-height:clamp(72px,12dvh,108px)}
+  .strip .tile img{object-fit:contain}
+}
+
+.view-labels{display:grid;grid-template-columns:1fr 1fr;gap:8px;color:var(--mint);font-size:13px;text-align:center;margin-bottom:8px}
+.geometry{display:flex;flex-wrap:wrap;gap:6px}
+.geometry b{width:100%;font-size:13px}
+.geometry button{padding:7px 9px;font-size:12px}
+.geometry button[aria-pressed=true]{background:#463021;color:var(--copper)}
+.stop-receipt{position:fixed;bottom:22px;right:20px;z-index:50;width:min(380px,calc(100vw - 40px));padding:18px;border-radius:14px;background:#192e2b;border:1px solid #50736b;box-shadow:0 8px 36px #0006}
+.stop-receipt p{margin:8px 0 12px}
+.stop-receipt button{margin-right:6px}

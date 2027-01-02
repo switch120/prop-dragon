@@ -33,7 +33,16 @@ export class FoundationPanel {
   local=signal(false);
   names=input.required<string[]>();
   opened=output<string>();
-  dismissedPreview=output<void>();
+  projects=input<{id:string;key:string;name:string;design:string;cloud:boolean;game?:ProjectBrief}[]>([]);
+  games=computed(()=>this.projects().filter(p=>p.game));
+  dismissedPreview=output<string|undefined>();
+  private nextProject?:string;
+  finishPreview(){
+    const next=this.scope===this.owner()?this.nextProject:undefined;
+    this.nextProject=undefined;
+    this.close();
+    this.dismissedPreview.emit(next);
+  }
   onHome=input(false);
   saved=output<ProjectBrief>();
   created=output<{project:ProjectBrief;folder:string}>();
@@ -196,7 +205,11 @@ export class FoundationPanel {
     await this.applyFile(await choice.load(),index,request,partial);
     return true;
   }
+  private createLocal=viewChild<ElementRef<HTMLButtonElement>>('createLocal');
+  private localAttempt=signal(false);
   createGame(){
+    if(this.busy())return;
+    this.localAttempt.set(true);
     void this.run(async()=>{
       const project=this.record(),create=this.bench().desktop.api?.foundation;
       if(!create||!project?.foundation||this.dirty())return;
@@ -215,7 +228,22 @@ export class FoundationPanel {
   scene=computed(()=>this.recipe(),{equal:sameScene});
   record=signal<ProjectBrief|undefined>(undefined);
   name=signal('');
-  downloadName=signal('');
+  readonly zipReceipt=signal<{file:string;title:string;palette:string;source:string;original:string}|null>(null);
+  private readonly zipButton=viewChild<ElementRef<HTMLButtonElement>>('zipButton');
+  private readonly zipResult=viewChild<ElementRef<HTMLElement>>('zipResult');
+  private zipDetails(title:string,r:Recipe){
+    const saved=this.record()?.foundation;
+    const edited=!!saved&&!sameRecipe(saved,r);
+    return {title,palette:palettes[r.theme][0],
+      source:this.pilot()?'Private preview':!saved||edited?'Unsaved preview':'Saved design',
+      original:edited?palettes[saved.theme][0]:''};
+  }
+  exportInstead(dialog:HTMLDialogElement){
+    if(this.busy()||!this.record()?.foundation)return;
+    dialog.close();
+    this.zipButton()?.nativeElement.focus({preventScroll:true});
+    this.download();
+  }
   phase=signal<PlayPhase>('opening');
   playHelp=playHelp;
   firstAction=firstAction;
@@ -536,8 +564,9 @@ export class FoundationPanel {
     confirm.close();
     this.dialog().nativeElement.close();
   }
-  requestClose(confirm:HTMLDialogElement){
+  requestClose(confirm:HTMLDialogElement,next?:string){
     if(this.busy())return;
+    this.nextProject=next;
     if(this.unsaved())confirm.showModal();
     else this.dialog().nativeElement.close();
   }
@@ -545,11 +574,26 @@ export class FoundationPanel {
   muted=signal(false);
   status=signal('');error=signal('');note=signal<{text:string;copper?:boolean;example?:string;proposal?:{from:Recipe;request:string;next:Recipe;text:string;confirmSpeed:boolean}}|null>(null);busy=signal(false);
   kitTitle=kitTitle;
+  kitGroups=computed(()=>{
+    const record=this.record(),kits=this.kits();
+    const own=kits.filter(k=>record&&k.project===record.key);
+    const other=kits.filter(k=>!record||k.project!==record.key);
+    return [
+      {heading:'This game',items:own},
+      {heading:record?'Other designs':'Saved designs',items:other}
+    ].filter(group=>group.items.length);
+  });
+  kitStatus(k:Kit){
+    const row=this.record();
+    if(!row||k.project!==row.key)return 'Preview settings';
+    return sameRecipe(row.foundation,k.recipe)?'Matches saved design':'Preview earlier design';
+  }
+  kitTime(time:number){return new Date(time).toLocaleString();}
   owner(){return account()?.memberId||this.bench().desktop.member()?.id||'local';}
   kits=signal<Kit[]>([]);cursor='';library=signal(false);
   material=signal<{path:string;sha256:string;bytes:number;url?:string}[]>([]);
   private releaseFiles(){
-    this.downloadName.set('');
+    this.zipReceipt.set(null);
     this.material().forEach(a=>{if(a.url)URL.revokeObjectURL(a.url);});
     this.material.set([]);
   }
@@ -606,6 +650,26 @@ export class FoundationPanel {
     void this.run(async()=>downloadFile(await getAsset(this.owner(),hash),path.split('/').pop()!));
   }
   constructor(){
+    afterRenderEffect(()=>{
+      if(!this.localAttempt()||this.busy())return;
+      this.localAttempt.set(false);
+      if(!this.dialog().nativeElement.open)return;
+      const error=this.saveError()?.nativeElement,button=this.createLocal()?.nativeElement;
+      if(error){
+        error.focus({preventScroll:true});
+        this.reveal(error);
+      }else if(button)this.focusResult(button);
+    });
+    afterRenderEffect(()=>{
+      const result=this.zipResult()?.nativeElement;
+      if(!result||!this.zipReceipt())return;
+      const active=document.activeElement;
+      const button=this.zipButton()?.nativeElement;
+      if(button&&(active===button||active===document.body)){
+        this.keepVisible(result);
+        this.keepVisible(button);
+      }
+    });
     // The submit button is disabled during a save. Give keyboard users
     // a stable starting point even on slow requests. If they move on,
     // preserve their new destination when the result changes footer height.
@@ -720,7 +784,7 @@ export class FoundationPanel {
   show(name:string,row?:ProjectBrief,preview?:Recipe,pilot?:PrivateModel,local=!this.bench().connected()||!!row?.local,drawing?:File,slot?:number){
     this.draftId=crypto.randomUUID();this.recoverySource.set(undefined);this.recovered.set(false);this.storageFailed.set(false);
     this.byMode.clear();this.notice.set(null);this.hiddenShelf.set(false);this.stored=false;
-    this.scope=this.owner();this.loaded=false;this.sources.set([]);this.pieceMap.set(new Map());this.fitCache.clear();
+    this.nextProject=undefined;this.scope=this.owner();this.loaded=false;this.sources.set([]);this.pieceMap.set(new Map());this.fitCache.clear();
     this.lastChoice.set(null);this.tips.set(false);this.dismissed.set(new Set());this.played.set(null);this.playing.set(false);
     this.editControl=undefined;
     this.startingName='';this.communityGame.set(false);this.local.set(local);
@@ -810,7 +874,7 @@ export class FoundationPanel {
   }
   private async run(job:()=>Promise<void>){
     if(this.busy())return;
-    this.busy.set(true);this.error.set('');this.note.set(null);this.downloadName.set('');
+    this.busy.set(true);this.error.set('');this.note.set(null);this.zipReceipt.set(null);
     try{await job();}catch(e){this.error.set(e instanceof Error?e.message:'Please retry.');}
     finally{this.busy.set(false);}
   }
@@ -974,6 +1038,7 @@ export class FoundationPanel {
   download(index?:number){
     void this.run(async()=>{
       const r=this.recipe(),title=this.name().trim()||'Foundation';
+      const details=this.zipDetails(title,r);
       const slot=index===undefined?undefined:this.slots()[index];
       const pilot=this.pilot();
       const fits=await this.fitsFor(r);
@@ -985,7 +1050,7 @@ export class FoundationPanel {
       link.href=URL.createObjectURL(new Blob([new Uint8Array(bytes)]));
       link.download=mapped?mapped.path.split('/').pop()!:slot?(pilot&&slot.role==='pilot'?'private-pilot.glb':slot.id+slot.path.slice(-4)):title.replace(/[^a-z0-9_-]/gi,'_')+'-Godot.zip';
       link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
-      if(!slot)this.downloadName.set(link.download);
+      if(!slot)this.zipReceipt.set({...details,file:link.download});
     });
   }
 }

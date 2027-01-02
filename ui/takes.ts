@@ -22,11 +22,22 @@ export function envelope(samples: Float32Array, bins = 48) {
   return bars.map(x => max ? x/max : 0);
 }
 
-export function editTake(source: Float32Array, edit: Edit): Float32Array {
-  const first = Math.floor(clamp(edit.start, 0, source.length));
-  const end = Math.floor(clamp(edit.end, first, source.length));
+function playback(length:number,edit:Edit) {
+  const first = Math.floor(clamp(edit.start, 0, length));
+  const end = Math.floor(clamp(edit.end, first, length));
   const speed = 2 ** (clamp(edit.pitch, -6, 6) / 12);
-  const output = new Float32Array(Math.round((end-first)/speed));
+  return {first,end,speed,frames:Math.round((end-first)/speed)};
+}
+
+// Predict the export length without rendering audio for every take in the list.
+export function takeFrames(length:number,edit:Edit,rate=takeRate) {
+  const {frames}=playback(length,edit);
+  return rate===takeRate?frames:Math.max(1,Math.round(frames*rate/takeRate));
+}
+
+export function editTake(source: Float32Array, edit: Edit): Float32Array {
+  const {first,end,speed,frames}=playback(source.length,edit);
+  const output = new Float32Array(frames);
   const fade = Math.min(Math.floor(output.length/3), Math.round(0.003*takeRate));
   const pole = Math.exp(-2*Math.PI*75/takeRate);
   let last = 0, peak = 0;

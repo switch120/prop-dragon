@@ -1,19 +1,20 @@
+import {ScenePreview} from './scene-preview';
 import {Playtest} from './playtest';
 import {MotionReview} from './motion-review';
 import {indexCandidates,identity,verifyPair,type MatchedPair} from './hybrid-library';
-import {Component,computed,effect,inject,input,output,signal,untracked} from '@angular/core';
+import {Component,ElementRef,computed,effect,inject,input,output,signal,untracked} from '@angular/core';
 import {DecimalPipe} from '@angular/common';
 import {hybridPlan,modelChecks,motionAdvice} from '../api/motion-advice';
 import {readReport,reportSummary,type LibraryReport} from '../api/hybrid-review';
 import type {Asset} from './findings';
 import type {Viewer} from './art-tools';
 import {projectSound,type Sound} from './audio-tools';
-import {StudioLibrary} from './studio-library';
-import {projectTakes,soundLink} from './model-sounds.data';
+import {StudioLibrary,type StudioItem} from './studio-library';
+import {frameSeconds,linkContext,projectTakes,soundLink} from './model-sounds.data';
 import {atCrossing,pointOf,schedule,sourceVersion,writeMarkers,type Scheduled,type CuePoint} from './hybrid-data';
 import {CuePlayer} from './cue-player';
 
-@Component({selector:'pd-hybrid',imports:[DecimalPipe,MotionReview,Playtest],templateUrl:'./hybrid-panel.html',styleUrl:'./hybrid-panel.css'})
+@Component({selector:'pd-hybrid',imports:[DecimalPipe,MotionReview,Playtest,ScenePreview],templateUrl:'./hybrid-panel.html',styleUrl:'./hybrid-panel.css'})
 export class HybridPanel{
   advanced=input(false);
   model=input.required<Asset>();
@@ -59,6 +60,15 @@ export class HybridPanel{
   plan=computed(()=>hybridPlan(this.model(),this.studio(),this.count(),this.reportedClips()));
   advice=computed(()=>motionAdvice(this.model(),this.reportedClips()));
   checks=computed(()=>modelChecks(this.model()));
+  revision=input('');
+  reference=signal<Asset|null>(null);
+  private sourcesByPath=computed(()=>new Map(this.assets().filter(a=>a.kind==='scene'||a.kind==='procedural').map(a=>[a.path,a])));
+  sceneFile=computed(()=>this.sourcesByPath().get(this.target()?.scene??''));
+  scriptFile(path:string){return this.sourcesByPath().get(path);}
+  showReference(file:Asset,dialog:HTMLDialogElement){
+    this.reference.set(file);
+    if(!dialog.open)dialog.showModal();
+  }
   placement=signal(0);
   target=computed(()=>this.model().sceneUses?.[this.placement()]);
   summary=computed(()=>{
@@ -74,7 +84,27 @@ export class HybridPanel{
   editing=signal(false);
   pending=signal(false);
   name=signal('');
+  private host:ElementRef<HTMLElement>=inject(ElementRef);
   at=signal(0);
+  declaredRate=computed(()=>this.viewer()?.clipFrameRates[this.clip()]??null);
+  byFrame=signal(false);
+  frame=signal<number|null>(null);
+  fps=signal<number|null>(null);
+  seconds=computed(()=>this.byFrame()?frameSeconds(this.frame()??NaN,this.fps()??NaN):this.at());
+  withinClip=computed(()=>Number.isFinite(this.seconds())&&this.seconds()>=0&&this.seconds()<=this.duration());
+  timeLink({sound,link}:{sound:Sound;link:StudioItem}){
+    if(!this.duration()||this.pending()||this.editing()||!this.sources().some(s=>s.key===sound.key))return;
+    const {joint,action}=linkContext(link);
+    if(action&&action!==this.stats()?.clips[this.clip()]){
+      this.message.set('Choose '+action+' in Clip cues first or update the link’s action.');return;
+    }
+    this.edit();
+    this.key.set(sound.key);
+    this.name.set((link.notes||sound.title).slice(0,96));
+    this.joint.set(this.stats()?.boneNames.indexOf(joint)??-1);
+    this.byFrame.set(true);
+    requestAnimationFrame(()=>this.host.nativeElement.querySelector<HTMLInputElement>('.cues .frame')?.focus());
+  }
   joint=signal(-1);
   key=signal('');
   query=signal('');
@@ -87,7 +117,7 @@ export class HybridPanel{
   selected=computed(()=>this.options().find(s=>s.key===this.key())??this.options()[0]);
   duration=computed(()=>this.stats()?.clipDurations[this.clip()]??0);
   valid=computed(()=>this.selected()&&/^[^\x00-\x1f]{1,96}$/.test(this.name().trim())&&
-    Number.isFinite(this.at())&&this.at()>=0&&this.at()<=this.duration());
+    this.withinClip());
   edited=computed(()=>this.timeline().rows.some(list=>list.some(e=>e.local&&e.sound)));
   private report=signal<{project:string;data:LibraryReport}|undefined>(undefined);
   matched=signal<LibraryReport|undefined>(undefined);
@@ -190,7 +220,10 @@ export class HybridPanel{
   edit(e?:Scheduled){
     const at=e?.time??this.elapsed();
     this.seek.emit(at);this.player.stop();
-    this.query.set('');this.key.set(e?.sound?.key??'');
+    const point=e?.local?pointOf(e.local):undefined;
+    this.byFrame.set(point?.frame!==undefined&&point.fps!==undefined);
+    this.frame.set(point?.frame??null);this.fps.set(point?.fps??this.declaredRate());
+    this.query.set('');this.key.set(e?.sound?.key??(e?'':this.library.soundChoice()));
     this.at.set(at);this.name.set(e?.name??'');this.joint.set(e?.local?pointOf(e.local)?.joint??-1:-1);
     this.prior.set(e?.local?.id??'');this.changedAt=e?.local?.updated??0;
     this.message.set('');this.editing.set(true);
@@ -198,8 +231,9 @@ export class HybridPanel{
   async save(){
     const asset=this.model(),s=this.selected(),i=this.clip(),stats=this.stats();
     if(!this.valid()||!stats||!s||this.pending()||!this.editing())return;
-    const name=this.name().trim(),time=this.at(),id=this.prior(),j=this.joint();
+    const name=this.name().trim(),time=this.seconds(),id=this.prior(),j=this.joint();
     const point:CuePoint={index:i,clip:stats.clips[i],time,name,version:sourceVersion(asset),
+      ...(this.byFrame()?{frame:this.frame()!,fps:this.fps()!}:{}),
       ...(j>=0?{joint:j,jointName:stats.boneNames[j]}:{})};
     const other=this.events().find(e=>e.name===name&&Math.abs(e.time-time)<1e-6);
     if(other?.stop||other?.local&&other.local.id!==id){
@@ -213,7 +247,7 @@ export class HybridPanel{
     try{
       const entry=soundLink(asset.id,s,(point.clip+' · '+name+' · '+time.toFixed(3)+' s').slice(0,200));
       await this.library.save({...entry,id:id||undefined,meta:{...entry.meta,point}},false);
-      if(gen===this.generation){this.message.set('Saved on this device.');this.editing.set(false);}
+      if(gen===this.generation){this.message.set('Saved on this device. Preview cue only. Game files unchanged.');this.editing.set(false);}
     }catch(e){if(gen===this.generation)this.message.set((e as Error).message);}
     finally{this.pending.set(false);}
   }

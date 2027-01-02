@@ -89,6 +89,7 @@
             }
             <p class="game-help">Preview for free. Saving a new cloud game uses one project slot. The ZIP includes all art and sounds. Unzip it, import <b>project.godot</b> in Godot 4.8 and press F5.</p>
             <h3>Assets from {{game.title}}</h3>
+            <p>Credit Prop Dragon for the included starter assets. The Godot ZIP includes CREDITS.txt. Free play and reuse do not grant standalone distribution rights.</p>
             <div class="parts">
               @for(part of gameParts();track part.id){
                 <a class="card prop" [attr.aria-label]="'Download '+part.model" [pdGameFile]="part">
@@ -120,11 +121,12 @@
       </section>
     }@else if(page()==='Model catalog'){
       @for(mode of [communityMode()];track mode){
-      <pd-exchange #exchange [sharing]="mode==='full'" [online]="hosted()" [project]="name()" [recipe]="recipe()" (top)="toTop()" (openCopy)="openCopy.emit($event)"
+      <pd-exchange #exchange [sharing]="mode==='full'" [online]="hosted()" [project]="name()" [recipe]="recipe()" (top)="toTop()" (openCopy)="openCopy.emit($event)" (keepCredit)="keepCredit($event)"
         [initialSearch]="catalogSearch()" (openGame)="openGame($event,exchange.query())"/>
       }
     }@else if(page()==='Library'){
       <h2>Prop Dragon starters</h2>
+      <p>Credit Prop Dragon for these starters. For models with individual credits and game-use terms, <button class="use" (click)="changePage('Model catalog')">Browse credited models</button></p>
       <p>Try a starter in Studio or fit a model to a playable foundation for zero credits. @if(galleryKey()){This project’s private concepts and meshes are in <b>My renders</b>. Find your account models in <b>My Creations</b>.}</p>
       <div class="filter">
         @for(k of kinds;track k){<button [attr.aria-pressed]="k===kind()" (click)="kind.set(k)">{{label[k]}}</button>}
@@ -239,6 +241,7 @@
       <button class="privacy" (click)="privacy.emit()"><gam-icon name="lock-keyhole"/>Check who can see your work</button>
       <p>Save credits for {{name()}} privately. The draft includes metadata only. No files, reference footage or chats leave this device.</p>
       @if(primary();as part){
+        @let origin=selectedCredit();
         <form (submit)="save($event)">
           <div class="fields">
             <label>Project asset<select (change)="chosen.set($any($event.target).value);extra.set([]);reuse.checked=false" [value]="part.id">
@@ -246,9 +249,13 @@
             </select></label>
             @for(v of [part.id];track v){
               <label>Listing title<input name="title" required maxlength="100" [value]="part.title"></label>
-              <label>Sign your work<input name="signature" required maxlength="80" [value]="signature()" placeholder="Creator or studio byline"></label>
-              <label>Source and rights holder<input name="rights" required maxlength="500" placeholder="Original work, creator or license URL"></label>
+              <label>{{origin?'Prepared by':'Sign your work'}}<input name="signature" required maxlength="80" [value]="signature()" [placeholder]="origin?'Your name or studio':'Creator or studio byline'"></label>
+              <label>Source and rights holder<input name="rights" [value]="origin?.byline??''" [readOnly]="!!origin" required maxlength="500" placeholder="Original work, creator or license URL"></label>
+              @if(origin){
+                <p>{{origin.terms}} Your name identifies who prepared this draft.</p>
+              }@else{
               <label>Proposed license<select name="license"><option>Undecided · keep private</option><option>CC BY 4.0</option><option>CC0 1.0</option><option>Custom terms for review</option></select></label>
+              }
               <label>Credits and changes<textarea name="notes" maxlength="2000" rows="3" placeholder="Sources, licenses, tools and contributions for each component"></textarea></label>
             }
           </div>
@@ -261,16 +268,18 @@
               @if(i.triggers?.length){<p>{{i.triggers?.join(' · ')}}</p>}
             }
             <hr>
-            <label><input #reuse name="reuse" type="checkbox"> I would consider letting other members reuse these files in games.</label>
-            <p>Saving this preference grants no rights. Check each component’s redistribution terms before publishing.</p>
+            <label [hidden]="!!origin"><input #reuse name="reuse" type="checkbox"> I would consider letting other members reuse these files in games.</label>
+            <p>{{origin?'Saving this draft':'Saving this preference'}} grants no rights. Check each component’s redistribution terms before publishing.</p>
             <button type="submit" class="save" [disabled]="saving()||!library.ready()"><gam-icon name="pen-line"/>Save private draft</button>
             <hr>
+            @if(part.id!=='starter'){
             <h3>Local ZIP</h3>
             <p>Includes selected original GLBs and sounds with embedded metadata, trigger text, joint plans, motion keys and credits. Check files for private details. Reference photos, videos and private direction notes stay out.</p>
             @for(key of [approvalKey()];track key){
               <label><input name="cleared" type="checkbox"> I have permission to include all selected files and their contents.</label>
             }
             <button type="submit" value="zip" [disabled]="saving()||!library.ready()"><gam-icon name="download"/>Export local ZIP</button>
+            }
             @if(message()){<p role="status">{{message()}}</p>}
           </div>
         </form>
@@ -280,8 +289,9 @@
       <p>Bylines and proposed rights for {{name()}}. Export a credit record for review before sharing.</p>
       @for(d of library.drafts();track d.id){
         <article>
-          <div><b>{{d.title}}</b><p>By {{d.signature}} · {{d.updated|date:'mediumDate'}} · {{d.license}}</p>
-            <small>{{d.rights}} · {{d.components.length}} components</small>
+          <div><b>{{d.title}}</b>@if(d.starterCredit;as credit){<p><b>Original credit</b> · {{credit.byline}}</p><p>{{credit.terms}}</p>}
+            <p>{{d.starterCredit?'Prepared by':'By'}} {{d.signature}} · {{d.updated|date:'mediumDate'}} · {{d.license}}</p>
+            <small>@if(!d.starterCredit){ {{d.rights}} · }{{d.components.length}} {{d.components.length===1?'component':'components'}}</small>
             <details><summary>Review credits</summary>
               @for(c of d.components;track $index){<p>{{label[c.kind]}} · {{c.title}}</p>}
               <p>{{d.notes}}</p><p>{{d.allowReuse?'Open to member reuse':'Private use only'}} · No rights granted</p>

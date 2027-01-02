@@ -24,6 +24,6 @@ test('Conflicts and unsent edits override the previous Cloud version',()=>{
 });
 test('A local Studio take, a project import and a model attachment have different storage',()=>{
   assert.equal(studioLocation({id:'take'}),'This device only');
-  assert.match(studioLocation({id:'project-sound'}),/Project copy separate/);
+  assert.equal(studioLocation({id:'project-sound'}),'Studio copy · On this device');
   assert.match(studioLocation({id:'take',cloudAttachment:true}),/model history/);
 });

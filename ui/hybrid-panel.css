@@ -2,6 +2,7 @@
 section{padding:14px 0}
 .heading,.tools,.marker{display:flex;align-items:center;gap:7px}
 .heading{justify-content:space-between;margin-bottom:9px}
+.sound-sources{margin-top:12px;overflow-wrap:anywhere}.sound-sources bdi{color:var(--ink)}
 h3{margin:0}.badge{color:var(--mint);font-size:11px}
 .grid{display:grid;grid-template-columns:minmax(80px,1.6fr) repeat(3,1fr);align-items:center;text-align:center;margin:8px 0}
 .grid small{margin:0 0 5px}.grid small:first-child,.grid b{text-align:left}
@@ -17,6 +18,7 @@ summary{color:var(--copper);font-weight:570;line-height:1.5;cursor:pointer}
 button:disabled{opacity:.55;cursor:default}
 label{display:block;color:var(--muted);font-size:12px}
 select,input:not([type=file]){width:100%;min-width:0;display:block;color:var(--ink);background:var(--base);border-radius:6px;border:1px solid var(--line);padding:8px;margin-top:5px;font-size:13px;text-overflow:ellipsis}
+.editor .tools button[aria-pressed=true]{background:var(--copper);color:#28190e}
 .editor{display:grid;gap:8px;padding:10px 0 4px;grid-template-columns:minmax(0,1fr)}
 .marker{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
 .marker button,.more{color:var(--copper);font-size:12px}.more{margin-top:10px}
@@ -32,3 +34,12 @@ select,input:not([type=file]){width:100%;min-width:0;display:block;color:var(--i
 
 .script-refs code{color:var(--ink);overflow-wrap:anywhere;user-select:text}
 .script-refs details code{display:block}
+
+.reference-view[open]{display:flex;flex-direction:column;width:min(920px,94vw);height:min(690px,86vh);padding:0}
+.reference-view .heading{padding:15px 18px;margin:0;gap:14px}
+.reference-view .heading button{flex:none;color:var(--copper);padding:8px}
+.reference-view .heading small{margin-bottom:0}
+.reference-content{position:relative;flex:1;min-height:0}
+.script-refs{max-height:145px;overflow:auto}
+.script-refs .tools code{flex:1;min-width:110px}
+.uses-block .tools small{flex:1;min-width:100px}

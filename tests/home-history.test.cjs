@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {visits,rememberVisit,recentId,rankWork,hasReview}=require('../ui/home-history.ts');
+const {visits,rememberVisit,recentId,rankWork,hasReview,recentCreation}=require('../ui/home-history.ts');
 function storage(){
   const db=new Map();
   return {get length(){return db.size;},key:i=>[...db.keys()][i],getItem:k=>db.get(k),setItem:(k,v)=>db.set(k,v)};
@@ -41,4 +41,16 @@ test('Review discovery stays inside one exact scope and never reads private deci
   assert.equal(hasReview(scope+'2',store),false);
   assert.equal(hasReview('pd.feedback.v1.["B","game"]',store),false);
   assert.equal(hasReview('',store),false);
+});
+
+test('Home finds a scoped model across restart and ignores unrelated files or removed projects',()=>{
+  const store=storage();
+  rememberVisit('A',recentId('creation','original','orchard'),store);
+  rememberVisit('A',recentId('edit','violet','orchard'),store);
+  rememberVisit('A',recentId('creation','orphan','removed'),store);
+  rememberVisit('A',recentId('file','other','orchard'),store);
+  const projects=new Set(['orchard']);
+  assert.deepEqual(recentCreation(visits('A',store),projects),{project:'orchard',key:'violet'});
+  assert.equal(recentCreation(visits('B',store),projects),undefined);
+  assert.equal(recentCreation(visits('A',store),new Set()),undefined);
 });

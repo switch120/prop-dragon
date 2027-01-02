@@ -56,6 +56,10 @@ summary{cursor:pointer;font-weight:600}
 details input{margin:10px 0}
 .file{justify-content:space-between;padding:7px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .file small{color:var(--mint);letter-spacing:0;text-align:right}
+.brief-save{display:flex;flex:none;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:12px clamp(12px,3vw,24px);border-top:1px solid var(--line);background:var(--raised);color:var(--mint);font-size:13px}
+.brief-save span{min-width:0;overflow-wrap:anywhere}
+.brief-save .pending{color:var(--copper)}
+.brief-save .failed{color:#ffbfae}
 .status{display:block;padding:12px 24px;color:var(--mint);border-top:1px solid var(--line)}
 .failed,[role=alert]{color:#ffbfae}
 @media(max-width:500px){.pair{display:block}.work-head,.body{padding:16px}.avatars button{height:39px;width:39px}.creation b{display:none}.name span{font-size:11px}}
@@ -73,6 +77,8 @@ details input{margin:10px 0}
 .creation-grid .actions{margin:12px 6px 4px}
 .creation-grid .actions button{max-width:100%;overflow-wrap:anywhere}
 .earlier{margin-top:12px;border-color:transparent}
+.earlier-preview{background:var(--raised);padding:12px;border-radius:10px;overflow-wrap:anywhere}
+.earlier-preview pd-feedback-model{display:block;margin-top:8px}
 .earlier-row{gap:8px;flex-wrap:wrap}
 .earlier-row span{flex:1;min-width:140px}
 .earlier-row button{max-width:100%;white-space:normal;overflow-wrap:anywhere}

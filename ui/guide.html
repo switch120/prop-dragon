@@ -8,6 +8,11 @@
     @for(c of clips();track c.url){<small>{{c.name}} · local preview</small><audio controls [src]="c.url"></audio><a download [href]="c.url">Save WAV</a>}
   </div>
   <div class="compose">
+    @if(working()){
+      <small role="status">Copper is answering about {{asset().name}}. You can switch views and return through Copper activity.</small>
+    }@else if(topic()==='Discuss'){
+      <small role="status">Discuss · {{asset().name}} · Advice only. {{turns().length?'Original unchanged.':'No edits are applied.'}}</small>
+    }
     <div class="actions">
       @if(topic()==='Add sound'){<button (click)="sound.open()">Record or import audio</button><gam-add-sound #sound [context]="true" (added)="takes($event)"/>}
       @if(topic()==='Add animation'||topic()==='Add rigging'){
@@ -16,7 +21,8 @@
         @else{<small>Video tools require a loaded 3D preview.</small>}
       }
       @if(topic()==='Optimize'&&asset().kind==='model'){<button class="send" [disabled]="busy()" (click)="brief()">Compare lower-poly versions →</button>}
-      @else if(asset().kind==='model'&&topic()!=='Add sound'&&(!evidence()||topic()!=='Discuss')){<button [disabled]="busy()||(!text()&&!turns().length)" (click)="brief()">Open in Blender review →</button>}
+      @else if(asset().kind==='model'&&topic()!=='Add sound'&&(!evidence()||topic()!=='Discuss')){<button [disabled]="busy()||(!text()&&!turns().length)" (click)="brief()">Open in Blender review →</button>
+        @if(topic()==='Discuss'){<small>Review the brief before starting a preview.</small>}}
     </div>
     @if(error()){<small role="alert">{{error()}}</small>}
     <textarea #message rows="2" aria-label="Message Copper" [disabled]="busy()" maxlength="1200" placeholder="Message Copper…" [value]="text()" (input)="text.set($any($event.target).value)" (keydown.control.enter)="send()" (keydown.meta.enter)="send()"></textarea>

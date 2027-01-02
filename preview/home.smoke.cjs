@@ -42,6 +42,7 @@ async function check(){
         requests.push(r.op);
         if(['account','join'].includes(r.op))return send(member);
         if(r.op==='workspace')return send({workspace:true,limit:2,creationSync:1,billingMode:'off',projects,creator:{displayName:'Alex',avatar:''}});
+        if(r.op==='library'&&r.project===other.key)return send({workspace:true,items:[]});
         if(r.op==='library'&&r.project===project.key)return send(failLibrary?{workspace:true}:{workspace:true,
           items:[...models,{...model,key:'other',project:other.key,title:'Other project only'}]});
         if(r.op==='gallery'&&r.key===project.key)return send({workspace:true,items:[]});
@@ -98,8 +99,15 @@ async function check(){
     const panel=page.locator('pd-foundation dialog[open]');
     await panel.waitFor();
     assert.match(await panel.innerText(),/Sky Orchard/);
+    const chooseOther=async()=>{
+      await button('Open another project').click();
+      await page.getByRole('dialog',{name:'Open another project'}).getByRole('button',{name:/Frost Orchard/}).click();
+    };
+    await chooseOther();
+    await button('Keep editing').click();
+    await panel.getByRole('heading',{name:'Sky Orchard',exact:true}).waitFor();
     await button('Close game preview').click();
-    await page.getByRole('dialog',{name:'Discard changes?'}).getByRole('button',{name:'Set aside and try another'}).click();
+    await page.getByRole('dialog',{name:'Keep this draft?'}).getByRole('button',{name:'Set aside and try another'}).click();
     await home.waitFor();
     await button('Open model tools').click();
     await home.waitFor({state:'hidden'});
@@ -107,6 +115,18 @@ async function check(){
     await resume.waitFor();
     await resume.press('Enter');
     await panel.waitFor();
+    for(const width of [1280,390,320]){
+      await page.setViewportSize({width,height:800});
+      await shot('editor-'+width);
+      assert(await panel.locator('.top').first().evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    }
+    await page.setViewportSize({width:1440,height:940});
+    await chooseOther();
+    await panel.getByRole('heading',{name:'Frost Orchard',exact:true}).waitFor();
+    await button('Open another project').click();
+    await page.getByRole('dialog',{name:'Open another project'}).getByRole('button',{name:/Sky Orchard/}).click();
+    await panel.getByRole('heading',{name:'Sky Orchard',exact:true}).waitFor();
+    assert(!requests.includes('kits'),'Switching projects must not load kit settings');
     await button('Close game preview').click();
     await home.waitFor();
     await button('All projects').click();

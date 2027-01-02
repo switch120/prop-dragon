@@ -1,9 +1,21 @@
+@if(!visibleDialog()&&stopSummary();as summary){
+  <div class="stop-receipt" role="status">
+    <b>Review stopped · Earlier meshes kept</b>
+    <p>No more steps will start. {{summary.unsettled?'A submitted step may still finish and use credits. Reopen to check its status.':'Check the saved results in Concepts.'}}</p>
+    <button (click)="show()">View saved work</button>
+    <button (click)="dismissStop()">Dismiss</button>
+  </div>
+}
 <dialog #dialog aria-labelledby="art-title" (close)="!dialog.open&&close()" (cancel)="busy()?$event.preventDefault():null">
   <header>
     <gam-icon name="image"/>
     <div><small>COPPER · {{bench().title()}}</small><h2 id="art-title">Concept art</h2></div>
+    @if(waiting()?.type==='mesh'&&!phase()&&!waiting()?.maximum){
+      <strong role="status" class="building">Building 3D mesh…</strong>
+    }
     <button #lessonStart class="lesson-start" type="button" aria-haspopup="dialog" (click)="showLesson(lessonStart)"><gam-icon name="book-open"/>How Copper builds a prop · 0 credits</button>
-    <button aria-label="Close concept art" [disabled]="busy()" (click)="dialog.close()"><gam-icon name="x"/></button>
+    @if(phase()){<button class="primary" (click)="stopReview()">Stop and close</button>}
+    <button aria-label="Close concept art"  [disabled]="busy()" (click)="dialog.close()"><gam-icon name="x"/></button>
   </header>
   <div class="body scroll">
   @if(!project()){
@@ -26,7 +38,10 @@
     @let image=details()[selected()]?.image;
     <div class="layout">
       <section class="board">
-        <div class="stage" [class.paired]="comparison()||mesh()">
+        @if(mesh()){
+          <div class="view-labels"><span>Approved drawing · Still</span><span>3D mesh · Drag to rotate</span></div>
+        }
+        <div class="stage" [class.choosing]="image&&images().length>1" [class.paired]="comparison()||mesh()">
           @if(mesh()){
             @if(details()[source()]?.image){<img [src]="details()[source()].image" alt="Approved concept">}
             <canvas #model width="640" height="640" aria-label="Orbit generated mesh"></canvas>
@@ -56,13 +71,21 @@
                 @if(details()[e.id]?.image){<img [src]="details()[e.id].image" alt="">}
                 <span>{{e.approved?'✓ ':''}}{{images().length-page()*6-i}}</span>
               </button>
-              @if(image&&selected()!==e.id){<button class="link" [disabled]="busy()" (click)="side.set(side()===e.id?'':e.id)">{{side()===e.id?'Remove':'Compare'}}</button>}
+              @if(image&&selected()!==e.id){<button class="link" [disabled]="busy()" (click)="side.set(side()===e.id?'':e.id)">{{side()===e.id?'Remove':'Compare & blend'}}</button>}
             </div>
           }
         </div>
       </section>
       <aside>
         @let q=quotes();
+        @if(stopSummary();as summary){
+          <div class="note" role="status"><strong>Review stopped · Earlier meshes kept</strong>
+            <p>Completed steps in this review · {{summary.agent}} Agent + {{summary.render}} Render. Check Usage for settled charges.</p>
+            @if(summary.unsettled){<p>One submitted step is unconfirmed and may still use credits. No more steps will start.</p>}
+            @else if(summary.unchecked){<p>Saved revision · Unchecked. Comparing it is optional.</p>}
+            <button (click)="dismissStop()">Dismiss</button>
+          </div>
+        }
         @if(waiting();as job){
           @if(job.maximum){
             <div class="note" role="status">
@@ -75,7 +98,7 @@
         }
         @if(phase()){
           <div role="status" class="note">{{phase()}}<p>Keep this gallery open. Closing stops future steps. Work already sent can still finish and use credits.</p>
-            <button (click)="dialog.close()">Stop and close</button></div>
+          </div>
         }@else if(waiting()&&!waiting()?.maximum){<p role="status" class="note">Copper is working on your {{waiting()?.type}}. You can leave and return to this project.</p>}
         @if(c){<small>{{c.created|date:'MMM d · h:mm a'}} {{c.approved?'· APPROVED':''}}</small><p class="brief">{{c.prompt}}</p>}
         @let buildSource=mesh()?source():image&&c?.approved&&!comparison()?c?.id:'';
@@ -95,17 +118,17 @@
         @if(mesh();as m){
           <h3>{{m.title}}</h3>
           <p>{{m.surfaces.length}} surfaces @if(ready()){· {{triangles().toLocaleString()}} triangles} · Drag to orbit. Scroll to zoom.</p>
-          @if(!weathered()&&organic()){
-            <div class="loop">
-              <label>Geometry
-                <select class="geometry" [value]="meshMode()" [disabled]="busy()||waiting()" (change)="meshMode.set($any($event.target).value)">
-                  <option value="joined">Optimize and join</option>
-                  <option value="optimized">Optimize only</option>
-                  <option value="original">Original detail</option>
-                </select>
-              </label>
-              @if(ready()&&meshMode()==='joined'){
-                <p>{{joined()?joined()+' overlapping body surfaces joined.':'No suitable body join. Parts kept separate.'}} Saved designs stay editable.</p>
+          @if(organic()){
+            <div class="geometry" role="group" aria-label="Geometry">
+              <b>Geometry</b>
+              @for(choice of geometry;track choice.mode){
+                <button [disabled]="busy()||!!waiting()" [attr.aria-pressed]="!weathered()&&meshMode()===choice.mode" (click)="chooseGeometry(choice.mode)">{{choice.label}}</button>
+              }
+              @if(weathered()){
+                <p>Weathering adds detail and can raise the triangle count. Choosing geometry turns weathering off.</p>
+              }@else{
+                <p>Optimize reduces detail where possible. Joining also combines overlapping surfaces. The saved mesh stays unchanged.</p>
+                @if(ready()&&meshMode()==='joined'){<p>{{joined()?joined()+' overlapping body surfaces joined.':'No suitable body join. Parts kept separate.'}}</p>}
               }
             </div>
           }
@@ -128,6 +151,7 @@
               @if(retained()){<button [disabled]="busy()" (click)="select(retained())">Inspect alternate</button>}
             </div>
           }@else if(c?.parent&&!phase()){
+            @if(!waiting()){<p>Unchecked revision · Earlier meshes are still saved.</p>}
             <button [disabled]="busy()||waiting()||!ready()||q.review.short" (click)="runLoop(true)">Check saved revision · 2 Agent</button>
           }
           @if(m.diagnosis){<details><summary>What Copper noticed</summary><p>{{m.diagnosis}}</p></details>}
@@ -158,13 +182,16 @@
               @if(c.sources.length){<button [disabled]="busy()" (click)="select(source())">Earlier version</button>}
             </div>
             @if(!comparison()){
-              @if(!c.approved){<button [disabled]="busy()||waiting()" (click)="approve()">Approve this concept</button>}
+              @if(!c.approved){
+                <button [disabled]="busy()||waiting()" (click)="approve()">Approve for 3D · Free</button>
+                <p>Approval keeps the drawing and unlocks build options. Building with Copper is a separate step for 4 Agent + 10 Render.</p>
+              }
               @else{
                 @if(related(c.id).length){<p>Saved meshes · reopen for zero credits</p>}
                 @for(m of related(c.id);track m.id;let i=$index){<button [disabled]="busy()" (click)="select(m.id)">View mesh {{related(c.id).length-i}} · {{m.created|date:'shortTime'}}</button>}
                 <button [class.primary]="!related(c.id).length" [disabled]="busy()||waiting()||q.mesh.short" (click)="submit('mesh')">{{related(c.id).length?'Build another Copper mesh':'Build with Copper'}} · 4 Agent + 10 Render</button>
                 <p class="estimate" [class.short]="q.mesh.short">{{q.mesh.text}}</p>
-                <p>Standard reasoning · editable mesh from your approved image.</p>
+                <p>An editable mesh from your approved drawing. Quick models start from a description instead.</p>
                 <details class="build-loop">
                   <summary>Build with visual review</summary>
                   <div class="loop">

@@ -1,4 +1,4 @@
-import {Component,computed,effect,inject,input,output,signal} from '@angular/core';
+import {Component,computed,effect,inject,input,output,signal,untracked} from '@angular/core';
 import {NgTemplateOutlet} from '@angular/common';
 import {Icon} from './icon';
 import {MiniWave} from './wave';
@@ -16,6 +16,8 @@ export class ModelSounds {
   model=input.required<Asset>();
   joints=input<string[]>([]);
   openStudio=output<string>();
+  canTime=input(false);
+  timing=output<{sound:Sound;link:StudioItem}>();
   private library=inject(StudioLibrary);
   private player=inject(ListPlayer);
   private modelId=computed(()=>this.model().id);
@@ -59,7 +61,7 @@ export class ModelSounds {
   constructor(){
     effect(()=>{
       this.modelId();this.project();
-      this.key.set('');this.search.set('');this.cancel();
+      this.key.set(untracked(this.library.soundChoice));this.search.set('');this.cancel();
     });
   }
   async attach(){
@@ -69,7 +71,8 @@ export class ModelSounds {
     await this.change(async()=>{
       await this.library.save(soundLink(id,s,this.notes(),this.context()),false);
       if(this.model().id===id){
-        this.cancel();this.status.set(s.title+' attached.');
+        this.library.soundChoice.set(s.key);
+        this.cancel();this.status.set(s.title+' linked in Studio. No timed cue added. Game files unchanged.');
       }
     });
   }

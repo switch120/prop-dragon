@@ -91,3 +91,16 @@ test('WAV export has a correct PCM header, little-endian samples and finite boun
   assert.equal(bytes.readUInt32LE(40),raw.length*2);
   assert.deepEqual(Array.from(raw,(_,i)=>bytes.readInt16LE(44+i*2)),[-32768,-16384,0,16384,32767,0,0]);
 });
+
+test('displayed take lengths match exported frames after trim, pitch and reset',()=>{
+  const pcm=new Float32Array(takeRate/2);
+  for(const pitch of [-2,0,2]){
+    for(const end of [pcm.length,19299]){
+      const edit={...untouched(pcm),start:191,pitch,end};
+      const frames=editTake(pcm,edit).length;
+      assert.equal(tools.takeFrames(pcm.length,edit),frames);
+      assert.equal(tools.takeFrames(pcm.length,edit,44100),Math.round(frames*44100/takeRate));
+    }
+  }
+  assert.equal(tools.takeFrames(pcm.length,untouched(pcm)),24000);
+});

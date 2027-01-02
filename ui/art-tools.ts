@@ -1,4 +1,4 @@
-import {Component, computed, effect, input, output, signal} from '@angular/core';
+import {Component, computed, effect, input, output, signal, viewChild} from '@angular/core';
 import {DecimalPipe} from '@angular/common';
 import {Revisions,type CreationRef} from './revisions';
 import {Icon} from './icon';
@@ -12,6 +12,7 @@ type Source={id:string;path:string;uses:string[];aliases:string[];version?:strin
   selector:'art-tools',imports:[Icon,DecimalPipe,Revisions],templateUrl:'./art-tools.html'
 })
 export class ArtTools {
+  readonly revisions=viewChild(Revisions);
   viewer=input.required<Viewer>();
   mode=input.required<string>();
   source=input.required<Source>();
@@ -33,6 +34,15 @@ export class ArtTools {
   motion=signal<ReturnType<Viewer['motion']>|undefined>(undefined);
   report=signal<Review|null>(null);
   shots=signal<Shot[]>([]);
+  note=signal('');
+  downloadStatus=signal('');
+  returnToStills(dialog:HTMLDialogElement){
+    // Restoring focus is up to us if Clear or Remove destroyed the opener.
+    requestAnimationFrame(()=>{
+      if(!dialog.open&&document.activeElement===document.body)
+        dialog.parentElement?.querySelector<HTMLButtonElement>('.art-actions button')?.focus();
+    });
+  }
   notice=signal('');
   labels=['A','B','C'];
   clipLabel=computed(()=>this.meta().clips[this.clip()]);
@@ -88,11 +98,17 @@ export class ArtTools {
     const record={
       project:this.project(),asset:asset.id,path:asset.path,version:asset.version??asset.mtime,
       aliases:asset.aliases,uses:asset.uses,stats:this.meta(),review:this.report(),
+      comparison:this.shots().map(({image,label},i)=>({still:this.labels[i],label,image})),
+      joint:joint>=0?this.meta().boneNames[joint]:undefined,
+      note:this.note().trim()||undefined,
       motion:sample?{clip:this.clipLabel(),joint:this.meta().boneNames[joint],units:'source units',...sample}:undefined
     };
     const link=document.createElement('a');
     link.href=URL.createObjectURL(new Blob([JSON.stringify(record,null,2)],{type:'application/json'}));
     link.download='model-checks-'+asset.id+'.json';
-    link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+    try{
+      link.click();
+      this.downloadStatus.set('Download requested · '+link.download+'. Check Downloads to confirm. Nothing was shared.');
+    }finally{setTimeout(()=>URL.revokeObjectURL(link.href),1000);}
   }
 }
